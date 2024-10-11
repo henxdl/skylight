@@ -1,0 +1,10 @@
+// scratch: first attempt at logging in with plain fetch
+const LOGIN_URL = 'https://launchpad.classlink.com/pisd';
+
+async function main(): Promise<void> {
+	const body = new URLSearchParams({ username: process.env['SKY_USER'] ?? '', password: process.env['SKY_PASS'] ?? '' });
+	const res = await fetch(LOGIN_URL, { method: 'POST', body });
+	console.log(res.status);
+}
+
+main();
