@@ -7,6 +7,7 @@ async function main(): Promise<void> {
 	console.log(res.status);
 	const html = await res.text();
 	const csrf = /name="_csrf" value="([^"]*)"/.exec(html)?.[1];
+	console.log('csrf', csrf);
 	if (!csrf) throw new Error('no csrf field on the login page');
 	for (const [k, v] of res.headers) console.log(k, v);
 	const next = res.headers.get('location');
