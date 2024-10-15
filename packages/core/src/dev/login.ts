@@ -9,9 +9,16 @@ function decode(s: string): string {
 
 const jar = new Jar();
 
+// copied from the browser's network tab, byte for byte
+const BROWSER_HEADERS = {
+	'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36',
+	Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+	'Accept-Language': 'en-US,en;q=0.9'
+};
+
 async function main(): Promise<void> {
 	const body = new URLSearchParams({ username: process.env['SKY_USER'] ?? '', password: process.env['SKY_PASS'] ?? '' });
-	const res = await fetch(LOGIN_URL, { method: 'POST', body, headers: { Referer: LOGIN_URL, Cookie: jar.header() }, redirect: 'manual' });
+	const res = await fetch(LOGIN_URL, { method: 'POST', body, headers: { ...BROWSER_HEADERS, Referer: LOGIN_URL, Cookie: jar.header() }, redirect: 'manual' });
 	jar.store(res);
 	console.log('cookies now', jar.header());
 	console.log(res.status);
