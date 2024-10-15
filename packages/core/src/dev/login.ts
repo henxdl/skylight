@@ -13,6 +13,7 @@ async function main(): Promise<void> {
 	const body = new URLSearchParams({ username: process.env['SKY_USER'] ?? '', password: process.env['SKY_PASS'] ?? '' });
 	const res = await fetch(LOGIN_URL, { method: 'POST', body, headers: { Referer: LOGIN_URL, Cookie: jar.header() }, redirect: 'manual' });
 	jar.store(res);
+	console.log('cookies now', jar.header());
 	console.log(res.status);
 	const html = await res.text();
 	const csrf = decode(/name="_csrf" value="([^"]*)"/.exec(html)?.[1] ?? '');
