@@ -21,13 +21,10 @@ async function main(): Promise<void> {
 	const body = new URLSearchParams({ username: process.env['SKY_USER'] ?? '', password: process.env['SKY_PASS'] ?? '' });
 	const res = await fetch(LOGIN_URL, { method: 'POST', body, headers: { ...BROWSER_HEADERS, Referer: LOGIN_URL, Cookie: jar.header() }, redirect: 'manual' });
 	jar.store(res);
-	console.log('cookies now', jar.header());
 	console.log(res.status);
 	const html = await res.text();
 	const csrf = decode(/name="_csrf" value="([^"]*)"/.exec(html)?.[1] ?? '');
-	console.log('csrf', csrf);
 	if (!csrf) throw new Error('no csrf field on the login page');
-	for (const [k, v] of res.headers) console.log(k, v);
 	const next = res.headers.get('location');
 	if (next) console.log('next hop', next, (await fetch(next, { redirect: 'manual', headers: { Cookie: jar.header() } })).status);
 	const landing = await fetch('https://skyward.iscorp.com/PlanoISDTXSky/Home/StudentAccess/Home', { headers: { ...BROWSER_HEADERS, Cookie: jar.header() }, redirect: 'manual' });
