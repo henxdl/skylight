@@ -30,6 +30,8 @@ async function main(): Promise<void> {
 	for (const [k, v] of res.headers) console.log(k, v);
 	const next = res.headers.get('location');
 	if (next) console.log('next hop', next, (await fetch(next, { redirect: 'manual', headers: { Cookie: jar.header() } })).status);
+	const landing = await fetch('https://skyward.iscorp.com/PlanoISDTXSky/Home/StudentAccess/Home', { headers: { ...BROWSER_HEADERS, Cookie: jar.header() }, redirect: 'manual' });
+	console.log('landing', landing.status, landing.headers.get('location'));
 }
 
 main();
