@@ -19,14 +19,20 @@ const BROWSER_HEADERS = {
 	'X-Requested-With': 'XMLHttpRequest'
 };
 
+// single-use token, fetch it right before each post instead of reusing one
+async function freshCsrf(): Promise<string> {
+	const page = await fetch(LOGIN_URL, { headers: { ...BROWSER_HEADERS, Cookie: jar.header() } });
+	jar.store(page);
+	return decode(/name="_csrf" value="([^"]*)"/.exec(await page.text())?.[1] ?? '');
+}
+
 async function main(): Promise<void> {
 	const body = new URLSearchParams({ username: process.env['SKY_USER'] ?? '', password: process.env['SKY_PASS'] ?? '' });
 	const res = await fetch(LOGIN_URL, { method: 'POST', body, headers: { ...BROWSER_HEADERS, Referer: LOGIN_URL, Cookie: jar.header() }, redirect: 'manual' });
 	jar.store(res);
 	console.log('login response at', since());
 	console.log(res.status);
-	const html = await res.text();
-	const csrf = decode(/name="_csrf" value="([^"]*)"/.exec(html)?.[1] ?? '');
+	const csrf = await freshCsrf();
 	if (!csrf) throw new Error('no csrf field on the login page');
 	const next = res.headers.get('location');
 	if (next) console.log('next hop', next, (await fetch(next, { redirect: 'manual', headers: { Cookie: jar.header() } })).status);
