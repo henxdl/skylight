@@ -1,0 +1,217 @@
+import { CookieJar } from './cookie-jar.js';
+import { redactUrl } from '../../util/redact.js';
+import { SkywardError } from '../errors.js';
+
+// redirects are manual since fetch would eat the Location/Set-Cookie headers the chain runs on
+
+// chrome on windows, districts' wafs treat obviously-scripted clients differently
+const DEFAULT_USER_AGENT =
+	'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36';
+
+const DEFAULT_TIMEOUT_MS = 20_000;
+const DEFAULT_MAX_REDIRECTS = 10;
+
+// workers caps subrequests per invocation (50 free tier), so a runaway redirect loop fails loudly instead
+const DEFAULT_MAX_REQUESTS = 40;
+
+const MAX_BODY_BYTES = 8 * 1024 * 1024;
+
+export interface HttpTraceEvent {
+	step: string;
+	method: string;
+	url: string;
+	status: number;
+	location?: string;
+	setCookies: string[];
+	durationMs: number;
+	bodyBytes: number;
+}
+
+export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
+
+export interface HttpClientOptions {
+	fetch?: FetchLike;
+	jar?: CookieJar;
+	userAgent?: string;
+	timeoutMs?: number;
+	maxRedirects?: number;
+	maxRequests?: number;
+	onTrace?: (event: HttpTraceEvent) => void;
+}
+
+export interface HttpResponse {
+	status: number;
+	headers: Headers;
+	url: string;
+	location: string | undefined;
+	body: string;
+	redirected: boolean;
+	bytes?: Uint8Array;
+}
+
+export interface RequestOptions {
+	step: string;
+	headers?: Record<string, string>;
+	form?: Record<string, string>;
+	method?: string;
+	referer?: string;
+	origin?: string;
+}
+
+export class HttpClient {
+	readonly jar: CookieJar;
+	readonly #fetch: FetchLike;
+	readonly #userAgent: string;
+	readonly #timeoutMs: number;
+	readonly #maxRedirects: number;
+	readonly #maxRequests: number;
+	readonly #onTrace: ((event: HttpTraceEvent) => void) | undefined;
+	#requestCount = 0;
+	#total = 0;
+
+	constructor(options: HttpClientOptions = {}) {
+		this.jar = options.jar ?? new CookieJar();
+		// unbound fetch throws "Illegal invocation" in some runtimes, gotta bind it
+		this.#fetch = options.fetch ?? globalThis.fetch.bind(globalThis);
+		this.#userAgent = options.userAgent ?? DEFAULT_USER_AGENT;
+		this.#timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+		this.#maxRedirects = options.maxRedirects ?? DEFAULT_MAX_REDIRECTS;
+		this.#maxRequests = options.maxRequests ?? DEFAULT_MAX_REQUESTS;
+		this.#onTrace = options.onTrace;
+	}
+
+	get requestCount(): number {
+		return this.#requestCount;
+	}
+
+	get totalRequests(): number {
+		return this.#total;
+	}
+
+
+	async request(url: string | URL, options: RequestOptions): Promise<HttpResponse> {
+		this.#total++;
+		++this.#requestCount;
+
+		const target = new URL(url);
+		const method = options.method ?? (options.form ? 'POST' : 'GET');
+
+		const headers = new Headers({
+			'User-Agent': this.#userAgent,
+			Accept:
+				'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
+			'Accept-Language': 'en-US,en;q=0.9',
+			'Upgrade-Insecure-Requests': '1'
+		});
+
+		const cookieHdr = this.jar.headerFor(target);
+		if (cookieHdr) headers.set('Cookie', cookieHdr);
+		if (options.referer) headers.set('Referer', options.referer);
+		if (options.origin) headers.set('Origin', options.origin);
+
+		let body: string | undefined;
+		if (options.form) {
+			body = new URLSearchParams(options.form).toString();
+			// real jquery form posts always carry this exact charset param (docs/qmlativ-data-access.md)
+			headers.set('Content-Type', 'application/x-www-form-urlencoded; charset=UTF-8');
+		}
+
+		for (const [k, v] of Object.entries(options.headers ?? {})) headers.set(k, v);
+
+		const started = Date.now();
+		let res: Response;
+		try {
+			res = await this.#fetch(target.toString(), {
+				method,
+				headers,
+				...(body === undefined ? {} : { body }),
+				redirect: 'manual',
+				signal: AbortSignal.timeout(this.#timeoutMs)
+			});
+		} catch (cause) {
+			const timedOut = cause instanceof Error && cause.name === 'TimeoutError';
+			throw new SkywardError(
+				'transport',
+				timedOut
+					? `Timed out after ${this.#timeoutMs}ms at step "${options.step}" (${redactUrl(target)}).`
+					: `Network error at step "${options.step}" (${redactUrl(target)}).`,
+				{ cause }
+			);
+		}
+
+		this.jar.storeFromResponse(res, target);
+
+		let bytes: Uint8Array | undefined;
+		let text = '';
+		text = await readCappedText(res, options.step);
+		const locHdr = res.headers.get('location');
+		const location = locHdr ? new URL(locHdr, target).toString() : undefined;
+
+
+		return {
+			status: res.status,
+			headers: res.headers,
+			url: target.toString(),
+			location,
+			body: text,
+			redirected: location !== undefined && res.status >= 300 && res.status < 400,
+			...(bytes ? { bytes } : {})
+		};
+	}
+
+	// getting a 200 here nearly always means an expired session got swapped for a login page
+	async expectRedirect(url: string | URL, options: RequestOptions): Promise<string> {
+		const res = await this.request(url, options);
+		if (!res.location) {
+			throw new SkywardError(
+				'protocol',
+				`Expected a redirect at step "${options.step}" but got HTTP ${res.status} ` +
+					`from ${redactUrl(res.url)}.`,
+				{ status: res.status, step: options.step }
+			);
+		}
+		return res.location;
+	}
+
+	async follow(url: string | URL, options: RequestOptions): Promise<HttpResponse> {
+		let current: string | URL = url;
+		let opts = options;
+
+		for (let hop = 0; hop <= this.#maxRedirects; hop++) {
+			const res = await this.request(current, opts);
+			if (!res.redirected || !res.location) return res;
+			current = res.location;
+			// RFC 7231: a 303, or a 301/302 after a POST, continues as a GET with no body
+			opts = { step: `${options.step}:redirect${hop + 1}`, method: 'GET' };
+		}
+
+		throw new SkywardError(
+			'protocol',
+			`Exceeded ${this.#maxRedirects} redirects at step "${options.step}".`,
+			{ step: options.step }
+		);
+	}
+}
+
+function cookieNameOf(setCookie: string): string {
+	const eq = setCookie.indexOf('=');
+	return eq === -1 ? setCookie : setCookie.slice(0, eq);
+}
+
+async function readCappedText(res: Response, step: string): Promise<string> {
+	const declared = Number(res.headers.get('content-length') ?? '0');
+	if (declared > MAX_BODY_BYTES) {
+		throw new SkywardError(
+			'protocol',
+			`Response at step "${step}" is ${declared} bytes, over the ${MAX_BODY_BYTES} cap.`,
+			{ step }
+		);
+	}
+	const text = await res.text();
+	if (text.length > MAX_BODY_BYTES) {
+		throw new SkywardError('protocol', `Response at step "${step}" exceeded the size cap.`, {
+			step
+		});
+	}
+	return text;
+}
