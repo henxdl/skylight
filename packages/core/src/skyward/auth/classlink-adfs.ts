@@ -1,5 +1,5 @@
-const appUrl = (d: { skyward: { host: string; appPath: string } }, path = ''): string => `https://${d.skyward.host}${d.skyward.appPath}${path}`;
-const stsUrl = (d: { skyward: { host: string; stsPath: string } }, path = ''): string => `https://${d.skyward.host}${d.skyward.stsPath}${path}`;
+import type { DistrictConfig } from '../districts/types.js';
+import { appUrl, stsUrl } from '../districts/types.js';
 import { HttpClient } from '../http/client.js';
 import { CookieJar } from '../http/cookie-jar.js';
 import { parseHtml, requireFormAction, requireInputValue } from '../parse/dom.js';
@@ -13,13 +13,11 @@ export const isLockoutPage = (html: string): boolean => LOCKED_OUT.test(html);
 
 // classlink -> adfs -> classlink idp -> skyward skysts, ten http hops total
 export class ClassLinkAdfsProvider {
-	// hardcoded for the one district for now
-	readonly district = {
-		id: 'plano-isd-tx',
-		classlink: { tenantCode: 'plano', launchpadPath: '/pisd', idpModuleSelector: 'YW9adUh6V2NONEk9' },
-		adfs: { host: 'dirsync.pisd.edu', domainPrefix: 'ad.pisd.edu' },
-		skyward: { host: 'skyward.iscorp.com', appPath: '/PlanoISDTXSky', stsPath: '/PlanoISDTXSkySTS', sessionCookieName: 'SessionIDPlanoISDTXSky' }
-	};
+	readonly district: DistrictConfig;
+
+	constructor(district: DistrictConfig) {
+		this.district = district;
+	}
 
 	async authenticate(start: AuthStart, http: HttpClient): Promise<SkywardSession> {
 		// grabbed ahead of time, before the login page is even requested
