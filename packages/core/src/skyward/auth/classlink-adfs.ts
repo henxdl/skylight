@@ -64,7 +64,10 @@ export class ClassLinkAdfsProvider {
 		} catch {
 			return false;
 		}
-		return location.includes('StudentAccess');
+		const { appPath, stsPath } = this.district.skyward;
+		const underApp = target.pathname === appPath || target.pathname.startsWith(`${appPath}/`);
+		const underSts = target.pathname === stsPath || target.pathname.startsWith(`${stsPath}/`);
+		return underApp && !underSts;
 	}
 
 	async #login(credentials: SkywardCredentials, http: HttpClient): Promise<string> {
