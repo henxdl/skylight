@@ -1,0 +1,182 @@
+import { describe, expect, it } from 'vitest';
+import { ClassLinkAdfsProvider, isLockoutPage } from './classlink-adfs.js';
+import { HttpClient } from '../http/client.js';
+import { CookieJar } from '../http/cookie-jar.js';
+import { PLANO_ISD } from '../districts/plano.js';
+import { SkywardError } from '../errors.js';
+import type { Cookie } from '../http/cookie-jar.js';
+
+function fakeSkywardServer(options: { validPassword: string }) {
+	const html = (body: string) => new Response(body, { headers: { 'content-type': 'text/html' } });
+
+	const redirect = (location: string, setCookies: string[] = []) => {
+		const headers = new Headers({ location });
+		for (const c of setCookies) headers.append('set-cookie', c);
+		return new Response(null, { status: 302, headers });
+	};
+
+	const formPage = (_action: string, inputs: Record<string, string>) =>
+		html(Object.entries(inputs).map(([k, v]) => `<input name="${k}" value="${v}">`).join(''));
+
+	const ADFS_SAML_URL = 'https://dirsync.pisd.edu/adfs/ls/idpinitiatedsignon.aspx?SAMLRequest=req1';
+	const IDP_MODULE_URL = 'https://idp.classlink.com/sso/module/xyz';
+	const LPSSO_URL = 'https://idp.classlink.com/sso/lpssotoken/xyz';
+
+	const cookieOf = (headers: Headers, name: string): string | undefined => {
+		const raw = headers.get('cookie') ?? '';
+		const match = new RegExp(`(?:^|; )${name}=([^;]*)`).exec(raw);
+		return match?.[1];
+	};
+
+	const bodyParam = async (req: Request, name: string): Promise<string | undefined> => {
+		const params = new URLSearchParams(await req.clone().text());
+		return params.get(name) ?? undefined;
+	};
+
+	return async function fetch(input: string | URL, init: RequestInit = {}): Promise<Response> {
+		const req = new Request(input.toString(), init);
+		const url = new URL(req.url);
+		const key = `${req.method} ${url.origin}${url.pathname}`;
+
+		switch (key) {
+			case 'GET https://launchpad.classlink.com/pisd': {
+				return new Response('launchpad', {
+					headers: { 'set-cookie': 'clsession=live-session; Domain=classlink.com; path=/' }
+				});
+			}
+
+			case 'GET https://tenant-management-service.classlink.io/login/v3.0/authenticate': {
+				if (url.searchParams.get('loginWith') === 'saml') {
+					return redirect(ADFS_SAML_URL, ['MSISSamlRequest=req1; path=/']);
+				}
+				return new Response('not found', { status: 404 });
+			}
+
+			case 'GET https://dirsync.pisd.edu/adfs/ls/idpinitiatedsignon.aspx': {
+				if (cookieOf(req.headers, 'MSISAuth')) {
+					return formPage('https://tenant-management-service.classlink.io/login/v3.0/authenticate', {
+						SAMLResponse: 'assertion-adfs-to-classlink'
+					});
+				}
+				return formPage('/adfs/ls/idpinitiatedsignon.aspx?SAMLRequest=req1', {});
+			}
+
+			case 'POST https://dirsync.pisd.edu/adfs/ls/idpinitiatedsignon.aspx': {
+				const password = await bodyParam(req, 'Password');
+				const username = await bodyParam(req, 'UserName');
+				if (username === `${PLANO_ISD.adfs.domainPrefix}\\student` && password === options.validPassword) {
+					return new Response('signed in', {
+						headers: { 'set-cookie': 'MSISAuth=granted; path=/' }
+					});
+				}
+				return formPage('/adfs/ls/idpinitiatedsignon.aspx?SAMLRequest=req1', {});
+			}
+
+			case 'POST https://tenant-management-service.classlink.io/login/v3.0/authenticate': {
+				// classlink.io is a distinct origin from classlink.com, so no cookie header here
+				const assertion = await bodyParam(req, 'SAMLResponse');
+				if (assertion !== 'assertion-adfs-to-classlink') {
+					return new Response('bad assertion', { status: 400 });
+				}
+				return new Response('ok');
+			}
+
+			case 'GET https://idp.classlink.com/sso/select/YW9adUh6V2NONEk9': {
+				const clsession = cookieOf(req.headers, 'clsession');
+				if (clsession !== 'live-session') {
+					return redirect('https://launchpad.classlink.com/pisd');
+				}
+				return redirect(IDP_MODULE_URL);
+			}
+
+			case 'GET https://idp.classlink.com/sso/module/xyz':
+				return redirect(LPSSO_URL);
+
+			case 'GET https://idp.classlink.com/sso/lpssotoken/xyz':
+				return formPage(
+					'https://skyward.iscorp.com/PlanoISDTXSkySTS/SSOAuthentication/AuthenticateSAMLResponse',
+					{ SAMLResponse: 'assertion-classlink-to-skyward' }
+				);
+
+			case 'POST https://skyward.iscorp.com/PlanoISDTXSkySTS/SSOAuthentication/AuthenticateSAMLResponse': {
+				const assertion = await bodyParam(req, 'SAMLResponse');
+				if (assertion !== 'assertion-classlink-to-skyward') {
+					return new Response('bad assertion', { status: 400 });
+				}
+				return new Response(
+					`<form action="/PlanoISDTXSkySTS/SSOAuthentication/Finish" method="post">` +
+						`<input type="hidden" name="SAMLResponse" value="assertion-relay">` +
+						`</form>`,
+					{
+						headers: {
+							'content-type': 'text/html',
+							'set-cookie': 'PreventSameSiteRedirect=psr; path=/'
+						}
+					}
+				);
+			}
+
+			case 'POST https://skyward.iscorp.com/PlanoISDTXSkySTS/SSOAuthentication/Finish': {
+				const assertion = await bodyParam(req, 'SAMLResponse');
+				if (assertion !== 'assertion-relay') return new Response('bad relay', { status: 400 });
+				return redirect('https://skyward.iscorp.com/PlanoISDTXSky/Home/StudentAccess/Home', [
+					'SessionIDPlanoISDTXSky=granted; path=/',
+					'LoginHistoryIdentifier=hist; path=/'
+				]);
+			}
+
+			case 'GET https://skyward.iscorp.com/PlanoISDTXSky/Home/StudentAccess/Home': {
+				const session = cookieOf(req.headers, 'SessionIDPlanoISDTXSky');
+				if (session === 'granted') {
+					return redirect(
+						'https://skyward.iscorp.com/PlanoISDTXSky/Grading/StudentSection/StudentAccess'
+					);
+				}
+				return redirect(
+					'https://skyward.iscorp.com/PlanoISDTXSkySTS/Session/Signin?area=Home&controller=StudentAccess&action=Home'
+				);
+			}
+
+			default:
+				throw new Error(`fakeSkywardServer: unhandled request ${key}`);
+		}
+	};
+}
+
+describe('ClassLinkAdfsProvider', () => {
+	it('completes the full ten-hop chain from fresh credentials and lands a valid session', async () => {
+		const fetchImpl = fakeSkywardServer({ validPassword: 'correct-horse' });
+		const http = new HttpClient({ fetch: fetchImpl, jar: new CookieJar() });
+		const provider = new ClassLinkAdfsProvider(PLANO_ISD);
+
+		const session = await provider.authenticate(
+			{ from: 'credentials', credentials: { username: 'student', password: 'correct-horse' } },
+			http
+		);
+
+		expect(session.districtId).toBe(PLANO_ISD.id);
+		const names = session.cookies.map((c: Cookie) => c.name);
+		expect(names).toContain('SessionIDPlanoISDTXSky');
+		expect(names).toContain('clsession');
+	});
+
+
+
+
+
+});
+
+describe('isLockoutPage', () => {
+	it('recognises the adfs lockout message', () => {
+		expect(isLockoutPage('<span class="error">Your account has been locked out after too many failed sign-in attempts.</span>')).toBe(true);
+	});
+
+	it('leaves a plain bad-password page alone', () => {
+		expect(isLockoutPage('<span class="error">Incorrect user ID or password.</span>')).toBe(false);
+	});
+
+	it('gives a locked credentials error its own message, and a wrong password the usual one', () => {
+		expect(new SkywardError('credentials', 'locked', { locked: true }).userMessage).toMatch(/locked/);
+		expect(new SkywardError('credentials', 'nope').userMessage).not.toMatch(/locked/);
+	});
+});
