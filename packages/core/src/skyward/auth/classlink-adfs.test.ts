@@ -15,8 +15,12 @@ function fakeSkywardServer(options: { validPassword: string }) {
 		return new Response(null, { status: 302, headers });
 	};
 
-	const formPage = (_action: string, inputs: Record<string, string>) =>
-		html(Object.entries(inputs).map(([k, v]) => `<input name="${k}" value="${v}">`).join(''));
+	const formPage = (action: string, inputs: Record<string, string>) =>
+		html(
+			`<form action="${action}" method="post">${Object.entries(inputs)
+				.map(([k, v]) => `<input type="hidden" name="${k}" value="${v}">`)
+				.join('')}</form>`
+		);
 
 	const ADFS_SAML_URL = 'https://dirsync.pisd.edu/adfs/ls/idpinitiatedsignon.aspx?SAMLRequest=req1';
 	const IDP_MODULE_URL = 'https://idp.classlink.com/sso/module/xyz';
