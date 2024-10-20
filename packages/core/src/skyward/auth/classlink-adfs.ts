@@ -200,3 +200,13 @@ export class ClassLinkAdfsProvider {
 }
 
 
+export async function loginWithCredentials(
+	district: DistrictConfig,
+	credentials: SkywardCredentials,
+	httpOptions: ConstructorParameters<typeof HttpClient>[0] = {}
+): Promise<{ session: SkywardSession; http: HttpClient }> {
+	const http = new HttpClient({ jar: new CookieJar(), ...httpOptions });
+	const provider = new ClassLinkAdfsProvider(district);
+	const session = await provider.authenticate({ from: 'credentials', credentials }, http);
+	return { session, http };
+}
