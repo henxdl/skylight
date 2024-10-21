@@ -193,7 +193,11 @@ export class ClassLinkAdfsProvider {
 			establishedAt: Date.now()
 		};
 
-		if (!(await this.validate(session, http))) throw new SkywardError('protocol', 'validation failed');
+		if (!(await this.validate(session, http))) {
+			throw new SkywardError('protocol', 'Skyward issued a session cookie that does not validate.', {
+				step: 'sts:finalize-session'
+			});
+		}
 
 		return session;
 	}
