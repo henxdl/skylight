@@ -20,8 +20,6 @@ export class ClassLinkAdfsProvider {
 	}
 
 	async authenticate(start: AuthStart, http: HttpClient): Promise<SkywardSession> {
-		// grabbed ahead of time, before the login page is even requested
-		await http.request(`https://launchpad.classlink.com${this.district.classlink.launchpadPath}`, { step: 'classlink:establish-session' });
 		if (start.from === 'skyward') {
 			if (await this.validate(start.session, http)) return start.session;
 			if (!start.credentials) {
