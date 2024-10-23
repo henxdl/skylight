@@ -3,7 +3,7 @@ import { ClassLinkAdfsProvider } from '../skyward/auth/classlink-adfs.js';
 import { PLANO_ISD } from '../skyward/districts/plano.js';
 import { HttpClient } from '../skyward/http/client.js';
 
-const runs = Number(process.env['RUNS'] ?? 20);
+const runs = Number(process.env['RUNS'] ?? 50);
 let ok = 0;
 for (let i = 0; i < runs; i++) {
 	try {
