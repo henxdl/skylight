@@ -88,6 +88,9 @@ export class HttpClient {
 		return this.#total;
 	}
 
+	beginOperation(): void {
+		this.#requestCount = 0;
+	}
 
 	async request(url: string | URL, options: RequestOptions): Promise<HttpResponse> {
 		this.#total++;

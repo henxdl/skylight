@@ -20,6 +20,7 @@ export class ClassLinkAdfsProvider {
 	}
 
 	async authenticate(start: AuthStart, http: HttpClient): Promise<SkywardSession> {
+		http.beginOperation();
 		if (start.from === 'skyward') {
 			if (await this.validate(start.session, http)) return start.session;
 			if (!start.credentials) {
