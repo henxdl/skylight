@@ -69,18 +69,6 @@ export class HttpClient {
 	#requestCount = 0;
 	#total = 0;
 
-	// band-aid: retry a hop a few times with backoff
-	async requestWithRetry(url: string | URL, options: RequestOptions, tries = 3): Promise<HttpResponse> {
-		for (let i = 1; ; i++) {
-			try {
-				return await this.request(url, options);
-			} catch (e) {
-				if (i >= tries) throw e;
-				await new Promise((r) => setTimeout(r, 250 * 2 ** i));
-			}
-		}
-	}
-
 	constructor(options: HttpClientOptions = {}) {
 		this.jar = options.jar ?? new CookieJar();
 		// unbound fetch throws "Illegal invocation" in some runtimes, gotta bind it
