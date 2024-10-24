@@ -1,4 +1,38 @@
 node_modules/
 dist/
+build/
+.svelte-kit/
+.wrangler/
+coverage/
+*.tsbuildinfo
+
+# Secrets, never commit
 .env
 .env.*
+!.env.example
+*.pem
+.dev.vars
+
+# Raw captures may contain PII / live session tokens.
+# Only redacted fixtures under fixtures/redacted/ are committed.
+fixtures/raw/
+tools/capture/out/
+
+.DS_Store
+Thumbs.db
+
+# Fetched grade tables contain personal data
+tools/capture/*.html
+tools/capture/*.jsonl
+
+# Downloaded Skyward assets used only for reading
+tools/capture/*.bundle.js
+
+# Local dev database and generated dev secrets
+.data/
+apps/web/.data/
+
+# Production secrets generated for the Cloudflare deploy. Back up somewhere safe, never commit.
+.prod-secrets.local
+**/.prod-secrets.local
+
