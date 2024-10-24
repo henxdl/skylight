@@ -150,6 +150,16 @@ export class HttpClient {
 		const locHdr = res.headers.get('location');
 		const location = locHdr ? new URL(locHdr, target).toString() : undefined;
 
+		this.#onTrace?.({
+			step: options.step,
+			method,
+			url: redactUrl(target),
+			status: res.status,
+			...(location ? { location: redactUrl(location) } : {}),
+			setCookies: res.headers.getSetCookie().map(cookieNameOf),
+			durationMs: Date.now() - started,
+			bodyBytes: text.length
+		});
 
 		return {
 			status: res.status,
