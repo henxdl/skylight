@@ -15,6 +15,11 @@ const SECRET_NAMES = [
 	'RelayState',
 	'token',
 	'code',
+	'Password',
+	'UserName',
+	'login',
+	'password',
+	'username'
 ] as const;
 
 const SECRET_NAME_SET: ReadonlySet<string> = new Set<string>(
