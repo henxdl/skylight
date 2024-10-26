@@ -91,7 +91,6 @@ export class ClassLinkAdfsProvider {
 		});
 
 		const loginPage = await http.request(adfsSamlUrl, { step: 'adfs:get-login-form' });
-		await http.request(adfsSamlUrl, { step: 'adfs:warm-up' }); // leftover from the token band-aid
 		const loginDoc = parseHtml(loginPage.body);
 		const action = requireFormAction(loginDoc, {
 			step: 'adfs:get-login-form',
