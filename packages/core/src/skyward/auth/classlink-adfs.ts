@@ -39,15 +39,15 @@ export class ClassLinkAdfsProvider {
 				throw new SkywardError('protocol', 'from: "classlink" resume was given no clsession cookie.');
 			}
 			try {
-				return await this.#fromSession(http);
+				return await this.#fromClassLinkSession(http);
 			} catch (err) {
 				if (!start.credentials || !(err instanceof SkywardError) || err.kind !== 'expired') throw err;
 				return this.authenticate({ from: 'credentials', credentials: start.credentials }, http);
 			}
 		}
 
-		await this.#login(start.credentials, http);
-		return this.#fromSession(http);
+		await this.#loginViaAdfs(start.credentials, http);
+		return this.#fromClassLinkSession(http);
 	}
 
 	async validate(session: SkywardSession, http: HttpClient): Promise<boolean> {
@@ -56,11 +56,11 @@ export class ClassLinkAdfsProvider {
 			step: 'validate:home'
 		});
 		if (res.status !== 302 || !res.location) return false;
-		return this.#isApp(res.location);
+		return this.#redirectsIntoApp(res.location);
 	}
 
 	// the dead-session signin url also contains "StudentAccess", so match path prefix, not substring
-	#isApp(location: string): boolean {
+	#redirectsIntoApp(location: string): boolean {
 		let target: URL;
 		try {
 			target = new URL(location);
@@ -73,7 +73,7 @@ export class ClassLinkAdfsProvider {
 		return underApp && !underSts;
 	}
 
-	async #login(credentials: SkywardCredentials, http: HttpClient): Promise<string> {
+	async #loginViaAdfs(credentials: SkywardCredentials, http: HttpClient): Promise<string> {
 		await http.request(
 			`https://launchpad.classlink.com${this.district.classlink.launchpadPath}`,
 			{ step: 'classlink:establish-session' }
@@ -151,7 +151,7 @@ export class ClassLinkAdfsProvider {
 		return clsession;
 	}
 
-	async #fromSession(http: HttpClient): Promise<SkywardSession> {
+	async #fromClassLinkSession(http: HttpClient): Promise<SkywardSession> {
 		const moduleUrl = `https://idp.classlink.com/sso/select/${this.district.classlink.idpModuleSelector}`;
 
 		const lpssoPage = await http.follow(moduleUrl, { step: 'classlink-idp:select-module' });
