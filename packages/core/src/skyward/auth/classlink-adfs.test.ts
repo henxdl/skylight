@@ -177,7 +177,57 @@ describe('ClassLinkAdfsProvider', () => {
 		await expect(attempt).rejects.toMatchObject({ name: 'SkywardError', kind: 'credentials' });
 	});
 
+	it('resumes from a live clsession, skipping the ADFS hops entirely', async () => {
+		const fetchImpl = fakeSkywardServer({ validPassword: 'correct-horse' });
+		const http = new HttpClient({ fetch: fetchImpl, jar: new CookieJar() });
+		const provider = new ClassLinkAdfsProvider(PLANO_ISD);
 
+		const session = await provider.authenticate(
+			{
+				from: 'classlink',
+				cookies: [
+					{
+						name: 'clsession',
+						value: 'live-session',
+						domain: 'classlink.com',
+						path: '/',
+						hostOnly: false,
+						secure: true
+					}
+				]
+			},
+			http
+		);
+
+		expect(session.cookies.map((c: Cookie) => c.name)).toContain('SessionIDPlanoISDTXSky');
+		expect(http.requestCount).toBeLessThanOrEqual(6);
+	});
+
+	it('falls back to credentials when the resumed clsession has expired', async () => {
+		const fetchImpl = fakeSkywardServer({ validPassword: 'correct-horse' });
+		const http = new HttpClient({ fetch: fetchImpl, jar: new CookieJar() });
+		const provider = new ClassLinkAdfsProvider(PLANO_ISD);
+
+		const session = await provider.authenticate(
+			{
+				from: 'classlink',
+				cookies: [
+					{
+						name: 'clsession',
+						value: 'stale',
+						domain: 'classlink.com',
+						path: '/',
+						hostOnly: false,
+						secure: true
+					}
+				],
+				credentials: { username: 'student', password: 'correct-horse' }
+			},
+			http
+		);
+
+		expect(session.cookies.map((c: Cookie) => c.name)).toContain('SessionIDPlanoISDTXSky');
+	});
 
 	it('throws expired, not credentials, when a dead session is resumed with no fallback', async () => {
 		const fetchImpl = fakeSkywardServer({ validPassword: 'correct-horse' });
