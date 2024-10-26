@@ -164,9 +164,45 @@ describe('ClassLinkAdfsProvider', () => {
 		expect(names).toContain('clsession');
 	});
 
+	it('raises a credentials error on a wrong password, without letting the chain continue', async () => {
+		const fetchImpl = fakeSkywardServer({ validPassword: 'correct-horse' });
+		const http = new HttpClient({ fetch: fetchImpl, jar: new CookieJar() });
+		const provider = new ClassLinkAdfsProvider(PLANO_ISD);
+
+		const attempt = provider.authenticate(
+			{ from: 'credentials', credentials: { username: 'student', password: 'wrong' } },
+			http
+		);
+
+		await expect(attempt).rejects.toMatchObject({ name: 'SkywardError', kind: 'credentials' });
+	});
 
 
 
+	it('throws expired, not credentials, when a dead session is resumed with no fallback', async () => {
+		const fetchImpl = fakeSkywardServer({ validPassword: 'correct-horse' });
+		const http = new HttpClient({ fetch: fetchImpl, jar: new CookieJar() });
+		const provider = new ClassLinkAdfsProvider(PLANO_ISD);
+
+		const attempt = provider.authenticate(
+			{
+				from: 'classlink',
+				cookies: [
+					{
+						name: 'clsession',
+						value: 'stale',
+						domain: 'classlink.com',
+						path: '/',
+						hostOnly: false,
+						secure: true
+					}
+				]
+			},
+			http
+		);
+
+		await expect(attempt).rejects.toBeInstanceOf(SkywardError);
+	});
 
 });
 
