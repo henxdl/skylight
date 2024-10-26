@@ -48,6 +48,12 @@ importers:
         specifier: ^5.4.8
         version: 5.4.9(@types/node@20.16.14)
 
+  packages/adapter-node:
+    dependencies:
+      '@skylight/ports':
+        specifier: workspace:*
+        version: link:../ports
+
   packages/core:
     dependencies:
       '@skylight/ports':

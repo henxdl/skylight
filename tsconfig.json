@@ -1,4 +1,8 @@
 {
   "files": [],
-  "references": []
+  "references": [
+    { "path": "./packages/ports" },
+    { "path": "./packages/core" },
+    { "path": "./packages/adapter-node" }
+  ]
 }
