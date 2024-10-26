@@ -112,6 +112,7 @@ export class ClassLinkAdfsProvider {
 		if (!http.jar.get('MSISAuth')) {
 			const locked = isLockoutPage(submit.body);
 			// adfs re-renders the login form with an inline error instead of a distinct http status
+			throttle.refund(); // a wrong password is a hard failure, retrying it only burns the budget
 			throw new SkywardError('credentials', locked ? 'ADFS says the account is locked.' : 'ADFS rejected the username or password.', {
 				step: 'adfs:submit-credentials',
 				status: submit.status,
