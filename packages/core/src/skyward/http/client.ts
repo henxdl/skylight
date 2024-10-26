@@ -56,6 +56,8 @@ export interface RequestOptions {
 	method?: string;
 	referer?: string;
 	origin?: string;
+	// suppresses Upgrade-Insecure-Requests, which real browsers only send for top-level navigations
+	xhr?: boolean;
 }
 
 export class HttpClient {
@@ -104,7 +106,7 @@ export class HttpClient {
 			Accept:
 				'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
 			'Accept-Language': 'en-US,en;q=0.9',
-			'Upgrade-Insecure-Requests': '1'
+			...(options.xhr ? {} : { 'Upgrade-Insecure-Requests': '1' })
 		});
 
 		const cookieHdr = this.jar.headerFor(target);

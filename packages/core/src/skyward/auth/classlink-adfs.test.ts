@@ -254,6 +254,49 @@ describe('ClassLinkAdfsProvider', () => {
 		await expect(attempt).rejects.toBeInstanceOf(SkywardError);
 	});
 
+	it('validate() confirms a live session and rejects a dead one', async () => {
+		const fetchImpl = fakeSkywardServer({ validPassword: 'correct-horse' });
+		const http = new HttpClient({ fetch: fetchImpl, jar: new CookieJar() });
+		const provider = new ClassLinkAdfsProvider(PLANO_ISD);
+
+		const live = await provider.validate(
+			{
+				districtId: PLANO_ISD.id,
+				establishedAt: Date.now(),
+				cookies: [
+					{
+						name: 'SessionIDPlanoISDTXSky',
+						value: 'granted',
+						domain: 'skyward.iscorp.com',
+						path: '/',
+						hostOnly: true,
+						secure: true
+					}
+				]
+			},
+			http
+		);
+		expect(live).toBe(true);
+
+		const dead = await provider.validate(
+			{
+				districtId: PLANO_ISD.id,
+				establishedAt: Date.now(),
+				cookies: [
+					{
+						name: 'SessionIDPlanoISDTXSky',
+						value: 'expired',
+						domain: 'skyward.iscorp.com',
+						path: '/',
+						hostOnly: true,
+						secure: true
+					}
+				]
+			},
+			http
+		);
+		expect(dead).toBe(false);
+	});
 });
 
 describe('isLockoutPage', () => {
