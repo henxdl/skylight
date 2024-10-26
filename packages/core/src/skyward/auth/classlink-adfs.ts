@@ -149,11 +149,23 @@ export class ClassLinkAdfsProvider {
 		const lpssoPage = await http.follow(moduleUrl, { step: 'classlink-idp:select-module' });
 
 		const doc = parseHtml(lpssoPage.body);
-		const skywardSaml = requireInputValue(doc, 'SAMLResponse', {
-			step: 'classlink-idp:select-module',
-			what: 'the ClassLink-to-Skyward SAMLResponse',
-			html: lpssoPage.body
-		});
+		let skywardSaml: string;
+		try {
+			skywardSaml = requireInputValue(doc, 'SAMLResponse', {
+				step: 'classlink-idp:select-module',
+				what: 'the ClassLink-to-Skyward SAMLResponse',
+				html: lpssoPage.body
+			});
+		} catch (err) {
+			// dead clsession lands back on classlink's login page as a plain 200, so the
+			// absence of a SAMLResponse is the only reliable signal, not the hostname
+			if (err instanceof SkywardError && err.kind === 'parse') {
+				throw new SkywardError('expired', 'ClassLink session (clsession) is no longer valid.', {
+					step: 'classlink-idp:select-module'
+				});
+			}
+			throw err;
+		}
 
 		const stsRes1 = await http.request(
 			stsUrl(this.district, '/SSOAuthentication/AuthenticateSAMLResponse'),
