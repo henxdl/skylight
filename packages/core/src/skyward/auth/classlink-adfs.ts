@@ -109,7 +109,15 @@ export class ClassLinkAdfsProvider {
 			}
 		});
 
-		if (!http.jar.get('MSISAuth')) throw new SkywardError('protocol', 'Login did not produce a session.');
+		if (!http.jar.get('MSISAuth')) {
+			const locked = isLockoutPage(submit.body);
+			// adfs re-renders the login form with an inline error instead of a distinct http status
+			throw new SkywardError('credentials', locked ? 'ADFS says the account is locked.' : 'ADFS rejected the username or password.', {
+				step: 'adfs:submit-credentials',
+				status: submit.status,
+				...(locked ? { locked: true } : {})
+			});
+		}
 
 		const assertionPage = await http.request(adfsSamlUrl, { step: 'adfs:get-saml-response' });
 		const doc = parseHtml(assertionPage.body);
