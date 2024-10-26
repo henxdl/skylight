@@ -6,7 +6,7 @@ import { parseHtml, requireFormAction, requireInputValue } from '../parse/dom.js
 import { SkywardError } from '../errors.js';
 import { Throttle } from '../../dev/limiter.js';
 
-const throttle = new Throttle(5, 60_000);
+const throttle = new Throttle(8, 60_000);
 import type { AuthStart, SkywardCredentials, SkywardSession } from '../session.js';
 
 // adfs answers a locked account with its own inline message instead of the usual bad-password one

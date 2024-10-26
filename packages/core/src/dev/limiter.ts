@@ -7,6 +7,11 @@ export class Throttle {
 		private readonly windowMs: number
 	) {}
 
+	// a blip that never reached skyward shouldn't cost a slot
+	refund(): void {
+		this.#stamps.pop();
+	}
+
 	take(now = Date.now()): boolean {
 		this.#stamps = this.#stamps.filter((t) => now - t < this.windowMs);
 		if (this.#stamps.length >= this.max) return false;
