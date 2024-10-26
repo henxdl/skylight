@@ -1,3 +1,94 @@
+export type Tier = 1 | 2;
+
+export interface UserRecord {
+	id: string;
+	email: string;
+	skywardHash: string;
+	salt: string;
+	verifier: string;
+	iterations: number;
+	tier: Tier;
+	createdAt: number;
+}
+
+export interface KeyRecord {
+	userId: string;
+	wrapUser: string;
+	wrapSrv: string | null;
+}
+
+export interface SessionRecord {
+	id: string;
+	userId: string;
+	expiresAt: number;
+	revoked: boolean;
+}
+
+export type BlobKind = 'credential' | 'snapshot' | 'activity';
+
+export interface BlobRecord {
+	ciphertext: string;
+	updatedAt: number;
+}
+
+export class SkywardTakenError extends Error {
+	constructor() {
+		super('An account already exists for that Skyward login.');
+		this.name = 'SkywardTakenError';
+	}
+}
+
+export interface PushSubscriptionRecord {
+	endpoint: string;
+	p256dh: string;
+	auth: string;
+	createdAt: number;
+}
+
+export class EmailTakenError extends Error {
+	constructor() {
+		super('That email is already registered.');
+		this.name = 'EmailTakenError';
+	}
+}
+
+export interface AccountStore {
+	createUser(user: UserRecord, keys: KeyRecord): Promise<void>;
+	findUserByEmail(email: string): Promise<UserRecord | null>;
+	findUserBySkywardHash(hash: string): Promise<UserRecord | null>;
+	getUser(id: string): Promise<UserRecord | null>;
+	getKeys(userId: string): Promise<KeyRecord | null>;
+	updateAuth(userId: string, auth: Pick<UserRecord, 'salt' | 'verifier' | 'iterations'>, wrapUser: string): Promise<void>;
+	resetAccount(
+		userId: string,
+		auth: Pick<UserRecord, 'salt' | 'verifier' | 'iterations'>,
+		keys: KeyRecord,
+		blobs: readonly { kind: BlobKind; ciphertext: string | null }[],
+		now: number
+	): Promise<void>;
+	setTier(userId: string, tier: Tier, keys: KeyRecord): Promise<void>;
+	listUsersByTier(tier: Tier): Promise<UserRecord[]>;
+
+	putBlob(userId: string, kind: BlobKind, ciphertext: string, now: number): Promise<void>;
+	getBlob(userId: string, kind: BlobKind): Promise<BlobRecord | null>;
+	deleteBlob(userId: string, kind: BlobKind): Promise<void>;
+
+	addPushSubscription(userId: string, sub: PushSubscriptionRecord): Promise<void>;
+	listPushSubscriptions(userId: string): Promise<PushSubscriptionRecord[]>;
+	removePushSubscription(endpoint: string): Promise<void>;
+
+	getSettings(userId: string): Promise<Record<string, unknown>>;
+	putSettings(userId: string, settings: Record<string, unknown>): Promise<void>;
+
+	createSession(session: SessionRecord): Promise<void>;
+	getSession(id: string): Promise<SessionRecord | null>;
+	revokeSession(id: string): Promise<void>;
+	revokeUserSessions(userId: string): Promise<void>;
+
+	audit(userId: string | null, event: string, at: number): Promise<void>;
+
+	deleteUser(userId: string): Promise<void>;
+}
 
 export interface RateLimitResult {
 	allowed: boolean;
