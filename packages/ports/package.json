@@ -1,6 +1,9 @@
 {
   "name": "@skylight/ports",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "build": "tsc -b" }
 }
