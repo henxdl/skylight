@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@skylight/ports": "workspace:*",
     "css-select": "^5.1.0",
     "domhandler": "^5.0.3",
     "domutils": "^3.1.0",

@@ -4,9 +4,7 @@ import { HttpClient } from '../http/client.js';
 import { CookieJar } from '../http/cookie-jar.js';
 import { parseHtml, requireFormAction, requireInputValue } from '../parse/dom.js';
 import { SkywardError } from '../errors.js';
-import { Throttle } from '../../dev/limiter.js';
-
-const throttle = new Throttle(8, 60_000);
+import type { RateLimiter } from '@skylight/ports';
 import type { AuthStart, SkywardCredentials, SkywardSession } from '../session.js';
 
 // adfs answers a locked account with its own inline message instead of the usual bad-password one
@@ -17,13 +15,15 @@ export const isLockoutPage = (html: string): boolean => LOCKED_OUT.test(html);
 // classlink -> adfs -> classlink idp -> skyward skysts, ten http hops total
 export class ClassLinkAdfsProvider {
 	readonly district: DistrictConfig;
+	readonly #limiter: RateLimiter | undefined;
 
-	constructor(district: DistrictConfig) {
+	constructor(district: DistrictConfig, limiter?: RateLimiter) {
+		this.#limiter = limiter;
 		this.district = district;
 	}
 
 	async authenticate(start: AuthStart, http: HttpClient): Promise<SkywardSession> {
-		if (!throttle.take()) throw new SkywardError('rate-limited', 'Too many sign-in attempts, slow down.');
+		if (this.#limiter && !(await this.#limiter.hit('skyward:auth', 8, 60)).allowed) throw new SkywardError('rate-limited', 'Too many sign-in attempts, slow down.');
 		http.beginOperation();
 		if (start.from === 'skyward') {
 			if (await this.validate(start.session, http)) return start.session;
@@ -112,7 +112,6 @@ export class ClassLinkAdfsProvider {
 		if (!http.jar.get('MSISAuth')) {
 			const locked = isLockoutPage(submit.body);
 			// adfs re-renders the login form with an inline error instead of a distinct http status
-			throttle.refund(); // a wrong password is a hard failure, retrying it only burns the budget
 			throw new SkywardError('credentials', locked ? 'ADFS says the account is locked.' : 'ADFS rejected the username or password.', {
 				step: 'adfs:submit-credentials',
 				status: submit.status,
