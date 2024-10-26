@@ -4,6 +4,9 @@ import { HttpClient } from '../http/client.js';
 import { CookieJar } from '../http/cookie-jar.js';
 import { parseHtml, requireFormAction, requireInputValue } from '../parse/dom.js';
 import { SkywardError } from '../errors.js';
+import { Throttle } from '../../dev/limiter.js';
+
+const throttle = new Throttle(5, 60_000);
 import type { AuthStart, SkywardCredentials, SkywardSession } from '../session.js';
 
 // adfs answers a locked account with its own inline message instead of the usual bad-password one
@@ -20,6 +23,7 @@ export class ClassLinkAdfsProvider {
 	}
 
 	async authenticate(start: AuthStart, http: HttpClient): Promise<SkywardSession> {
+		if (!throttle.take()) throw new SkywardError('rate-limited', 'Too many sign-in attempts, slow down.');
 		http.beginOperation();
 		if (start.from === 'skyward') {
 			if (await this.validate(start.session, http)) return start.session;
