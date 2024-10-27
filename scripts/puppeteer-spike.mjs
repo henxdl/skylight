@@ -7,8 +7,7 @@ const cookies = JSON.parse(process.env.SKY_COOKIES ?? '[]');
 
 const browser = await puppeteer.launch();
 const page = await browser.newPage();
-await page.goto(BASE);
-await page.setCookie(...cookies);
+await page.setCookie(...cookies.map((c) => ({ ...c, url: BASE })));
 await page.goto(GRADES_URL);
 console.log(page.url());
 await browser.close();
