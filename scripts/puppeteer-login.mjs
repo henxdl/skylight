@@ -1,0 +1,15 @@
+// spike: drive the whole login in the browser, no cookie injection
+import puppeteer from 'puppeteer';
+
+const LAUNCHPAD = 'https://launchpad.classlink.com/pisd';
+const GRADES_URL = 'https://skyward.iscorp.com/PlanoISDTXSky/Grading/StudentSection/StudentAccess';
+
+const browser = await puppeteer.launch();
+const page = await browser.newPage();
+await page.goto(LAUNCHPAD);
+await page.type('input[name="username"]', process.env.SKY_USER ?? '');
+await page.type('input[name="password"]', process.env.SKY_PASS ?? '');
+await Promise.all([page.waitForNavigation(), page.click('button[type="submit"]')]);
+await page.goto(GRADES_URL);
+console.log(page.url());
+await browser.close();
