@@ -11,5 +11,5 @@ await page.type('input[name="username"]', process.env.SKY_USER ?? '');
 await page.type('input[name="password"]', process.env.SKY_PASS ?? '');
 await Promise.all([page.waitForNavigation(), page.click('button[type="submit"]')]);
 await page.goto(GRADES_URL);
-console.log(page.url());
+console.log(page.url(), (await page.content()).length);
 await browser.close();
