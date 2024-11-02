@@ -1,4 +1,4 @@
-// spike: drive the whole login in the browser, no cookie injection
+// shelved: drive the whole login in the browser, no cookie injection (flaky, see notes.md)
 import puppeteer from 'puppeteer';
 
 const LAUNCHPAD = 'https://launchpad.classlink.com/pisd';
