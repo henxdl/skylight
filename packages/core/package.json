@@ -1,13 +1,22 @@
 {
   "name": "@skylight/core",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "exports": {
+    ".": "./src/index.ts",
+    "./skyward": "./src/skyward/index.ts",
+    "./util": "./src/util/index.ts"
+  },
+  "scripts": {
+    "build": "tsc -b"
+  },
   "dependencies": {
     "@skylight/ports": "workspace:*",
     "css-select": "^5.1.0",
     "domhandler": "^5.0.3",
     "domutils": "^3.1.0",
-    "htmlparser2": "^9.1.0"
+    "htmlparser2": "^9.0.0"
   }
 }
