@@ -3,6 +3,7 @@
   "references": [
     { "path": "./packages/ports" },
     { "path": "./packages/core" },
-    { "path": "./packages/adapter-node" }
+    { "path": "./packages/adapter-node" },
+    { "path": "./tools/capture" }
   ]
 }
