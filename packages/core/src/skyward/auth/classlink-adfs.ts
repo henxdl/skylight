@@ -99,7 +99,7 @@ export class ClassLinkAdfsProvider implements AuthProvider {
 		const submit = await http.request(postUrl, {
 			step: 'adfs:submit-credentials',
 			form: {
-				Username: `${this.district.adfs.domainPrefix}\\${credentials.username}`,
+				UserName: `${this.district.adfs.domainPrefix}\\${credentials.username}`,
 				Password: credentials.password,
 				AuthMethod: 'FormsAuthentication'
 			}
