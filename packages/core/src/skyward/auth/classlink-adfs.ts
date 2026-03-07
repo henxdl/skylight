@@ -1,10 +1,10 @@
+import type { AuthProvider } from './provider.js';
 import type { DistrictConfig } from '../districts/types.js';
 import { appUrl, stsUrl } from '../districts/types.js';
 import { HttpClient } from '../http/client.js';
 import { CookieJar } from '../http/cookie-jar.js';
 import { parseHtml, requireFormAction, requireInputValue } from '../parse/dom.js';
 import { SkywardError } from '../errors.js';
-import type { RateLimiter } from '@skylight/ports';
 import type { AuthStart, SkywardCredentials, SkywardSession } from '../session.js';
 
 // adfs answers a locked account with its own inline message instead of the usual bad-password one
@@ -13,17 +13,14 @@ const LOCKED_OUT = /account (?:has been|is) locked|locked out|too many (?:failed
 export const isLockoutPage = (html: string): boolean => LOCKED_OUT.test(html);
 
 // classlink -> adfs -> classlink idp -> skyward skysts, ten http hops total
-export class ClassLinkAdfsProvider {
+export class ClassLinkAdfsProvider implements AuthProvider {
 	readonly district: DistrictConfig;
-	readonly #limiter: RateLimiter | undefined;
 
-	constructor(district: DistrictConfig, limiter?: RateLimiter) {
-		this.#limiter = limiter;
+	constructor(district: DistrictConfig) {
 		this.district = district;
 	}
 
 	async authenticate(start: AuthStart, http: HttpClient): Promise<SkywardSession> {
-		if (this.#limiter && !(await this.#limiter.hit('skyward:auth', 8, 60)).allowed) throw new SkywardError('rate-limited', 'Too many sign-in attempts, slow down.');
 		http.beginOperation();
 		if (start.from === 'skyward') {
 			if (await this.validate(start.session, http)) return start.session;
@@ -102,7 +99,7 @@ export class ClassLinkAdfsProvider {
 		const submit = await http.request(postUrl, {
 			step: 'adfs:submit-credentials',
 			form: {
-				UserName: `${this.district.adfs.domainPrefix}\\${credentials.username}`,
+				Username: `${this.district.adfs.domainPrefix}\\${credentials.username}`,
 				Password: credentials.password,
 				AuthMethod: 'FormsAuthentication'
 			}
@@ -225,6 +222,9 @@ export class ClassLinkAdfsProvider {
 	}
 }
 
+export function createClassLinkAdfsProvider(district: DistrictConfig): AuthProvider {
+	return new ClassLinkAdfsProvider(district);
+}
 
 export async function loginWithCredentials(
 	district: DistrictConfig,
