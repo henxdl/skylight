@@ -61,6 +61,7 @@ export class CookieJar {
 		const matches = [...this.#cookies.values()]
 			.filter((c) => {
 				if (c.expires && c.expires.getTime() <= now) return false;
+				if (c.secure && u.protocol !== 'https:') return false;
 				if (!domainMatches(u.hostname, c)) return false;
 				return pathMatches(u.pathname, c.path);
 			})
