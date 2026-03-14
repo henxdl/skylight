@@ -102,14 +102,23 @@ export function parseBucketAssignments(html: string): BucketCategory[] {
 		throw new SkywardError('parse', 'Assignments grid has no rows.', { step: 'parse:assignments' });
 	}
 
-	const categories: BucketCategory[] = [{ name: 'All', percent: null, earned: null, possible: null, assignments: [] }];
+	const categories: BucketCategory[] = [];
 	for (const row of rows) {
 		const tds = queryAll(row, ':scope > td').map((td) => text(td));
 		// [button column, description, due date, score, points, attempts]
 		const [, desc = '', due = '', score = '', points = '', attempts = ''] = tds;
 		const p = parsePoints(points);
 
-		if ((row.attribs.class ?? '').includes('segmentedBrowseParentRow')) continue;
+		if ((row.attribs.class ?? '').includes('segmentedBrowseParentRow')) {
+			categories.push({
+				name: desc,
+				percent: parseNumber(score),
+				earned: p.earned,
+				possible: p.possible,
+				assignments: []
+			});
+			continue;
+		}
 
 		const cur = categories[categories.length - 1];
 		if (!cur) continue;
