@@ -18,7 +18,7 @@ export function parseUsDate(s: string): string | null {
 
 export function parsePoints(s: string): { earned: number | null; possible: number | null } {
 	const [a, b] = s.split('/');
-	return { earned: (a ?? '').trim() as unknown as number, possible: (b ?? '').trim() as unknown as number };
+	return { earned: parseNumber(a ?? ''), possible: parseNumber(b ?? '') };
 }
 
 // data-foo-bar -> fooBar, the way jQuery's .data() keys them
