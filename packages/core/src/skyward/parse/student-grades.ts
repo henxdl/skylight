@@ -73,7 +73,7 @@ export function parseStudentGrades(html: string): StudentGradesTable {
 			const period = periods[i];
 			const raw = text(queryOne(cell, '.anchorText'));
 			const bucketId = attr(queryOne(cell, 'a[data-student-grade-bucket-id]'), 'data-student-grade-bucket-id');
-			if (!period || !bucketId) return;
+			if (!period || raw === '' || !bucketId) return;
 			grades[period] = {
 				raw,
 				percent: num(raw),
