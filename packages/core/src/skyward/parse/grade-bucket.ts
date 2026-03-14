@@ -1,0 +1,139 @@
+import { SkywardError } from '../errors.js';
+import { attr, parseHtml, queryAll, queryOne, text } from './dom.js';
+
+// parsers for the three fragments behind one grade cell: panel header, assignments grid, weights
+
+export function parseNumber(s: string): number | null {
+	const t = s.replace(/[%,\s]/g, '');
+	if (t === '') return null;
+	const n = Number(t);
+	return Number.isFinite(n) ? n : null;
+}
+
+export function parseUsDate(s: string): string | null {
+	const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s.trim());
+	if (!m) return null;
+	return `${m[3]}-${m[1]!.padStart(2, '0')}-${m[2]!.padStart(2, '0')}`;
+}
+
+export function parsePoints(s: string): { earned: number | null; possible: number | null } {
+	const [a, b] = s.split('/');
+	return { earned: (a ?? '').trim() as unknown as number, possible: (b ?? '').trim() as unknown as number };
+}
+
+// data-foo-bar -> fooBar, the way jQuery's .data() keys them
+const camel = (k: string): string => k.replace(/^data-/, '');
+
+export interface BucketHeader {
+	course: string;
+	teacher: string;
+	scheduleLabel: string;
+	term: string;
+	termStart: string | null;
+	termEnd: string | null;
+	gradeRaw: string;
+	percent: number | null;
+	calculationForm: Record<string, string> | null;
+}
+
+export function parseBucketHeader(html: string): BucketHeader {
+	const doc = parseHtml(html);
+	const ref = queryOne(doc, '.SegmentedAssignmentsReferenceInformation.white');
+	if (!ref) {
+		throw new SkywardError('parse', 'Grade bucket header not found.', { step: 'parse:bucket-header' });
+	}
+	const cells = queryAll(ref, '.SegmentedAssignmentsInformationCell');
+	const divs = (cell: (typeof cells)[number] | undefined) =>
+		cell ? queryAll(cell, ':scope > div').map((d) => text(d)) : [];
+
+	const [course = '', teacher = '', scheduleLabel = ''] = divs(cells[0]);
+	const [term = '', range = ''] = divs(cells[1]);
+	const [gradeRaw = '', pct = ''] = divs(cells[2]);
+	const [start, end] = range.split('-').map((d) => parseUsDate(d) ?? null);
+
+	const btn = queryOne(doc, 'a.referenceCalculationButton');
+	let calculationForm: Record<string, string> | null = null;
+	if (btn) {
+		calculationForm = {};
+		for (const [k, v] of Object.entries(btn.attribs)) if (k.startsWith('data-')) calculationForm[camel(k)] = v;
+	}
+
+	return {
+		course,
+		teacher,
+		scheduleLabel,
+		term,
+		termStart: start ?? null,
+		termEnd: end ?? null,
+		gradeRaw,
+		percent: parseNumber(pct),
+		calculationForm
+	};
+}
+
+export interface BucketAssignment {
+	name: string;
+	dueDate: string | null;
+	percent: number | null;
+	earned: number | null;
+	possible: number | null;
+	attempts: number | null;
+	assignmentId: string | null;
+	assignmentIdHash: string | null;
+	// shared icon for missing/dropped/No Count, only tells you the details are worth opening
+	flagged: boolean;
+	detailsForm: Record<string, string> | null;
+	// always false out of this parser, fetchGradeBucket fills it in after checking the popup
+	noCount: boolean;
+}
+
+export interface BucketCategory {
+	name: string;
+	percent: number | null;
+	earned: number | null;
+	possible: number | null;
+	assignments: BucketAssignment[];
+}
+
+export function parseBucketAssignments(html: string): BucketCategory[] {
+	const doc = parseHtml(html);
+	const rows = queryAll(doc, 'tr[id*="_unlockedRow"]');
+	if (rows.length === 0) {
+		throw new SkywardError('parse', 'Assignments grid has no rows.', { step: 'parse:assignments' });
+	}
+
+	const categories: BucketCategory[] = [{ name: 'All', percent: null, earned: null, possible: null, assignments: [] }];
+	for (const row of rows) {
+		const tds = queryAll(row, ':scope > td').map((td) => text(td));
+		// [button column, description, due date, score, points, attempts]
+		const [, desc = '', due = '', score = '', points = '', attempts = ''] = tds;
+		const p = parsePoints(points);
+
+		if ((row.attribs.class ?? '').includes('segmentedBrowseParentRow')) continue;
+
+		const cur = categories[categories.length - 1];
+		if (!cur) continue;
+		const link = queryOne(row, 'a[data-assignment-id]');
+		const first = queryAll(row, ':scope > td')[0];
+		const flagged = !!first && !!queryOne(first, '.assignmentRowRendererExclamationIcon');
+		let detailsForm: Record<string, string> | null = null;
+		if (link) {
+			detailsForm = {};
+			for (const [k, v] of Object.entries(link.attribs)) if (k.startsWith('data-')) detailsForm[camel(k)] = v;
+		}
+		cur.assignments.push({
+			name: desc,
+			dueDate: parseUsDate(due),
+			percent: parseNumber(score),
+			earned: p.earned,
+			possible: p.possible,
+			attempts: parseNumber(attempts),
+			assignmentId: attr(link, 'data-assignment-id') ?? null,
+			assignmentIdHash: attr(link, 'data-assignment-id-hash') ?? null,
+			flagged,
+			detailsForm,
+			noCount: false
+		});
+	}
+	return categories;
+}
