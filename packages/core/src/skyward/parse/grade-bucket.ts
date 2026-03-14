@@ -22,7 +22,7 @@ export function parsePoints(s: string): { earned: number | null; possible: numbe
 }
 
 // data-foo-bar -> fooBar, the way jQuery's .data() keys them
-const camel = (k: string): string => k.replace(/^data-/, '');
+const camel = (k: string): string => k.replace(/^data-/, '').replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());
 
 export interface BucketHeader {
 	course: string;
