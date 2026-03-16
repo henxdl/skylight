@@ -124,7 +124,7 @@ export function parseBucketAssignments(html: string): BucketCategory[] {
 		if (!cur) continue;
 		const link = queryOne(row, 'a[data-assignment-id]');
 		const first = queryAll(row, ':scope > td')[0];
-		const flagged = !!first && !!queryOne(first, '.assignmentRowRendererExclamationIcon');
+		const flagged = !!first && !!queryOne(first, '.assignmentRowRendererExclamationIcon, use[href="#svg-Exclamation"]');
 		let detailsForm: Record<string, string> | null = null;
 		if (link) {
 			detailsForm = {};
