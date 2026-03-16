@@ -1,0 +1,64 @@
+import type { DistrictConfig } from './districts/types.js';
+import { SkywardError } from './errors.js';
+import type { HttpClient } from './http/client.js';
+import { fetchBrowse, fetchPanel, findBrowseKeys, type ScreenPage } from './browse.js';
+import {
+	parseAssignmentDetails,
+	parseBucketAssignments,
+	parseBucketHeader,
+	parseCategoryWeights,
+	type BucketCategory,
+	type BucketHeader,
+	type CategoryWeight
+} from './parse/grade-bucket.js';
+import type { GradeCell } from './parse/student-grades.js';
+
+export interface GradeBucketDetail {
+	header: BucketHeader;
+	categories: BucketCategory[];
+	weights: CategoryWeight[] | null;
+	detailsComplete: boolean;
+}
+
+export async function fetchGradeBucket(
+	http: HttpClient,
+	district: DistrictConfig,
+	page: ScreenPage,
+	cell: GradeCell,
+	options: { skipWeights?: boolean; detailLookups?: number } = {}
+): Promise<GradeBucketDetail> {
+	const form = cell.postData;
+	if (!form?.module || !form.object || !form.screen || !form.primaryKey) {
+		throw new SkywardError('parse', 'Grade cell has no drill-down form.', { step: 'bucket:form' });
+	}
+
+	const panelHtml = await fetchPanel(
+		http,
+		district,
+		page,
+		`/${form.module}/${form.object}/${form.screen}/${form.primaryKey}`,
+		form,
+		{ renderType: 'contentOnly', renderInDetailsPanel: 'true', blah: String(Date.now()) }
+	);
+	const header = parseBucketHeader(panelHtml);
+
+	const key = findBrowseKeys(panelHtml).find((k) => k.includes('SegmentedGradeBucketAssignments'));
+	if (!key) throw new SkywardError('parse', 'Assignments grid not found in the grade panel.', { step: 'bucket:grid' });
+	const categories = parseBucketAssignments(await fetchBrowse(http, district, { ...page, html: panelHtml }, key));
+
+	const detailsComplete = true;
+
+	let weights: CategoryWeight[] | null = null;
+	const calc = header.calculationForm;
+	if (!options.skipWeights && calc?.screen && calc.studentGradeBucketId) {
+		const html = await fetchPanel(
+			http,
+			district,
+			page,
+			`/Gradebook/ProgressReport/${calc.screen}/${calc.studentGradeBucketId}`,
+			calc
+		);
+		weights = parseCategoryWeights(html);
+	}
+	return { header, categories, weights, detailsComplete };
+}
