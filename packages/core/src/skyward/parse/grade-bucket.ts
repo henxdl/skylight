@@ -146,3 +146,26 @@ export function parseBucketAssignments(html: string): BucketCategory[] {
 	}
 	return categories;
 }
+
+export interface AssignmentFlags {
+	noCount: boolean;
+	missing: boolean;
+	dropped: boolean;
+}
+
+// checked box is the only reliable signal here, the grid's icon is shared by all three flags
+export function parseAssignmentDetails(html: string): AssignmentFlags {
+	const doc = parseHtml(html);
+	const flags: AssignmentFlags = { noCount: false, missing: false, dropped: false };
+	for (const field of queryAll(doc, '.fieldWrapper')) {
+		// by class not type, skyward's markup runs two attributes together right before type
+		const box = queryOne(field, 'input.checkbox');
+		if (!box) continue;
+		const label = text(queryOne(field, 'label, .decorativeLabel')).trim().toLowerCase();
+		const on = box.attribs.checked !== undefined || box.attribs['data-original-value'] === 'true';
+		if (label === 'no count') flags.noCount = on;
+		else if (label === 'missing assignment') flags.missing = on;
+		else if (label === 'is dropped') flags.dropped = on;
+	}
+	return flags;
+}

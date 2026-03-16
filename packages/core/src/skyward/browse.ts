@@ -211,3 +211,42 @@ export async function fetchBrowse(
 	return parsed.html;
 }
 
+// skyward 302s panel requests for host normalisation, but follow() drops xhr headers on
+// redirect, so the hops are chased by hand here instead
+export async function fetchPanel(
+	http: HttpClient,
+	district: DistrictConfig,
+	page: ScreenPage,
+	path: string,
+	form: Record<string, string>,
+	query: Record<string, string> = {}
+): Promise<string> {
+	http.beginOperation();
+	const url = new URL(appUrl(district, path));
+	for (const [k, v] of Object.entries(query)) url.searchParams.set(k, v);
+	url.searchParams.set('w', page.w);
+	url.searchParams.set('p', page.p);
+
+	const headers = {
+		'X-CSRF-TOKEN': page.sessionGuidHash,
+		'X-Requested-With': 'XMLHttpRequest',
+		Accept: 'text/html, */*; q=0.01'
+	};
+	let res = await http.request(url, { step: `panel:${path}`, form, referer: page.url, xhr: true, headers });
+	for (let hops = 0; res.location && hops < 3; hops++) {
+		res = await http.request(res.location, { step: `panel:${path}:redirect`, referer: page.url, xhr: true, headers });
+	}
+	if (res.status === 403) {
+		throw new SkywardError('expired', 'Skyward rejected the request (session or page state changed).', {
+			step: `panel:${path}`,
+			status: 403
+		});
+	}
+	if (res.status !== 200) {
+		throw new SkywardError('protocol', `Panel ${path} returned HTTP ${res.status}.`, {
+			step: `panel:${path}`,
+			status: res.status
+		});
+	}
+	return res.body;
+}
