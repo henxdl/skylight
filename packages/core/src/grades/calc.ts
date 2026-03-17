@@ -64,7 +64,7 @@ export function computeTermGrade(
 			possible: s.possible,
 			percent: has ? (s.earned / s.possible) * 100 : null,
 			weight: w.weight,
-			adjustedWeight: has ? w.weight : null
+			adjustedWeight: has && totW > 0 ? (w.weight / totW) * 100 : null
 		};
 	});
 

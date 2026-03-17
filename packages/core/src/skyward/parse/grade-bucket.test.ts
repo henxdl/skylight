@@ -133,3 +133,15 @@ describe('parseAssignmentDetails', () => {
 	});
 });
 
+describe('parseCategoryWeights', () => {
+	it('maps columns by header label; blank adjusted values stay null', () => {
+		expect(parseCategoryWeights(WEIGHTS_HTML)).toEqual([
+			{ category: 'Major Grades', weightPercent: 60, adjustedWeight: 100, percentEarned: 90 },
+			{ category: 'Minor Grades', weightPercent: 40, adjustedWeight: null, percentEarned: null }
+		]);
+	});
+
+	it('fails loudly on the wrong table', () => {
+		expect(() => parseCategoryWeights('<table></table>')).toThrow(/weights table not found/);
+	});
+});

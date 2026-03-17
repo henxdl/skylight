@@ -169,3 +169,38 @@ export function parseAssignmentDetails(html: string): AssignmentFlags {
 	}
 	return flags;
 }
+
+export interface CategoryWeight {
+	category: string;
+	weightPercent: number | null;
+	adjustedWeight: number | null;
+	percentEarned: number | null;
+}
+
+const WEIGHT_COLUMNS: Record<string, keyof CategoryWeight> = {
+	'Category Description': 'category',
+	'Weight Percent': 'weightPercent',
+	'Adjusted Weight': 'adjustedWeight',
+	'Percent Earned': 'percentEarned'
+};
+
+export function parseCategoryWeights(html: string): CategoryWeight[] {
+	const doc = parseHtml(html);
+	const headers = queryAll(doc, '[id*="HeaderColumnText_"]:not([id*="_locked"])').map((e) => text(e));
+	if (!headers.includes('Category Description')) {
+		throw new SkywardError('parse', 'Category weights table not found.', { step: 'parse:weights' });
+	}
+	const out: CategoryWeight[] = [];
+	for (const row of queryAll(doc, 'tr[id*="_unlockedRow"]')) {
+		const tds = queryAll(row, ':scope > td').map((td) => text(td));
+		const rec: CategoryWeight = { category: '', weightPercent: null, adjustedWeight: null, percentEarned: null };
+		headers.forEach((h, i) => {
+			const key = WEIGHT_COLUMNS[h];
+			if (!key) return;
+			if (key === 'category') rec.category = tds[i] ?? '';
+			else rec[key] = parseNumber(tds[i] ?? '');
+		});
+		if (rec.category) out.push(rec);
+	}
+	return out;
+}
