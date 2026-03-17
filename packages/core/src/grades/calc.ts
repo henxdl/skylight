@@ -33,8 +33,8 @@ export function computeTermGrade(
 	items: readonly GradedItem[],
 	weights: readonly CategoryWeightInput[] | null
 ): TermResult {
-	const tbl: CategoryWeightInput[] = [...(weights ?? [])];
-	const single = false;
+	const tbl: CategoryWeightInput[] = weights?.length ? [...weights] : [{ category: 'All', weight: 100 }];
+	const single = !weights?.length;
 
 	const sums = new Map<string, { earned: number; possible: number }>();
 	for (const w of tbl) sums.set(norm(w.category), { earned: 0, possible: 0 });
