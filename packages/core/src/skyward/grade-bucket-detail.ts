@@ -46,7 +46,24 @@ export async function fetchGradeBucket(
 	if (!key) throw new SkywardError('parse', 'Assignments grid not found in the grade panel.', { step: 'bucket:grid' });
 	const categories = parseBucketAssignments(await fetchBrowse(http, district, { ...page, html: panelHtml }, key));
 
-	const detailsComplete = true;
+	// No Count, missing and dropped assignments share the same icon, so the popup has to be opened to tell them apart
+	let lookups = options.detailLookups ?? Infinity;
+	let detailsComplete = true;
+	for (const a of categories.flatMap((c) => c.assignments)) {
+		const f = a.detailsForm;
+		if (!a.flagged || !f?.module || !f.object || !f.screen || !f.assignmentId) continue;
+		if (lookups <= 0) {
+			// treated as No Count when the budget runs out; parseRev stays unstamped so it's re-read later
+			detailsComplete = false;
+			a.noCount = true;
+			continue;
+		}
+		lookups--;
+		const html = await fetchPanel(http, district, { ...page, html: panelHtml }, `/${f.module}/${f.object}/${f.screen}/${f.assignmentId}`, f, {
+			renderType: 'contentOnly'
+		});
+		a.noCount = parseAssignmentDetails(html).noCount;
+	}
 
 	let weights: CategoryWeight[] | null = null;
 	const calc = header.calculationForm;
