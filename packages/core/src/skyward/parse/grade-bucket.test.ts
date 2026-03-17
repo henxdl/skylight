@@ -80,5 +80,56 @@ describe('parseBucketAssignments', () => {
 	});
 });
 
+describe('flagged assignments', () => {
+	const rows = parseBucketAssignments(FLAGGED_ASSIGNMENTS_HTML)[0]!.assignments;
+	const by = (name: string) => rows.find((a) => a.name === name)!;
 
+	it('marks rows that carry Skyward\'s icon, whatever they mean', () => {
+		expect(rows.map((a) => [a.name, a.flagged])).toEqual([
+			['Biome Presentations', false],
+			['Test cover EC', true],
+			['Unit 1 Test', true],
+			['Unit 2 Test FRQ', false]
+		]);
+	});
+
+	it('never decides No Count from the icon alone', () => {
+		expect(rows.every((a) => a.noCount === false)).toBe(true);
+	});
+
+	it('keeps the form that opens the details popup', () => {
+		expect(by('Test cover EC').detailsForm).toMatchObject({
+			module: 'Gradebook',
+			object: 'Assignment',
+			screen: 'StudentAssignmentDetailsPopupStudentAccess',
+			assignmentId: '22',
+			studentGradeBucketId: '901'
+		});
+	});
+
+	it('leaves a blank No Count row ungraded, just like a pending one, so it never reaches the average', () => {
+		expect(by('Test cover EC')).toMatchObject({ earned: null, possible: null });
+		expect(by('Unit 2 Test FRQ')).toMatchObject({ earned: null, possible: null, flagged: false });
+	});
+});
+
+describe('parseAssignmentDetails', () => {
+	it('reads a checked No Count box', () => {
+		expect(parseAssignmentDetails(detailsPopup({ noCount: true }))).toEqual({ noCount: true, missing: false, dropped: false });
+	});
+
+	it('tells No Count apart from the other flags that share its icon', () => {
+		expect(parseAssignmentDetails(detailsPopup({ missing: true }))).toEqual({ noCount: false, missing: true, dropped: false });
+		expect(parseAssignmentDetails(detailsPopup({ dropped: true }))).toEqual({ noCount: false, missing: false, dropped: true });
+	});
+
+	it('is all false when nothing is ticked, or the popup is not what we expect', () => {
+		expect(parseAssignmentDetails(detailsPopup({}))).toEqual({ noCount: false, missing: false, dropped: false });
+		expect(parseAssignmentDetails('<div>Session expired</div>')).toEqual({ noCount: false, missing: false, dropped: false });
+	});
+
+	it('reads No Count even when another flag is also ticked on the same assignment', () => {
+		expect(parseAssignmentDetails(detailsPopup({ noCount: true, dropped: true }))).toEqual({ noCount: true, missing: false, dropped: true });
+	});
+});
 
