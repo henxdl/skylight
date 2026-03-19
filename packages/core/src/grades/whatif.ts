@@ -1,0 +1,24 @@
+import { computeTermGrade, type CategoryWeightInput, type GradedItem } from './calc.js';
+
+export interface WhatIf<T extends GradedItem = GradedItem> {
+	// earned: null marks the assignment ungraded
+	edits: Readonly<Record<string, { earned?: number | null; possible?: number | null }>>;
+	deleted: readonly string[];
+	added: readonly T[];
+}
+
+// scores below zero make no sense, so edits and hypotheticals stay at 0 or above
+const nonNeg = (n: number | null | undefined): number | null => (n == null ? null : Math.max(0, n));
+
+const clamped = <T extends GradedItem>(it: T): T => ({ ...it, earned: nonNeg(it.earned), possible: nonNeg(it.possible) });
+
+export function applyWhatIf<T extends GradedItem>(items: readonly T[], w: Partial<WhatIf<T>>): T[] {
+	const deleted = new Set<string>();
+	const out: T[] = [];
+	for (const it of items) {
+		if (deleted.has(it.id)) continue;
+		out.push(it);
+	}
+	return [...out, ...(w.added ?? []).map(clamped)];
+}
+
