@@ -13,7 +13,7 @@ const nonNeg = (n: number | null | undefined): number | null => (n == null ? nul
 const clamped = <T extends GradedItem>(it: T): T => ({ ...it, earned: nonNeg(it.earned), possible: nonNeg(it.possible) });
 
 export function applyWhatIf<T extends GradedItem>(items: readonly T[], w: Partial<WhatIf<T>>): T[] {
-	const deleted = new Set<string>();
+	const deleted = new Set(w.deleted ?? []);
 	const out: T[] = [];
 	for (const it of items) {
 		if (deleted.has(it.id)) continue;
