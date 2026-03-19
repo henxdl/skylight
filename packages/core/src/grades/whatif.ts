@@ -17,6 +17,8 @@ export function applyWhatIf<T extends GradedItem>(items: readonly T[], w: Partia
 	const out: T[] = [];
 	for (const it of items) {
 		if (deleted.has(it.id)) continue;
+		const e = w.edits?.[it.id];
+		if (e) Object.assign(it, 'earned' in e ? { earned: e.earned ?? null } : {}, 'possible' in e ? { possible: e.possible ?? null } : {});
 		out.push(it);
 	}
 	return [...out, ...(w.added ?? []).map(clamped)];
