@@ -31,3 +31,46 @@ export function applyWhatIf<T extends GradedItem>(items: readonly T[], w: Partia
 	return [...out, ...(w.added ?? []).map(clamped)];
 }
 
+export type NeededScore =
+	| { status: 'already-met'; earned: 0 }
+	| { status: 'reachable'; earned: number }
+	| { status: 'unreachable'; best: number | null };
+
+export interface NeededScoreQuery {
+	category: string;
+	possible: number;
+	target: number;
+	// defaults to possible, raise for extra credit
+	maxEarned?: number;
+}
+
+// bisects since term grade is non-decreasing in the new score, also handles a category with no grades yet
+export function neededScore(
+	items: readonly GradedItem[],
+	weights: readonly CategoryWeightInput[] | null,
+	q: NeededScoreQuery
+): NeededScore {
+	const at = (x: number): number | null =>
+		computeTermGrade(
+			[...items, { id: '__needed__', category: q.category, earned: x, possible: q.possible }],
+			weights
+		).percent;
+
+	const max = q.maxEarned ?? q.possible;
+	const atZero = at(0);
+	if (atZero !== null && atZero >= q.target) return { status: 'already-met', earned: 0 };
+
+	const atMax = at(max);
+	if (atMax === null || atMax < q.target) return { status: 'unreachable', best: atMax };
+
+	let lo = 0;
+	let hi = max;
+	for (let i = 0; i < 60; i++) {
+		const mid = (lo + hi) / 2;
+		if ((at(mid) ?? -Infinity) >= q.target) hi = mid;
+		else lo = mid;
+	}
+	let cents = Math.ceil(hi * 100 - 1e-9) / 100;
+	while ((at(cents) ?? -Infinity) < q.target && cents < max) cents = Math.round((cents + 0.01) * 100) / 100;
+	return { status: 'reachable', earned: Math.min(cents, max) };
+}
