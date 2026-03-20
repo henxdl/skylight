@@ -1,3 +1,4 @@
+// category-weighted grade calc, dropped categories renormalize to 100
 
 export interface GradedItem {
 	id: string;
@@ -73,6 +74,7 @@ export function computeTermGrade(
 	return { percent, categories, unweightedCategories: [...unweighted] };
 }
 
+// skyward displays term grades to two decimal places
 export const round = (n: number, dp = 2): number => {
 	const f = 10 ** dp;
 	return Math.round((n + Number.EPSILON) * f) / f;
