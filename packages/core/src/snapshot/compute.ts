@@ -8,7 +8,7 @@ const NINE_WEEKS = /^NW\d+$/;
 export function coursePeriodPercents(course: SnapshotCourse): Record<string, number | null> {
 	const nw: Record<string, number | null> = {};
 	for (const [id, p] of Object.entries(course.periods)) {
-		nw[id] = computeTermGrade(p.assignments, p.weights).percent;
+		if (NINE_WEEKS.test(id)) nw[id] = computeTermGrade(p.assignments, p.weights).percent;
 	}
 	return rollUpPeriods({ ...nw, ...examInputs(course.grid, PLANO_PERIOD_RULES) }, PLANO_PERIOD_RULES);
 }
