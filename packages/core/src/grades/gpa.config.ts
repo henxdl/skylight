@@ -57,12 +57,13 @@ const norm = (s: string) => s.trim().toUpperCase();
 
 export const PLANO_GPA_CONFIG: GpaConfig = {
 	scale: SCALE,
-	levelBonus: { regular: 0, ap: 1 },
+	levelBonus: { regular: 0, honors: 0.5, ap: 1 },
 	// 70 is the lowest passing grade, nothing below earns the level bonus
 	bonusMinBasePoints: 2.0,
 	classify(name, schoolYear) {
 		const n = norm(name);
 		if (/\bAP\b|\bAPGT\b|CAPSTONE|\bDC\b|DUAL CREDIT|\bIB\b|ONRAMPS/.test(n)) return 'ap';
+		if (/\bH\b|\bHON(?:ORS)?\b|\bGT\b|\bPAP\b|PRE-?AP/.test(n)) return 'honors';
 		return 'regular';
 	},
 	// cbe/eschools spelling in skyward is unconfirmed, hence the loose "online" match too
