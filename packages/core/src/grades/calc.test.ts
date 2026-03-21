@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { computeTermGrade, round, type GradedItem } from './calc.js';
+import { gradeHistory } from './history.js';
+import { PLANO_PERIOD_RULES, rollUpPeriods } from './periods.js';
 
 const g = (id: string, category: string, earned: number | null, possible: number | null): GradedItem => ({
 	id,
@@ -51,8 +53,75 @@ describe('computeTermGrade', () => {
 	});
 });
 
+describe('rollUpPeriods (Plano: S1=avg(NW1,NW2), S2=avg(NW3,NW4), FIN=avg(S1,S2))', () => {
+	it('mirrors a lone NW1 into S1 and FIN', () => {
+		const r = rollUpPeriods({ NW1: 88 }, PLANO_PERIOD_RULES);
+		expect(r).toMatchObject({ S1: 88, S2: null, FIN: 88 });
+	});
 
+	it('averages populated periods', () => {
+		const r = rollUpPeriods({ NW1: 90, NW2: 80, NW3: 70 }, PLANO_PERIOD_RULES);
+		expect(r).toMatchObject({ S1: 85, S2: 70, FIN: 77.5 });
+	});
 
+	it('is null when nothing feeds a period', () => {
+		expect(rollUpPeriods({}, PLANO_PERIOD_RULES).FIN).toBeNull();
+	});
+});
+
+describe('gradeHistory', () => {
+	const dated = (id: string, category: string, earned: number | null, possible: number | null, dueDate: string | null) => ({
+		...g(id, category, earned, possible),
+		dueDate
+	});
+
+	it('replays oldest-first, one point per date, ignoring ungraded and undated items', () => {
+		const pts = gradeHistory(
+			[
+				dated('c', 'Minor Grades', 50, 100, '2026-09-04'),
+				dated('a', 'Minor Grades', 100, 100, '2026-08-19'),
+				dated('b', 'Minor Grades', 100, 100, '2026-08-19'),
+				dated('x', 'Minor Grades', null, null, '2026-09-10'),
+				dated('y', 'Minor Grades', 0, 100, null)
+			],
+			WEIGHTS
+		);
+		expect(pts).toEqual([
+			{ date: '2026-08-19', percent: 100 },
+			{ date: '2026-09-04', percent: round((250 / 300) * 100, 10) }
+		].map((p) => ({ date: p.date, percent: expect.closeTo(p.percent, 6) })));
+	});
+
+	it('never lets a "No Count" item move a point on the timeline', () => {
+		const pts = gradeHistory(
+			[
+				{ ...dated('a', 'Minor Grades', 100, 100, '2026-08-19') },
+				{ ...dated('b', 'Minor Grades', 0, 100, '2026-09-04'), noCount: true }
+			],
+			WEIGHTS
+		);
+		expect(pts).toEqual([{ date: '2026-08-19', percent: 100 }]);
+	});
+});
+
+describe('rollUpPeriods with semester exams (80/20, inferred from Academic History)', () => {
+	it('blends an exam into its semester at 20%', () => {
+		const r = rollUpPeriods({ NW1: 90, NW2: 80, SE1: 100 }, PLANO_PERIOD_RULES);
+		expect(r.S1).toBeCloseTo(88);
+	});
+
+	it('flows an exam-adjusted semester into the final', () => {
+		const r = rollUpPeriods({ NW1: 90, NW2: 90, SE1: 100, NW3: 80, NW4: 80, SE2: 60 }, PLANO_PERIOD_RULES);
+		expect(r.S1).toBeCloseTo(92);
+		expect(r.S2).toBeCloseTo(76);
+		expect(r.FIN).toBeCloseTo(84);
+	});
+
+	it('ignores a missing exam, and an exam with no nine-weeks behind it', () => {
+		expect(rollUpPeriods({ NW1: 90, NW2: 80, SE1: null }, PLANO_PERIOD_RULES).S1).toBe(85);
+		expect(rollUpPeriods({ SE1: 100 }, PLANO_PERIOD_RULES).S1).toBeNull();
+	});
+});
 
 describe('No Count', () => {
 	it('leaves "No Count" assignments out of the grade entirely', () => {
