@@ -1,0 +1,77 @@
+export interface GpaConfig {
+	scale: ReadonlyArray<{ min: number; points: number }>;
+	levelBonus: Readonly<Record<string, number>>;
+	bonusMinBasePoints: number;
+	classify(courseName: string, schoolYear?: string): string;
+	excludedFromGpa(courseName: string): boolean;
+	excludedAtSchool(courseName: string, school: string): boolean;
+	countsForRank(courseName: string): boolean;
+	unweightedScope: 'all' | 'current-year';
+}
+
+// 97+ is 4.0, each tier below drops 0.2, except 70 drops 0.4 from the 71 tier
+const SCALE: GpaConfig['scale'] = [
+	{ min: 90, points: 4 },
+	{ min: 80, points: 3 },
+	{ min: 70, points: 2 },
+	{ min: 60, points: 1 },
+	{ min: 0, points: 0 }
+];
+
+// hand-picked rank exceptions the name-based rule misses, matched as a substring
+export const RANK_INCLUDE: readonly string[] = [];
+export const RANK_EXCLUDE: readonly string[] = [];
+
+// forced by hand since the name alone can't tell you the level (both ap-weighted, 5.0 at 100)
+export const LEVEL_OVERRIDES: Readonly<Record<string, string>> = {};
+
+// a course code can be reused for a different class later, so an override may be pinned to the school years it was checked for
+export const OVERRIDE_YEARS: Readonly<Record<string, readonly string[]>> = {};
+
+export function overrideApplies(
+	key: string,
+	schoolYear: string | undefined,
+	years: Readonly<Record<string, readonly string[]>> = OVERRIDE_YEARS
+): boolean {
+	const only = years[key];
+	return !only || !schoolYear || only.includes(schoolYear);
+}
+
+export const MS_HS_CREDIT: readonly RegExp[] = [];
+
+const MIDDLE_SCHOOL = /\bMIDDLE\b|\bJUNIOR HIGH\b|\bINTERMEDIATE\b|\bMS\b/;
+
+export const ENGLISH_SUBJECT = /\bENG(LISH)?\b|\bL\/A|LANGUAGE ARTS|LITERATURE|COMPOSITION|RHETORIC/;
+export const MATH_SUBJECT = /\bMATH\b|\bALG(EBRA)?\b|\bGEOM(ETRY)?\b|\bCALC(ULUS)?\b|PRECALC|\bTRIG|\bSTAT(ISTICS)?\b/;
+
+const CORE_SUBJECTS: readonly RegExp[] = [
+	ENGLISH_SUBJECT,
+	MATH_SUBJECT,
+	/\bBIO(LOGY)?\b|\bCHEM(ISTRY)?\b|\bPHYS(ICS)?\b|\bSCI\b|ENVIRONMENTAL SCIENCE|\bAQUATIC|ASTRONOMY|GEOLOGY|ANATOMY/,
+	/\bHIST(ORY)?\b|\bGEO(GRAPHY)?\b|GOVERNMENT|\bGOVT\b|ECONOMICS|\bECON\b/
+];
+
+const NOT_CORE = /ENGINEERING|COMPUTER SCIENCE|ROBOTICS|\bPE\b/;
+
+const norm = (s: string) => s.trim().toUpperCase();
+
+export const PLANO_GPA_CONFIG: GpaConfig = {
+	scale: SCALE,
+	levelBonus: { regular: 0 },
+	// 70 is the lowest passing grade, nothing below earns the level bonus
+	bonusMinBasePoints: 2.0,
+	classify(name, schoolYear) {
+		const n = norm(name);
+		return 'regular';
+	},
+	// cbe/eschools spelling in skyward is unconfirmed, hence the loose "online" match too
+	excludedFromGpa: (name) => /^ADVISORY\b|\bAIDE\b|ELEC INIT CRED/.test(norm(name)),
+	excludedAtSchool: () => false,
+	countsForRank(name) {
+		const n = norm(name);
+		if (RANK_EXCLUDE.some((x) => n.includes(norm(x)))) return false;
+		if (RANK_INCLUDE.some((x) => n.includes(norm(x)))) return true;
+		return !NOT_CORE.test(n) && CORE_SUBJECTS.some((re) => re.test(n));
+	},
+	unweightedScope: 'all'
+};
