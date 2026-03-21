@@ -65,7 +65,7 @@ export const PLANO_GPA_CONFIG: GpaConfig = {
 		// pre-ap is honors, check first since the hyphen makes "ap" look like a separate word
 		if (/PRE[- ]?AP|\bPAP\b/.test(n)) return 'honors';
 		if (/\bAP\b|\bAPGT\b|CAPSTONE|\bDC\b|DUAL CREDIT|\bIB\b|ONRAMPS/.test(n)) return 'ap';
-		if (/\bH\b|\bHON(?:ORS)?\b|\bGT\b|\bPAP\b|PRE-?AP/.test(n)) return 'honors';
+		if (/\bH\b|\bIH\b|\bHON(?:ORS)?\b|\bGT\b|\bPAP\b|PRE-?AP/.test(n)) return 'honors';
 		return 'regular';
 	},
 	// cbe/eschools spelling in skyward is unconfirmed, hence the loose "online" match too
