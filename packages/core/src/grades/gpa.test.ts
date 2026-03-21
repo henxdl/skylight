@@ -12,7 +12,7 @@ describe('level weighting: honors +0.5, AP +1.0, none for a failing grade', () =
 	it('classifies course names', () => {
 		const level = CFG.classify;
 		for (const n of ['AP CAPSTONE AP SEMINAR', 'HUM W HISTORY APGT', 'CALCULUS BC AP', 'DUAL CREDIT ENGLISH', 'BIOLOGY IB', 'CS DC']) expect(level(n)).toBe('ap');
-		for (const n of ['SPANISH 3 H', 'HUMANITIES ENG 1 GT', 'PHYSICS PAP', 'BIO 1 H', 'CHEM PRE-AP']) expect(level(n)).toBe('honors');
+		for (const n of ['SPANISH 3 H', 'HUMANITIES ENG 1 GT', 'PHYSICS PAP', 'BIO 1 H', 'CHEM PRE-AP', 'ENGLISH 2 IH', 'ALG 2 IH']) expect(level(n)).toBe('honors');
 		for (const n of ['CHOIR CONCERT 2', 'ALG 2 ELEC INIT CRED', 'MR 8 GEOM']) expect(level(n)).toBe('regular');
 	});
 
