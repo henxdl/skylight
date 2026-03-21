@@ -63,4 +63,41 @@ describe('applyWhatIf', () => {
 	});
 });
 
+describe('neededScore', () => {
+	it('finds the minimum score that reaches the target, to the cent', () => {
+		const r = neededScore(CALC, WEIGHTS, { category: 'Major Grades', possible: 100, target: 93 });
+		expect(r.status).toBe('reachable');
+		if (r.status !== 'reachable') return;
+		const at = (x: number) =>
+			computeTermGrade([...CALC, g('n', 'Major Grades', x, 100)], WEIGHTS).percent!;
+		expect(at(r.earned)).toBeGreaterThanOrEqual(93);
+		expect(at(r.earned - 0.01)).toBeLessThan(93);
+	});
+
+	it('handles a new category by renormalising weights (only minor graded so far)', () => {
+		const items = [g('a', 'Minor Grades', 100, 100)];
+		const r = neededScore(items, WEIGHTS, { category: 'Major Grades', possible: 100, target: 80 });
+		expect(r).toEqual({ status: 'reachable', earned: 66.67 });
+	});
+
+	it('reports when the target is already safe or impossible', () => {
+		expect(neededScore(CALC, WEIGHTS, { category: 'Major Grades', possible: 100, target: 50 })).toEqual({
+			status: 'already-met',
+			earned: 0
+		});
+		const r = neededScore(CALC, WEIGHTS, { category: 'Major Grades', possible: 100, target: 100 });
+		expect(r.status).toBe('unreachable');
+	});
+
+	it('lands on the exact score when the answer is a whole number of points', () => {
+		const items = [g('1', 'Major Grades', 80, 100)];
+		const r = neededScore(items, [{ category: 'Major Grades', weight: 100 }], { category: 'Major Grades', possible: 100, target: 85 });
+		expect(r).toEqual({ status: 'reachable', earned: 90 });
+	});
+
+	it('allows extra credit via maxEarned', () => {
+		const r = neededScore(CALC, WEIGHTS, { category: 'Major Grades', possible: 100, target: 100, maxEarned: 200 });
+		expect(r.status).toBe('reachable');
+	});
+});
 
