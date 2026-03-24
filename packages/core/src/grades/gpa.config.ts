@@ -19,7 +19,11 @@ const SCALE: GpaConfig['scale'] = [
 ];
 
 // hand-picked rank exceptions the name-based rule misses, matched as a substring
-export const RANK_INCLUDE: readonly string[] = [];
+export const RANK_INCLUDE: readonly string[] = [
+	'ENGINEERING SCIENCE',
+	'DIGITAL ELECTRONICS',
+	'AP COMPUTER SCIENCE A'
+];
 export const RANK_EXCLUDE: readonly string[] = [];
 
 // forced by hand since the name alone can't tell you the level (both ap-weighted, 5.0 at 100)
