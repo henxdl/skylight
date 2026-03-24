@@ -27,7 +27,10 @@ export const RANK_INCLUDE: readonly string[] = [
 export const RANK_EXCLUDE: readonly string[] = [];
 
 // forced by hand since the name alone can't tell you the level (both ap-weighted, 5.0 at 100)
-export const LEVEL_OVERRIDES: Readonly<Record<string, string>> = {};
+export const LEVEL_OVERRIDES: Readonly<Record<string, string>> = {
+	'ENGINEERING SCIENCE': 'ap',
+	'DIGITAL ELECTRONICS': 'ap'
+};
 
 // a course code can be reused for a different class later, so an override may be pinned to the school years it was checked for
 export const OVERRIDE_YEARS: Readonly<Record<string, readonly string[]>> = {};
@@ -66,6 +69,8 @@ export const PLANO_GPA_CONFIG: GpaConfig = {
 	bonusMinBasePoints: 2.0,
 	classify(name, schoolYear) {
 		const n = norm(name);
+		const forced = Object.entries(LEVEL_OVERRIDES).find(([key]) => n.includes(key) && overrideApplies(key, schoolYear))?.[1];
+		if (forced) return forced;
 		// pre-ap is honors, check first since the hyphen makes "ap" look like a separate word
 		if (/PRE[- ]?AP|\bPAP\b/.test(n)) return 'honors';
 		if (/\bAP\b|\bAPGT\b|CAPSTONE|\bDC\b|DUAL CREDIT|\bIB\b|ONRAMPS/.test(n)) return 'ap';
