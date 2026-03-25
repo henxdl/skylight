@@ -78,7 +78,7 @@ export const PLANO_GPA_CONFIG: GpaConfig = {
 		return 'regular';
 	},
 	// cbe/eschools spelling in skyward is unconfirmed, hence the loose "online" match too
-	excludedFromGpa: (name) => /^ADVISORY\b|\bAIDE\b|ELEC INIT CRED/.test(norm(name)),
+	excludedFromGpa: (name) => /^ADVISORY\b|\bAIDE\b|ELEC INIT CRED|\bCBE\b|E-?SCHOOL|\bONLINE\b/.test(norm(name)),
 	excludedAtSchool: () => false,
 	countsForRank(name) {
 		const n = norm(name);
