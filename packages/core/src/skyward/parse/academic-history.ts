@@ -34,7 +34,7 @@ export function parseAcademicHistory(html: string): AcademicHistory {
 	const terms: HistoryTerm[] = [];
 	for (const grid of grids) {
 		const heading = text(queryOne(grid, '.sectionHeader__text'));
-		const m = /^(\d{4})\s+(.*)$/.exec(heading);
+		const m = /^(\d{4}-\d{4})\s+(.*)$/.exec(heading);
 		if (!m) continue;
 
 		// header cells: class, length, then one per period
