@@ -1,5 +1,6 @@
 import type { DatedItem } from '../grades/history.js';
 import type { CategoryWeightInput } from '../grades/calc.js';
+import type { AcademicHistory } from '../skyward/parse/academic-history.js';
 
 // everything the ui needs as plain json; server builds this once per sync, browser does the rest locally
 export interface SnapshotAssignment extends DatedItem {
