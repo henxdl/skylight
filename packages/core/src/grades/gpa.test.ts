@@ -39,6 +39,12 @@ describe('which courses count', () => {
 		for (const n of ['CBE ALGEBRA 1', 'ESCHOOL ENGLISH 2', 'E-SCHOOL BIOLOGY', 'ONLINE US HISTORY']) expect(CFG.excludedFromGpa(n)).toBe(true);
 	});
 
+	it('counts middle-school courses only when they carry high-school credit', () => {
+		const ms = (n: string) => CFG.excludedAtSchool(n, 'Example Middle');
+		for (const n of ['SPANISH 1 H', 'FRENCH 1', 'MR 8 H GEOM', 'GT MATH 7 H ALG 1', 'GATEWAY TO TECHNOLOGY']) expect(ms(n), n).toBe(false);
+		for (const n of ['SCI 8 H', 'ENG L/A8H', 'US HIST 8 PC', 'CHOIR 7', 'PE 8']) expect(ms(n), n).toBe(true);
+		expect(CFG.excludedAtSchool('SCI 8 H', 'Example High')).toBe(false);
+	});
 
 	it('counts core classes for rank: English, math, science, history', () => {
 		const core = ['CALCULUS BC AP', 'PRECALCULUS AP', 'ALG 2 ELEC INIT CRED', 'MR 8 H GEOM', 'GT MATH 7 H ALG 1',
