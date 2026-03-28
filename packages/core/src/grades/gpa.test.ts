@@ -57,6 +57,47 @@ describe('which courses count', () => {
 const c = (name: string, percent: number | null, finished?: boolean, credit = 0.5): GpaCourse =>
 	({ name, percent, credit, ...(finished === undefined ? {} : { finished }) });
 
+describe('report: finished semesters vs including the one in progress', () => {
+	const prior = [c('BIO 1 H', 97), c('CHOIR CONCERT 1', 100)];
+	const current = [c('CALCULUS BC AP', 91, true), c('CALCULUS BC AP', 80, false)];
+
+	it('ranked covers only core classes; the finished value drops the in-progress semester', () => {
+		const r = computeGpaReport(current, prior);
+		expect(r.ranked.finished).toBeCloseTo((4.5 + 4.6) / 2);
+		expect(r.ranked.withCurrent).toBeCloseTo((4.5 + 4.6 + 4.0) / 3);
+	});
+
+	it('cumulative counts every course; finished vs with current', () => {
+		const r = computeGpaReport(current, prior);
+		expect(r.cumulative.finished).toBeCloseTo((4.5 + 4.0 + 4.6) / 3);
+		expect(r.cumulative.withCurrent).toBeCloseTo((4.5 + 4.0 + 4.6 + 4.0) / 4);
+	});
+
+	it('unweighted is cumulative over all years with no bonus', () => {
+		const r = computeGpaReport(current, prior);
+		expect(r.unweighted.finished).toBeCloseTo((4.0 + 4.0 + 3.6) / 3);
+		expect(r.unweighted.withCurrent).toBeCloseTo((4.0 + 4.0 + 3.6 + 3.0) / 4);
+	});
+
+	it('weights by credit, so a full-credit course counts double a semester', () => {
+		const r = computeGpaReport([c('ART', 100, true, 1), c('MUSIC', 80, true, 0.5)], []);
+		expect(r.cumulative.finished).toBeCloseTo((4.0 * 1 + 3.0 * 0.5) / 1.5);
+	});
+
+	it('skips excluded and ungraded courses, and is null with nothing to average', () => {
+		const r = computeGpaReport([c('ADVISORY 10', 100, true), c('OFFICE AIDE - L', 100, true), c('ART', null, true)], []);
+		expect(r).toEqual({
+			ranked: { finished: null, withCurrent: null },
+			cumulative: { finished: null, withCurrent: null },
+			unweighted: { finished: null, withCurrent: null }
+		});
+	});
+
+	it('a course with no finished flag counts as finished', () => {
+		const r = computeGpaReport([c('ART', 90)], []);
+		expect(r.cumulative.finished).toBeCloseTo(3.6);
+	});
+});
 
 describe('level overrides pinned to school years', () => {
 	const years = { 'DIGITAL ELECTRONICS': ['2025-2026'] };
