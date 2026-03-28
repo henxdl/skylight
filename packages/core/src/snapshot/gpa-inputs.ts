@@ -46,8 +46,7 @@ export function priorGpaCourses(history: AcademicHistory, currentYear: string | 
 			if (S1 != null || S2 != null) {
 				if (S1 != null) out.push({ ...base, percent: S1, credit: HALF });
 				if (S2 != null) out.push({ ...base, percent: S2, credit: HALF });
-			}
-			if (FIN != null) {
+			} else if (FIN != null) {
 				out.push({ ...base, percent: FIN, credit: 1 });
 			}
 		}
