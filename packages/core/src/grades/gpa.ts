@@ -63,7 +63,7 @@ export function computeGpaReport(
 	const weighted = (c: Counted) => weightedPoints(c.name, c.percent, config, c.schoolYear);
 	const base = (c: Counted) => basePoints(c.percent, config);
 
-	const all = [...current];
+	const all = [...prior, ...current];
 	const uwPool = config.unweightedScope === 'all' ? all : current;
 	const both = (pool: readonly GpaCourse[], points: (c: Counted) => number, include: (c: GpaCourse) => boolean): GpaValue => ({
 		finished: avg(pool, points, (c) => include(c) && isFinished(c)),
