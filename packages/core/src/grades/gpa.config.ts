@@ -52,6 +52,7 @@ export const MS_HS_CREDIT: readonly RegExp[] = [
 
 const MIDDLE_SCHOOL = /\bMIDDLE\b|\bJUNIOR HIGH\b|\bINTERMEDIATE\b|\bMS\b/;
 
+// exported separately since attendance's exemption rule only cares about these two plus ap-level
 export const ENGLISH_SUBJECT = /\bENG(LISH)?\b|\bL\/A|LANGUAGE ARTS|LITERATURE|COMPOSITION|RHETORIC/;
 export const MATH_SUBJECT = /\bMATH\b|\bALG(EBRA)?\b|\bGEOM(ETRY)?\b|\bCALC(ULUS)?\b|PRECALC|\bTRIG|\bSTAT(ISTICS)?\b/;
 
