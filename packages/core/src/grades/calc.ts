@@ -69,7 +69,10 @@ export function computeTermGrade(
 		};
 	});
 
-	const percent = categories.reduce((a, c) => a + (c.percent ?? 0) * ((c.adjustedWeight ?? 0) / 100), 0);
+	const percent =
+		withData.length === 0 || totW <= 0
+			? null
+			: categories.reduce((a, c) => a + (c.percent ?? 0) * ((c.adjustedWeight ?? 0) / 100), 0);
 
 	return { percent, categories, unweightedCategories: [...unweighted] };
 }

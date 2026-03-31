@@ -40,6 +40,10 @@ describe('computeTermGrade', () => {
 		expect(round(r.percent!)).toBe(round((91 / 102) * 100));
 	});
 
+	it('ignores ungraded assignments and returns null when nothing is graded', () => {
+		expect(computeTermGrade([g('1', 'Major Grades', null, null)], WEIGHTS).percent).toBeNull();
+		expect(computeTermGrade([], WEIGHTS).percent).toBeNull();
+	});
 
 	it('matches category names loosely (case/whitespace) but reports unknown ones', () => {
 		const r = computeTermGrade([g('1', ' major grades ', 80, 100), g('2', 'Homework', 5, 5)], WEIGHTS);
@@ -195,6 +199,23 @@ describe('No Count', () => {
 		expect(r.categories[0]).toMatchObject({ earned: 45, possible: 50 });
 	});
 
+	it('never divides by zero or produces NaN/Infinity when nothing in a period counts', () => {
+		const r = computeTermGrade(
+			[
+				{ id: '1', category: 'Major', earned: 50, possible: 100, noCount: true },
+				{ id: '2', category: 'Minor', earned: 20, possible: 100, noCount: true }
+			],
+			[{ category: 'Major', weight: 60 }, { category: 'Minor', weight: 40 }]
+		);
+		expect(r.percent).toBeNull();
+		expect(Number.isNaN(r.percent)).toBe(false);
+		for (const c of r.categories) {
+			expect(c.percent).toBeNull();
+			expect(c.adjustedWeight).toBeNull();
+			expect(Number.isFinite(c.earned)).toBe(true);
+			expect(Number.isFinite(c.possible)).toBe(true);
+		}
+	});
 });
 
 describe('round', () => {
