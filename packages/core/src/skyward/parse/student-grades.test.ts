@@ -69,4 +69,7 @@ describe('parseStudentGrades', () => {
 		expect(currentGrade(table, table.courses[1]!)?.period).toBe('NW1');
 	});
 
+	it('fails loudly on a page that is not the grades grid', () => {
+		expect(() => parseStudentGrades('<html><body>Please sign in</body></html>')).toThrow(/header row not found/);
+	});
 });
