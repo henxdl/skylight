@@ -31,3 +31,36 @@ export interface SnapshotCourse {
 	// only for nine-weeks that have grades
 	periods: Record<string, SnapshotPeriod>;
 }
+
+export interface SnapshotProfile {
+	firstName: string;
+	lastName: string;
+	photo: string | null;
+	// an old rev gets refetched next sync; absent on snapshots saved before this existed
+	photoRev?: number;
+}
+
+export interface Snapshot {
+	version: 3;
+	fetchedAt: string;
+	districtId: string;
+	gridPeriods: string[];
+	courses: SnapshotCourse[];
+	// null if skyward couldn't be read, grades never depend on these
+	attendance: AttendanceData | null;
+	schedule: Schedule | null;
+	academicHistory: AcademicHistory | null;
+	// set when the budget ran out before every grade was read; never diffed for changes
+	incomplete?: true;
+	profile?: SnapshotProfile;
+}
+
+export type SyncProgress =
+	| { stage: 'auth' }
+	| { stage: 'grid' }
+	| { stage: 'attendance' }
+	| { stage: 'schedule' }
+	| { stage: 'history' }
+	// client-side only: another run finishing a sync that didn't fit in one
+	| { stage: 'more'; run: number; of: number }
+	| { stage: 'course'; done: number; total: number; label: string };

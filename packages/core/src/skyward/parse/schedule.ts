@@ -1,0 +1,79 @@
+import { SkywardError } from '../errors.js';
+import { attr, parseHtml, queryAll, queryOne, text } from './dom.js';
+
+// not a data grid like the grade screens, whole year's matrix rendered straight into the page
+
+export interface ScheduleEntry {
+	day: string;
+	period: string;
+	course: string;
+	section: string;
+	teacher: string;
+	room: string;
+	term: string;
+	startDate: string | null;
+	endDate: string | null;
+	adjusted: boolean;
+}
+
+export interface Schedule {
+	days: string[];
+	periods: string[];
+	entries: ScheduleEntry[];
+}
+
+function isoDate(s: string | undefined): string | null {
+	const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec((s ?? '').trim());
+	return m ? `${m[3]}-${m[1]!.padStart(2, '0')}-${m[2]!.padStart(2, '0')}` : null;
+}
+
+export function parseSchedule(html: string): Schedule {
+	const doc = parseHtml(html);
+	const matrix = queryOne(doc, '#scheduleMatrix');
+	if (!matrix) {
+		throw new SkywardError('parse', 'Schedule matrix not found on the page.', { step: 'parse:schedule' });
+	}
+
+	const days: string[] = [];
+	const periods: string[] = [];
+	const entries: ScheduleEntry[] = [];
+
+	for (const column of queryAll(matrix, '.matrixColumnLegend')) {
+		const day = text(queryOne(column, '.legendHeader')).replace(/^Day:\s*/i, '');
+		days.push(day);
+		for (const row of queryAll(column, '.primaryMatrixCell')) {
+			const period = text(queryOne(row, '.displayPeriodCodeDiv'));
+			if (!periods.includes(period)) periods.push(period);
+			for (const card of queryAll(row, '.dataMatrixCell')) {
+				const cls = card.attribs.class ?? '';
+				const texts = queryAll(card, '.matrixCellText').map((t) => text(t));
+				const [course, section, teacher, room, term] = texts as [string, string, string, string, string];
+				entries.push({
+					day,
+					period,
+					course,
+					section,
+					teacher,
+					room,
+					term,
+					startDate: isoDate(attr(card, 'data-startdate')),
+					endDate: isoDate(attr(card, 'data-enddate')),
+					adjusted: /\badjusted\b/.test(cls)
+				});
+			}
+		}
+	}
+	return { days, periods, entries };
+}
+
+export function entriesOn(schedule: Schedule, day: string, isoDate: string): ScheduleEntry[] {
+	return schedule.entries
+		.filter((e) => e.day === day && (!e.startDate || e.startDate <= isoDate) && (!e.endDate || e.endDate >= isoDate))
+		.sort((a, b) => Number(a.period) - Number(b.period));
+}
+
+// weekday-labeled rotation (M T W R F, plano isd), weekends null; an A/B rotation district would need a calendar lookup instead
+export function weekdayRotationCode(isoDate: string): string | null {
+	const dow = new Date(isoDate).getDay();
+	return ['', 'M', 'T', 'W', 'R', 'F'][dow] || null;
+}
