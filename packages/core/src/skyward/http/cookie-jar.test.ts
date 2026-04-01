@@ -67,7 +67,10 @@ describe('CookieJar', () => {
 
 	it('honours Max-Age over Expires', () => {
 		const jar = new CookieJar();
-		jar.storeFromResponse(res([`a=1; path=/; expires=${new Date(Date.now() + 50).toUTCString()}; Max-Age=3600`]), 'https://x.test/');
+		jar.storeFromResponse(
+			res(['a=1; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=3600']),
+			'https://x.test/'
+		);
 		expect(jar.get('a')).toBe('1');
 	});
 
