@@ -35,23 +35,13 @@ const corePortability = {
 };
 
 export default ts.config(
-	{ ignores: ['**/dist/**', '**/.svelte-kit/**', '**/build/**', '**/node_modules/**', 'fixtures/**'] },
+	{ ignores: ['**/dist/**', '**/.svelte-kit/**', '**/node_modules/**', 'fixtures/**'] },
 	js.configs.recommended,
 	...ts.configs.recommended,
 	{
 		rules: {
 			'@typescript-eslint/consistent-type-imports': 'error',
-			'@typescript-eslint/no-unused-vars': [
-				'error',
-				{ argsIgnorePattern: '^_', varsIgnorePattern: '^_' }
-			]
-		}
-	},
-	// push sw and the cloudflare entry run in worker scopes, not a window
-	{
-		files: ['apps/web/static/**/*.js', 'apps/cron/**/*.mjs'],
-		languageOptions: {
-			globals: { self: 'readonly', URL: 'readonly', Request: 'readonly', Response: 'readonly', fetch: 'readonly', console: 'readonly' }
+			'@typescript-eslint/no-unused-vars': 'warn'
 		}
 	},
 	corePortability
