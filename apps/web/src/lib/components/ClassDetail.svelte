@@ -30,7 +30,11 @@
 	</table>
 	<ul>
 		{#each source?.assignments ?? [] as a (a.id)}
-			<li>{a.name}: {a.earned ?? '–'} / {a.possible ?? '–'}{#if a.noCount} (no count){/if}</li>
+			<li class:nocount={a.noCount}>{a.name}: {a.earned ?? '–'} / {a.possible ?? '–'}</li>
 		{/each}
 	</ul>
 {/if}
+
+<style>
+	.nocount { opacity: 0.5; }
+</style>
