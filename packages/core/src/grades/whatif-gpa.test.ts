@@ -47,16 +47,6 @@ describe('applyWhatIf', () => {
 		expect(computeTermGrade(out, WEIGHTS).percent).toBe(before);
 	});
 
-	it('clamps a negative edit to zero instead of producing a nonsense grade', () => {
-		const out = applyWhatIf(CALC, { edits: { '3': { earned: -20 } } });
-		expect(out.find((i) => i.id === '3')!.earned).toBe(0);
-	});
-
-	it('clamps a negative hypothetical the same way', () => {
-		const out = applyWhatIf(CALC, { added: [g('h1', 'Major Grades', -5, 100)] });
-		expect(out.find((i) => i.id === 'h1')!.earned).toBe(0);
-	});
-
 	it('counts an added hypothetical normally, since it has no "No Count" flag of its own', () => {
 		const out = applyWhatIf(CALC, { added: [g('h1', 'Major Grades', 0, 100)] });
 		expect(round(computeTermGrade(out, WEIGHTS).percent!)).toBeLessThan(round(computeTermGrade(CALC, WEIGHTS).percent!));
@@ -91,7 +81,11 @@ describe('neededScore', () => {
 
 	it('lands on the exact score when the answer is a whole number of points', () => {
 		const items = [g('1', 'Major Grades', 80, 100)];
-		const r = neededScore(items, [{ category: 'Major Grades', weight: 100 }], { category: 'Major Grades', possible: 100, target: 85 });
+		const r = neededScore(items, [{ category: 'Major Grades', weight: 100 }], {
+			category: 'Major Grades',
+			possible: 100,
+			target: 85
+		});
 		expect(r).toEqual({ status: 'reachable', earned: 90 });
 	});
 

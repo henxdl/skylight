@@ -1,40 +1,332 @@
 <script lang="ts">
+	// courseId is a prop, not read from page.params, so the sheet can stay open over any page
+	import Icon from '$lib/components/Icon.svelte';
 	import PeriodSelect from '$lib/components/PeriodSelect.svelte';
-	import { fmtPct, periodView } from '$lib/derive';
+	import { gradeColor, letter } from '$lib/color';
 	import { app } from '$lib/state.svelte';
+	import { coursePeriod, fmtDate, fmtPct, fmtPts, isNineWeeks, periodLabel, periodView, prettyCourse } from '$lib/derive';
+	import { neededScore, round, type SnapshotAssignment } from '@skylight/core';
 
-	let { courseId }: { courseId: string } = $props();
+	let { courseId, embedded = false }: { courseId: string; embedded?: boolean } = $props();
+
 	const course = $derived(app.snapshot?.courses.find((c) => c.id === courseId));
-	const source = $derived(course?.periods[app.period]);
-	const view = $derived(course ? periodView(course, app.period) : null);
+	const period = $derived(app.period);
+	const editable = $derived(isNineWeeks(period));
+	const source = $derived(course?.periods[period]);
+
+	const wi = $derived(course ? (app.whatIf[course.id]?.[period] ?? null) : null);
+	const view = $derived(course ? periodView(course, period, app.whatIf[course.id]) : null);
+	const base = $derived(course ? periodView(course, period, {}) : null);
+	const dirty = $derived(course ? app.hasWhatIf(course.id) : false);
+	const delta = $derived(view?.percent != null && base?.percent != null ? view.percent - base.percent : null);
+
+	type Row = { item: SnapshotAssignment; original: SnapshotAssignment | null; deleted: boolean; edited: boolean };
+	const rows = $derived.by<Row[]>(() => {
+		if (!source) return [];
+		const out: Row[] = source.assignments.map((orig) => {
+			const e = wi?.edits?.[orig.id];
+			return {
+				original: orig,
+				item: { ...orig, ...(e?.earned !== undefined ? { earned: e.earned } : {}), ...(e?.possible !== undefined ? { possible: e.possible } : {}) },
+				deleted: !!wi?.deleted?.includes(orig.id),
+				edited: !!e
+			};
+		});
+		for (const a of wi?.added ?? []) out.push({ item: a, original: null, deleted: false, edited: true });
+		return out;
+	});
+	const roItems = $derived(!editable && view ? view.items : []);
+
+	// semester has no weight table of its own, borrows the order from the nine-weeks under it
+	const wTable = $derived(source?.weights ?? Object.values(course?.periods ?? {}).find((p) => p.weights?.length)?.weights ?? []);
+	type Group<T> = { category: string; weight: number | null; percent: number | null; items: T[] };
+	function groupByCategory<T>(items: readonly T[], cat: (t: T) => string, due: (t: T) => string | null): Group<T>[] {
+		const weightOf = new Map(wTable.map((w) => [w.category, w.weight]));
+		const stats = new Map((view?.term?.categories ?? []).map((c) => [c.category, c]));
+		const buckets = new Map<string, T[]>();
+		for (const it of items) {
+			const list = buckets.get(cat(it));
+			if (list) list.push(it);
+			else buckets.set(cat(it), [it]);
+		}
+		// undated (hypothetical) items sort as newest so an added row lands at the top of its group
+		const newestFirst = (a: T, b: T) => (due(b) ?? '9999').localeCompare(due(a) ?? '9999');
+		return [...buckets]
+			.map(([category, list]) => ({
+				category,
+				weight: weightOf.get(category) ?? null,
+				percent: stats.get(category)?.percent ?? null,
+				items: [...list].sort(newestFirst)
+			}))
+			.sort((a, b) => (b.weight ?? -1) - (a.weight ?? -1) || a.category.localeCompare(b.category));
+	}
+	const rowGroups = $derived(groupByCategory(rows, (r) => r.item.category, (r) => r.item.dueDate));
+	const roGroups = $derived(groupByCategory(roItems, (a) => a.category, (a) => a.dueDate));
+	const plural = (n: number) => `${n} assignment${n === 1 ? '' : 's'}`;
+
+	function num(e: Event): number | null {
+		const v = (e.currentTarget as HTMLInputElement).value.trim();
+		if (v === '') return null;
+		const n = Number(v);
+	return Number.isFinite(n) ? n : null;
+	}
+	const pctOf = (a: SnapshotAssignment) => (a.earned != null && a.possible ? (a.earned / a.possible) * 100 : null);
+
+	const categories = $derived(source?.weights?.map((w) => w.category) ?? [...new Set(source?.assignments.map((a) => a.category) ?? [])]);
+	let newName = $state('Hypothetical');
+	let newCat = $state('');
+	let newEarned = $state<number | null>(null);
+	let newPossible = $state<number | null>(100);
+	const catValue = $derived(newCat);
+	function add() {
+		if (!course || newEarned == null || !newPossible || !catValue) return;
+		app.addHypothetical(course.id, period, { name: newName || 'Hypothetical', category: catValue, dueDate: null, earned: newEarned, possible: newPossible });
+		newEarned = null;
+	}
+
+	let target = $state(90);
+	let needCat = $state('');
+	let needPossible = $state(100);
+	const needCatValue = $derived(needCat);
+	$effect(() => {
+		if (!newCat) newCat = categories[0] ?? '';
+		if (!needCat) needCat = categories[0] ?? '';
+	});
+	const need = $derived(
+		view && editable && needCatValue && needPossible > 0
+			? neededScore(view.items, source?.weights ?? null, { category: needCatValue, possible: needPossible, target })
+			: null
+	);
+
+	const empty = $derived(!!view && view.percent == null && view.items.length === 0);
 </script>
 
+<svelte:head><title>{course ? prettyCourse(course.name) : 'Course'} · Skylight</title></svelte:head>
+
 {#if !course || !view}
-	<p>Course not found.</p>
+	<p class="muted">Course not found. <a class="link" href="/dashboard">Back to dashboard</a></p>
 {:else}
-	<h1>{course.name}</h1>
-	<PeriodSelect />
-	<p>{fmtPct(view.percent, 2)}</p>
-	<table>
-		<thead><tr><th>Category</th><th>Points</th><th>Grade</th><th>Counts</th></tr></thead>
-		<tbody>
-			{#each view.term?.categories ?? [] as c (c.category)}
-				<tr>
-					<td>{c.category}</td>
-					<td>{c.earned ?? '–'} / {c.possible ?? '–'}</td>
-					<td>{fmtPct(c.percent)}</td>
-					<td>{c.adjustedWeight ?? '–'}</td>
-				</tr>
-			{/each}
-		</tbody>
-	</table>
-	<ul>
-		{#each source?.assignments ?? [] as a (a.id)}
-			<li class:nocount={a.noCount}>{a.name}: {a.earned ?? '–'} / {a.possible ?? '–'}</li>
-		{/each}
-	</ul>
+	<header class:embedded>
+		<div class="identity">
+			{#if !embedded}<a class="back" href="/app"><Icon name="arrow" size={15} />Classes</a>{/if}
+			<div class="titlerow">
+				<i class="dot" style:background={gradeColor(view.percent)}></i>
+				<h1>
+					{prettyCourse(course.name)}
+				</h1>
+			</div>
+			<p class="muted sub">{[coursePeriod(app.snapshot!, course) ? `Period ${coursePeriod(app.snapshot!, course)}` : '', course.teacher.trim(), course.schedule].filter(Boolean).join(' · ')}</p>
+		</div>
+		<PeriodSelect />
+	</header>
+
+	{#if !empty}
+		<div class="top stagger">
+			<div class="card score">
+				<strong style:color={gradeColor(view.percent)}>{letter(view.percent)}</strong>
+				<span class="num grade" style:color={gradeColor(view.percent)}>
+					{fmtPct(view.percent, 2)}
+				</span>
+				{#if dirty && delta != null && Math.abs(delta) >= 0.005}
+					<span class="delta num" class:up={delta > 0}>{delta > 0 ? '+' : ''}{delta.toFixed(2)} vs. actual</span>
+				{/if}
+				<span class="faint small">{periodLabel(period)}</span>
+			</div>
+
+
+			<div class="card summary">
+				<h2>Summary</h2>
+				{#if view.term}
+					<table>
+						<thead><tr><th>Category</th><th class="r">Points</th><th class="r">Grade</th><th class="r">Counts</th></tr></thead>
+						<tbody>
+							{#each view.term.categories as c (c.category)}
+								<tr>
+									<td>{c.category}</td>
+									<td class="r num">{c.percent == null ? '–' : `${fmtPts(c.earned)} / ${fmtPts(c.possible)}`}</td>
+									<td class="r num">{fmtPct(c.percent)}</td>
+									<td class="r num">{c.adjustedWeight == null ? '–' : `${round(c.adjustedWeight, 1)}%`}</td>
+								</tr>
+							{/each}
+							<tr class="total"><td>Total</td><td></td><td class="r num">{fmtPct(view.percent, 2)}</td><td class="r num">100%</td></tr>
+						</tbody>
+					</table>
+					{#if view.term.unweightedCategories.length}
+						<p class="faint small">Not in the weight table, ignored: {view.term.unweightedCategories.join(', ')}</p>
+					{/if}
+				{:else}
+					<p class="muted">{periodLabel(period)} is the average of its nine-weeks grades.</p>
+				{/if}
+			</div>
+		</div>
+
+		<div class="card">
+			<div class="ahead">
+				<h2>Assignments</h2>
+				{#if dirty}<button class="btn" onclick={() => app.resetWhatIf(course.id)}><Icon name="reset" size={16} />Reset what-if</button>{/if}
+			</div>
+
+			{#if editable}
+				<p class="faint small hint">Edit any score to see how it would change your grade. Nothing here is sent to Skywrad or saved.</p>
+				<table>
+					<thead><tr><th>Assignment</th><th>Due</th><th class="r">Score</th><th class="r">%</th><th></th></tr></thead>
+					{#each rowGroups as g (g.category)}
+					<tbody class="group">
+						<tr class="grp">
+							<th scope="rowgroup" colspan="3">
+								<span class="gname">{g.category}</span>
+								<span class="gmeta faint">{[g.weight != null ? `${round(g.weight, 1)}% of grade` : '', plural(g.items.length)].filter(Boolean).join(' · ')}</span>
+							</th>
+							<td class="r num gpct" style:color={gradeColor(g.percent)}>{fmtPct(g.percent)}</td>
+							<td></td>
+						</tr>
+						{#each g.items as r (r.item.id)}
+							<tr class:deleted={r.deleted} class:edited={r.edited} class:nocount={r.item.noCount}>
+								<td>{r.item.name}{#if !r.original}<em class="tag">added</em>{/if}{#if r.item.noCount}<em class="tag" title="Your teacher marked this No Count, so it is not part of your grade.">no count</em>{/if}</td>
+								<td class="muted num">{fmtDate(r.item.dueDate)}</td>
+								<td class="r score-cell">
+									<input class="mini num" type="number" min="0" step="any" aria-label="Points earned" placeholder="–"
+										value={r.item.earned ?? ''} disabled={r.deleted || !r.original || r.item.noCount}
+										oninput={(e) => { if (r.original) app.editScore(course.id, period, r.item.id, 'earned', num(e)); }} />
+									<span class="faint">/</span>
+									<input class="mini num" type="number" min="0" step="any" aria-label="Points possible" placeholder="–"
+										value={r.item.possible ?? ''} disabled={r.deleted || !r.original || r.item.noCount}
+										oninput={(e) => { if (r.original) app.editScore(course.id, period, r.item.id, 'possible', num(e)); }} />
+								</td>
+								<td class="r num" style:color={gradeColor(pctOf(r.item))}>{fmtPct(pctOf(r.item))}</td>
+								<td class="r acts">
+									{#if r.original}
+										<button class="ico" title={r.deleted ? 'Restore' : 'Exclude from grade'} aria-label={r.deleted ? 'Restore' : 'Exclude from grade'} onclick={() => app.toggleDelete(course.id, period, r.item.id)}>
+											<Icon name={r.deleted ? 'plus' : 'x'} size={16} />
+										</button>
+										{#if r.edited}<button class="ico" title="Revert to actual" aria-label="Revert to actual" onclick={() => app.revertEdit(course.id, period, r.item.id)}><Icon name="reset" size={16} /></button>{/if}
+									{:else}
+										<button class="ico" title="Remove" aria-label="Remove" onclick={() => app.removeHypothetical(course.id, period, r.item.id)}><Icon name="x" size={16} /></button>
+									{/if}
+								</td>
+							</tr>
+						{/each}
+					</tbody>
+					{/each}
+				</table>
+				{#if rows.length === 0}<p class="muted">No assignments in this period.</p>{/if}
+			{:else}
+				<table>
+					<thead><tr><th>Assignment</th><th>Due</th><th class="r">Score</th><th class="r">%</th></tr></thead>
+					{#each roGroups as g (g.category)}
+					<tbody class="group">
+						<tr class="grp">
+							<th scope="rowgroup" colspan="3">
+								<span class="gname">{g.category}</span>
+								<span class="gmeta faint">{[g.weight != null ? `${round(g.weight, 1)}% of grade` : '', plural(g.items.length)].filter(Boolean).join(' · ')}</span>
+							</th>
+							<td class="r num gpct" style:color={gradeColor(g.percent)}>{fmtPct(g.percent)}</td>
+						</tr>
+						{#each g.items as a (a.id)}
+							<tr class:nocount={a.noCount}>
+								<td>{a.name}{#if a.noCount}<em class="tag" title="Your teacher marked this No Count, so it is not part of your grade.">no count</em>{/if}</td><td class="muted num">{fmtDate(a.dueDate)}</td>
+								<td class="r num">{fmtPts(a.earned)} / {fmtPts(a.possible)}</td>
+								<td class="r num" style:color={gradeColor(pctOf(a))}>{fmtPct(pctOf(a))}</td>
+							</tr>
+						{/each}
+					</tbody>
+					{/each}
+				</table>
+				<p class="faint small hint">Pick a nine-weeks period above to edit scores and run what-ifs.</p>
+			{/if}
+		</div>
+
+		{#if editable}
+			<div class="card tools">
+				<details class="tool">
+					<summary><h2>What do I need?</h2></summary>
+					<div class="row">
+					<label>Target %<input type="number" min="0" max="200" step="0.1" bind:value={target} /></label>
+						<label>On a new
+							<select bind:value={needCat}>{#each categories as c (c)}<option value={c}>{c}</option>{/each}</select>
+						</label>
+					<label>Out of<input type="number" min="1" step="1" bind:value={needPossible} /></label>
+					</div>
+					{#if need}
+						<p class="result">
+							{#if need.status === 'already-met'}
+								You'd stay at or above {target}% even with a zero.
+							{:else if need.status === 'reachable'}
+								You need at least <strong class="num">{need.earned} / {needPossible}</strong> ({((need.earned / needPossible) * 100).toFixed(1)}%).
+							{:else}
+								{target}% isn't reachable with a single {needPossible}-point {needCatValue} assignment.
+							{/if}
+						</p>
+					{/if}
+				</details>
+				<details class="tool">
+					<summary><h2>Add a hypothetical</h2></summary>
+					<div class="row">
+						<label>Name<input type="text" bind:value={newName} /></label>
+						<label>Category
+							<select bind:value={newCat}>{#each categories as c (c)}<option value={c}>{c}</option>{/each}</select>
+						</label>
+						<label>Score<input type="number" min="0" step="any" bind:value={newEarned} /></label>
+						<label>Out of<input type="number" min="1" step="any" bind:value={newPossible} /></label>
+						<button class="btn" onclick={add} disabled={newEarned == null || !newPossible}><Icon name="plus" size={16} />Add</button>
+					</div>
+				</details>
+			</div>
+		{/if}
+	{/if}
 {/if}
 
 <style>
-	.nocount { opacity: 0.5; }
+	header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
+	.identity { min-width: 0; }
+	.back { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 8px; color: var(--text-2); font-size: 0.82rem; }
+	.back :global(svg) { transform: rotate(180deg); }
+	.back:hover { color: var(--text); }
+	header.embedded { margin-bottom: 12px; }
+	.titlerow { display: flex; align-items: center; gap: 10px; }
+	h1 { min-width: 0; }
+	.sub { margin: 4px 0 0; font-size: 0.85rem; }
+	.link { text-decoration: underline; }
+	.small { font-size: 0.8rem; }
+	.top { display: grid; grid-template-columns: 220px minmax(0, 1fr) 380px; gap: 16px; margin-bottom: 16px; }
+	.score { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 200px; }
+	.score strong { font-size: 3rem; line-height: 1; }
+	.score .num.grade { font-size: 1.2rem; }
+	.delta { font-size: 0.8rem; color: var(--bad); }
+	.delta.up { color: var(--good); }
+	.chart { display: flex; align-items: center; }
+	.summary td, .summary th { padding: 7px 8px; }
+	.total td { font-weight: 600; }
+	.blank { text-align: center; padding: 40px 20px; }
+	.blank h2 { margin: 0 0 6px; font-size: 1.05rem; }
+	.blank p { margin: 0; }
+	.tools { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 28px; margin-top: 16px; align-items: start; }
+	.tool > summary { display: flex; align-items: center; justify-content: space-between; cursor: pointer; list-style: none; padding: 2px 0; }
+	.tool > summary::-webkit-details-marker { display: none; }
+	.tool > summary::after { content: "+"; color: var(--text-3); font-size: 1.2rem; line-height: 1; transition: transform 0.2s ease; }
+	.tool[open] > summary::after { transform: rotate(45deg); }
+	.tool > summary h2 { margin: 0; font-size: 0.95rem; color: var(--text-2); font-weight: 500; }
+	.tool[open] > summary { margin-bottom: 12px; }
+	.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+	.row label { display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; color: var(--text-2); flex: 1 1 110px; }
+	.result { margin: 12px 0 0; }
+	.ahead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+	.hint { margin: 4px 0 12px; }
+	.mini { width: 68px; padding: 5px 8px; text-align: right; }
+	.score-cell { white-space: nowrap; }
+	/* gap between category bands is a border in the card's own bg color since tbody can't take a margin */
+	.grp > * { background: var(--surface-2); padding: 9px 10px; border-top: 0; }
+	tbody.group + tbody.group .grp > * { border-top: 14px solid var(--surface); }
+	.grp th { font-size: var(--fs-base); color: var(--text); letter-spacing: var(--ls-md); }
+	.gname { font-weight: 600; }
+	.gmeta { font-weight: 400; font-size: var(--fs-sm); letter-spacing: var(--ls-sm); margin-left: 10px; }
+	.gpct { font-weight: 600; }
+	tr.edited td:first-child { box-shadow: inset 2px 0 0 var(--text-3); }
+	tr.nocount td:not(:first-child) { opacity: 0.5; }
+	tr.deleted td { opacity: 0.45; text-decoration: line-through; }
+	tr.deleted td.acts { text-decoration: none; opacity: 1; }
+	.acts { white-space: nowrap; }
+	.ico { background: none; border: 0; color: var(--text-3); cursor: pointer; padding: 4px; border-radius: 6px; }
+	.ico:hover { color: var(--text); background: var(--surface-2); }
+	.tag { font-style: normal; font-size: 0.7rem; margin-left: 8px; padding: 2px 7px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border); }
 </style>

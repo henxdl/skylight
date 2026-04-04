@@ -112,10 +112,13 @@ describe('level overrides pinned to school years', () => {
 		expect(overrideApplies('ENGINEERING SCIENCE', '2019-2020', years)).toBe(true);
 	});
 
-	it('applies a pinned override only in the years it was checked for, since a course code can be reused', () => {
-		expect(overrideApplies('DIGITAL ELECTRONICS', '2025-2026', years)).toBe(true);
-		expect(overrideApplies('DIGITAL ELECTRONICS', '2026-2027', years)).toBe(false);
-	});
+	it(
+		'applies a pinned override only in the years it was checked for, since a course code can be reused',
+		() => {
+			expect(overrideApplies('DIGITAL ELECTRONICS', '2025-2026', years)).toBe(true);
+			expect(overrideApplies('DIGITAL ELECTRONICS', '2026-2027', years)).toBe(false);
+		}
+	);
 
 	it('applies everywhere when the year is not known', () => {
 		expect(overrideApplies('DIGITAL ELECTRONICS', undefined, years)).toBe(true);
