@@ -104,9 +104,10 @@ export async function buildSnapshot(
 				continue;
 			}
 
-			const skipWeights = false;
+			// category weights rarely change, skip the request when we already have them
+			const skipWeights = !!known?.weights;
 
-			const detail = await fetchGradeBucket(http, district, page, cell);
+			const detail = await fetchGradeBucket(http, district, page, cell, { skipWeights });
 			const { items, weights } = bucketToEngine(detail);
 			const names = new Map<string, string>();
 			for (const cat of detail.categories)
@@ -120,7 +121,7 @@ export async function buildSnapshot(
 				termEnd: detail.header.termEnd,
 				skywardPercent: detail.header.percent,
 				assignments: items.map((it): SnapshotAssignment => ({ ...it, name: names.get(it.id) ?? it.id })),
-				weights,
+				weights: skipWeights ? known!.weights : weights,
 				// only stamped once every flagged assignment was checked, so a cut-short period is read again
 				...(detail.detailsComplete ? { parseRev: PARSE_REV } : {})
 			};

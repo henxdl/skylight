@@ -1,5 +1,9 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
+	import { app } from '$lib/state.svelte';
+
 	let { children } = $props();
+	onMount(() => app.load());
 </script>
 
 <nav>

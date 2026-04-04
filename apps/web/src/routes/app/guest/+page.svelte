@@ -1,11 +1,26 @@
 <script lang="ts">
-	let { form }: { form?: { error?: string; ok?: boolean; username?: string } | null } = $props();
+	import { goto } from '$app/navigation';
+	import { app } from '$lib/state.svelte';
+
+	let username = $state('');
+	let password = $state('');
+	let error = $state('');
+
+	async function submit(e: SubmitEvent) {
+		e.preventDefault();
+		error = '';
+		try {
+			await app.sync({ username, password });
+			await goto('/app');
+		} catch (err) {
+			error = err instanceof Error ? err.message : 'Sign in failed.';
+		}
+	}
 </script>
 
-<form method="POST">
-	<label>Username <input name="username" /></label>
-	<label>Password <input name="password" type="password" /></label>
+<form onsubmit={submit}>
+	<label>Username <input bind:value={username} /></label>
+	<label>Password <input type="password" bind:value={password} /></label>
 	<button>Sign in</button>
-	{#if form?.error}<p>{form.error}</p>{/if}
-	{#if form?.ok}<p>Signed in as {form.username}.</p>{/if}
+	{#if error}<p>{error}</p>{/if}
 </form>

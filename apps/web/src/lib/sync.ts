@@ -1,0 +1,71 @@
+import type { ChangeSet, Snapshot, SyncProgress } from '@skylight/core';
+
+export interface Credentials {
+	username: string;
+	password: string;
+}
+
+export interface SyncResult {
+	snapshot: Snapshot;
+	changes: ChangeSet | null;
+}
+
+export async function runSync(
+	source: Credentials | { useStored: true },
+	onProgress: (p: SyncProgress) => void = () => {}
+): Promise<SyncResult> {
+	const res = await fetch('/app/api/sync', {
+		method: 'POST',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify(source)
+	});
+	if (!res.ok || !res.body) throw new Error(`Request failed (HTTP ${res.status}).`);
+
+	const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+	let buf = '';
+	let result: SyncResult | null = null;
+	for (;;) {
+		const { value, done } = await reader.read();
+		if (done) break;
+		buf += value;
+		let nl: number;
+		while ((nl = buf.indexOf('\n')) >= 0) {
+			const line = buf.slice(0, nl);
+			buf = buf.slice(nl + 1);
+			if (!line.trim()) continue;
+			const msg = JSON.parse(line);
+			if (msg.type === 'progress') onProgress(msg as SyncProgress);
+			else if (msg.type === 'done') result = { snapshot: msg.snapshot as Snapshot, changes: (msg.changes as ChangeSet | null) ?? null };
+			else if (msg.type === 'error') throw new Error(msg.message);
+		}
+	}
+	if (!result) throw new Error('The sync ended without any data. Please try again.');
+	return result;
+}
+
+export function describeProgress(p: SyncProgress): string {
+	switch (p.stage) {
+		case 'auth': return 'Signing in to Skyward…';
+		case 'grid': return 'Loading your courses…';
+		case 'attendance': return 'Reading attendance…';
+		case 'schedule': return 'Reading your schedule…';
+		case 'history': return 'Reading academic history…';
+		case 'more': return `Loading the rest of your grades (part ${p.run} of ${p.of})…`;
+		default:
+			return p.total && p.done < p.total
+				? `Reading ${p.label.toLowerCase()} (${p.done + 1} of ${p.total})`
+				: 'Finishing up…';
+	}
+}
+
+export function progressFraction(p: SyncProgress): number {
+	switch (p.stage) {
+		case 'auth': return 0.06;
+		case 'grid': return 0.22;
+		case 'attendance': return 0.3;
+		case 'schedule': return 0.36;
+		case 'history': return 0.42;
+		case 'more': return 0.1;
+		default: return 0.42 + 0.55 * (p.total ? p.done / p.total : 1);
+	}
+}
