@@ -42,10 +42,10 @@ export async function readJson<T extends Record<string, unknown>>(event: Request
 export const str = (v: unknown, max = 256): string => (typeof v === 'string' && v.length <= max ? v : '');
 
 export function setSessionCookie(event: RequestEvent, value: string, maxAge: number): void {
-	event.cookies.set('skylight_session', value, { path: '/', maxAge });
+	event.cookies.set('skylight_session', value, { path: '/', httpOnly: true, secure: true, sameSite: 'lax', maxAge });
 }
 
 export function clearSessionCookie(event: RequestEvent): void {
-	event.cookies.delete('skylight_session', { path: '/' });
+	event.cookies.delete('skylight_session', { path: '/', httpOnly: true, secure: true, sameSite: 'lax' });
 }
 
