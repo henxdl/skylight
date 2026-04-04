@@ -47,8 +47,6 @@ export interface Snapshot {
 	gridPeriods: string[];
 	courses: SnapshotCourse[];
 	// null if skyward couldn't be read, grades never depend on these
-	attendance: AttendanceData | null;
-	schedule: Schedule | null;
 	academicHistory: AcademicHistory | null;
 	// set when the budget ran out before every grade was read; never diffed for changes
 	incomplete?: true;

@@ -69,7 +69,6 @@ const snap = (districtId: string, academicHistory: Snapshot['academicHistory'] =
 	districtId,
 	gridPeriods: [],
 	courses: [],
-	attendance: null,
 	schedule: null,
 	academicHistory
 });

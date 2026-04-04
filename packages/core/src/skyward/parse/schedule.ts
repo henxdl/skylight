@@ -66,6 +66,11 @@ export function parseSchedule(html: string): Schedule {
 	return { days, periods, entries };
 }
 
+// sections that ended before the given day, so a cached copy can't show a class that's gone
+export function pruneEnded(schedule: Schedule, isoDate: string): Schedule {
+	return { ...schedule, entries: schedule.entries.filter((e) => !e.endDate || e.endDate >= isoDate) };
+}
+
 export function entriesOn(schedule: Schedule, day: string, isoDate: string): ScheduleEntry[] {
 	return schedule.entries
 		.filter((e) => e.day === day && (!e.startDate || e.startDate <= isoDate) && (!e.endDate || e.endDate >= isoDate))

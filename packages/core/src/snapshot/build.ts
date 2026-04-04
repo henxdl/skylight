@@ -44,3 +44,100 @@ export function reusableHistory(previous: Snapshot | null, fresh: boolean): Snap
 export function photoNeedsFetch(previous: SnapshotProfile | undefined, fresh: boolean): boolean {
 	return !previous?.photo || !fresh || previous.photoRev !== PHOTO_REV;
 }
+
+export interface BuildOptions {
+	previous?: Snapshot | null;
+	// sign-in counts against this too
+	budget?: number;
+	now?: () => number;
+}
+
+// sequential: skyward binds page state to the session
+export async function buildSnapshot(
+	http: HttpClient,
+	district: DistrictConfig,
+	credentials: SkywardCredentials,
+	onProgress: (p: SyncProgress) => void = () => {},
+	options: BuildOptions = {}
+): Promise<Snapshot> {
+	const nowMs = (options.now ?? Date.now)();
+	const previous =
+		options.previous && options.previous.version === 3 && !districtChanged(options.previous, district.id)
+			? options.previous
+			: null;
+	const canReuse = previous ? isFresh(previous.fetchedAt, nowMs) : false;
+
+	onProgress({ stage: 'auth' });
+	await new ClassLinkAdfsProvider(district).authenticate({ from: 'credentials', credentials }, http);
+
+	onProgress({ stage: 'grid' });
+	const page = await loadScreen(http, district, '/Grading/StudentSection/StudentAccess');
+	const key = findBrowseKeys(page.html).find((k) => k.startsWith('StudentGrades-'));
+	if (!key) throw new Error('Gradebook grid not found on the Skyward page.');
+	const tbl = parseStudentGrades(await fetchBrowse(http, district, page, key));
+
+	const total = tbl.courses.length;
+	let missing = 0;
+	const courses: SnapshotCourse[] = [];
+	for (const [i, c] of tbl.courses.entries()) {
+		onProgress({ stage: 'course', done: i, total, label: c.name });
+		const before = previous?.courses.find((p) => p.id === c.studentSectionId);
+		const course: SnapshotCourse = {
+			id: c.studentSectionId,
+			code: c.courseCode,
+			name: c.name,
+			teacher: before?.teacher ?? '',
+			schedule: c.scheduleLabel,
+			missingAssignments: c.missingAssignments,
+			grid: Object.fromEntries(
+				Object.entries(c.grades).map(([p, cell]) => [p, { raw: cell.raw, percent: cell.percent }])
+			),
+			periods: {}
+		};
+
+		for (const period of tbl.periods.filter((p) => NINE_WEEKS.test(p) && c.grades[p])) {
+			const cell = c.grades[period]!;
+			const known: SnapshotPeriod | undefined = before?.periods[period];
+
+			if (known && periodReusable(known, before?.grid[period]?.raw, cell.raw, canReuse)) {
+				course.periods[period] = known;
+				continue;
+			}
+
+			const skipWeights = false;
+
+			const detail = await fetchGradeBucket(http, district, page, cell);
+			const { items, weights } = bucketToEngine(detail);
+			const names = new Map<string, string>();
+			for (const cat of detail.categories)
+				for (const a of cat.assignments)
+					names.set(a.assignmentId ?? `${cat.name}:${a.name}:${a.dueDate ?? ''}`, a.name);
+			course.teacher ||= detail.header.teacher;
+			course.periods[period] = {
+				period,
+				term: detail.header.term,
+				termStart: detail.header.termStart,
+				termEnd: detail.header.termEnd,
+				skywardPercent: detail.header.percent,
+				assignments: items.map((it): SnapshotAssignment => ({ ...it, name: names.get(it.id) ?? it.id })),
+				weights,
+				// only stamped once every flagged assignment was checked, so a cut-short period is read again
+				...(detail.detailsComplete ? { parseRev: PARSE_REV } : {})
+			};
+		}
+		courses.push(course);
+	}
+	onProgress({ stage: 'course', done: total, total, label: '' });
+
+	return {
+		version: 3,
+		fetchedAt: new Date(nowMs).toISOString(),
+		districtId: district.id,
+		gridPeriods: tbl.periods,
+		courses,
+		attendance: null,
+		schedule: previous?.schedule ? pruneEnded(previous.schedule, new Date(nowMs).toISOString().slice(0, 10)) : null,
+		academicHistory: reusableHistory(previous, canReuse),
+		...(missing > 0 ? { incomplete: true as const } : {})
+	};
+}
