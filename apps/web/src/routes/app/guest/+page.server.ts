@@ -15,6 +15,6 @@ export const actions: Actions = {
 			if (err instanceof SkywardError && err.kind === 'credentials') return fail(401, { error: 'Wrong username or password.' });
 			return fail(400, { error: 'Sign in failed.' });
 		}
-		return { ok: true };
+		return { ok: true, username };
 	}
 };
