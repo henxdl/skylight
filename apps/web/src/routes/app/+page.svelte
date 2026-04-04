@@ -6,6 +6,6 @@
 <h1>Courses</h1>
 <ul>
 	{#each app.snapshot?.courses ?? [] as c (c.id)}
-		<li>{c.name}: {courseGrade(c, app.period) ?? '–'}</li>
+		<li><a href="/app/courses/{c.id}">{c.name}</a>: {courseGrade(c, app.period) ?? '–'}</li>
 	{/each}
 </ul>
