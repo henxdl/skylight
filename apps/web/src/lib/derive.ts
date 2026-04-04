@@ -25,6 +25,17 @@ export interface PeriodView {
 const NINE_WEEKS = /^NW\d+$/;
 export const isNineWeeks = (p: string) => NINE_WEEKS.test(p);
 
+export function selectablePeriods(snap: Snapshot): string[] {
+	const withData = new Set(snap.courses.flatMap((c) => Object.keys(c.periods)));
+	const derived = PLANO_PERIOD_RULES.derived
+		.filter((d) => d.average.some((p) => withData.has(p) || derived_has(d.id, withData)))
+		.map((d) => d.id);
+	return [...snap.gridPeriods.filter((p) => withData.has(p)), ...derived];
+}
+function derived_has(id: string, withData: Set<string>): boolean {
+	const rule = PLANO_PERIOD_RULES.derived.find((d) => d.id === id);
+	return !!rule && rule.average.some((p) => withData.has(p) || derived_has(p, withData));
+}
 
 export function latestPeriod(snap: Snapshot): string {
 	const withData = snap.gridPeriods.filter((p) => snap.courses.some((c) => c.periods[p]));
@@ -39,7 +50,22 @@ export function periodView(course: SnapshotCourse, period: string, wi: CourseWha
 		const term = computeTermGrade(items, p.weights);
 		return { percent: term.percent, term, items, history: gradeHistory(items, p.weights) };
 	}
-	return { percent: null, term: null, items: [], history: [] };
+	const inputs: Record<string, number | null> = {};
+	const items: SnapshotAssignment[] = [];
+	for (const p of Object.keys(course.periods)) {
+		const v = periodView(course, p, wi);
+		inputs[p] = v.percent;
+		const rule = PLANO_PERIOD_RULES.derived.find((d) => d.id === period);
+		if (rule && flatten(rule.average).includes(p)) items.push(...v.items);
+	}
+	const percent = rollUpPeriods({ ...inputs, ...examInputs(course.grid, PLANO_PERIOD_RULES) }, PLANO_PERIOD_RULES)[period] ?? null;
+	return { percent, term: null, items, history: [] };
+}
+function flatten(ids: readonly string[]): string[] {
+	return ids.flatMap((id) => {
+		const r = PLANO_PERIOD_RULES.derived.find((d) => d.id === id);
+		return r ? flatten(r.average) : [id];
+	});
 }
 
 export function courseGrade(course: SnapshotCourse, period: string, wi?: CourseWhatIf): number | null {
