@@ -89,8 +89,8 @@
 	let needPossible = $state(100);
 	const needCatValue = $derived(needCat);
 	$effect(() => {
-		if (!newCat) newCat = categories[0] ?? '';
-		if (!needCat) needCat = categories[0] ?? '';
+		if (!categories.includes(newCat)) newCat = categories[0] ?? '';
+		if (!categories.includes(needCat)) needCat = categories[0] ?? '';
 	});
 	const need = $derived(
 		view && editable && needCatValue && needPossible > 0
