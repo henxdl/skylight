@@ -20,4 +20,9 @@
 	nav a { padding: 8px 10px; border-radius: 10px; color: var(--text-2); }
 	nav a:hover { background: var(--surface-2); color: var(--text); }
 	main { min-width: 0; }
+
+	@media (max-width: 760px) {
+		.shell { grid-template-columns: 1fr; padding: 12px; }
+		nav { flex-direction: row; overflow-x: auto; }
+	}
 </style>
