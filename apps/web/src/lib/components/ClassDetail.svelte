@@ -1,5 +1,6 @@
 <script lang="ts">
 	// courseId is a prop, not read from page.params, so the sheet can stay open over any page
+	import GradeChart from '$lib/components/GradeChart.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import PeriodSelect from '$lib/components/PeriodSelect.svelte';
 	import { gradeColor, letter } from '$lib/color';
@@ -133,6 +134,13 @@
 				<span class="faint small">{periodLabel(period)}</span>
 			</div>
 
+			<div class="card chart">
+				{#if view.history.length || base?.history.length}
+					<GradeChart points={view.history} baseline={dirty ? base?.history : null} />
+				{:else}
+					<p class="muted">{editable ? 'No graded assignments yet.' : 'Select a nine-weeks period to see the grade over time.'}</p>
+				{/if}
+			</div>
 
 			<div class="card summary">
 				<h2>Summary</h2>

@@ -1,0 +1,18 @@
+export function gradeColor(percent: number | null | undefined): string {
+	if (percent == null) return 'var(--text-3)';
+	const t = Math.max(0, Math.min(1, (percent - 60) / 40));
+	const hue = Math.round(t * 130);
+	return `hsl(${hue} var(--grade-s, 60%) var(--grade-l, 42%))`;
+}
+
+const LETTER_SCALE: ReadonlyArray<{ min: number; label: string }> = [
+	{ min: 90, label: 'A' },
+	{ min: 80, label: 'B' },
+	{ min: 70, label: 'C' }
+];
+
+export function letter(percent: number | null | undefined): string {
+	if (percent == null) return '–';
+	const p = Math.round(percent);
+	return LETTER_SCALE.find((t) => p >= t.min)?.label ?? 'F';
+}

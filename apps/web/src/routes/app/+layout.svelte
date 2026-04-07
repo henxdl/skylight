@@ -6,9 +6,18 @@
 	onMount(() => app.load());
 </script>
 
-<nav>
-	<a href="/app">Dashboard</a>
-	<a href="/app/guest">Sign in</a>
-</nav>
+<div class="shell">
+	<nav>
+		<a href="/app">Dashboard</a>
+		<a href="/app/settings">Settings</a>
+	</nav>
+	<main>{@render children()}</main>
+</div>
 
-{@render children()}
+<style>
+	.shell { display: grid; grid-template-columns: 200px 1fr; min-height: 100vh; gap: 16px; padding: 16px; }
+	nav { display: flex; flex-direction: column; gap: 6px; padding: 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); align-self: start; }
+	nav a { padding: 8px 10px; border-radius: 10px; color: var(--text-2); }
+	nav a:hover { background: var(--surface-2); color: var(--text); }
+	main { min-width: 0; }
+</style>

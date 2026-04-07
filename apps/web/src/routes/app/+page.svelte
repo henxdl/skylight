@@ -1,11 +1,24 @@
 <script lang="ts">
-	import { courseGrade } from '$lib/derive';
+	import { gradeColor } from '$lib/color';
+	import { courseGrade, fmtPct } from '$lib/derive';
 	import { app } from '$lib/state.svelte';
 </script>
 
-<h1>Courses</h1>
-<ul>
+<svelte:head><title>Dashboard · Skylight</title></svelte:head>
+
+<h1>Grades</h1>
+<div class="card list">
 	{#each app.snapshot?.courses ?? [] as c (c.id)}
-		<li><a href="/app/courses/{c.id}">{c.name}</a>: {courseGrade(c, app.period) ?? '–'}</li>
+		{@const g = courseGrade(c, app.period)}
+		<a class="row" href="/app/courses/{c.id}">
+			<span>{c.name}</span>
+			<b class="num" style:color={gradeColor(g)}>{fmtPct(g)}</b>
+		</a>
 	{/each}
-</ul>
+</div>
+
+<style>
+	.list { display: flex; flex-direction: column; margin-top: 12px; }
+	.row { display: flex; justify-content: space-between; padding: 10px 4px; border-top: 1px solid var(--border); }
+	.row:first-child { border-top: 0; }
+</style>
