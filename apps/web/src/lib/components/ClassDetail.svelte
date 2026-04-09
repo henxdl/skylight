@@ -337,4 +337,10 @@
 	.ico { background: none; border: 0; color: var(--text-3); cursor: pointer; padding: 4px; border-radius: 6px; }
 	.ico:hover { color: var(--text); background: var(--surface-2); }
 	.tag { font-style: normal; font-size: 0.7rem; margin-left: 8px; padding: 2px 7px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border); }
+	@media (max-width: 1200px) {
+		.top { grid-template-columns: 200px minmax(0, 1fr); }
+		.score { grid-row: span 2; }
+		.chart { min-height: 200px; }
+	}
+	@media (max-width: 800px) { .top, .tools { grid-template-columns: 1fr; } .score { grid-row: auto; } .card { overflow-x: auto; } }
 </style>
