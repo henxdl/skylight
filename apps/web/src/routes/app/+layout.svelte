@@ -1,18 +1,30 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import { onMount } from 'svelte';
 	import { app } from '$lib/state.svelte';
 
 	let { children } = $props();
+
+	const onAuth = $derived(page.url.pathname.startsWith('/app/guest'));
+
 	onMount(() => app.load());
+	$effect(() => {
+		if (app.ready && !app.snapshot && !onAuth) goto('/app/guest', { replaceState: true });
+	});
 </script>
 
-<div class="shell">
-	<nav>
-		<a href="/app">Dashboard</a>
-		<a href="/app/settings">Settings</a>
-	</nav>
-	<main>{@render children()}</main>
-</div>
+{#if onAuth}
+	{@render children()}
+{:else}
+	<div class="shell">
+		<nav>
+			<a href="/app">Dashboard</a>
+			<a href="/app/settings">Settings</a>
+		</nav>
+		<main>{@render children()}</main>
+	</div>
+{/if}
 
 <style>
 	.shell { display: grid; grid-template-columns: 200px 1fr; min-height: 100vh; gap: 16px; padding: 16px; }
