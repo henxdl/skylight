@@ -5,9 +5,13 @@ import { describeProgress, progressFraction, runSync, type Credentials } from '.
 // signed in: state lives server-side. guest: sessionStorage, localStorage only if "remember" is on
 const K = {
 	snap: 'skylight:snapshot',
-	user: 'skylight:username'
+	user: 'skylight:username',
+	remember: 'skylight:remember',
+	last: 'skylight:last',
+	activity: 'skylight:activity'
 } as const;
 
+const MAX_ACTIVITY = 50;
 
 type Store = 'session' | 'local';
 const store = (w: Store) => (w === 'session' ? sessionStorage : localStorage);
@@ -64,8 +68,12 @@ class AppState {
 	period = $state<string>('NW1');
 	whatIf = $state<Record<string, CourseWhatIf>>({});
 	ready = $state(false);
+	activity = $state<ChangeSet[]>([]);
+	remember = $state(false);
 
 	load(): Promise<void> {
+		this.remember = getRaw('local', K.remember) === '1';
+		if (this.remember) this.activity = read<ChangeSet[]>('local', K.activity) ?? [];
 		const s = read<Snapshot>('session', K.snap);
 		if (s && s.version === 3) {
 			this.snapshot = s;
@@ -75,13 +83,38 @@ class AppState {
 		return Promise.resolve();
 	}
 
+	apply(next: Snapshot) {
+		// first sync of a tab compares against what the device remembered, if it was asked to
+		const prev = this.snapshot ?? (this.remember ? read<Snapshot>('local', K.last) : null);
+		if (prev && prev.version === 3 && prev.districtId === next.districtId) {
+			const set = diffSnapshots(prev, next);
+			if (set) this.activity = [set, ...this.activity].slice(0, MAX_ACTIVITY);
+		}
+		write('session', K.snap, next);
+		if (this.remember) this.persistRemembered(next);
+		this.snapshot = next;
+		this.whatIf = {};
+		this.period = latestPeriod(next);
+	}
+
+	private persistRemembered(snapshot: Snapshot | null = this.snapshot) {
+		if (snapshot) write('local', K.last, snapshot);
+		write('local', K.activity, this.activity);
+	}
+
 	async sync(creds: Credentials): Promise<void> {
 		const r = await runSync(creds);
-		this.snapshot = r.snapshot;
-		// edits belong to the old numbers
-		this.whatIf = {};
-		this.period = latestPeriod(r.snapshot);
-		write('session', K.snap, r.snapshot);
+		this.apply(r.snapshot);
+	}
+
+	setRemember(on: boolean) {
+		this.remember = on;
+		if (on) {
+			write('local', K.remember, '1');
+			this.persistRemembered();
+		} else {
+			drop('local', K.remember, K.last, K.activity);
+		}
 	}
 
 	#wi(courseId: string, period: string): WhatIf<SnapshotAssignment> {

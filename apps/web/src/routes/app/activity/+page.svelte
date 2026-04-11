@@ -1,21 +1,115 @@
 <script lang="ts">
+	import { briefEvent } from '@skylight/core';
+	import Icon from '$lib/components/Icon.svelte';
+	import { gradeColor } from '$lib/color';
 	import { app } from '$lib/state.svelte';
-	import { fmtDate, fmtPts } from '$lib/derive';
+	import { fmtPct, fmtPts, periodLabel } from '$lib/derive';
 
-	// first login has no earlier sync to compare with, so cap it to recent work
-	const cutoff = new Date(Date.now() - 14 * 86_400_000).toISOString().slice(0, 10);
 
-	const graded = $derived(
-		(app.snapshot?.courses ?? [])
-			.flatMap((c) => Object.values(c.periods).flatMap((p) => p.assignments.map((a) => ({ course: c.name, a }))))
-			.filter((x) => x.a.earned != null && (x.a.dueDate ?? '') >= cutoff)
-			.sort((x, y) => (y.a.dueDate ?? '').localeCompare(x.a.dueDate ?? ''))
-	);
+	const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+	const tone = (b: number | null, a: number | null) => (b == null || a == null || Math.abs(a - b) < 0.005 ? 'var(--text-2)' : a > b ? 'var(--good)' : 'var(--bad)');
+	const signed = (b: number | null, a: number | null) => (b == null || a == null ? '' : Math.abs(a - b).toFixed(1));
+
+	const moved = (b: { before: number | null; after: number | null }) => b.before != null && b.after != null;
 </script>
 
-<h1>Recent activity</h1>
-<ul>
-	{#each graded as x (x.a.id)}
-		<li>{x.course}: {x.a.name} {fmtPts(x.a.earned)}/{fmtPts(x.a.possible)} <span class="muted">{fmtDate(x.a.dueDate)}</span></li>
-	{/each}
-</ul>
+<svelte:head><title>Activity · Skylight</title></svelte:head>
+
+<h1>Activity</h1>
+<p class="muted sub">
+	New and changed grades, attendance and schedule since your last sync, with what each one did to that class's
+	grade.
+	{#if !app.remember}
+		Changes are compared within this tab only. <a class="link" href="/app/settings">Remember this device</a> to hear about changes between visits.
+	{/if}
+</p>
+
+{#if app.activity.length === 0}
+	<div class="card empty">
+		<p class="muted">Nothing yet. When a sync finds a new grade, absence or schedule change, it shows up here.</p>
+	</div>
+{:else}
+	<div class="feed stagger">
+		{#each app.activity as set (set.at)}
+			<section class="card">
+				<header>
+					<h2>{when(set.at)}</h2>
+					{#if set.gpaBefore != null && set.gpaAfter != null && Math.abs(set.gpaAfter - set.gpaBefore) >= 0.0005}
+						<span class="num small" style:color={tone(set.gpaBefore, set.gpaAfter)}>GPA {set.gpaBefore.toFixed(2)} → {set.gpaAfter.toFixed(2)}</span>
+					{/if}
+				</header>
+
+				<ul>
+					{#each set.events as e, i (i)}
+						{@const b = briefEvent(e)}
+						<li>
+							<div class="head">
+								<div class="t">
+									<strong>{b.title}</strong>
+									{#if e.type === 'grade' || e.type === 'missing'}<span class="line">{b.line}</span>{/if}
+								</div>
+								{#if moved(b)}
+									<span class="move num">
+										<span class="faint">{fmtPct(b.before)}</span>
+										<Icon name="arrow" size={14} />
+										<b style:color={gradeColor(b.after)}>{fmtPct(b.after)}</b>
+										<em class="chip" class:up={(b.delta ?? 0) > 0.004} class:down={(b.delta ?? 0) < -0.004}>{signed(b.before, b.after)}</em>
+									</span>
+								{/if}
+							</div>
+
+							{#if e.type === 'grade'}
+								<ul class="items">
+									{#each e.items as it, j (j)}
+										<li>
+											<span class="nm">{it.name} <span class="faint">· {it.category}</span></span>
+											<span class="num" style:color={gradeColor((it.earned / it.possible) * 100)}>
+												{#if it.previous}{fmtPts(it.previous.earned)}/{fmtPts(it.previous.possible)} → {/if}{fmtPts(it.earned)}/{fmtPts(it.possible)}
+											</span>
+										</li>
+									{/each}
+								</ul>
+								{#if e.finalAfter != null && e.before != null && e.after != null}
+									<p class="foot num">{periodLabel(e.period)} {fmtPct(e.before, 2)} → {fmtPct(e.after, 2)} <span style:color={tone(e.before, e.after)}>({signed(e.before, e.after)})</span></p>
+								{/if}
+								{#if e.letterBefore !== e.letterAfter}
+									<p class="foot letter" style:color={tone(e.finalBefore, e.finalAfter)}>Letter grade {e.letterBefore} → {e.letterAfter}</p>
+								{/if}
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/each}
+	</div>
+{/if}
+
+<style>
+	.sub { margin: 4px 0 16px; font-size: 0.85rem; max-width: 70ch; }
+	.link { text-decoration: underline; }
+	.empty { max-width: 560px; display: flex; flex-direction: column; gap: 8px; }
+	.empty p { margin: 0; }
+	.feed { display: flex; flex-direction: column; gap: 14px; max-width: 760px; }
+	section.new { border-color: var(--text-3); }
+	header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+	h2 { font-size: 0.95rem; }
+	.small { font-size: 0.85rem; }
+	ul { list-style: none; margin: 0; padding: 0; }
+	section > ul > li { padding: 12px 0; border-top: 1px solid var(--border); }
+
+	.head { display: flex; justify-content: space-between; align-items: center; gap: 14px; }
+	.t { display: flex; flex-direction: column; min-width: 0; }
+	.line { color: var(--text-2); font-size: 0.9rem; }
+	.move { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; flex: none; }
+	.move b { font-weight: 650; }
+	.chip { font-style: normal; font-size: 0.78rem; font-weight: 650; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); font-variant-numeric: tabular-nums; }
+
+	.items { margin: 8px 0 0; }
+	.items li { display: flex; gap: 8px; justify-content: space-between; padding: 3px 0; font-size: 0.9rem; color: var(--text-2); }
+	.items .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+	.foot { margin: 6px 0 0; font-size: 0.82rem; color: var(--text-3); }
+	.letter { font-weight: 600; }
+	.tag { font-style: normal; font-size: 0.7rem; margin-left: 8px; padding: 2px 7px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border); font-weight: 400; }
+
+	@media (max-width: 560px) { .head { flex-direction: column; align-items: flex-start; gap: 6px; } }
+</style>
