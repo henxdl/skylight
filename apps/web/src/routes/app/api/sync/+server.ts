@@ -4,6 +4,7 @@ import { HttpFail, api, readJson, str } from '$lib/server/api';
 // guest mode: password only lives for this one request, never stored
 const MESSAGES: Record<SkywardErrorKind, string> = {
 	credentials: 'Skyward rejected that username or password.',
+	expired: 'The Skyward session expired mid-sync. Please try again.',
 	transport: "Couldn't reach Skyward. Please try again in a moment.",
 	protocol: 'Skyward responded in a way we did not expect. Please try again.',
 	parse: 'Skyward returned data we could not read. Please try again.'
