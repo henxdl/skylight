@@ -26,7 +26,7 @@
 		<main>
 			{#if app.snapshot || page.url.pathname.startsWith('/app/settings')}
 				{@render children()}
-			{:else}
+			{:else if app.syncing}
 				<DashboardSkeleton />
 			{/if}
 		</main>
