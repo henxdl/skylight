@@ -56,7 +56,8 @@ export function diffSnapshots(prev: Snapshot, next: Snapshot): ChangeSet | null 
 	const prevCourses = new Map(prev.courses.map((c) => [c.id, c]));
 
 	for (const course of next.courses) {
-		const old = prevCourses.get(course.id) ?? { ...course, periods: {}, missingAssignments: 0 };
+		const old = prevCourses.get(course.id);
+		if (!old) continue;
 
 		const oldFinal = periodPercents(old);
 		const newFinal = periodPercents(course);

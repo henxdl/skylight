@@ -2,10 +2,13 @@
 	import { app } from '$lib/state.svelte';
 	import { fmtDate, fmtPts } from '$lib/derive';
 
+	// first login has no earlier sync to compare with, so cap it to recent work
+	const cutoff = new Date(Date.now() - 14 * 86_400_000).toISOString().slice(0, 10);
+
 	const graded = $derived(
 		(app.snapshot?.courses ?? [])
 			.flatMap((c) => Object.values(c.periods).flatMap((p) => p.assignments.map((a) => ({ course: c.name, a }))))
-			.filter((x) => x.a.earned != null)
+			.filter((x) => x.a.earned != null && (x.a.dueDate ?? '') >= cutoff)
 			.sort((x, y) => (y.a.dueDate ?? '').localeCompare(x.a.dueDate ?? ''))
 	);
 </script>
