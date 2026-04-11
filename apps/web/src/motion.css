@@ -10,3 +10,40 @@
 .rise { animation: rise 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 .fade { animation: fade 0.4s ease both; }
 .pop { animation: pop 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+
+.stagger > * { animation: rise 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.stagger > :nth-child(1) { animation-delay: 0ms; }
+.stagger > :nth-child(2) { animation-delay: 55ms; }
+.stagger > :nth-child(3) { animation-delay: 110ms; }
+.stagger > :nth-child(4) { animation-delay: 165ms; }
+.stagger > :nth-child(5) { animation-delay: 220ms; }
+.stagger > :nth-child(6) { animation-delay: 275ms; }
+.stagger > :nth-child(7) { animation-delay: 330ms; }
+.stagger > :nth-child(8) { animation-delay: 385ms; }
+.stagger > :nth-child(9) { animation-delay: 440ms; }
+.stagger > :nth-child(10) { animation-delay: 495ms; }
+.stagger > :nth-child(n + 11) { animation-delay: 540ms; }
+
+.cascade > * { animation: slide-in 0.4s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.cascade > :nth-child(1) { animation-delay: 60ms; }
+.cascade > :nth-child(2) { animation-delay: 100ms; }
+.cascade > :nth-child(3) { animation-delay: 140ms; }
+.cascade > :nth-child(4) { animation-delay: 180ms; }
+.cascade > :nth-child(5) { animation-delay: 220ms; }
+.cascade > :nth-child(6) { animation-delay: 260ms; }
+.cascade > :nth-child(7) { animation-delay: 300ms; }
+.cascade > :nth-child(8) { animation-delay: 340ms; }
+.cascade > :nth-child(n + 9) { animation-delay: 380ms; }
+
+.card { transition: border-color 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease; }
+.card.lift:hover { transform: translateY(-2px); border-color: var(--text-3); box-shadow: 0 10px 28px rgb(0 0 0 / 0.1); }
+
+.btn { transition: transform 0.12s ease, background-color 0.2s ease, border-color 0.2s ease, opacity 0.2s ease; }
+.btn:active:not(:disabled) { transform: scale(0.97); }
+input[type='text'], input[type='password'], input[type='number'], select {
+	transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+input:focus-visible, select:focus-visible { box-shadow: 0 0 0 4px color-mix(in srgb, var(--text-3) 25%, transparent); outline: none; }
+
+.spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin 0.7s linear infinite; display: inline-block; }
+.skeleton { background: linear-gradient(90deg, var(--surface-2) 25%, var(--border) 50%, var(--surface-2) 75%); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; border-radius: 8px; }

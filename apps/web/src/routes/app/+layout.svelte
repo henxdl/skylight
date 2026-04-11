@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
+	import DashboardSkeleton from '$lib/components/DashboardSkeleton.svelte';
 	import { app } from '$lib/state.svelte';
 
 	let { children } = $props();
@@ -22,7 +23,13 @@
 			<a href="/app">Dashboard</a>
 			<a href="/app/settings">Settings</a>
 		</nav>
-		<main>{@render children()}</main>
+		<main>
+			{#if app.snapshot || page.url.pathname.startsWith('/app/settings')}
+				{@render children()}
+			{:else}
+				<DashboardSkeleton />
+			{/if}
+		</main>
 	</div>
 {/if}
 
