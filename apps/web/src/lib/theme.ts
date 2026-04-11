@@ -14,4 +14,7 @@ export function readTheme(): Theme {
 
 export function applyTheme(theme: Theme): void {
 	document.documentElement.dataset.theme = theme;
+	try {
+		localStorage.setItem(KEY, theme);
+	} catch {}
 }
