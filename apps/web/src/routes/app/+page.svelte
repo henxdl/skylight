@@ -1,20 +1,24 @@
 <script lang="ts">
 	import { gradeColor } from '$lib/color';
-	import { courseGrade, fmtPct } from '$lib/derive';
+	import { courseGrade, coursePeriod, fmtPct } from '$lib/derive';
 	import { app } from '$lib/state.svelte';
 
-	// snapshot order isn't stable between syncs, so sort or the list jumps around
-	const rows = $derived([...(app.snapshot?.courses ?? [])].sort((a, b) => a.name.localeCompare(b.name)));
+	const rows = $derived(
+		(app.snapshot?.courses ?? [])
+			.map((c) => ({ c, period: coursePeriod(app.snapshot!, c) }))
+			.sort((a, b) => (a.period ? Number(a.period.split('/')[0]) : 99) - (b.period ? Number(b.period.split('/')[0]) : 99))
+	);
 </script>
 
 <svelte:head><title>Dashboard · Skylight</title></svelte:head>
 
 <h1>Grades</h1>
 <div class="card list">
-	{#each rows as c (c.id)}
-		{@const g = courseGrade(c, app.period)}
-		<a class="row" href="/app/courses/{c.id}">
-			<span>{c.name}</span>
+	{#each rows as r (r.c.id)}
+		{@const g = courseGrade(r.c, app.period)}
+		<a class="row" href="/app/courses/{r.c.id}">
+			<span class="per">{r.period ?? '·'}</span>
+			<span class="name">{r.c.name}</span>
 			<b class="num" style:color={gradeColor(g)}>{fmtPct(g)}</b>
 		</a>
 	{/each}
@@ -22,6 +26,7 @@
 
 <style>
 	.list { display: flex; flex-direction: column; margin-top: 12px; }
-	.row { display: flex; justify-content: space-between; padding: 10px 4px; border-top: 1px solid var(--border); }
+	.row { display: flex; align-items: center; gap: 10px; padding: 10px 4px; border-top: 1px solid var(--border); }
 	.row:first-child { border-top: 0; }
+	.per { width: 26px; text-align: center; color: var(--text-3); }
 </style>

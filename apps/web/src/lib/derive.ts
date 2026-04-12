@@ -90,5 +90,11 @@ export function prettyCourse(name: string): string {
 }
 
 
+export function coursePeriod(snap: Snapshot, course: SnapshotCourse): string | null {
+	const periods = [
+		...new Set((snap.schedule?.entries ?? []).filter((e) => e.course.toUpperCase() === course.name.toUpperCase()).map((e) => e.period))
+	].sort((a, b) => Number(a) - Number(b));
+	return periods.length ? periods.join('/') : null;
+}
 
 
