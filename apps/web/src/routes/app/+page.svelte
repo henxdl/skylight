@@ -21,6 +21,8 @@
 			<span class="name">{prettyCourse(r.c.name)}</span>
 			<b class="num" style:color={gradeColor(g)}>{fmtPct(g)}</b>
 		</a>
+	{:else}
+		<p class="muted">No grades yet. Sync again once your teachers have entered some.</p>
 	{/each}
 </div>
 

@@ -100,6 +100,12 @@
 	);
 
 	const empty = $derived(!!view && view.percent == null && view.items.length === 0);
+	const emptyMsg = $derived.by(() => {
+		const label = periodLabel(period);
+		if (!editable) return `${label} fills in once the nine weeks under it are graded.`;
+		if (source) return 'Scores land here as your teacher enters them.';
+		return 'Skyward has no gradebook for this class in that term yet.';
+	});
 </script>
 
 <svelte:head><title>{course ? prettyCourse(course.name) : 'Course'} · Skylight</title></svelte:head>
@@ -121,7 +127,12 @@
 		<PeriodSelect />
 	</header>
 
-	{#if !empty}
+	{#if empty}
+		<div class="card blank">
+			<h2>No grades in {periodLabel(period)} yet.</h2>
+			<p class="muted">{emptyMsg}</p>
+		</div>
+	{:else}
 		<div class="top stagger">
 			<div class="card score">
 				<strong style:color={gradeColor(view.percent)}>{letter(view.percent)}</strong>
