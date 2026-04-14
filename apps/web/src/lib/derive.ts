@@ -86,7 +86,10 @@ export function periodLabel(p: string): string {
 }
 
 export function prettyCourse(name: string): string {
-	return name;
+	return name
+		.toLowerCase()
+		.replace(/\b([a-z])/g, (m) => m.toUpperCase())
+		.replace(/\b(Ap|Apgt|Ii|Iii|Iv|Bc|Ab|Pe)\b/g, (m) => m.toUpperCase());
 }
 
 

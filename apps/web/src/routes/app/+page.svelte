@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { gradeColor } from '$lib/color';
-	import { courseGrade, coursePeriod, fmtPct } from '$lib/derive';
+	import { courseGrade, coursePeriod, fmtPct, prettyCourse } from '$lib/derive';
 	import { app } from '$lib/state.svelte';
 
 	const rows = $derived(
@@ -18,7 +18,7 @@
 		{@const g = courseGrade(r.c, app.period)}
 		<a class="row" href="/app/courses/{r.c.id}">
 			<span class="per">{r.period ?? '·'}</span>
-			<span class="name">{r.c.name}</span>
+			<span class="name">{prettyCourse(r.c.name)}</span>
 			<b class="num" style:color={gradeColor(g)}>{fmtPct(g)}</b>
 		</a>
 	{/each}
@@ -29,4 +29,5 @@
 	.row { display: flex; align-items: center; gap: 10px; padding: 10px 4px; border-top: 1px solid var(--border); }
 	.row:first-child { border-top: 0; }
 	.per { width: 26px; text-align: center; color: var(--text-3); }
+	.name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 </style>
