@@ -111,7 +111,7 @@
 <svelte:head><title>{course ? prettyCourse(course.name) : 'Course'} · Skylight</title></svelte:head>
 
 {#if !course || !view}
-	<p class="muted">Course not found. <a class="link" href="/dashboard">Back to dashboard</a></p>
+	<p class="muted">Course not found. <a class="link" href="/app">Back to dashboard</a></p>
 {:else}
 	<header class:embedded>
 		<div class="identity">
@@ -186,7 +186,7 @@
 			</div>
 
 			{#if editable}
-				<p class="faint small hint">Edit any score to see how it would change your grade. Nothing here is sent to Skywrad or saved.</p>
+				<p class="faint small hint">Edit any score to see how it would change your grade. Nothing here is sent to Skyward or saved.</p>
 				<table>
 					<thead><tr><th>Assignment</th><th>Due</th><th class="r">Score</th><th class="r">%</th><th></th></tr></thead>
 					{#each rowGroups as g (g.category)}
