@@ -1,0 +1,43 @@
+import { SkywardError } from '../errors.js';
+import { parseHtml, queryAll, queryOne, text } from './dom.js';
+
+// three pieces: the year-to-date grid, the totals strip on the screen, and the legend dialog that decodes codes like ADN
+
+export interface AttendanceMark {
+	period: string;
+	code: string;
+	type: string;
+	reason: string | null;
+}
+
+export interface AttendanceDay {
+	id: string;
+	date: string;
+	weekday: string;
+	marks: AttendanceMark[];
+}
+
+export interface AttendanceTotals {
+	daysAbsent: number | null;
+	daysExcused: number | null;
+	daysUnexcused: number | null;
+	daysOther: number | null;
+	tardies: number | null;
+}
+
+export interface AttendanceLegend {
+	types: Record<string, string>;
+	reasons: Record<string, string>;
+}
+
+export interface AttendanceData {
+	days: AttendanceDay[];
+	totals: AttendanceTotals;
+	legend: AttendanceLegend;
+}
+
+function parseDayLabel(s: string): { date: string; weekday: string } | null {
+	const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})\s*(\w*)/.exec(s.trim());
+	if (!m) return null;
+	return { date: `${m[3]}-${m[1]!.padStart(2, '0')}-${m[2]!.padStart(2, '0')}`, weekday: m[4] ?? '' };
+}
