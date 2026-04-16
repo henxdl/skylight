@@ -62,7 +62,8 @@ export function parseAttendanceGrid(html: string): AttendanceDay[] {
 		cells.forEach((cell, i) => {
 			const code = text(cell);
 			if (!code) return;
-			marks.push({ period: periods[i] ?? String(i), code, type: code, reason: null });
+			const [type = code, reason] = code.split(/\s+-\s+/);
+			marks.push({ period: periods[i] ?? String(i), code, type, reason: reason ?? null });
 		});
 		days.push({ id: row.attribs['data-targetid'] ?? `${day.date}`, ...day, marks });
 	}
