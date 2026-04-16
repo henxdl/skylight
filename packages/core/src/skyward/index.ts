@@ -13,3 +13,4 @@ export * from './parse/dom.js';
 export * from './parse/grade-bucket.js';
 export * from './grade-bucket-detail.js';
 export * from './parse/attendance.js';
+export * from './student-data.js';

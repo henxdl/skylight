@@ -1,5 +1,6 @@
 import { SkywardError } from '../errors.js';
 import { parseHtml, queryAll, queryOne, text } from './dom.js';
+import { parseNumber } from './grade-bucket.js';
 
 // three pieces: the year-to-date grid, the totals strip on the screen, and the legend dialog that decodes codes like ADN
 
@@ -68,4 +69,38 @@ export function parseAttendanceGrid(html: string): AttendanceDay[] {
 		days.push({ id: row.attribs['data-targetid'] ?? `${day.date}`, ...day, marks });
 	}
 	return days;
+}
+
+export function parseAttendanceTotals(screenHtml: string): AttendanceTotals {
+	const doc = parseHtml(screenHtml);
+	const labels = queryAll(doc, '.fivetoppadding .visualLabel');
+	const byLabel = new Map<string, number | null>();
+	for (let i = 0; i + 1 < labels.length; i++) {
+		const label = text(labels[i]!);
+		if (labels[i]!.attribs.class?.includes('boldFont')) byLabel.set(label, parseNumber(text(labels[i + 1]!)));
+	}
+	return {
+		daysAbsent: byLabel.get('Days Absent') ?? null,
+		daysExcused: byLabel.get('Days Excused') ?? null,
+		daysUnexcused: byLabel.get('Days Unexcused') ?? null,
+		daysOther: byLabel.get('Days Other') ?? null,
+		tardies: byLabel.get('Tardy Count') ?? null
+	};
+}
+
+export function parseAttendanceLegend(html: string): AttendanceLegend {
+	const doc = parseHtml(html);
+	const legend: AttendanceLegend = { types: {}, reasons: {} };
+	// headings and their options are siblings, walked in document order
+	let target: Record<string, string> | null = null;
+	for (const node of queryAll(doc, '.sectionHeader__text, .legendOptions')) {
+		if (node.attribs.class?.includes('sectionHeader__text')) {
+			const heading = text(node);
+			target = /reason/i.test(heading) ? legend.reasons : /type/i.test(heading) ? legend.types : null;
+			continue;
+		}
+		const code = text(queryOne(node, '.legendLeft'));
+		if (target && code) target[code] = text(queryOne(node, '.legendRight'));
+	}
+	return legend;
 }

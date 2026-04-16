@@ -1,0 +1,46 @@
+import { appUrl, type DistrictConfig } from './districts/types.js';
+import { fetchBrowse, findBrowseKeys, loadScreen } from './browse.js';
+import { SkywardError } from './errors.js';
+import type { HttpClient } from './http/client.js';
+import {
+	parseAttendanceGrid,
+	parseAttendanceLegend,
+	parseAttendanceTotals,
+	type AttendanceData
+} from './parse/attendance.js';
+
+const ATTENDANCE_SCREEN = '/Attendance/StudentAttendance/StudentAccess';
+
+// legend is best-effort; codes just show raw text without it
+export async function fetchAttendance(
+	http: HttpClient,
+	district: DistrictConfig,
+	options: { knownLegend?: AttendanceData['legend'] } = {}
+): Promise<AttendanceData> {
+	const page = await loadScreen(http, district, ATTENDANCE_SCREEN);
+	const key = findBrowseKeys(page.html).find((k) => k.startsWith('Attendance-'));
+	if (!key) throw new SkywardError('parse', 'Attendance grid not found on the page.', { step: 'attendance' });
+
+	const days = parseAttendanceGrid(await fetchBrowse(http, district, page, key));
+	const totals = parseAttendanceTotals(page.html);
+
+	let legend = { types: {}, reasons: {} } as AttendanceData['legend'];
+	try {
+		http.beginOperation();
+		const url = new URL(appUrl(district, '/Attendance/StudentAttendance/GetStudentAttendanceLegendStudentAccess/'));
+		url.searchParams.set('w', page.w);
+		url.searchParams.set('p', page.p);
+		const res = await http.request(url, {
+			step: 'attendance:legend',
+			xhr: true,
+			referer: page.url,
+			headers: { 'X-CSRF-TOKEN': page.sessionGuidHash, 'X-Requested-With': 'XMLHttpRequest' },
+			// page sends the ids of its Attendance browses, with a leading empty entry
+			form: { StudentEntityYearIDs: JSON.stringify(['', key.split('-')[1] ?? '']) }
+		});
+		if (res.status === 200) legend = parseAttendanceLegend(res.body);
+	} catch {
+		/* raw codes are still usable */
+	}
+	return { days, totals, legend };
+}
