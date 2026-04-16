@@ -3,7 +3,7 @@ import { coursePeriodPercents as periodPercents } from '../snapshot/compute.js';
 import { computeGpaReport } from '../grades/gpa.js';
 import { currentGpaCourses, priorGpaCourses, schoolYearOf } from '../snapshot/gpa-inputs.js';
 import { letterGrade } from '../grades/letter.js';
-type AttendanceDay = { id: string; date: string; weekday: string; marks: { period: string; code: string }[] };
+import type { AttendanceDay } from '../skyward/parse/attendance.js';
 import type { Snapshot, SnapshotAssignment } from '../snapshot/types.js';
 
 export interface ItemChange {

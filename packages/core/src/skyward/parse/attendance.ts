@@ -41,3 +41,30 @@ function parseDayLabel(s: string): { date: string; weekday: string } | null {
 	if (!m) return null;
 	return { date: `${m[3]}-${m[1]!.padStart(2, '0')}-${m[2]!.padStart(2, '0')}`, weekday: m[4] ?? '' };
 }
+
+export function parseAttendanceGrid(html: string): AttendanceDay[] {
+	const doc = parseHtml(html);
+	const header = queryOne(doc, '.unlockedHeader');
+	if (!header) {
+		throw new SkywardError('parse', 'Attendance grid header not found.', { step: 'parse:attendance' });
+	}
+	// header cells are date then one per period, row cells line up positionally
+	const periods = queryAll(header, '.headerTextDiv')
+		.map((h) => text(h))
+		.slice(1);
+
+	const days: AttendanceDay[] = [];
+	for (const row of queryAll(doc, 'tr.browseRow')) {
+		const day = parseDayLabel(text(queryOne(row, 'td.column0 .visualLabel')));
+		if (!day) continue;
+		const cells = queryAll(row, 'td.browseDataCell').slice(1);
+		const marks: AttendanceMark[] = [];
+		cells.forEach((cell, i) => {
+			const code = text(cell);
+			if (!code) return;
+			marks.push({ period: periods[i] ?? String(i), code, type: code, reason: null });
+		});
+		days.push({ id: row.attribs['data-targetid'] ?? `${day.date}`, ...day, marks });
+	}
+	return days;
+}
