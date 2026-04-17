@@ -7,7 +7,9 @@
 
 	let { children } = $props();
 
-	const onAuth = $derived(page.url.pathname.startsWith('/app/guest'));
+	const AUTH = ['/app/guest'];
+	const onAuth = $derived(AUTH.some((p) => page.url.pathname.startsWith(p)));
+	const onSettings = $derived(page.url.pathname.startsWith('/app/settings'));
 
 	onMount(() => app.load());
 	$effect(() => {
@@ -21,10 +23,11 @@
 	<div class="shell">
 		<nav>
 			<a href="/app">Dashboard</a>
+			<a href="/app/attendance">Attendance</a>
 			<a href="/app/settings">Settings</a>
 		</nav>
 		<main>
-			{#if app.snapshot || page.url.pathname.startsWith('/app/settings')}
+			{#if app.snapshot || onSettings}
 				{@render children()}
 			{:else if app.syncing}
 				<DashboardSkeleton />
