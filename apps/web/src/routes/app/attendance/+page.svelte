@@ -1,31 +1,86 @@
 <script lang="ts">
 	import { entriesOn, weekdayRotationCode } from '@skylight/core';
 	import { app } from '$lib/state.svelte';
-	import { prettyCourse } from '$lib/derive';
+	import { fmtDate, prettyCourse } from '$lib/derive';
 
 	const att = $derived(app.snapshot?.attendance ?? null);
 	const schedule = $derived(app.snapshot?.schedule ?? null);
 
+	// schedule can differ by date, so this isn't just today's schedule
 	function classFor(date: string, period: string): string | null {
 		const day = weekdayRotationCode(date);
 		if (!schedule || !day) return null;
 		const hit = entriesOn(schedule, day, date).find((e) => e.period === period);
 		return hit ? prettyCourse(hit.course) : null;
 	}
+
+	const meaning = (code: string) => att?.legend.types[code] ?? null;
+	const reason = (code: string | null) => (code ? (att?.legend.reasons[code] ?? code) : null);
+	const fmt = (n: number | null) => (n == null ? '–' : String(n));
+
 </script>
 
+<svelte:head><title>Attendance · Skylight</title></svelte:head>
+
 <h1>Attendance</h1>
+
 {#if !att}
-	<p class="muted">Attendance hasn't been read yet.</p>
+	<div class="card"><p class="muted">Attendance couldn't be read from Skyward on the last sync. Try syncing again.</p></div>
 {:else}
-	<table>
-		<thead><tr><th>Date</th><th>Period</th><th>Class</th><th>Code</th></tr></thead>
-		<tbody>
-			{#each att.days as d (d.id)}
-				{#each d.marks as m (m.period)}
-					<tr><td>{d.date}</td><td>{m.period}</td><td>{classFor(d.date, m.period) ?? '–'}</td><td>{m.type}</td></tr>
-				{/each}
-			{/each}
-		</tbody>
-	</table>
+	<p class="muted sub">This school year.</p>
+
+	{#if !Object.values(att.totals).some((v) => v != null)}
+		<p class="faint small">Skyward isn't showing year-to-date totals right now, so here are the entries themselves.</p>
+	{:else}
+	<div class="tiles stagger">
+		<div class="card tile"><strong class="num">{fmt(att.totals.daysAbsent)}</strong><span>Days absent</span></div>
+		<div class="card tile"><strong class="num">{fmt(att.totals.daysExcused)}</strong><span>Excused</span></div>
+		<div class="card tile"><strong class="num" style:color={att.totals.daysUnexcused ? 'var(--bad)' : undefined}>{fmt(att.totals.daysUnexcused)}</strong><span>Unexcused</span></div>
+		<div class="card tile"><strong class="num">{fmt(att.totals.tardies)}</strong><span>Tardies</span></div>
+	</div>
+	{/if}
+
+
+	<div class="card entries">
+		<h2>Entries</h2>
+		{#if att.days.length === 0}
+			<p class="muted">Nothing recorded. Perfect attendance so far.</p>
+		{:else}
+			<table>
+				<thead><tr><th>Date</th><th>Period</th><th>Class</th><th>Code</th></tr></thead>
+				<tbody class="cascade">
+					{#each att.days as d (d.id)}
+						{#each d.marks as m, i (m.period)}
+							<tr class:first={i === 0}>
+								<td>{#if i === 0}{new Date(d.date).toLocaleDateString()} <span class="faint">{d.weekday}</span>{/if}</td>
+								<td class="num">{m.period}</td>
+								<td class="muted">{classFor(d.date, m.period) ?? '–'}</td>
+								<td>
+									<div class="entry">
+										<span class="code">{m.type}</span>
+										<span class="muted">{meaning(m.type) ?? ''}{#if m.reason}<span class="faint"> · {reason(m.reason)}</span>{/if}</span>
+									</div>
+								</td>
+							</tr>
+						{:else}
+							<tr class="first"><td>{new Date(d.date).toLocaleDateString()} <span class="faint">{d.weekday}</span></td><td colspan="3" class="muted">Recorded</td></tr>
+						{/each}
+					{/each}
+				</tbody>
+			</table>
+		{/if}
+	</div>
 {/if}
+
+<style>
+	.sub { margin: 4px 0 16px; font-size: 0.85rem; }
+	.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 16px; }
+	.tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 110px; }
+	.tile strong { font-size: 1.9rem; font-weight: 600; }
+	.tile span { color: var(--text-2); font-size: 0.85rem; }
+	.entry { display: flex; align-items: baseline; gap: 10px; }
+	.code { padding: 1px 8px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); font-size: 0.8rem; font-weight: 600; }
+	tr:not(.first) td { border-top-color: transparent; }
+	h2 { margin-bottom: 10px; }
+	@media (max-width: 700px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
+</style>
