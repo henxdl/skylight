@@ -78,8 +78,9 @@
 	.tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 110px; }
 	.tile strong { font-size: 1.9rem; font-weight: 600; }
 	.tile span { color: var(--text-2); font-size: 0.85rem; }
+	/* fixed width, not min-width, so codes like "TU" vs "ADN" don't shift the reason text after them */
 	.entry { display: flex; align-items: baseline; gap: 10px; }
-	.code { padding: 1px 8px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); font-size: 0.8rem; font-weight: 600; }
+	.code { flex: none; width: 48px; text-align: center; padding: 1px 0; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); font-size: 0.8rem; font-weight: 600; }
 	tr:not(.first) td { border-top-color: transparent; }
 	h2 { margin-bottom: 10px; }
 	@media (max-width: 700px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
