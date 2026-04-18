@@ -83,5 +83,6 @@
 	.code { flex: none; width: 48px; text-align: center; padding: 1px 0; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); font-size: 0.8rem; font-weight: 600; }
 	tr:not(.first) td { border-top-color: transparent; }
 	h2 { margin-bottom: 10px; }
+	.entries tbody tr:hover td { background: var(--border); }
 	@media (max-width: 700px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
 </style>
