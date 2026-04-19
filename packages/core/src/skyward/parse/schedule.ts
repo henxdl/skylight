@@ -49,6 +49,7 @@ export function parseSchedule(html: string): Schedule {
 				const texts = queryAll(card, '.matrixCellText').map((t) => text(t));
 				const [course = '', section = ''] = texts;
 				const [teacher, room, term] = texts.slice(2) as [string, string, string];
+				if (!course) continue;
 				entries.push({
 					day,
 					period,
