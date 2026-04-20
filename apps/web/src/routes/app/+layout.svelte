@@ -24,6 +24,7 @@
 		<nav>
 			<a href="/app">Dashboard</a>
 			<a href="/app/attendance">Attendance</a>
+			<a href="/app/schedule">Schedule</a>
 			<a href="/app/settings">Settings</a>
 		</nav>
 		<main>

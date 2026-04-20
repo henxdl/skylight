@@ -2,6 +2,7 @@ import type { DatedItem } from '../grades/history.js';
 import type { CategoryWeightInput } from '../grades/calc.js';
 import type { AttendanceData } from '../skyward/parse/attendance.js';
 import type { AcademicHistory } from '../skyward/parse/academic-history.js';
+import type { Schedule } from '../skyward/parse/schedule.js';
 
 // everything the ui needs as plain json; server builds this once per sync, browser does the rest locally
 export interface SnapshotAssignment extends DatedItem {
@@ -49,6 +50,7 @@ export interface Snapshot {
 	courses: SnapshotCourse[];
 	// null if skyward couldn't be read, grades never depend on these
 	attendance: AttendanceData | null;
+	schedule: Schedule | null;
 	academicHistory: AcademicHistory | null;
 	// set when the budget ran out before every grade was read; never diffed for changes
 	incomplete?: true;
