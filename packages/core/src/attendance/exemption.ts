@@ -1,4 +1,5 @@
 import type { AttendanceData, AttendanceLegend, AttendanceMark } from '../skyward/parse/attendance.js';
+import { entriesOn, weekdayRotationCode, type Schedule } from '../skyward/parse/schedule.js';
 
 // district exam-exemption risk tracker, tracked year-to-date since skyward's grid has no semester split
 export interface AttendanceExemptionConfig {
@@ -40,28 +41,65 @@ function courseAt(schedule: Schedule, date: string, period: string): string | nu
 	return entriesOn(schedule, day, date).find((e) => e.period === period)?.course ?? null;
 }
 
-// overall count for now, every covered class gets the whole-year number
+// rows are seeded from the schedule so a perfect-attendance class still shows up as exempt
 export function classAttendanceSummaries(
 	attendance: AttendanceData,
 	schedule: Schedule | null,
 	config: AttendanceExemptionConfig = ATTENDANCE_EXEMPTION_CONFIG
 ): ClassAttendanceSummary[] {
-	const marks = attendance.days.flatMap((d) => d.marks);
-	const tardies = marks.filter((m) => isTardyMark(m, attendance.legend)).length;
-	const absences = marks.length - tardies;
-	return (schedule?.entries ?? [])
-		.filter((e) => config.covered(e.course))
+	interface Bucket {
+		periods: Set<string>;
+		absences: number;
+		excused: number;
+		unexcused: number;
+		unspecified: number;
+		tardies: number;
+	}
+	const byCourse = new Map<string, Bucket>();
+	const bucketFor = (course: string): Bucket => {
+		let bucket = byCourse.get(course);
+		if (!bucket) {
+			bucket = { periods: new Set(), absences: 0, excused: 0, unexcused: 0, unspecified: 0, tardies: 0 };
+			byCourse.set(course, bucket);
+		}
+		return bucket;
+	};
+	if (schedule) {
+		for (const entry of schedule.entries) {
+			if (!config.covered(entry.course)) continue;
+			bucketFor(entry.course).periods.add(entry.period);
+		}
+		for (const day of attendance.days) {
+			for (const mark of day.marks) {
+				const course = courseAt(schedule, day.date, mark.period);
+				if (!course) continue;
+				const bucket = bucketFor(course);
+				bucket.periods.add(mark.period);
+				if (isTardyMark(mark, attendance.legend)) {
+					bucket.tardies++;
+					continue;
+				}
+				bucket.absences++;
+				const kind = excusalOf(mark, attendance.legend);
+				if (kind === 'excused') bucket.excused++;
+				else if (kind === 'unexcused') bucket.unexcused++;
+				else bucket.unspecified++;
+			}
+		}
+	}
+	return [...byCourse.entries()]
 		.map(
-			(e): ClassAttendanceSummary => ({
-				course: e.course,
-				periods: [e.period],
-				absences,
-				excusedAbsences: 0,
-				unexcusedAbsences: 0,
-				unspecifiedAbsences: absences,
-				tardies,
-				covered: true,
-				exempt: absences <= config.absenceThreshold
+			([course, b]): ClassAttendanceSummary => ({
+				course,
+				periods: [...b.periods].sort((a, c) => Number(a) - Number(c)),
+				absences: b.absences,
+				excusedAbsences: b.excused,
+				unexcusedAbsences: b.unexcused,
+				unspecifiedAbsences: b.unspecified,
+				tardies: b.tardies,
+				covered: config.covered(course),
+				exempt: b.absences <= config.absenceThreshold
 			})
-		);
+		)
+		.sort((a, c) => c.absences - a.absences || a.course.localeCompare(c.course));
 }
