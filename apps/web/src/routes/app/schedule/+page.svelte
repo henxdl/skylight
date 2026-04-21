@@ -16,7 +16,7 @@
 					<td>{p}</td>
 					{#each sched.days as d (d)}
 						{@const e = sched.entries.find((x) => x.period === p && x.day === d)}
-						<td>{#if e}{e.course} <span class="faint">{e.room}</span>{/if}</td>
+						<td>{#if e}{e.course} <span class="faint">{e.room}</span>{:else}–{/if}</td>
 					{/each}
 				</tr>
 			{/each}
