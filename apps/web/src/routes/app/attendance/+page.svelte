@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { entriesOn, weekdayRotationCode } from '@skylight/core';
+	import { classAttendanceSummaries, entriesOn, weekdayRotationCode } from '@skylight/core';
 	import { app } from '$lib/state.svelte';
 	import { fmtDate, prettyCourse } from '$lib/derive';
 
@@ -18,6 +18,7 @@
 	const reason = (code: string | null) => (code ? (att?.legend.reasons[code] ?? code) : null);
 	const fmt = (n: number | null) => (n == null ? '–' : String(n));
 
+	const classRows = $derived(att ? classAttendanceSummaries(att, schedule) : []);
 </script>
 
 <svelte:head><title>Attendance · Skylight</title></svelte:head>
@@ -40,6 +41,25 @@
 	</div>
 	{/if}
 
+	{#if classRows.length > 0}
+	<div class="card class-card">
+		<h2>Exemption by attendance</h2>
+		<table>
+			<thead><tr><th>Class</th><th>Period</th><th class="num">Absences</th><th class="num">Tardies</th><th class="c">Exemption</th></tr></thead>
+			<tbody>
+				{#each classRows as r (r.course)}
+					<tr>
+						<td>{prettyCourse(r.course)}</td>
+						<td class="num muted">{r.periods.join('/')}</td>
+						<td class="num">{r.absences}</td>
+						<td class="num muted">{r.tardies}</td>
+						<td class="c"><span class="status" class:ok={r.exempt} class:bad={!r.exempt}>{r.exempt ? 'Exempt' : 'Not exempt'}</span></td>
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+	</div>
+	{/if}
 
 	<div class="card entries">
 		<h2>Entries</h2>
@@ -83,6 +103,11 @@
 	.code { flex: none; width: 48px; text-align: center; padding: 1px 0; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); font-size: 0.8rem; font-weight: 600; }
 	tr:not(.first) td { border-top-color: transparent; }
 	h2 { margin-bottom: 10px; }
+	.class-card { margin-bottom: 16px; }
+	th.c, td.c { text-align: center; }
+	.status { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 600; }
+	.status.ok { color: var(--good); background: color-mix(in srgb, var(--good) 15%, transparent); }
+	.status.bad { color: var(--bad); background: color-mix(in srgb, var(--bad) 15%, transparent); }
 	.entries tbody tr:hover td { background: var(--border); }
 	@media (max-width: 700px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
 </style>
