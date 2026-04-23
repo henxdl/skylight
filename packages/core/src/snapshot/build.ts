@@ -1,7 +1,7 @@
 import { ClassLinkAdfsProvider } from '../skyward/auth/classlink-adfs.js';
 import { fetchBrowse, findBrowseKeys, loadScreen } from '../skyward/browse.js';
 import type { DistrictConfig } from '../skyward/districts/types.js';
-import { fetchAttendance, fetchSchedule } from '../skyward/student-data.js';
+import { fetchAcademicHistory, fetchAttendance, fetchSchedule } from '../skyward/student-data.js';
 import { fetchGradeBucket } from '../skyward/grade-bucket-detail.js';
 import type { HttpClient } from '../skyward/http/client.js';
 import { pruneEnded } from '../skyward/parse/schedule.js';
@@ -79,6 +79,8 @@ export async function buildSnapshot(
 
 	const attendance = await fetchAttendance(http, district).catch(() => null);
 	const schedule = await fetchSchedule(http, district).catch(() => null);
+	const academicHistory =
+		reusableHistory(previous, canReuse) ?? (await fetchAcademicHistory(http, district).catch(() => null));
 
 	const total = tbl.courses.length;
 	let missing = 0;
@@ -142,7 +144,7 @@ export async function buildSnapshot(
 		courses,
 		attendance,
 		schedule: schedule ?? (previous?.schedule ? pruneEnded(previous.schedule, new Date(nowMs).toISOString().slice(0, 10)) : null),
-		academicHistory: reusableHistory(previous, canReuse),
+		academicHistory,
 		...(missing > 0 ? { incomplete: true as const } : {})
 	};
 }

@@ -8,6 +8,7 @@ import {
 	parseAttendanceTotals,
 	type AttendanceData
 } from './parse/attendance.js';
+import { parseAcademicHistory, type AcademicHistory } from './parse/academic-history.js';
 import { parseSchedule, type Schedule } from './parse/schedule.js';
 
 const ATTENDANCE_SCREEN = '/Attendance/StudentAttendance/StudentAccess';
@@ -50,4 +51,12 @@ export async function fetchAttendance(
 export async function fetchSchedule(http: HttpClient, district: DistrictConfig): Promise<Schedule> {
 	const page = await loadScreen(http, district, SCHEDULE_SCREEN);
 	return parseSchedule(page.html);
+}
+
+export async function fetchAcademicHistory(
+	http: HttpClient,
+	district: DistrictConfig
+): Promise<AcademicHistory> {
+	const page = await loadScreen(http, district, '/Grading/StudentSection/AcademicHistoryStudentAccess');
+	return parseAcademicHistory(page.html);
 }

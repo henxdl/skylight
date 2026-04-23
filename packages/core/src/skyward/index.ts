@@ -15,3 +15,4 @@ export * from './grade-bucket-detail.js';
 export * from './parse/attendance.js';
 export * from './parse/schedule.js';
 export * from './student-data.js';
+export * from './parse/academic-history.js';
