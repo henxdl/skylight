@@ -16,7 +16,11 @@ export function schoolYearOf(isoDate: string): string {
 }
 
 // finished once its last nine-weeks ends, or its exam has a grade; asOf makes it reproducible
-export function semesterFinished(course: SnapshotCourse, semester: 'S1' | 'S2', asOf: string): boolean {
+export function semesterFinished(
+	course: SnapshotCourse,
+	semester: 'S1' | 'S2',
+	asOf: string
+): boolean {
 	const rule = PLANO_PERIOD_RULES.derived.find((d) => d.id === semester);
 	const lastNW = rule?.average.at(-1);
 	const ended = lastNW ? course.periods[lastNW]?.termEnd : null;
@@ -25,12 +29,20 @@ export function semesterFinished(course: SnapshotCourse, semester: 'S1' | 'S2', 
 	return !!exam && course.grid[exam]?.percent != null;
 }
 
-export function currentGpaCourses(s: Snapshot, asOf: string = s.fetchedAt.slice(0, 10)): GpaCourse[] {
+export function currentGpaCourses(
+	s: Snapshot,
+	asOf: string = s.fetchedAt.slice(0, 10)
+): GpaCourse[] {
 	return s.courses.flatMap((c) => {
 		const p = coursePeriodPercents(c);
 		return (['S1', 'S2'] as const)
 			.filter((sem) => p[sem] != null)
-			.map((sem) => ({ name: c.name, percent: p[sem], credit: HALF, finished: semesterFinished(c, sem, asOf) }));
+			.map((sem) => ({
+				name: c.name,
+				percent: p[sem],
+				credit: HALF,
+				finished: semesterFinished(c, sem, asOf)
+			}));
 	});
 }
 
@@ -38,7 +50,6 @@ export function currentGpaCourses(s: Snapshot, asOf: string = s.fetchedAt.slice(
 export function priorGpaCourses(history: AcademicHistory, currentYear: string | null): GpaCourse[] {
 	const out: GpaCourse[] = [];
 	for (const term of history.terms) {
-		// current school year also shows up in history once grades post, don't double count
 		if (currentYear && term.schoolYear === currentYear) continue;
 		for (const c of term.courses) {
 			const { S1, S2, FIN } = c.grades;

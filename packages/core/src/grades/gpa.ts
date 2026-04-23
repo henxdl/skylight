@@ -29,9 +29,17 @@ export function basePoints(percent: number, config: GpaConfig = PLANO_GPA_CONFIG
 	return 0;
 }
 
-export function weightedPoints(name: string, percent: number, config: GpaConfig = PLANO_GPA_CONFIG, schoolYear?: string): number {
+export function weightedPoints(
+	name: string,
+	percent: number,
+	config: GpaConfig = PLANO_GPA_CONFIG,
+	schoolYear?: string
+): number {
 	const base = basePoints(percent, config);
-	const bonus = base >= config.bonusMinBasePoints ? (config.levelBonus[config.classify(name, schoolYear)] ?? 0) : 0;
+	const bonus =
+		base >= config.bonusMinBasePoints
+			? (config.levelBonus[config.classify(name, schoolYear)] ?? 0)
+			: 0;
 	return base + bonus;
 }
 
@@ -58,14 +66,19 @@ export function computeGpaReport(
 	prior: readonly GpaCourse[] = [],
 	config: GpaConfig = PLANO_GPA_CONFIG
 ): GpaReport {
-	const counts = (c: GpaCourse) => !config.excludedFromGpa(c.name) && !(c.school && config.excludedAtSchool(c.name, c.school));
+	const counts = (c: GpaCourse) =>
+		!config.excludedFromGpa(c.name) && !(c.school && config.excludedAtSchool(c.name, c.school));
 	const isFinished = (c: GpaCourse) => c.finished !== false;
 	const weighted = (c: Counted) => weightedPoints(c.name, c.percent, config, c.schoolYear);
 	const base = (c: Counted) => basePoints(c.percent, config);
 
 	const all = [...prior, ...current];
 	const uwPool = config.unweightedScope === 'all' ? all : current;
-	const both = (pool: readonly GpaCourse[], points: (c: Counted) => number, include: (c: GpaCourse) => boolean): GpaValue => ({
+	const both = (
+		pool: readonly GpaCourse[],
+		points: (c: Counted) => number,
+		include: (c: GpaCourse) => boolean
+	): GpaValue => ({
 		finished: avg(pool, points, (c) => include(c) && isFinished(c)),
 		withCurrent: avg(pool, points, include)
 	});

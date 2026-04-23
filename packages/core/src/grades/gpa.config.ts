@@ -32,7 +32,7 @@ export const LEVEL_OVERRIDES: Readonly<Record<string, string>> = {
 	'DIGITAL ELECTRONICS': 'ap'
 };
 
-// a course code can be reused for a different class later, so an override may be pinned to the school years it was checked for
+// a course code can be reused, so an override can be pinned to school years
 export const OVERRIDE_YEARS: Readonly<Record<string, readonly string[]>> = {};
 
 export function overrideApplies(
@@ -53,8 +53,10 @@ export const MS_HS_CREDIT: readonly RegExp[] = [
 const MIDDLE_SCHOOL = /\bMIDDLE\b|\bJUNIOR HIGH\b|\bINTERMEDIATE\b|\bMS\b/;
 
 // exported separately since attendance's exemption rule only cares about these two plus ap-level
-export const ENGLISH_SUBJECT = /\bENG(LISH)?\b|\bL\/A|LANGUAGE ARTS|LITERATURE|COMPOSITION|RHETORIC/;
-export const MATH_SUBJECT = /\bMATH\b|\bALG(EBRA)?\b|\bGEOM(ETRY)?\b|\bCALC(ULUS)?\b|PRECALC|\bTRIG|\bSTAT(ISTICS)?\b/;
+export const ENGLISH_SUBJECT =
+	/\bENG(LISH)?\b|\bL\/A|LANGUAGE ARTS|LITERATURE|COMPOSITION|RHETORIC/;
+export const MATH_SUBJECT =
+	/\bMATH\b|\bALG(EBRA)?\b|\bGEOM(ETRY)?\b|\bCALC(ULUS)?\b|PRECALC|\bTRIG|\bSTAT(ISTICS)?\b/;
 
 const CORE_SUBJECTS: readonly RegExp[] = [
 	ENGLISH_SUBJECT,
@@ -74,7 +76,9 @@ export const PLANO_GPA_CONFIG: GpaConfig = {
 	bonusMinBasePoints: 2.0,
 	classify(name, schoolYear) {
 		const n = norm(name);
-		const forced = Object.entries(LEVEL_OVERRIDES).find(([key]) => n.includes(key) && overrideApplies(key, schoolYear))?.[1];
+		const forced = Object.entries(LEVEL_OVERRIDES).find(
+			([key]) => n.includes(key) && overrideApplies(key, schoolYear)
+		)?.[1];
 		if (forced) return forced;
 		// pre-ap is honors, check first since the hyphen makes "ap" look like a separate word
 		if (/PRE[- ]?AP|\bPAP\b/.test(n)) return 'honors';
@@ -83,8 +87,10 @@ export const PLANO_GPA_CONFIG: GpaConfig = {
 		return 'regular';
 	},
 	// cbe/eschools spelling in skyward is unconfirmed, hence the loose "online" match too
-	excludedFromGpa: (name) => /^ADVISORY\b|\bAIDE\b|ELEC INIT CRED|\bCBE\b|E-?SCHOOL|\bONLINE\b/.test(norm(name)),
-	excludedAtSchool: (name, school) => MIDDLE_SCHOOL.test(norm(school)) && !MS_HS_CREDIT.some((re) => re.test(norm(name))),
+	excludedFromGpa: (name) =>
+		/^ADVISORY\b|\bAIDE\b|ELEC INIT CRED|\bCBE\b|E-?SCHOOL|\bONLINE\b/.test(norm(name)),
+	excludedAtSchool: (name, school) =>
+		MIDDLE_SCHOOL.test(norm(school)) && !MS_HS_CREDIT.some((re) => re.test(norm(name))),
 	countsForRank(name) {
 		const n = norm(name);
 		if (RANK_EXCLUDE.some((x) => n.includes(norm(x)))) return false;

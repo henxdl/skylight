@@ -15,6 +15,7 @@
 {#if !history}
 	<p class="muted">No academic history was read on the last sync.</p>
 {:else}
+	<p class="muted">Cumulative GPA: {report?.cumulative.finished?.toFixed(3) ?? '–'}</p>
 	{#each history.terms as t (t.schoolYear + t.school)}
 		<div class="card">
 			<h2>{t.schoolYear} <span class="muted">{t.school}</span></h2>
