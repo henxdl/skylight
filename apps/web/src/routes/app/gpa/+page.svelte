@@ -22,7 +22,7 @@
 			<table>
 				<thead><tr><th>Course</th><th>S1</th><th>S2</th><th>Final</th></tr></thead>
 				<tbody>
-					{#each t.courses as c, i (c.name + i)}
+					{#each t.courses.filter((c) => Object.values(c.grades).some((v) => v != null)) as c, i (c.name + i)}
 						<tr>
 							<td>{prettyCourse(c.name)}</td>
 							<td style:color={gradeColor(c.grades.S1)}>{g(c.grades.S1)}</td>
