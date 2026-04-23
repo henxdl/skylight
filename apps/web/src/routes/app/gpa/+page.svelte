@@ -8,7 +8,7 @@
 	const report = $derived(
 		history ? computeGpaReport([], priorGpaCourses(history, schoolYearOf(new Date().toISOString().slice(0, 10)))) : null
 	);
-	const g = (n: number | null | undefined) => String(n);
+	const g = (n: number | null | undefined) => (n == null ? '–' : String(n));
 </script>
 
 <h1>Academic history</h1>
