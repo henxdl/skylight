@@ -50,6 +50,13 @@ function gpaOf(s: Snapshot): number | null {
 	return computeGpaReport(currentGpaCourses(s, asOf), prior).cumulative.withCurrent;
 }
 
+const scheduleKeys = (s: Snapshot): Map<string, string> => {
+	const m = new Map<string, string>();
+	for (const e of s.schedule?.entries ?? []) {
+		m.set(`${e.period}|${e.course}|${e.teacher}|${e.room}`, `Period ${e.period}: ${e.course} (${e.teacher})`);
+	}
+	return m;
+};
 
 export function diffSnapshots(prev: Snapshot, next: Snapshot): ChangeSet | null {
 	const events: ChangeEvent[] = [];
@@ -95,6 +102,9 @@ export function diffSnapshots(prev: Snapshot, next: Snapshot): ChangeSet | null 
 			});
 		}
 
+		if ((course.missingAssignments ?? 0) > (old.missingAssignments ?? 0)) {
+			events.push({ type: 'missing', courseId: course.id, course: course.name, before: old.missingAssignments ?? 0, after: course.missingAssignments ?? 0 });
+		}
 	}
 
 	if (prev.attendance && next.attendance) {
@@ -103,6 +113,13 @@ export function diffSnapshots(prev: Snapshot, next: Snapshot): ChangeSet | null 
 		if (days.length) events.push({ type: 'attendance', days });
 	}
 
+	if (prev.schedule && next.schedule) {
+		const a = scheduleKeys(prev);
+		const b = scheduleKeys(next);
+		const added = [...b].filter(([k]) => !a.has(k)).map(([, v]) => v);
+		const removed = [...a].filter(([k]) => !b.has(k)).map(([, v]) => v);
+		if (added.length || removed.length) events.push({ type: 'schedule', added, removed });
+	}
 
 	if (!events.length) return null;
 	return { at: next.fetchedAt, events, gpaBefore: gpaOf(prev), gpaAfter: gpaOf(next) };

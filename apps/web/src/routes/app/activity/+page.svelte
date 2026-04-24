@@ -1,12 +1,17 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { briefEvent } from '@skylight/core';
 	import Icon from '$lib/components/Icon.svelte';
 	import { gradeColor } from '$lib/color';
 	import { app } from '$lib/state.svelte';
 	import { fmtPct, fmtPts, periodLabel } from '$lib/derive';
 
+	// captured once at mount so "new" tags stay up for this visit even after markSeen runs
+	const seenBefore = app.seenAt;
+	onMount(() => app.markSeen());
 
 	const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+	const isNew = (at: string) => at > seenBefore;
 	const tone = (b: number | null, a: number | null) => (b == null || a == null || Math.abs(a - b) < 0.005 ? 'var(--text-2)' : a > b ? 'var(--good)' : 'var(--bad)');
 	const signed = (b: number | null, a: number | null) => (b == null || a == null ? '' : Math.abs(a - b).toFixed(1));
 
@@ -31,9 +36,9 @@
 {:else}
 	<div class="feed stagger">
 		{#each app.activity as set (set.at)}
-			<section class="card">
+			<section class="card" class:new={isNew(set.at)}>
 				<header>
-					<h2>{when(set.at)}</h2>
+					<h2>{when(set.at)}{#if isNew(set.at)}<em class="tag">new</em>{/if}</h2>
 					{#if set.gpaBefore != null && set.gpaAfter != null && Math.abs(set.gpaAfter - set.gpaBefore) >= 0.0005}
 						<span class="num small" style:color={tone(set.gpaBefore, set.gpaAfter)}>GPA {set.gpaBefore.toFixed(2)} → {set.gpaAfter.toFixed(2)}</span>
 					{/if}
@@ -75,6 +80,15 @@
 								{#if e.letterBefore !== e.letterAfter}
 									<p class="foot letter" style:color={tone(e.finalBefore, e.finalAfter)}>Letter grade {e.letterBefore} → {e.letterAfter}</p>
 								{/if}
+							{:else if e.type === 'attendance'}
+								<ul class="items">
+									{#each e.days as d (d.id)}<li><span class="nm">{d.date} <span class="faint">{d.weekday}</span></span><span>{d.marks.map((mk) => `P${mk.period} ${mk.code}`).join(', ') || 'recorded'}</span></li>{/each}
+								</ul>
+							{:else if e.type === 'schedule'}
+								<ul class="items">
+									{#each e.added as a (a)}<li><span class="nm">+ {a}</span></li>{/each}
+									{#each e.removed as r (r)}<li><span class="nm">− {r}</span></li>{/each}
+								</ul>
 							{/if}
 						</li>
 					{/each}

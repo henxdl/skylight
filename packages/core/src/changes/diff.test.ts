@@ -56,6 +56,21 @@ describe('diffSnapshots', () => {
 		expect(ev).toMatchObject({ period: 'NW2', before: null, after: 70, finalBefore: 90, finalAfter: 80 });
 	});
 
+	it('flags more missing assignments, new attendance days, and schedule changes', () => {
+		const att = (ids: string[]) => ({
+			days: ids.map((id) => ({ id, date: '2026-09-17', weekday: 'Thursday', marks: [] })),
+			totals: { daysAbsent: 0, daysExcused: 0, daysUnexcused: 0, daysOther: 0, tardies: 0 },
+			legend: { types: {}, reasons: {} }
+		});
+		const sched = (course: string) => ({
+			days: ['M'], periods: ['1'],
+			entries: [{ day: 'M', period: '1', course, section: '', teacher: 'T', room: '1', term: 'YR', startDate: null, endDate: null, adjusted: false }]
+		});
+		const prev = snap([course('1', [a('a', 90)], { missingAssignments: 0 })], { attendance: att(['1']), schedule: sched('ART') });
+		const next = snap([course('1', [a('a', 90)], { missingAssignments: 2 })], { attendance: att(['1', '2']), schedule: sched('MATH') });
+		const types = diffSnapshots(prev, next)!.events.map((e) => e.type);
+		expect(types).toEqual(['missing', 'attendance', 'schedule']);
+	});
 
 
 
