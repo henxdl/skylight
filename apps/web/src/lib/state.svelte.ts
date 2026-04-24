@@ -1,5 +1,6 @@
 import { diffSnapshots, type ChangeSet, type Snapshot, type SnapshotAssignment, type SyncProgress, type WhatIf } from '@skylight/core';
 import { latestPeriod, selectablePeriods, type CourseWhatIf } from './derive';
+import { showDesktop } from './notify';
 import { describeProgress, progressFraction, runSync, type Credentials } from './sync';
 
 // signed in: state lives server-side. guest: sessionStorage, localStorage only if "remember" is on
@@ -8,7 +9,9 @@ const K = {
 	user: 'skylight:username',
 	remember: 'skylight:remember',
 	last: 'skylight:last',
-	activity: 'skylight:activity'
+	activity: 'skylight:activity',
+	seen: 'skylight:seen',
+	desktop: 'skylight:desktop'
 } as const;
 
 const MAX_ACTIVITY = 50;
@@ -69,10 +72,36 @@ class AppState {
 	whatIf = $state<Record<string, CourseWhatIf>>({});
 	ready = $state(false);
 	activity = $state<ChangeSet[]>([]);
+	seenAt = $state('');
+	toast = $state<ChangeSet | null>(null); // shown as a banner till dismissed
 	remember = $state(false);
+	desktopAlerts = $state(false);
+	autoCheck = $state(false);
+	hasCredentials = $state(false);
+	syncing = $state(false);
+	syncError = $state('');
+	lastChecked = $state('');
+
+	#creds: Credentials | null = null;
+	#timer: ReturnType<typeof setInterval> | null = null;
+
+	get unseen(): ChangeSet[] {
+		return this.activity.filter((c) => c.at > this.seenAt);
+	}
+
+	get unread(): number {
+		return this.unseen.length;
+	}
+
+	get canRefresh(): boolean {
+		return this.hasCredentials;
+	}
 
 	load(): Promise<void> {
 		this.remember = getRaw('local', K.remember) === '1';
+		this.desktopAlerts =
+			getRaw('local', K.desktop) === '1' && typeof Notification !== 'undefined' && Notification.permission === 'granted';
+		this.seenAt = getRaw('local', K.seen) ?? '';
 		if (this.remember) this.activity = read<ChangeSet[]>('local', K.activity) ?? [];
 		const s = read<Snapshot>('session', K.snap);
 		if (s && s.version === 3) {
@@ -83,12 +112,20 @@ class AppState {
 		return Promise.resolve();
 	}
 
+	private announce(set: ChangeSet) {
+		this.toast = set;
+		if (this.desktopAlerts && document.hidden) showDesktop(set);
+	}
+
 	apply(next: Snapshot) {
 		// first sync of a tab compares against what the device remembered, if it was asked to
 		const prev = this.snapshot ?? (this.remember ? read<Snapshot>('local', K.last) : null);
 		if (prev && prev.version === 3 && prev.districtId === next.districtId) {
 			const set = diffSnapshots(prev, next);
-			if (set) this.activity = [set, ...this.activity].slice(0, MAX_ACTIVITY);
+			if (set) {
+				this.activity = [set, ...this.activity].slice(0, MAX_ACTIVITY);
+				this.announce(set);
+			}
 		}
 		write('session', K.snap, next);
 		if (this.remember) this.persistRemembered(next);
@@ -102,9 +139,45 @@ class AppState {
 		write('local', K.activity, this.activity);
 	}
 
-	async sync(creds: Credentials): Promise<void> {
-		const r = await runSync(creds);
-		this.apply(r.snapshot);
+	async sync(creds?: Credentials): Promise<void> {
+		const c = creds ?? this.#creds;
+		if (!c) throw new Error('Sign in again to refresh.');
+		this.syncing = true;
+		try {
+			const r = await runSync(c);
+			this.apply(r.snapshot);
+			this.lastChecked = new Date().toISOString();
+			this.syncError = '';
+		} finally {
+			this.syncing = false;
+		}
+	}
+
+	holdCredentials(creds: Credentials, autoCheck: boolean) {
+		this.#creds = creds;
+		this.hasCredentials = true;
+		this.setAutoCheck(autoCheck);
+	}
+
+	setAutoCheck(on: boolean) {
+		this.autoCheck = on && this.hasCredentials;
+		if (this.#timer) clearInterval(this.#timer);
+		this.#timer = null;
+		if (!this.autoCheck) return;
+		this.#timer = setInterval(() => {
+			if (this.syncing) return;
+			this.sync().catch((e) => {
+				this.syncError = e instanceof Error ? e.message : 'Auto-check failed.';
+				// bad password won't fix itself, stop instead of hammering the school's login
+				if (/username or password/i.test(this.syncError)) this.forgetCredentials();
+			});
+		}, 15 * 60 * 1000);
+	}
+
+	forgetCredentials() {
+		this.#creds = null;
+		this.hasCredentials = false;
+		this.setAutoCheck(false);
 	}
 
 	setRemember(on: boolean) {
@@ -115,6 +188,29 @@ class AppState {
 		} else {
 			drop('local', K.remember, K.last, K.activity);
 		}
+	}
+
+	async setDesktopAlerts(on: boolean): Promise<void> {
+		if (on && typeof Notification !== 'undefined') {
+			const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+			on = perm === 'granted';
+		} else if (on) {
+			on = false;
+		}
+		this.desktopAlerts = on;
+		write('local', K.desktop, on ? '1' : '0');
+	}
+
+	markSeen() {
+		const latest = this.activity[0]?.at ?? '';
+		if (latest && latest > this.seenAt) {
+			this.seenAt = latest;
+			write('local', K.seen, latest);
+		}
+	}
+
+	dismissToast() {
+		this.toast = null;
 	}
 
 	#wi(courseId: string, period: string): WhatIf<SnapshotAssignment> {

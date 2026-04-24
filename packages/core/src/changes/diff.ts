@@ -97,6 +97,11 @@ export function diffSnapshots(prev: Snapshot, next: Snapshot): ChangeSet | null 
 
 	}
 
+	if (prev.attendance && next.attendance) {
+		const seen = new Set(prev.attendance.days.map((d) => d.id));
+		const days = next.attendance.days.filter((d) => !seen.has(d.id));
+		if (days.length) events.push({ type: 'attendance', days });
+	}
 
 
 	if (!events.length) return null;
