@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { gradeColor } from '$lib/color';
-	import { courseGrade, coursePeriod, fmtPct, prettyCourse } from '$lib/derive';
+	import { courseGrade, coursePeriod, fmtPct, prettyCourse, timeAgo } from '$lib/derive';
 	import { app } from '$lib/state.svelte';
 
 	const rows = $derived(
@@ -13,6 +13,7 @@
 <svelte:head><title>Dashboard · Skylight</title></svelte:head>
 
 <h1>Grades</h1>
+<p class="muted">Last synced {timeAgo(app.snapshot?.fetchedAt ?? '')}</p>
 <div class="card list">
 	{#each rows as r (r.c.id)}
 		{@const g = courseGrade(r.c, app.period)}
