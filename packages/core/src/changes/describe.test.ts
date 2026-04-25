@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { briefEvent } from './describe.js';
+import { briefEvent, describeEvent, summarize } from './describe.js';
 import type { ChangeEvent, ChangeSet, ItemChange } from './diff.js';
 
 const item = (over: Partial<ItemChange> = {}): ItemChange => ({
@@ -69,4 +69,55 @@ describe('briefEvent', () => {
 	});
 });
 
+describe('describeEvent', () => {
+	it('names the class and its own grade, with no "Ovr" and no raw term code', () => {
+		const d = describeEvent(grade());
+		expect(d.title).toBe('Calculus BC AP');
+		expect(d.body).toBe('100 on Unit 2 Exam · Class grade 90.3% → 91.5% (+1.13)');
+		expect(d.body).not.toContain('Ovr');
+		expect(d.body).not.toContain('NW1');
+	});
 
+	it('mentions the letter grade only when it moved', () => {
+		expect(describeEvent(grade()).body).not.toContain('Letter');
+		expect(describeEvent(grade({ letterAfter: 'B' })).body).toContain('Letter grade A → B');
+	});
+
+	it('says where a first grade landed when there is nothing to compare with', () => {
+		expect(describeEvent(grade({ finalBefore: null, before: null })).body).toBe('100 on Unit 2 Exam · Class grade now 91.5%');
+	});
+
+	it('words attendance, missing work and schedule changes for a lock screen', () => {
+		expect(
+			describeEvent({
+				type: 'attendance',
+				days: [{ id: '1', date: '2026-09-17', weekday: 'Thursday', marks: [{ period: '4', code: 'OC', type: 'OC', reason: null }] }]
+			})
+		).toEqual({ title: 'New attendance entry', body: 'Thursday, Period 4: OC' });
+
+		expect(describeEvent(missing)).toEqual({ title: 'Art', body: '1 missing assignment, was 0' });
+		expect(describeEvent({ type: 'schedule', added: [], removed: ['Period 3: Y'] })).toEqual({
+			title: 'Schedule changed',
+			body: 'Dropped Period 3: Y'
+		});
+	});
+});
+
+describe('summarize', () => {
+	it('passes a lone change straight through', () => {
+		expect(summarize(set([grade()]))).toEqual(describeEvent(grade()));
+	});
+
+	it('rolls several changes into one notification, course first', () => {
+		const s = summarize(set([grade(), missing]));
+		expect(s.title).toBe('2 updates in Skylight');
+		expect(s.body).toBe('Calculus BC AP: 100 on Unit 2 Exam\nArt: 1 missing assignment, was 0');
+	});
+
+	it('caps the list at three and counts the rest', () => {
+		const s = summarize(set([grade(), grade(), grade(), grade()]));
+		expect(s.title).toBe('4 updates in Skylight');
+		expect(s.body.split('\n')).toHaveLength(4);
+		expect(s.body.endsWith('\n+1 more')).toBe(true);
+	});
+});
