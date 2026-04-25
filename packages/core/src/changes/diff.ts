@@ -41,8 +41,9 @@ export interface ChangeSet {
 	gpaAfter: number | null;
 }
 
+// "no count" items don't affect the grade, so scoring one isn't a grade event
 const isGraded = (a: SnapshotAssignment): a is SnapshotAssignment & { earned: number; possible: number } =>
-	a.earned != null && a.possible != null;
+	a.earned != null && a.possible != null && !a.noCount;
 
 function gpaOf(s: Snapshot): number | null {
 	const asOf = s.fetchedAt.slice(0, 10);

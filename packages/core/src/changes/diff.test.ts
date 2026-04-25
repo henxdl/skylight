@@ -92,5 +92,17 @@ describe('diffSnapshots', () => {
 		expect(diffSnapshots(prev, next)).toBeNull();
 	});
 
+	it('never reports a "No Count" assignment getting a score as a grade change', () => {
+		const prev = snap([course('1', [a('a', 90), { ...a('b', null), noCount: true }])]);
+		const next = snap([course('1', [a('a', 90), { ...a('b', 0), noCount: true }])]);
+		expect(diffSnapshots(prev, next)).toBeNull();
+	});
 
+	it('does not fold a "No Count" re-score into another course change happening at the same time', () => {
+		const prev = snap([course('1', [a('a', 90), { ...a('b', null), noCount: true }])]);
+		const next = snap([course('1', [a('a', 90), { ...a('b', 0), noCount: true }, a('c', 70)])]);
+		const ev = diffSnapshots(prev, next)!.events[0]!;
+		if (ev.type !== 'grade') throw new Error('unreachable');
+		expect(ev.items.map((i) => i.name)).toEqual(['Task c']);
+	});
 });
