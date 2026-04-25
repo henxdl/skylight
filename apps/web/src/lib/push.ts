@@ -3,7 +3,8 @@ import { apiCall } from './state.svelte';
 const SW_URL = '/app/sw.js';
 const SW_SCOPE = '/app/';
 
-export const pushSupported = (): boolean => typeof navigator !== 'undefined' && 'serviceWorker' in navigator;
+export const pushSupported = (): boolean =>
+	typeof navigator !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 
 function keyBytes(b64url: string): Uint8Array<ArrayBuffer> {
 	const s = b64url.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (b64url.length % 4)) % 4);

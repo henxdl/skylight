@@ -2,7 +2,7 @@ import { json } from '@sveltejs/kit';
 import { HttpFail, api, enforce, readJson, requireSession, str, record } from '$lib/server/api';
 
 // allow-list, not a block-list: server posts here blind, so it can't be pointed anywhere else
-const PUSH_SERVICES = ['fcm.googleapis.com', 'push.services.mozilla.com', 'notify.windows.com'];
+const PUSH_SERVICES = ['fcm.googleapis.com', 'push.services.mozilla.com', 'push.apple.com', 'notify.windows.com'];
 
 const allowed = (host: string) => PUSH_SERVICES.some((s) => host === s || host.endsWith(`.${s}`));
 
