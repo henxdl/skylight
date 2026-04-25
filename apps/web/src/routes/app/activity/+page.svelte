@@ -32,6 +32,7 @@
 {#if app.activity.length === 0}
 	<div class="card empty">
 		<p class="muted">Nothing yet. When a sync finds a new grade, absence or schedule change, it shows up here.</p>
+		{#if app.hasCredentials}<p class="faint">Auto-check is on. Skylight looks again every 15 minutes while this tab is open.</p>{/if}
 	</div>
 {:else}
 	<div class="feed stagger">
