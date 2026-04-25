@@ -46,6 +46,18 @@ describe('diffSnapshots', () => {
 		expect(diffSnapshots(prev, next)).toBeNull();
 	});
 
+	it('treats an ungraded assignment that gets a score as new, and a re-score as updated', () => {
+		const prev = snap([course('1', [a('a', 80), a('b', null, 100)])]);
+		const next = snap([course('1', [a('a', 90), a('b', 100, 100)])]);
+		const ev = diffSnapshots(prev, next)!.events[0]!;
+		if (ev.type !== 'grade') throw new Error('unreachable');
+		expect(ev.items.map((i) => [i.name, i.kind, i.previous])).toEqual([
+			['Task a', 'updated', { earned: 80, possible: 100 }],
+			['Task b', 'new', null]
+		]);
+		expect(ev.before).toBe(80);
+		expect(ev.after).toBe(95);
+	});
 
 	it('handles a whole new period appearing (no earlier period grade)', () => {
 		const prev = snap([course('1', [a('a', 90)])]);
