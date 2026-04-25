@@ -172,6 +172,9 @@ class AppState {
 				if (/username or password/i.test(this.syncError)) this.forgetCredentials();
 			});
 		}, 15 * 60 * 1000);
+		document.addEventListener('visibilitychange', () => {
+			if (!document.hidden && this.autoCheck && !this.syncing) this.sync().catch(() => {});
+		});
 	}
 
 	forgetCredentials() {
