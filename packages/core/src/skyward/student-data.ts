@@ -28,6 +28,13 @@ export async function fetchAttendance(
 	const totals = parseAttendanceTotals(page.html);
 
 	let legend = { types: {}, reasons: {} } as AttendanceData['legend'];
+	// skip the request if the caller's legend already explains every code on screen
+	const known = options.knownLegend;
+	const explained =
+		!!known &&
+		Object.keys(known.types).length > 0 &&
+		days.every((d) => d.marks.every((m) => m.type in known.types && (!m.reason || m.reason in known.reasons)));
+	if (explained) return { days, totals, legend: known };
 	try {
 		http.beginOperation();
 		const url = new URL(appUrl(district, '/Attendance/StudentAttendance/GetStudentAttendanceLegendStudentAccess/'));

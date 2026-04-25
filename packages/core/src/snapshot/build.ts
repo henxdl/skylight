@@ -85,7 +85,8 @@ export async function buildSnapshot(
 		onProgress({ stage } as SyncProgress);
 		return fetcher().catch(() => fallback);
 	};
-	const attendance = await extra('attendance', 4, () => fetchAttendance(http, district), previous?.attendance ?? null);
+	const knownLegend = previous?.attendance?.legend;
+	const attendance = await extra('attendance', knownLegend ? 3 : 4, () => fetchAttendance(http, district, knownLegend ? { knownLegend } : {}), previous?.attendance ?? null);
 	const cachedSchedule = previous?.schedule ? pruneEnded(previous.schedule, new Date(nowMs).toISOString().slice(0, 10)) : null;
 	const schedule = await extra('schedule', 2, () => fetchSchedule(http, district), cachedSchedule);
 	const academicHistory =
