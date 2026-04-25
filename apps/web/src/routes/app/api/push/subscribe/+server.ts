@@ -8,6 +8,7 @@ const allowed = (host: string) => PUSH_SERVICES.some((s) => host === s || host.e
 
 export const POST = api(async (event) => {
 	const ctx = requireSession(event);
+	await enforce(event, `push:${event.getClientAddress()}`, 20, 3600);
 	const b = await readJson<{ endpoint: string; keys: { p256dh: string; auth: string } }>(event);
 	const keys = (b.keys ?? {}) as { p256dh?: unknown; auth?: unknown };
 	const endpoint = str(b.endpoint, 2048);

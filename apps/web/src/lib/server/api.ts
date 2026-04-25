@@ -1,4 +1,5 @@
 import { json, type RequestEvent } from '@sveltejs/kit';
+import type { RateLimiter } from '@skylight/ports';
 
 // handlers throw HttpFail/AuthError, api() turns them into { error } json
 export class HttpFail extends Error {
@@ -28,7 +29,28 @@ export const api =
 	};
 
 
+export function clientIp(event: RequestEvent): string {
+	try {
+		return event.getClientAddress();
+	} catch {
+		return 'unknown';
+	}
+}
 
+export async function enforce(
+	event: RequestEvent,
+	key: string,
+	limit: number,
+	windowSeconds: number,
+	limiter: RateLimiter = event.locals.services.limiter
+): Promise<void> {
+	const r = await limiter.hit(key, limit, windowSeconds);
+	if (!r.allowed) {
+		throw new HttpFail(429, 'Too many attempts. Please wait a bit and try again.', {
+			'retry-after': String(r.retryAfterSeconds)
+		});
+	}
+}
 
 
 export async function readJson<T extends Record<string, unknown>>(event: RequestEvent): Promise<Partial<T>> {

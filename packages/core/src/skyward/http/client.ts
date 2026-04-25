@@ -6,7 +6,7 @@ import { SkywardError } from '../errors.js';
 
 // chrome on windows, districts' wafs treat obviously-scripted clients differently
 const DEFAULT_USER_AGENT =
-	'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36';
+	'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Safari/537.36';
 
 const DEFAULT_TIMEOUT_MS = 20_000;
 const DEFAULT_MAX_REDIRECTS = 10;
@@ -96,7 +96,13 @@ export class HttpClient {
 
 	async request(url: string | URL, options: RequestOptions): Promise<HttpResponse> {
 		this.#total++;
-		++this.#requestCount;
+		if (++this.#requestCount > this.#maxRequests) {
+			throw new SkywardError(
+				'transport',
+				`Request budget of ${this.#maxRequests} exhausted at step "${options.step}", ` +
+					"the SSO chain is probably looping (or you've angered Skyward)."
+			);
+		}
 
 		const target = new URL(url);
 		const method = options.method ?? (options.form ? 'POST' : 'GET');

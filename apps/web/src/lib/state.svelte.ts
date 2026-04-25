@@ -66,6 +66,8 @@ export async function apiCall<T = Record<string, unknown>>(method: 'GET' | 'POST
 	return data;
 }
 
+const MIN_GAP_MS = 60 * 1000;
+
 class AppState {
 	snapshot = $state<Snapshot | null>(null);
 	period = $state<string>('NW1');
@@ -83,6 +85,7 @@ class AppState {
 	lastChecked = $state('');
 
 	#creds: Credentials | null = null;
+	#lastRun = 0;
 	#timer: ReturnType<typeof setInterval> | null = null;
 
 	get unseen(): ChangeSet[] {
@@ -142,6 +145,8 @@ class AppState {
 	async sync(creds?: Credentials): Promise<void> {
 		const c = creds ?? this.#creds;
 		if (!c) throw new Error('Sign in again to refresh.');
+		if (Date.now() - this.#lastRun < MIN_GAP_MS) return;
+		this.#lastRun = Date.now();
 		this.syncing = true;
 		try {
 			const r = await runSync(c);
