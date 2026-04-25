@@ -10,6 +10,9 @@
 	let pushOn = $state(false);
 	let busy = $state('');
 	let msg = $state('');
+	// iphones only allow push to a home-screen web app, never to a plain safari tab
+	const isIos = typeof navigator !== 'undefined' && /iPad|iPhone|iPod/.test(navigator.userAgent);
+	const installed = typeof matchMedia !== 'undefined' && matchMedia('(display-mode: standalone)').matches;
 
 	$effect(() => {
 		theme = readTheme();
@@ -57,6 +60,8 @@
 		<Toggle label="Push notifications" checked={pushOn} busy={busy === 'push'} onchange={togglePush}>
 			Sent to this browser when a new grade posts, even with the tab closed.
 		</Toggle>
+	{:else if isIos && !installed}
+		<p class="muted">Add Skylight to your Home Screen first, then open it from the icon to turn push on.</p>
 	{/if}
 	{#if msg}<p class="err" role="alert">{msg}</p>{/if}
 	<Toggle label="Remember my last sync on this device" checked={app.remember} onchange={(v) => app.setRemember(v)}>
