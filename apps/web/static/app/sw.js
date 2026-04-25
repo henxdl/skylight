@@ -8,4 +8,40 @@
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
 
+self.addEventListener('push', (event) => {
+	let msg = { title: 'Skylight', body: 'You have an update.', url: '/app/activity', tag: 'skylight' };
+	try {
+		if (event.data) msg = { ...msg, ...event.data.json() };
+	} catch {
+		/* not JSON: fall back to the generic message */
+	}
+	// Browsers require every push to show a notification (userVisibleOnly), so always show one.
+	event.waitUntil(
+		self.registration.showNotification(msg.title, {
+			body: msg.body,
+			tag: msg.tag,
+			icon: '/favicon.svg',
+			badge: '/favicon.svg',
+			// Only same-origin paths are ever opened.
+			data: { url: typeof msg.url === 'string' && msg.url.startsWith('/app/') ? msg.url : '/app/activity' }
+		})
+	);
+});
 
+self.addEventListener('notificationclick', (event) => {
+	event.notification.close();
+	const target = new URL(event.notification.data?.url ?? '/app/activity', self.location.origin).href;
+	event.waitUntil(
+		(async () => {
+			const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+			for (const w of windows) {
+				if (new URL(w.url).origin === self.location.origin) {
+					await w.focus();
+					if ('navigate' in w) await w.navigate(target).catch(() => undefined);
+					return;
+				}
+			}
+			await self.clients.openWindow(target);
+		})()
+	);
+});

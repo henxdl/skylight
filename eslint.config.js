@@ -44,5 +44,12 @@ export default ts.config(
 			'@typescript-eslint/no-unused-vars': 'warn'
 		}
 	},
+	// push sw runs in a worker scope, not a window
+	{
+		files: ['apps/web/static/**/*.js'],
+		languageOptions: {
+			globals: { self: 'readonly', URL: 'readonly', Request: 'readonly', Response: 'readonly', fetch: 'readonly', console: 'readonly' }
+		}
+	},
 	corePortability
 );

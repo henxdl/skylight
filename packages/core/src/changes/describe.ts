@@ -1,5 +1,7 @@
 import type { ChangeEvent, ChangeSet } from './diff.js';
 
+// always the one class's grade, never a cumulative average (no "Ovr", no term codes leading a sentence)
+const pct = (n: number | null | undefined, dp = 1) => (n == null ? '–' : `${n.toFixed(dp)}%`);
 
 export function prettyCourse(name: string): string {
 	return name
@@ -8,6 +10,12 @@ export function prettyCourse(name: string): string {
 		.replace(/\b(Ap|Apgt|Ii|Iii|Iv|Bc|Ab|Pe)\b/g, (m) => m.toUpperCase());
 }
 
+export function fmtDelta(before: number | null, after: number | null): string {
+	if (before == null || after == null) return '';
+	const d = after - before;
+	if (Math.abs(d) < 0.005) return 'no change';
+	return `${d > 0 ? '+' : '−'}${Math.abs(d).toFixed(2)}`;
+}
 
 type GradeEvent = Extract<ChangeEvent, { type: 'grade' }>;
 
@@ -38,7 +46,51 @@ function scheduleLine(added: string[], removed: string[]): string {
 
 const markLine = (period: string, code: string) => `Period ${period}: ${code}`;
 
+export function describeEvent(e: ChangeEvent): { title: string; body: string } {
+	switch (e.type) {
+		case 'grade': {
+			const { before, after } = classGrade(e);
+			const grade =
+				before != null && after != null
+					? `Class grade ${pct(before)} → ${pct(after)} (${fmtDelta(before, after)})`
+					: after != null
+						? `Class grade now ${pct(after)}`
+						: '';
+			const letter = e.letterBefore !== e.letterAfter ? `Letter grade ${e.letterBefore} → ${e.letterAfter}` : '';
+			return {
+				title: prettyCourse(e.course),
+				body: [whatHappened(e), grade, letter].filter(Boolean).join(' · ')
+			};
+		}
+		case 'attendance':
+			return {
+				title: e.days.length === 1 ? 'New attendance entry' : `${e.days.length} new attendance entries`,
+				body: e.days
+					.map((d) => {
+						const marks = d.marks.map((m) => markLine(m.period, m.code)).join(', ');
+						return `${d.weekday || d.date}, ${marks || 'nothing recorded yet'}`;
+					})
+					.join(' · ')
+			};
+		case 'missing':
+			return { title: prettyCourse(e.course), body: missingLine(e.before, e.after) };
+		case 'schedule':
+			return { title: 'Schedule changed', body: scheduleLine(e.added, e.removed) };
+	}
+}
 
+export function summarize(set: ChangeSet): { title: string; body: string } {
+	if (set.events.length === 1) return describeEvent(set.events[0]!);
+	const lines = set.events.slice(0, 3).map((e) => {
+		const b = briefEvent(e);
+		return b.line ? `${b.title}: ${b.line}` : b.title;
+	});
+	const more = set.events.length - lines.length;
+	return {
+		title: `${set.events.length} updates in Skylight`,
+		body: lines.join('\n') + (more > 0 ? `\n+${more} more` : '')
+	};
+}
 
 // split so a feed row can render title/line/numbers separately (arrow, delta chip, colour)
 export interface Brief {
