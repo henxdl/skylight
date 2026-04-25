@@ -61,12 +61,14 @@ export async function buildSnapshot(
 	onProgress: (p: SyncProgress) => void = () => {},
 	options: BuildOptions = {}
 ): Promise<Snapshot> {
+	const budget = options.budget ?? DEFAULT_REQUEST_BUDGET;
 	const nowMs = (options.now ?? Date.now)();
 	const previous =
 		options.previous && options.previous.version === 3 && !districtChanged(options.previous, district.id)
 			? options.previous
 			: null;
 	const canReuse = previous ? isFresh(previous.fetchedAt, nowMs) : false;
+	const room = (needed: number) => http.totalRequests + needed <= budget;
 
 	onProgress({ stage: 'auth' });
 	await new ClassLinkAdfsProvider(district).authenticate({ from: 'credentials', credentials }, http);
@@ -77,10 +79,18 @@ export async function buildSnapshot(
 	if (!key) throw new Error('Gradebook grid not found on the Skyward page.');
 	const tbl = parseStudentGrades(await fetchBrowse(http, district, page, key));
 
-	const attendance = await fetchAttendance(http, district).catch(() => null);
-	const schedule = await fetchSchedule(http, district).catch(() => null);
+	// best effort: whatever misses the budget keeps its previous value instead of going blank
+	const extra = async <T>(stage: SyncProgress['stage'], needed: number, fetcher: () => Promise<T>, fallback: T | null) => {
+		if (!room(needed)) return fallback;
+		onProgress({ stage } as SyncProgress);
+		return fetcher().catch(() => fallback);
+	};
+	const attendance = await extra('attendance', 4, () => fetchAttendance(http, district), previous?.attendance ?? null);
+	const cachedSchedule = previous?.schedule ? pruneEnded(previous.schedule, new Date(nowMs).toISOString().slice(0, 10)) : null;
+	const schedule = await extra('schedule', 2, () => fetchSchedule(http, district), cachedSchedule);
 	const academicHistory =
-		reusableHistory(previous, canReuse) ?? (await fetchAcademicHistory(http, district).catch(() => null));
+		reusableHistory(previous, canReuse) ??
+		(await extra('history', 2, () => fetchAcademicHistory(http, district), previous?.academicHistory ?? null));
 
 	const total = tbl.courses.length;
 	let missing = 0;
@@ -112,8 +122,18 @@ export async function buildSnapshot(
 
 			// category weights rarely change, skip the request when we already have them
 			const skipWeights = !!known?.weights;
+			const base = skipWeights ? 3 : 4;
+			if (!room(base)) {
+				missing++;
+				if (known) course.periods[period] = known; // stale beats blank
+				continue;
+			}
 
-			const detail = await fetchGradeBucket(http, district, page, cell, { skipWeights });
+			const detail = await fetchGradeBucket(http, district, page, cell, {
+				skipWeights,
+				// whatever budget is left over, two reqs per details popup (a post, then skyward's 302)
+				detailLookups: Math.max(0, Math.floor((budget - http.totalRequests - base) / 2))
+			});
 			const { items, weights } = bucketToEngine(detail);
 			const names = new Map<string, string>();
 			for (const cat of detail.categories)
@@ -145,6 +165,7 @@ export async function buildSnapshot(
 		attendance,
 		schedule: schedule ?? (previous?.schedule ? pruneEnded(previous.schedule, new Date(nowMs).toISOString().slice(0, 10)) : null),
 		academicHistory,
-		...(missing > 0 ? { incomplete: true as const } : {})
+		...(missing > 0 ? { incomplete: true as const } : {}),
+		...(profile ? { profile } : {})
 	};
 }

@@ -86,6 +86,7 @@ class AppState {
 
 	#creds: Credentials | null = null;
 	#lastRun = 0;
+	#queued: ReturnType<typeof setTimeout> | null = null;
 	#timer: ReturnType<typeof setInterval> | null = null;
 
 	get unseen(): ChangeSet[] {
@@ -145,7 +146,15 @@ class AppState {
 	async sync(creds?: Credentials): Promise<void> {
 		const c = creds ?? this.#creds;
 		if (!c) throw new Error('Sign in again to refresh.');
-		if (Date.now() - this.#lastRun < MIN_GAP_MS) return;
+		const wait = this.#lastRun + MIN_GAP_MS - Date.now();
+		if (wait > 0) {
+			// too soon, queue one for when the gap is over instead of dropping the click
+			this.#queued ??= setTimeout(() => {
+				this.#queued = null;
+				this.sync().catch(() => {});
+			}, wait);
+			return;
+		}
 		this.#lastRun = Date.now();
 		this.syncing = true;
 		try {
