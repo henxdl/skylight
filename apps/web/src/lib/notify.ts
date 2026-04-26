@@ -8,7 +8,6 @@ export function showDesktop(set: ChangeSet): void {
 	if (!desktopSupported() || Notification.permission !== 'granted') return;
 	try {
 		const { title, body } = summarize(set);
-		console.log('desktop alert', title, set.events.length);
 		const n = new Notification(title, { body, tag: 'skylight-changes', icon: '/favicon.svg' });
 		n.onclick = () => {
 			window.focus();

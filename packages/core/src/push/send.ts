@@ -36,7 +36,6 @@ export async function sendWebPush(
 	let bytes = utf8.encode(payload);
 	if (bytes.length > MAX_PLAINTEXT) bytes = bytes.slice(0, MAX_PLAINTEXT);
 	const body = await encryptWebPush(bytes, target);
-	console.log('push payload bytes', bytes.length);
 
 	const res = await (options.fetch ?? fetch)(target.endpoint, {
 		method: 'POST',
