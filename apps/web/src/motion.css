@@ -44,6 +44,8 @@ input[type='text'], input[type='password'], input[type='number'], select {
 	transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
 }
 input:focus-visible, select:focus-visible { box-shadow: 0 0 0 4px color-mix(in srgb, var(--text-3) 25%, transparent); outline: none; }
+tr { transition: background-color 0.2s ease; }
+tbody tr:hover { background: color-mix(in srgb, var(--surface-2) 60%, transparent); }
 
 .spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin 0.7s linear infinite; display: inline-block; }
 .skeleton { background: linear-gradient(90deg, var(--surface-2) 25%, var(--border) 50%, var(--surface-2) 75%); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; border-radius: 8px; }
