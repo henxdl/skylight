@@ -108,6 +108,16 @@
 	.status { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 600; }
 	.status.ok { color: var(--good); background: color-mix(in srgb, var(--good) 15%, transparent); }
 	.status.bad { color: var(--bad); background: color-mix(in srgb, var(--bad) 15%, transparent); }
-	.entries tbody tr:hover td { background: var(--border); }
+	/* inset shadow, not a border, for the left accent bar so the hover can transition without a layout shift */
+	.class-card tbody td, .entries tbody td {
+		transition: background-color 0.18s ease, box-shadow 0.18s ease, color 0.18s ease;
+	}
+	.class-card tbody tr:hover td, .entries tbody tr:hover td { background: var(--surface-2); }
+	.class-card tbody tr:hover .muted, .entries tbody tr:hover .muted, .entries tbody tr:hover .faint { color: var(--text); }
+	.class-card tbody tr:hover td:first-child, .entries tbody tr:hover td:first-child {
+		box-shadow: inset 3px 0 0 var(--accent);
+		border-top-left-radius: 10px; border-bottom-left-radius: 10px;
+	}
+	.class-card tbody tr:hover td:last-child, .entries tbody tr:hover td:last-child { border-top-right-radius: 10px; border-bottom-right-radius: 10px; }
 	@media (max-width: 700px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
 </style>
