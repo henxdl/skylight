@@ -74,8 +74,9 @@ export function courseGrade(course: SnapshotCourse, period: string, wi?: CourseW
 
 
 export function fmtDate(iso: string | null): string {
-	if (!iso) return "–";
-	return new Date(iso).toLocaleDateString();
+	if (!iso) return '–';
+	const [y, m, d] = iso.split('-');
+	return `${Number(m)}/${Number(d)}/${y}`;
 }
 export const fmtPct = (n: number | null | undefined, dp = 1) => (n == null ? '–' : `${n.toFixed(dp)}%`);
 export const fmtPts = (n: number | null) => (n == null ? '–' : String(Math.round(n * 100) / 100));
