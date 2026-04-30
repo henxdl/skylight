@@ -1,0 +1,184 @@
+import {
+	EmailTakenError,
+	SkywardTakenError,
+	type AccountStore,
+	type BlobKind,
+	type BlobRecord,
+	type KeyRecord,
+	type SessionRecord,
+	type SqlDriver,
+	type SqlStatement,
+	type Tier,
+	type UserRecord
+} from '@skylight/ports';
+
+// tables cascade on delete but deleteUser also deletes explicitly, belt and suspenders
+const MIGRATIONS: readonly string[] = [
+	`CREATE TABLE IF NOT EXISTS users (
+		id TEXT PRIMARY KEY,
+		email TEXT NOT NULL,
+		skyward_hash TEXT NOT NULL UNIQUE,
+		salt TEXT NOT NULL,
+		verifier TEXT NOT NULL,
+		iterations INTEGER NOT NULL,
+		tier INTEGER NOT NULL CHECK (tier IN (1, 2)),
+		created_at INTEGER NOT NULL
+	)`,
+	`CREATE TABLE IF NOT EXISTS user_keys (
+		user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+		wrap_user TEXT NOT NULL,
+		wrap_srv TEXT
+	)`,
+	`CREATE TABLE IF NOT EXISTS blobs (
+		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		kind TEXT NOT NULL,
+		ciphertext TEXT NOT NULL,
+		updated_at INTEGER NOT NULL,
+		PRIMARY KEY (user_id, kind)
+	)`,
+	`CREATE TABLE IF NOT EXISTS sessions (
+		id TEXT PRIMARY KEY,
+		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		expires_at INTEGER NOT NULL,
+		revoked INTEGER NOT NULL DEFAULT 0
+	)`,
+	`CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id)`,
+	// user_id not a foreign key on purpose, failed logins for unknown emails have none
+	`CREATE TABLE IF NOT EXISTS audit_log (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		user_id TEXT,
+		event TEXT NOT NULL,
+		at INTEGER NOT NULL
+	)`
+];
+
+interface UserRow {
+	id: string;
+	email: string;
+	skyward_hash: string;
+	salt: string;
+	verifier: string;
+	iterations: number;
+	tier: number;
+	created_at: number;
+}
+
+const toUser = (r: UserRow): UserRecord => ({
+	id: r.id,
+	email: r.email,
+	skywardHash: r.skyward_hash,
+	salt: r.salt,
+	verifier: r.verifier,
+	iterations: r.iterations,
+	tier: r.tier as Tier,
+	createdAt: r.created_at
+});
+
+export class SqlAccountStore implements AccountStore {
+	constructor(private readonly db: SqlDriver) {}
+
+	// idempotent, safe on every cold start
+	async migrate(): Promise<void> {
+		for (const sql of MIGRATIONS) await this.db.exec(sql);
+	}
+
+	async createUser(user: UserRecord, keys: KeyRecord): Promise<void> {
+		const statements: SqlStatement[] = [
+			{
+				sql: 'INSERT INTO users (id, email, skyward_hash, salt, verifier, iterations, tier, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+				params: [user.id, user.email, user.skywardHash, user.salt, user.verifier, user.iterations, user.tier, user.createdAt]
+			},
+			{
+				sql: 'INSERT INTO user_keys (user_id, wrap_user, wrap_srv) VALUES (?, ?, ?)',
+				params: [keys.userId, keys.wrapUser, keys.wrapSrv]
+			}
+		];
+		try {
+			await this.db.batch(statements);
+		} catch (e) {
+			const msg = String(e instanceof Error ? e.message : e);
+			if (msg.includes('users.skyward_hash')) throw new SkywardTakenError();
+			if (msg.includes('UNIQUE constraint failed')) throw new EmailTakenError();
+			throw e;
+		}
+	}
+
+	async findUserByEmail(email: string): Promise<UserRecord | null> {
+		const r = await this.db.first<UserRow>('SELECT * FROM users WHERE email = ?', [email]);
+		return r ? toUser(r) : null;
+	}
+
+	async findUserBySkywardHash(hash: string): Promise<UserRecord | null> {
+		const r = await this.db.first<UserRow>('SELECT * FROM users WHERE skyward_hash = ?', [hash]);
+		return r ? toUser(r) : null;
+	}
+
+	async getUser(id: string): Promise<UserRecord | null> {
+		const r = await this.db.first<UserRow>('SELECT * FROM users WHERE id = ?', [id]);
+		return r ? toUser(r) : null;
+	}
+
+	async getKeys(userId: string): Promise<KeyRecord | null> {
+		const r = await this.db.first<{ user_id: string; wrap_user: string; wrap_srv: string | null }>(
+			'SELECT * FROM user_keys WHERE user_id = ?',
+			[userId]
+		);
+		return r ? { userId: r.user_id, wrapUser: r.wrap_user, wrapSrv: r.wrap_srv } : null;
+	}
+
+
+
+
+
+	async putBlob(userId: string, kind: BlobKind, ciphertext: string, now: number): Promise<void> {
+		await this.db.run(
+			`INSERT INTO blobs (user_id, kind, ciphertext, updated_at) VALUES (?, ?, ?, ?)
+			 ON CONFLICT (user_id, kind) DO UPDATE SET ciphertext = excluded.ciphertext, updated_at = excluded.updated_at`,
+			[userId, kind, ciphertext, now]
+		);
+	}
+
+	async getBlob(userId: string, kind: BlobKind): Promise<BlobRecord | null> {
+		const r = await this.db.first<{ ciphertext: string; updated_at: number }>(
+			'SELECT ciphertext, updated_at FROM blobs WHERE user_id = ? AND kind = ?',
+			[userId, kind]
+		);
+		return r ? { ciphertext: r.ciphertext, updatedAt: r.updated_at } : null;
+	}
+
+	async deleteBlob(userId: string, kind: BlobKind): Promise<void> {
+		await this.db.run('DELETE FROM blobs WHERE user_id = ? AND kind = ?', [userId, kind]);
+	}
+
+
+
+
+
+
+	async createSession(s: SessionRecord): Promise<void> {
+		await this.db.run('INSERT INTO sessions (id, user_id, expires_at, revoked) VALUES (?, ?, ?, 0)', [
+			s.id,
+			s.userId,
+			s.expiresAt
+		]);
+	}
+
+	async getSession(id: string): Promise<SessionRecord | null> {
+		const r = await this.db.first<{ id: string; user_id: string; expires_at: number; revoked: number }>(
+			'SELECT * FROM sessions WHERE id = ?',
+			[id]
+		);
+		return r ? { id: r.id, userId: r.user_id, expiresAt: r.expires_at, revoked: r.revoked === 1 } : null;
+	}
+
+	async revokeSession(id: string): Promise<void> {
+		await this.db.run('UPDATE sessions SET revoked = 1 WHERE id = ?', [id]);
+	}
+
+	async revokeUserSessions(userId: string): Promise<void> {
+		await this.db.run('UPDATE sessions SET revoked = 1 WHERE user_id = ?', [userId]);
+	}
+
+	async audit(userId: string | null, event: string, at: number): Promise<void> {
+		await this.db.run('INSERT INTO audit_log (user_id, event, at) VALUES (?, ?, ?)', [userId, event, at]);
+	}

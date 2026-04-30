@@ -100,3 +100,15 @@ export interface RateLimiter {
 }
 
 
+export interface SqlStatement {
+	sql: string;
+	params?: readonly (string | number | null)[];
+}
+
+export interface SqlDriver {
+	exec(sql: string): Promise<void>;
+	run(sql: string, params?: readonly (string | number | null)[]): Promise<void>;
+	all<T>(sql: string, params?: readonly (string | number | null)[]): Promise<T[]>;
+	first<T>(sql: string, params?: readonly (string | number | null)[]): Promise<T | null>;
+	batch(statements: readonly SqlStatement[]): Promise<void>;
+}
