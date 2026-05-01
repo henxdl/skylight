@@ -16,7 +16,7 @@ import {
 const MIGRATIONS: readonly string[] = [
 	`CREATE TABLE IF NOT EXISTS users (
 		id TEXT PRIMARY KEY,
-		email TEXT NOT NULL,
+		email TEXT NOT NULL UNIQUE,
 		skyward_hash TEXT NOT NULL UNIQUE,
 		salt TEXT NOT NULL,
 		verifier TEXT NOT NULL,
