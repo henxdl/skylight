@@ -1,0 +1,63 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { EmailTakenError, SkywardTakenError, type KeyRecord, type UserRecord } from '@skylight/ports';
+import { SqlAccountStore } from '@skylight/adapter-sql';
+import { NodeSqliteDriver } from './index.js';
+
+const user = (n: number, over: Partial<UserRecord> = {}): UserRecord => ({
+	id: `u${n}`, email: `user${n}`, skywardHash: `hash${n}`, salt: 's', verifier: 'v', iterations: 1000, tier: 1, createdAt: 1000 + n, ...over
+});
+const keys = (n: number): KeyRecord => ({ userId: `u${n}`, wrapUser: 'wu', wrapSrv: null });
+
+let store: SqlAccountStore;
+beforeEach(async () => {
+	store = new SqlAccountStore(new NodeSqliteDriver(':memory:'));
+	await store.migrate();
+});
+
+describe('SqlAccountStore on sqlite', () => {
+	it('creates a user with its keys and finds it by id, username and Skyward hash', async () => {
+		await store.createUser(user(1), keys(1));
+		expect((await store.getUser('u1'))?.email).toBe('user1');
+		expect((await store.findUserByEmail('user1'))?.id).toBe('u1');
+		expect((await store.findUserBySkywardHash('hash1'))?.id).toBe('u1');
+		expect(await store.getKeys('u1')).toEqual(keys(1));
+		expect(await store.getUser('nobody')).toBeNull();
+	});
+
+	it('refuses a second account with the same username or Skyward hash', async () => {
+		await store.createUser(user(1), keys(1));
+		await expect(store.createUser(user(2, { email: 'user1' }), keys(2))).rejects.toBeInstanceOf(EmailTakenError);
+		await expect(store.createUser(user(3, { skywardHash: 'hash1' }), keys(3))).rejects.toBeInstanceOf(SkywardTakenError);
+		expect(await store.getUser('u2')).toBeNull();
+	});
+
+	it('keeps one blob per user and kind, overwriting on put', async () => {
+		await store.createUser(user(1), keys(1));
+		await store.putBlob('u1', 'snapshot', 'one', 10);
+		await store.putBlob('u1', 'snapshot', 'two', 20);
+		expect(await store.getBlob('u1', 'snapshot')).toEqual({ ciphertext: 'two', updatedAt: 20 });
+		await store.deleteBlob('u1', 'snapshot');
+		expect(await store.getBlob('u1', 'snapshot')).toBeNull();
+	});
+
+	it('revokes sessions one at a time or all at once', async () => {
+		await store.createUser(user(1), keys(1));
+		for (const id of ['a', 'b']) await store.createSession({ id, userId: 'u1', expiresAt: 5000, revoked: false });
+		await store.revokeSession('a');
+		expect((await store.getSession('a'))?.revoked).toBe(true);
+		expect((await store.getSession('b'))?.revoked).toBe(false);
+		await store.revokeUserSessions('u1');
+		expect((await store.getSession('b'))?.revoked).toBe(true);
+	});
+
+	it('takes a user and everything under it away in deleteUser', async () => {
+		await store.createUser(user(1), keys(1));
+		await store.putBlob('u1', 'credential', 'x', 1);
+		await store.createSession({ id: 'a', userId: 'u1', expiresAt: 5000, revoked: false });
+		await store.deleteUser('u1');
+		expect(await store.getUser('u1')).toBeNull();
+		expect(await store.getKeys('u1')).toBeNull();
+		expect(await store.getBlob('u1', 'credential')).toBeNull();
+		expect(await store.getSession('a')).toBeNull();
+	});
+});
