@@ -9,7 +9,10 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@skylight/core": "workspace:*"
+    "@skylight/adapter-node": "workspace:*",
+    "@skylight/adapter-sql": "workspace:*",
+    "@skylight/core": "workspace:*",
+    "@skylight/ports": "workspace:*"
   },
   "devDependencies": {
     "@sveltejs/adapter-auto": "^2.1.0",

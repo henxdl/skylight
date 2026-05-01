@@ -1,6 +1,50 @@
-import type { RateLimitResult, RateLimiter } from '@skylight/ports';
+import type { DatabaseSync } from 'node:sqlite';
+import type { RateLimitResult, RateLimiter, SqlDriver, SqlStatement } from '@skylight/ports';
 
+type Params = readonly (string | number | null)[];
 
+export class NodeSqliteDriver implements SqlDriver {
+	readonly #db: DatabaseSync;
+
+	constructor(path: string) {
+		// loaded at runtime not imported, vite strips the node: prefix on build and can't resolve sqlite
+		const { DatabaseSync: Db } = process.getBuiltinModule('node:sqlite');
+		this.#db = new Db(path);
+		this.#db.exec('PRAGMA foreign_keys = ON');
+		this.#db.exec('PRAGMA journal_mode = WAL');
+	}
+
+	async exec(sql: string): Promise<void> {
+		this.#db.exec(sql);
+	}
+
+	async run(sql: string, params: Params = []): Promise<void> {
+		this.#db.prepare(sql).run(...params);
+	}
+
+	async all<T>(sql: string, params: Params = []): Promise<T[]> {
+		return this.#db.prepare(sql).all(...params) as T[];
+	}
+
+	async first<T>(sql: string, params: Params = []): Promise<T | null> {
+		return (this.#db.prepare(sql).get(...params) as T | undefined) ?? null;
+	}
+
+	async batch(statements: readonly SqlStatement[]): Promise<void> {
+		this.#db.exec('BEGIN');
+		try {
+			for (const s of statements) this.#db.prepare(s.sql).run(...(s.params ?? []));
+			this.#db.exec('COMMIT');
+		} catch (e) {
+			this.#db.exec('ROLLBACK');
+			throw e;
+		}
+	}
+
+	close(): void {
+		this.#db.close();
+	}
+}
 
 // per-process counters, fine for one server, swap for kv/redis across instances
 export class MemoryRateLimiter implements RateLimiter {

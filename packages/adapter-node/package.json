@@ -1,12 +1,17 @@
 {
   "name": "@skylight/adapter-node",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "exports": {
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@skylight/ports": "workspace:*"
+    "@skylight/ports": "workspace:*",
+    "@skylight/adapter-sql": "workspace:*"
+  },
+  "devDependencies": {
+    "@skylight/core": "workspace:*"
   }
 }

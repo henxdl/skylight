@@ -1,6 +1,24 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": { "outDir": "./dist", "rootDir": "./src", "types": ["node"] },
-  "include": ["src/**/*.ts"],
-  "references": [{ "path": "../ports" }]
+  "compilerOptions": {
+    "outDir": "./dist",
+    "rootDir": "./src",
+    "types": [
+      "node"
+    ]
+  },
+  "include": [
+    "src/**/*.ts"
+  ],
+  "references": [
+    {
+      "path": "../ports"
+    },
+    {
+      "path": "../adapter-sql"
+    },
+    {
+      "path": "../core"
+    }
+  ]
 }
