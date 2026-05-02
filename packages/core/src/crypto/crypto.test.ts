@@ -32,6 +32,14 @@ describe('envelope', () => {
 		expect(await seal(key, new TextEncoder().encode('hunter2-hunter2'), 'x')).not.toContain('hunter2');
 	});
 
+	it('fails with the wrong key, altered ciphertext, or a different context', async () => {
+		const s = await sealJson(key, { a: 1 }, 'cred:alice');
+		await expect(openJson(generateDek(), s, 'cred:alice')).rejects.toThrow();
+		await expect(openJson(key, s, 'cred:mallory')).rejects.toThrow();
+		const parts = s.split('.');
+		parts[2] = (parts[2]![0] === 'A' ? 'B' : 'A') + parts[2]!.slice(1);
+		await expect(open(key, parts.join('.'), 'cred:alice')).rejects.toThrow();
+	});
 
 	it('rejects a key of the wrong length and unknown formats', async () => {
 		await expect(seal(new Uint8Array(16), new Uint8Array(1), '')).rejects.toThrow(/32-byte/);
