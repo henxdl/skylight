@@ -49,4 +49,16 @@ export async function openJson<T>(key: Uint8Array<ArrayBuffer>, sealed: string, 
 
 export const generateDek = (): Uint8Array<ArrayBuffer> => randomBytes(32);
 
+export const wrapDek = (
+	wrappingKey: Uint8Array<ArrayBuffer>,
+	dek: Uint8Array<ArrayBuffer>,
+	userId: string,
+	slot: 'user' | 'srv'
+) => seal(wrappingKey, dek, `dek:${slot}:${userId}`);
 
+export const unwrapDek = (
+	wrappingKey: Uint8Array<ArrayBuffer>,
+	wrapped: string,
+	userId: string,
+	slot: 'user' | 'srv'
+) => open(wrappingKey, wrapped, `dek:${slot}:${userId}`);
