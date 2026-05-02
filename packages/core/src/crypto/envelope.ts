@@ -33,7 +33,7 @@ export async function open(
 	if (v !== VERSION || !iv || !ct) throw new Error('Unrecognised ciphertext format.');
 	return new Uint8Array(
 		await crypto.subtle.decrypt(
-			{ name: 'AES-GCM', iv: fromB64Url(iv) },
+			{ name: 'AES-GCM', iv: fromB64Url(iv), additionalData: utf8.encode(aad) },
 			await aesKey(key, 'decrypt'),
 			fromB64Url(ct)
 		)
