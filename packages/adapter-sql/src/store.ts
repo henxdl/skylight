@@ -128,6 +128,16 @@ export class SqlAccountStore implements AccountStore {
 
 
 
+	async setTier(userId: string, tier: Tier, keys: KeyRecord): Promise<void> {
+		await this.db.batch([
+			{ sql: 'UPDATE users SET tier = ? WHERE id = ?', params: [tier, userId] },
+			{ sql: 'DELETE FROM user_keys WHERE user_id = ?', params: [userId] },
+			{
+				sql: 'INSERT INTO user_keys (user_id, wrap_user, wrap_srv) VALUES (?, ?, ?)',
+				params: [userId, keys.wrapUser, keys.wrapSrv]
+			}
+		]);
+	}
 
 
 	async putBlob(userId: string, kind: BlobKind, ciphertext: string, now: number): Promise<void> {

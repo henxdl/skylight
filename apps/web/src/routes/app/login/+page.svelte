@@ -1,0 +1,63 @@
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import AuthShell from '$lib/components/AuthShell.svelte';
+	import Field from '$lib/components/Field.svelte';
+	import { AuthForm } from '$lib/authform.svelte';
+	import { app, apiCall, ApiError, type Account } from '$lib/state.svelte';
+
+	let shell: AuthShell;
+	let submitBtn = $state<HTMLButtonElement>();
+	let username = $state('');
+	let password = $state('');
+	const form = new AuthForm();
+
+	const submit = (e: SubmitEvent) => {
+		e.preventDefault();
+		const typed = username.trim();
+		return form.run(async () => {
+			const login = (name: string) => apiCall<{ user: Account }>('POST', '/app/api/auth/login', { username: name, password });
+			let r: { user: Account };
+			try {
+				r = await login(username);
+			} catch (err) {
+				// some old accounts still have an email as username, so retry with exactly what was typed
+				if (typed === username || !(err instanceof ApiError) || err.code !== 'invalid-credentials') throw err;
+				r = await login(typed);
+				username = typed;
+			}
+			password = '';
+			await app.adoptAccount(r.user);
+			form.done = true;
+			if (!app.snapshot) void app.beginSync();
+			await shell.playSuccess(submitBtn);
+			await goto('/app');
+		});
+	};
+</script>
+
+<svelte:head><title>Sign in · Skylight</title></svelte:head>
+
+<AuthShell bind:this={shell}>
+	<form class="auth-form stagger" onsubmit={submit}>
+		<div>
+			<h1 class="auth-title">Sign in</h1>
+			<p class="auth-sub">Sign in to your Skylight account.</p>
+		</div>
+
+		<Field label="Skylight username" bind:value={username} autocomplete="username" hint="same as your Skyward one unless you changed it" disabled={form.busy} />
+		<Field label="Password" type="password" bind:value={password} autocomplete="current-password" disabled={form.busy} />
+
+		{#if form.error}<p class="err" role="alert">{form.error}</p>{/if}
+
+		<button bind:this={submitBtn} class="btn primary block" type="submit" disabled={form.busy || form.done}>
+			{#if form.busy}<span class="spinner"></span> Signing in…{:else}Sign in{/if}
+		</button>
+		<div class="right"><a class="linkbtn" href="https://www.pisd.edu/">Forgot your password?</a></div>
+
+		<div class="divider">or</div>
+		<div class="alt-links">
+			<a class="btn" href="/app/guest">Continue as guest</a>
+			<a class="btn" href="/app/signup">Create an account</a>
+		</div>
+	</form>
+</AuthShell>

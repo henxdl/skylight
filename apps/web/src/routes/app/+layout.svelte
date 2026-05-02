@@ -8,7 +8,7 @@
 
 	let { children } = $props();
 
-	const AUTH = ['/app/guest'];
+	const AUTH = ['/app/login', '/app/signup', '/app/guest', '/app/reset'];
 	const onAuth = $derived(AUTH.some((p) => page.url.pathname.startsWith(p)));
 	const onSettings = $derived(page.url.pathname.startsWith('/app/settings'));
 
@@ -19,7 +19,7 @@
 
 	onMount(() => app.load());
 	$effect(() => {
-		if (app.ready && !app.snapshot && !onAuth) goto('/app/guest', { replaceState: true });
+		if (app.ready && !app.snapshot && !onAuth) goto('/app/login', { replaceState: true });
 	});
 </script>
 

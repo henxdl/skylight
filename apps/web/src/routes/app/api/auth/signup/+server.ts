@@ -1,0 +1,22 @@
+import { json } from '@sveltejs/kit';
+import type { Tier } from '@skylight/ports';
+import { api, clientIp, enforce, publicUser, readJson, record, setSessionCookie, str } from '$lib/server/api';
+
+export const POST = api(async (event) => {
+	const b = await readJson<{ username?: string; password: string; tier: number; skyward: { username: string; password: string } }>(event);
+	await enforce(event, `signup:ip:${clientIp(event)}`, 5, 3600);
+
+	const tier = 1 as Tier;
+	const sk = (b.skyward ?? {}) as { username?: unknown; password?: unknown };
+	const skyward = { username: str(sk.username), password: str(sk.password) };
+	await enforce(event, `signup:skyward:${skyward.username.toLowerCase()}`, 5, 900);
+
+	const issued = await event.locals.services.accounts.signup({
+		username: str(b.username) || skyward.username,
+		password: str(b.password),
+		tier,
+		skyward
+	});
+	setSessionCookie(event, issued.cookie, issued.maxAge);
+	return json({ user: publicUser(issued.user) });
+});

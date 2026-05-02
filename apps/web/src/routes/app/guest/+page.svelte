@@ -1,26 +1,86 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { onMount } from 'svelte';
+	import AuthShell from '$lib/components/AuthShell.svelte';
+	import Field from '$lib/components/Field.svelte';
+	import Progress from '$lib/components/Progress.svelte';
+	import Toggle from '$lib/components/Toggle.svelte';
+	import { AuthForm } from '$lib/authform.svelte';
 	import { app } from '$lib/state.svelte';
 
+	let shell: AuthShell;
+	let submitBtn = $state<HTMLButtonElement>();
 	let username = $state('');
 	let password = $state('');
-	let error = $state('');
+	let remember = $state(false);
+	let stayIn = $state(false);
+	const form = new AuthForm();
 
-	async function submit(e: SubmitEvent) {
+	onMount(async () => {
+		await app.load();
+		username = app.lastUsername;
+		remember = app.remember;
+	});
+
+	const submit = (e: SubmitEvent) => {
 		e.preventDefault();
-		error = '';
-		try {
-			await app.sync({ username, password });
+		return form.run(async () => {
+			const creds = { username, password };
+			password = '';
+			// set before syncing so this sync is diffed against what the device already remembers
+			if (remember !== app.remember) app.setRemember(remember);
+			form.message = 'Signing in to Skyward…';
+			// beginSync resolves once skyward accepts the login, the rest of the sync runs behind a skeleton
+			await app.beginSync(creds, () => {
+				app.lastUsername = username;
+				if (stayIn) app.holdCredentials(creds, true);
+			});
+			form.done = true;
+			await shell.playSuccess(submitBtn);
 			await goto('/app');
-		} catch (err) {
-			error = err instanceof Error ? err.message : 'Sign in failed.';
-		}
-	}
+		});
+	};
 </script>
 
-<form onsubmit={submit}>
-	<label>Username <input bind:value={username} /></label>
-	<label>Password <input type="password" bind:value={password} /></label>
-	<button>Sign in</button>
-	{#if error}<p>{error}</p>{/if}
-</form>
+<svelte:head><title>Guest · Skylight</title></svelte:head>
+
+<AuthShell bind:this={shell}>
+	<form class="auth-form stagger" onsubmit={submit}>
+		<div>
+			<h1 class="auth-title">Continue as guest</h1>
+			<p class="auth-sub">See your grades with your Plano ISD login. Nothing is saved on our side.</p>
+		</div>
+
+		<Field label="Skyward username" bind:value={username} autocomplete="username" disabled={form.busy} />
+		<Field label="Skyward password" type="password" bind:value={password} autocomplete="current-password" disabled={form.busy} />
+
+		<fieldset disabled={form.busy}>
+			<legend>Optional</legend>
+			<Toggle label="Remember my last sync on this device" checked={remember} disabled={form.busy} onchange={(v) => (remember = v)}>
+				Lets Skylight tell you what changed since last time. Stores grades, never your password.
+			</Toggle>
+			<Toggle label="Check for new grades every 15 minutes" checked={stayIn} disabled={form.busy} onchange={(v) => (stayIn = v)}>
+				Only while this tab is open. Keeps your password in this tab's memory until you close it.
+			</Toggle>
+		</fieldset>
+
+		{#if form.error}<p class="err" role="alert">{form.error}</p>{/if}
+		{#if form.busy}<Progress value={form.progress} label={form.message || 'Connecting…'} />{/if}
+
+		<button bind:this={submitBtn} class="btn primary block" type="submit" disabled={form.busy || form.done}>
+			{#if form.busy}<span class="spinner"></span> Working…{:else}Continue as guest{/if}
+		</button>
+		<p class="fine">Your password is used once to sign in. Your grades stay in this browser tab and disappear when you close it.</p>
+
+		<div class="divider">or</div>
+		<div class="alt-links">
+			<a class="btn" href="/app/login">Sign in</a>
+			<a class="btn" href="/app/signup">Create an account</a>
+		</div>
+	</form>
+</AuthShell>
+
+<style>
+	fieldset { border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px 14px; margin: 0; display: flex; flex-direction: column; gap: 14px; }
+	legend { font-size: 0.75rem; padding: 0 6px; color: var(--text-3); }
+</style>
