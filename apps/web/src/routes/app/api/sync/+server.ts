@@ -1,5 +1,15 @@
-import { CookieJar, DEFAULT_DISTRICT, HttpClient, SkywardError, buildSnapshot, type SkywardErrorKind } from '@skylight/core';
-import { HttpFail, api, clientIp, enforce, readJson, str } from '$lib/server/api';
+import {
+	AuthError,
+	CookieJar,
+	DEFAULT_DISTRICT,
+	HttpClient,
+	SkywardError,
+	buildSnapshot,
+	syncIntoVault,
+	type Snapshot,
+	type SkywardErrorKind
+} from '@skylight/core';
+import { HttpFail, api, clientIp, enforce, readJson, requireSession, str } from '$lib/server/api';
 
 // guest mode: password only lives for this one request, never stored
 const MESSAGES: Record<SkywardErrorKind, string> = {
@@ -12,17 +22,35 @@ const MESSAGES: Record<SkywardErrorKind, string> = {
 };
 
 export const POST = api(async (event) => {
-	const body = await readJson<{ username: string; password: string }>(event);
+	const body = await readJson<{ useStored: boolean; username: string; password: string }>(event);
+	const { accounts } = event.locals.services;
 
-	const username = str(body.username).trim();
-	const password = str(body.password);
-	if (!username || !password) throw new HttpFail(400, 'Username and password are required.');
-	await enforce(event, `sync:ip:${clientIp(event)}`, 8, 600);
-	await enforce(event, `sync:skyward:${username.toLowerCase()}`, 6, 600);
-	const run = async (send: (o: unknown) => void): Promise<void> => {
-		const snapshot = await buildSnapshot(new HttpClient({ jar: new CookieJar() }), DEFAULT_DISTRICT, { username, password }, (p) => send({ type: 'progress', ...p }));
-		send({ type: 'done', snapshot, changes: null });
-	};
+	let run: (send: (o: unknown) => void) => Promise<void>;
+
+	if (b.useStored === true) {
+		const ctx = requireSession(event);
+		await enforce(event, `sync:ip:${clientIp(event)}`, 20, 3600);
+		const vault = await accounts.vault(ctx);
+		run = async (send) => {
+			const r = await syncIntoVault(vault, (p) => send({ type: 'progress', ...p }), DEFAULT_DISTRICT);
+			send({ type: 'done', snapshot: r.snapshot, changes: r.changes });
+		};
+	} else {
+		const username = str(b.username).trim();
+		const password = str(b.password);
+		if (!username || !password) throw new HttpFail(400, 'Username and password are required.');
+		await enforce(event, `sync:ip:${clientIp(event)}`, 8, 600);
+		await enforce(event, `sync:skyward:${username.toLowerCase()}`, 6, 600);
+		run = async (send) => {
+			const snapshot = await buildSnapshot(
+				new HttpClient({ jar: new CookieJar() }),
+				DEFAULT_DISTRICT,
+				{ username, password },
+				(p) => send({ type: 'progress', ...p })
+			);
+			send({ type: 'done', snapshot, changes: null });
+		};
+	}
 
 	const encoder = new TextEncoder();
 	const stream = new ReadableStream<Uint8Array>({
@@ -37,7 +65,10 @@ export const POST = api(async (event) => {
 				send({
 					type: 'error',
 					kind,
-					message: MESSAGES[kind]
+					message:
+						e instanceof AuthError && e.code === 'skyward-required'
+							? 'No Skyward credentials are saved. Add them in Settings.'
+							: MESSAGES[kind]
 				});
 			} finally {
 				controller.close();

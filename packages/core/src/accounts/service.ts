@@ -1,0 +1,197 @@
+import type { AccountStore, KeyRecord, Tier, UserRecord } from '@skylight/ports';
+import { EmailTakenError, SkywardTakenError } from '@skylight/ports';
+import { fromB64Url, randomBytes, timingSafeEqual, toB64Url, utf8 } from '../crypto/bytes.js';
+import { generateDek, unwrapDek, wrapDek } from '../crypto/envelope.js';
+import { PBKDF2_ITERATIONS, deriveAccountKeys, deriveSecretKey } from '../crypto/kdf.js';
+import { openCookie, sealCookie } from '../crypto/sealed-cookie.js';
+import type { VapidConfig } from '../push/index.js';
+import type { SkywardCredentials } from '../skyward/session.js';
+import { AuthError } from './errors.js';
+import { createSkywardVerifier, type VerifySkyward } from './skyward-verify.js';
+import { Vault } from './vault.js';
+
+export { AuthError, type AuthErrorCode } from './errors.js';
+
+export interface AccountConfig {
+	sessionSecret: string;
+	// wraps tier-2 keys, null disables them, rotate by rewrapping wrapSrv
+	masterKek?: string | null;
+	// defaults to sessionSecret, rotating breaks lookup for existing users
+	identitySecret?: string;
+	vapid?: VapidConfig | null;
+	verifySkyward?: VerifySkyward;
+	iterations?: number;
+	sessionTtlSeconds?: number;
+	now?: () => number;
+	fetch?: typeof fetch;
+}
+
+export interface SessionContext {
+	user: UserRecord;
+	sessionId: string;
+	kek: Uint8Array<ArrayBuffer>;
+}
+
+export interface Issued {
+	cookie: string;
+	maxAge: number;
+	user: UserRecord;
+}
+
+// email-shaped usernames are fine too, so @ is in the set
+const USERNAME = /^[a-z0-9][a-z0-9@_-]{2,63}$/;
+const DEFAULT_TTL = 7 * 24 * 3600;
+
+export class AccountService {
+	readonly #store: AccountStore;
+	readonly #verifySkyward: VerifySkyward;
+	readonly #cfg: Required<Pick<AccountConfig, 'iterations' | 'sessionTtlSeconds' | 'now'>> &
+		Pick<AccountConfig, 'sessionSecret' | 'masterKek' | 'identitySecret' | 'vapid' | 'fetch'>;
+
+	constructor(store: AccountStore, config: AccountConfig) {
+		if (config.sessionSecret.length < 32) throw new Error('sessionSecret must be at least 32 characters.');
+		this.#store = store;
+		this.#verifySkyward = config.verifySkyward ?? createSkywardVerifier();
+		this.#cfg = {
+			sessionSecret: config.sessionSecret,
+			masterKek: config.masterKek ?? null,
+			identitySecret: config.identitySecret ?? config.sessionSecret,
+			vapid: config.vapid ?? null,
+			iterations: config.iterations ?? PBKDF2_ITERATIONS,
+			sessionTtlSeconds: config.sessionTtlSeconds ?? DEFAULT_TTL,
+			now: config.now ?? Date.now,
+			...(config.fetch ? { fetch: config.fetch } : {})
+		};
+	}
+
+
+
+	async signup(input: { username: string; password: string; tier: Tier; skyward: SkywardCredentials }): Promise<Issued> {
+		// `email` field on the store actually holds the skylight username, column predates usernames
+		const email = normalizeUsername(input.username);
+		if (!email) throw new AuthError('bad-username');
+		if (input.password.length < 10 || input.password.length > 256) throw new AuthError('weak-password');
+		if (!input.skyward?.username || !input.skyward.password) throw new AuthError('skyward-required');
+
+		const skywardHash = await this.#skywardHash(input.skyward.username);
+		if (await this.#store.findUserBySkywardHash(skywardHash)) throw new AuthError('skyward-taken');
+		await this.#verifySkyward(input.skyward);
+
+		const id = toB64Url(randomBytes(16));
+		const salt = randomBytes(16);
+		const { verifier, kek } = await deriveAccountKeys(input.password, salt, this.#cfg.iterations);
+
+		const dek = generateDek();
+		const keys = await this.#wrapKeys(id, dek, kek, input.tier === 2);
+
+		const user: UserRecord = {
+			id,
+			email,
+			skywardHash,
+			salt: toB64Url(salt),
+			verifier: toB64Url(verifier),
+			iterations: this.#cfg.iterations,
+			tier: input.tier,
+			createdAt: this.#cfg.now()
+		};
+		try {
+			await this.#store.createUser(user, keys);
+		} catch (e) {
+			if (e instanceof EmailTakenError) throw new AuthError('username-taken');
+			if (e instanceof SkywardTakenError) throw new AuthError('skyward-taken');
+			throw e;
+		}
+		await new Vault(this.#store, id, dek, this.#cfg.now).saveCredentials(input.skyward);
+		await this.#store.audit(id, 'signup', this.#cfg.now());
+		return this.#issue(user, kek);
+	}
+
+	async login(input: { username: string; password: string }): Promise<Issued> {
+		const user = await this.#store.findUserByEmail(normalizeUsername(input.username) ?? '');
+		// unknown usernames still pay for a key derivation so timing can't reveal who has an account
+		const salt = user ? fromB64Url(user.salt) : randomBytes(16);
+		const { verifier, kek } = await deriveAccountKeys(input.password, salt, user?.iterations ?? this.#cfg.iterations);
+		if (!user || !timingSafeEqual(verifier, fromB64Url(user.verifier))) {
+			await this.#store.audit(user?.id ?? null, 'login-failed', this.#cfg.now());
+			throw new AuthError('invalid-credentials');
+		}
+		await this.#store.audit(user.id, 'login', this.#cfg.now());
+		return this.#issue(user, kek);
+	}
+
+
+	async resolve(cookie: string | undefined): Promise<SessionContext | null> {
+		if (!cookie) return null;
+		const now = this.#cfg.now();
+		const p = await openCookie<{ sid: string; uid: string; kek: string }>(this.#cfg.sessionSecret, cookie, now);
+		if (!p) return null;
+		const session = await this.#store.getSession(p.sid);
+		if (!session || session.revoked || session.expiresAt <= now || session.userId !== p.uid) return null;
+		const user = await this.#store.getUser(p.uid);
+		if (!user) return null;
+		return { user, sessionId: session.id, kek: fromB64Url(p.kek) };
+	}
+
+	async logout(ctx: SessionContext): Promise<void> {
+		await this.#store.revokeSession(ctx.sessionId);
+	}
+
+
+
+
+
+	async vault(ctx: SessionContext): Promise<Vault> {
+		return new Vault(this.#store, ctx.user.id, await this.#userDek(ctx.user, ctx.kek), this.#cfg.now);
+	}
+
+
+
+	audit = (userId: string | null, event: string) => this.#store.audit(userId, event, this.#cfg.now());
+
+
+
+
+
+
+
+
+	// HMAC of the lowercased username so the db never stores it directly
+	async #skywardHash(username: string): Promise<string> {
+		const key = await crypto.subtle.importKey(
+			'raw',
+			await deriveSecretKey(this.#cfg.identitySecret ?? this.#cfg.sessionSecret, 'skyward-id'),
+			{ name: 'HMAC', hash: 'SHA-256' },
+			false,
+			['sign']
+		);
+		return toB64Url(new Uint8Array(await crypto.subtle.sign('HMAC', key, utf8.encode(username.toLowerCase()))));
+	}
+
+
+
+	async #userDek(user: UserRecord, kek: Uint8Array<ArrayBuffer>) {
+		const keys = await this.#store.getKeys(user.id);
+		if (!keys) throw new AuthError('no-vault');
+		return unwrapDek(kek, keys.wrapUser, user.id, 'user');
+	}
+
+
+	async #wrapKeys(userId: string, dek: Uint8Array<ArrayBuffer>, kek: Uint8Array<ArrayBuffer>, server: boolean): Promise<KeyRecord> {
+		const wrapSrv = null;
+		return { userId, wrapUser: await wrapDek(kek, dek, userId, 'user'), wrapSrv };
+	}
+
+	async #issue(user: UserRecord, kek: Uint8Array<ArrayBuffer>): Promise<Issued> {
+		const now = this.#cfg.now();
+		const sid = toB64Url(randomBytes(18));
+		const ttl = this.#cfg.sessionTtlSeconds;
+		await this.#store.createSession({ id: sid, userId: user.id, expiresAt: now + ttl * 1000, revoked: false });
+		const cookie = await sealCookie(this.#cfg.sessionSecret, { sid, uid: user.id, kek: toB64Url(kek) }, ttl, now);
+		return { cookie, maxAge: ttl, user };
+	}
+}
+
+function normalizeUsername(raw: string): string | null {
+	const e = raw.toLowerCase();
+	return USERNAME.test(e) ? e : null;
+}

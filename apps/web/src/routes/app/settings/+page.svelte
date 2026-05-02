@@ -63,6 +63,13 @@
 	const toggleRemember = (on: boolean) => app.setRemember(on);
 	const toggleAutoCheck = (on: boolean) => app.setAutoCheck(on);
 
+	const saveSkyward = () =>
+		act('sky', async () => {
+			await apiCall('POST', '/app/api/account/skyward', { username: skyUser, password: skyPw });
+			app.syncError = '';
+			await app.sync();
+			return 'Skyward login saved and grades refreshed.';
+		});
 
 	const changePw = () =>
 		act('pw', async () => {
@@ -184,6 +191,30 @@
 		</section>
 	{/snippet}
 
+	{#snippet skyward()}
+		<section class="card" id="skyward">
+			<h2>Skyward login</h2>
+			<p class="muted fine">
+				Skylight signs in to Skyward with this. Change it here whenever your Skyward password
+				changes.
+			</p>
+			<form
+				class="form"
+				onsubmit={(e) => {
+					e.preventDefault();
+					saveSkyward();
+				}}
+			>
+				<div class="pair">
+					<Field label="Skyward username" bind:value={skyUser} disabled={!!busy} />
+					<Field label="Skyward password" type="password" bind:value={skyPw} disabled={!!busy} />
+				</div>
+				<button class="btn" type="submit" disabled={!!busy}
+					>{busy === 'sky' ? 'Checking…' : 'Save & refresh'}</button
+				>
+			</form>
+		</section>
+	{/snippet}
 
 	{#snippet password()}
 		<section class="card" id="password">
@@ -413,6 +444,7 @@
 	<div class="cols">
 		<div class="col stagger">
 			{#if app.account}
+				{#if app.serverMode}{@render skyward()}{/if}
 				{@render password()}
 				{@render tier()}
 			{:else}

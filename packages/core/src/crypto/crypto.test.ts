@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { randomBytes, toB64Url, fromB64Url } from './bytes.js';
+import { randomBytes, timingSafeEqual, toB64Url, fromB64Url } from './bytes.js';
 import { generateDek, open, openJson, seal, sealJson, unwrapDek, wrapDek } from './envelope.js';
 import { deriveSecretKey } from './kdf.js';
+import { openCookie, sealCookie } from './sealed-cookie.js';
 
 
 describe('bytes', () => {
@@ -12,6 +13,11 @@ describe('bytes', () => {
 			expect(s).not.toMatch(/[+/=]/);
 			expect([...fromB64Url(s)]).toEqual([...b]);
 		}
+	});
+	it('compares in constant time, including lengths', () => {
+		expect(timingSafeEqual(new Uint8Array([1, 2]), new Uint8Array([1, 2]))).toBe(true);
+		expect(timingSafeEqual(new Uint8Array([1, 2]), new Uint8Array([1, 3]))).toBe(false);
+		expect(timingSafeEqual(new Uint8Array([1]), new Uint8Array([1, 0]))).toBe(false);
 	});
 });
 
@@ -61,3 +67,26 @@ describe('DEK wrapping', () => {
 	});
 });
 
+describe('sealed cookie', () => {
+	const now = 1_800_000_000_000;
+
+	it('round-trips its payload and hides it', async () => {
+		const c = await sealCookie('s'.repeat(40), { sid: 'abc', kek: 'SECRETKEY' }, 60, now);
+		expect(c).not.toContain('SECRETKEY');
+		expect(await openCookie('s'.repeat(40), c, now)).toMatchObject({ sid: 'abc', kek: 'SECRETKEY' });
+	});
+
+	it('expires, with the expiry inside the sealed data', async () => {
+		const c = await sealCookie('s'.repeat(40), { sid: 'abc' }, 60, now);
+		expect(await openCookie('s'.repeat(40), c, now + 59_000)).not.toBeNull();
+		expect(await openCookie('s'.repeat(40), c, now + 61_000)).toBeNull();
+	});
+
+	it('rejects the wrong secret, tampering, and garbage', async () => {
+		const c = await sealCookie('s'.repeat(40), { sid: 'abc' }, 60, now);
+		expect(await openCookie('x'.repeat(40), c, now)).toBeNull();
+		expect(await openCookie('s'.repeat(40), c.slice(0, -2) + 'AA', now)).toBeNull();
+		expect(await openCookie('s'.repeat(40), 'not a cookie', now)).toBeNull();
+		expect(await openCookie('s'.repeat(40), '', now)).toBeNull();
+	});
+});

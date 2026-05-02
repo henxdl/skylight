@@ -1,5 +1,30 @@
 import { utf8 } from './bytes.js';
 
+// hkdf branches "auth" (stored verifier) and "kek" (never stored) so the verifier reveals nothing about the kek
+export const PBKDF2_ITERATIONS = 600_000;
+
+export interface AccountKeys {
+	verifier: Uint8Array<ArrayBuffer>;
+	kek: Uint8Array<ArrayBuffer>;
+}
+
+const AUTH_INFO = utf8.encode('skylight/auth/v1');
+const KEK_INFO = utf8.encode('skylight/kek/v1');
+
+export async function deriveAccountKeys(
+	password: string,
+	salt: Uint8Array<ArrayBuffer>,
+	iterations: number = PBKDF2_ITERATIONS
+): Promise<AccountKeys> {
+	const pw = await crypto.subtle.importKey('raw', utf8.encode(password.normalize('NFKC')), 'PBKDF2', false, ['deriveBits']);
+	const master = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, pw, 256);
+	const hk = await crypto.subtle.importKey('raw', master, 'HKDF', false, ['deriveBits']);
+	const branch = async (info: Uint8Array<ArrayBuffer>) =>
+		new Uint8Array(
+			await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info }, hk, 256)
+		);
+	return { verifier: await branch(AUTH_INFO), kek: await branch(KEK_INFO) };
+}
 
 export async function deriveSecretKey(
 	secret: string | Uint8Array<ArrayBuffer>,
