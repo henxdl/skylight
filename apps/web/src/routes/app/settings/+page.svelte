@@ -64,6 +64,14 @@
 	const toggleAutoCheck = (on: boolean) => app.setAutoCheck(on);
 
 
+	const changePw = () =>
+		act('pw', async () => {
+			await apiCall('POST', '/app/api/account/password', {
+				oldPassword: oldPw,
+				newPassword: newPw
+			});
+			return 'Password changed. Other devices were signed out.';
+		});
 
 	// pendingTier is a staged choice, null = nothing staged
 	const currentTier = $derived(app.account?.tier ?? 1);
@@ -177,6 +185,44 @@
 	{/snippet}
 
 
+	{#snippet password()}
+		<section class="card" id="password">
+			<h2>Skylight password</h2>
+			<p class="muted fine">
+				This is your Skylight password, not your Skyward one. Changing it signs out your other
+				devices.
+			</p>
+			<form
+				class="form"
+				onsubmit={(e) => {
+					e.preventDefault();
+					changePw();
+				}}
+			>
+				<div class="pair">
+					<Field
+						label="Current password"
+						type="password"
+						bind:value={oldPw}
+						autocomplete="current-password"
+						disabled={!!busy}
+					/>
+					<Field
+						label="New password"
+						hint="10+ characters"
+						type="password"
+						bind:value={newPw}
+						autocomplete="new-password"
+						minlength={10}
+						disabled={!!busy}
+					/>
+				</div>
+				<button class="btn" type="submit" disabled={!!busy}
+					>{busy === 'pw' ? 'Saving…' : 'Change password'}</button
+				>
+			</form>
+		</section>
+	{/snippet}
 
 	{#snippet tier()}
 		<section class="card" id="tier">
@@ -367,6 +413,7 @@
 	<div class="cols">
 		<div class="col stagger">
 			{#if app.account}
+				{@render password()}
 				{@render tier()}
 			{:else}
 				{@render appearance()}
