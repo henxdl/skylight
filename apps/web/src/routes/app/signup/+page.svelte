@@ -63,6 +63,27 @@
 		<Field label="Skylight password" type="password" bind:value={password} autocomplete="new-password" hint="10+ characters" minlength={10} disabled={form.busy} />
 		<Field label="Confirm password" type="password" bind:value={confirm} autocomplete="new-password" disabled={form.busy} />
 
+		<div class="tiers" role="radiogroup" aria-label="What should Skylight store?">
+			<p class="tiers-lede">Either way your Skyward login is encrypted. They differ in who can unlock it, and when. Pick one; Skylight keeps them separate on purpose.</p>
+			{#each tiers as t (t.id)}
+				{@const off = t.id === 2 && !app.features.backgroundSync}
+				<label class="tier" class:on={tier === t.id} class:off>
+					<input type="radio" name="tier" value={t.id} checked={tier === t.id} onchange={() => (tier = t.id)} disabled={form.busy || off} />
+					<span><strong>{t.name}</strong>{#if off} <em>(not enabled on this server)</em>{/if}<small>{t.body}</small></span>
+				</label>
+			{/each}
+			{#if tier === 2}
+				<div class="trust-note">
+					<strong>Before you pick this:</strong> checking Skyward while you're away means the server has to
+					be able to open your login without you present, so it holds a second key that can do that on its
+					own. This is why the two options don't mix: Saved &amp; encrypted's whole point is that nothing
+					but your password can open your data, and background alerts trades that away. If our database and
+					that server key were ever both exposed, a Skyward login could be read from them; with Saved &amp;
+					encrypted alone, your password is the only way in, so that risk doesn't exist. You can switch back
+					in Settings later, which deletes the extra key.
+				</div>
+			{/if}
+		</div>
 
 		<p class="fine">
 			We sign in to Skyward once to confirm it's you.
@@ -86,4 +107,24 @@
 </AuthShell>
 
 <style>
+	.tiers { display: flex; flex-direction: column; gap: 8px; }
+	.tiers-lede { margin: 0 0 2px; font-size: 0.8rem; color: var(--text-3); line-height: 1.4; }
+	.tier { display: flex; align-items: flex-start; gap: 12px; border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; cursor: pointer; transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.2s ease; }
+	.tier:hover:not(.off) { border-color: var(--text-3); transform: translateX(2px); }
+	.tier.on { border-color: var(--text-2); background: var(--surface-2); }
+	.tier.off { opacity: 0.5; cursor: default; }
+	.tier input { margin-top: 4px; accent-color: var(--accent); }
+	.tier strong { display: block; font-size: 0.95rem; }
+	.tier em { font-style: normal; color: var(--text-3); font-weight: 400; }
+	.tier small { display: block; color: var(--text-3); font-size: 0.78rem; line-height: 1.45; margin-top: 2px; }
+	.trust-note {
+		border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--border));
+		background: color-mix(in srgb, var(--warn) 9%, transparent);
+		border-radius: 12px;
+		padding: 10px 14px;
+		font-size: 0.8rem;
+		line-height: 1.5;
+		color: var(--text-2);
+	}
+	.trust-note strong { color: var(--text); }
 </style>

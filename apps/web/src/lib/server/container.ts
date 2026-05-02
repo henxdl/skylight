@@ -2,7 +2,7 @@ import { env } from '$env/dynamic/private';
 import { dev } from '$app/environment';
 import { MemoryRateLimiter, NodeSqliteDriver } from '@skylight/adapter-node';
 import { SqlAccountStore } from '@skylight/adapter-sql';
-import { AccountService } from '@skylight/core';
+import { AccountService, generateVapidKeys, type VapidConfig } from '@skylight/core';
 import type { RateLimiter, SqlDriver } from '@skylight/ports';
 import type * as NodeFs from 'node:fs';
 
@@ -35,7 +35,17 @@ async function build(pe: PlatformEnv): Promise<Services> {
 	let db: SqlDriver;
 	let limiter: RateLimiter;
 	let sessionSecret = secret('SESSION_SECRET');
-	let masterKek: string | null = null;
+	let masterKek = secret('MASTER_KEK') ?? null;
+	let vapid: VapidConfig | null = null;
+	const vapidPublic = secret('VAPID_PUBLIC_KEY');
+	const vapidPrivate = secret('VAPID_PRIVATE_KEY');
+	if (vapidPublic && vapidPrivate) {
+		vapid = {
+			publicKey: vapidPublic,
+			privateKey: vapidPrivate,
+			subject: secret('VAPID_SUBJECT') ?? 'mailto:admin@localhost.invalid'
+		};
+	}
 
 	if (dev) {
 		// dev always uses sqlite + generated secrets even if the emulator also has a D1 binding
@@ -44,6 +54,11 @@ async function build(pe: PlatformEnv): Promise<Services> {
 		db = new NodeSqliteDriver('.data/skylight.db');
 		limiter = new MemoryRateLimiter();
 		sessionSecret ??= devSecret(fs, 'session');
+		masterKek ??= devSecret(fs, 'master');
+		if (!vapid) {
+			const k = devVapid(fs) ?? (await newDevVapid(fs));
+			vapid = { ...k, subject: 'mailto:dev@localhost.invalid' };
+		}
 	} else {
 		throw new Error('No database configured: bind a D1 database as `DB`.');
 	}
@@ -56,10 +71,30 @@ async function build(pe: PlatformEnv): Promise<Services> {
 		accounts: new AccountService(store, {
 			sessionSecret,
 			masterKek,
+			vapid,
 		}),
 		limiter,
 		sessionCookie: { name: 'skylight_session', secure: !dev }
 	};
+}
+
+function readDevSecrets(fs: typeof NodeFs): Record<string, unknown> {
+	try {
+		return JSON.parse(fs.readFileSync('.data/dev-secrets.json', 'utf8')) as Record<string, unknown>;
+	} catch {
+		return {};
+	}
+}
+
+function devVapid(fs: typeof NodeFs): { publicKey: string; privateKey: string } | null {
+	const v = readDevSecrets(fs).vapid as { publicKey?: string; privateKey?: string } | undefined;
+	return v?.publicKey && v.privateKey ? { publicKey: v.publicKey, privateKey: v.privateKey } : null;
+}
+
+async function newDevVapid(fs: typeof NodeFs) {
+	const keys = await generateVapidKeys();
+	fs.writeFileSync('.data/dev-secrets.json', JSON.stringify({ ...readDevSecrets(fs), vapid: keys }));
+	return keys;
 }
 
 function devSecret(fs: typeof NodeFs, name: string): string {

@@ -1,23 +1,19 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
+	import Field from '$lib/components/Field.svelte';
+	import Icon from '$lib/components/Icon.svelte';
 	import Toggle from '$lib/components/Toggle.svelte';
 	import { applyTheme, readTheme, type Theme } from '$lib/theme';
 	import { desktopSupported } from '$lib/notify';
 	import { currentSubscription, disablePush, enablePush, pushSupported } from '$lib/push';
-	import { app } from '$lib/state.svelte';
+	import { app, apiCall, type Account } from '$lib/state.svelte';
 
 	let theme = $state<Theme>('light');
 	let denied = $state(false);
-	let pushOn = $state(false);
-	let busy = $state('');
-	let msg = $state('');
-	// iphones only allow push to a home-screen web app, never to a plain safari tab
-	const isIos = typeof navigator !== 'undefined' && /iPad|iPhone|iPod/.test(navigator.userAgent);
-	const installed = typeof matchMedia !== 'undefined' && matchMedia('(display-mode: standalone)').matches;
 
 	$effect(() => {
 		theme = readTheme();
 		denied = desktopSupported() && Notification.permission === 'denied';
-		if (pushSupported()) currentSubscription().then((s) => (pushOn = !!s && Notification.permission === 'granted'));
 	});
 
 	function setTheme(t: Theme) {
@@ -25,51 +21,584 @@
 		applyTheme(t);
 	}
 
-	async function togglePush(want: boolean) {
-		busy = 'push';
-		msg = '';
+	let deskBusy = $state(false);
+
+	async function toggleDesktop(want: boolean) {
+		deskBusy = true;
 		try {
-			if (want) await enablePush(app.features.pushPublicKey!);
-			else await disablePush();
-			pushOn = want;
+			// the browser can refuse the permission ask, so this tracks app state, not the click
+			await app.setDesktopAlerts(want);
+		} finally {
+			deskBusy = false;
+		}
+		denied = desktopSupported() && Notification.permission === 'denied';
+	}
+
+
+	let busy = $state('');
+	let msg = $state<{ kind: 'ok' | 'err'; text: string } | null>(null);
+	let curPw = $state('');
+	let oldPw = $state('');
+	let newPw = $state('');
+	let skyUser = $state('');
+	let skyPw = $state('');
+	let delPw = $state('');
+
+	async function act(name: string, fn: () => Promise<string | void>) {
+		if (busy) return;
+		busy = name;
+		msg = null;
+		try {
+			const text = await fn();
+			if (text) msg = { kind: 'ok', text };
 		} catch (e) {
-			msg = e instanceof Error ? e.message : 'Something went wrong.';
+			msg = { kind: 'err', text: e instanceof Error ? e.message : 'Something went wrong.' };
+		} finally {
+			busy = '';
+			oldPw = newPw = skyPw = delPw = curPw = '';
+		}
+	}
+
+
+	const toggleRemember = (on: boolean) => app.setRemember(on);
+	const toggleAutoCheck = (on: boolean) => app.setAutoCheck(on);
+
+
+
+	// pendingTier is a staged choice, null = nothing staged
+	const currentTier = $derived(app.account?.tier ?? 1);
+	let pendingTier = $state<1 | 2 | null>(null);
+
+	function pickTier(t: 1 | 2) {
+		pendingTier = t === currentTier ? null : t;
+	}
+
+	async function confirmTierChange() {
+		if (busy || !pendingTier) return;
+		busy = 'tier';
+		try {
+			const r = await apiCall<{ user: Account }>('POST', '/app/api/account/tier', { tier: pendingTier });
+			await app.adoptAccount(r.user);
+			pendingTier = null;
+			msg = { kind: 'ok', text: 'Storage option updated.' };
+		} catch (e) {
+			msg = { kind: 'err', text: e instanceof Error ? e.message : 'Something went wrong.' };
 		} finally {
 			busy = '';
 		}
 	}
+
+
+	async function signOut() {
+		if (app.account) await app.signOutAccount();
+		else app.signOut(true);
+		await goto('/app/login');
+	}
+
+	let pushOn = $state(false);
+	const pushOk = $derived(pushSupported());
+	// iphones only allow push to a home-screen web app, never to a plain safari tab
+	const isIos = typeof navigator !== 'undefined' && /iPad|iPhone|iPod/.test(navigator.userAgent);
+	const installed =
+		typeof matchMedia !== 'undefined' &&
+		(matchMedia('(display-mode: standalone)').matches ||
+			(navigator as Navigator & { standalone?: boolean }).standalone === true);
+
+	$effect(() => {
+		if (pushSupported())
+			currentSubscription().then((s) => (pushOn = !!s && Notification.permission === 'granted'));
+	});
+
+	async function togglePush(want: boolean) {
+		await act('push', async () => {
+			if (want) {
+				await enablePush(app.features.pushPublicKey!);
+				pushOn = true;
+				await app.refreshMe();
+				return 'Push notifications are on for this browser.';
+			}
+			await disablePush();
+			pushOn = false;
+			await app.refreshMe();
+			return 'Push notifications are off for this browser.';
+		});
+	}
+
+	const testPush = () =>
+		act('pushtest', async () => {
+			await apiCall('POST', '/app/api/push/test', {});
+			return 'Test notification sent.';
+		});
+
+	const tierNames = { 1: 'Saved & encrypted', 2: 'Background alerts' } as const;
+	const tierBlurbs = {
+		1: 'Your Skyward login and grades stay on the server, encrypted with a key made from your Skylight password.',
+		2: 'Also checks Skyward on a schedule and can alert your phone with Skylight closed. The server keeps a second key of its own to do that.'
+	} as const;
 </script>
 
-<h1>Settings</h1>
+<svelte:head><title>Settings · Skylight</title></svelte:head>
 
-<section class="card">
-	<h2>Appearance</h2>
-	<div class="seg">
-		{#each [['light', 'Light'], ['dark', 'Dark']] as [v, label] (v)}
-			<button class="btn" class:primary={theme === v} onclick={() => setTheme(v as Theme)}>{label}</button>
-		{/each}
-	</div>
-</section>
 
-<section class="card">
-	<h2>Notifications</h2>
-	<Toggle label="Desktop notifications" checked={app.desktopAlerts} disabled={!desktopSupported() || denied} onchange={(v) => app.setDesktopAlerts(v)}>
-		Shown when a check finds changes while this tab is in the background.
-	</Toggle>
-	{#if pushSupported()}
-		<Toggle label="Push notifications" checked={pushOn} busy={busy === 'push'} onchange={togglePush}>
-			Sent to this browser when a new grade posts, even with the tab closed.
-		</Toggle>
-	{:else if isIos && !installed}
-		<p class="muted">Add Skylight to your Home Screen first, then open it from the icon to turn push on.</p>
+<div class="wrap">
+	<header class="head">
+		<h1>Settings</h1>
+		{#if app.account}
+			<p class="muted">{app.account.username} · {tierNames[app.account.tier]}</p>
+		{:else}
+			<p class="muted">Guest mode. Your grades stay in this browser.</p>
+		{/if}
+	</header>
+
+	{#if msg}<p class="banner" class:err={msg.kind === 'err'} role="status">{msg.text}</p>{/if}
+	{#if app.syncError && app.serverMode}
+		<p class="banner err" role="alert">
+			{app.syncError} If your Skyward password changed, update it under Skyward login.
+		</p>
 	{/if}
-	{#if msg}<p class="err" role="alert">{msg}</p>{/if}
-	<Toggle label="Remember my last sync on this device" checked={app.remember} onchange={(v) => app.setRemember(v)}>
-		Lets Skylight spot changes between visits. Stores your grades in this browser, never your password.
-	</Toggle>
-</section>
+
+	{#snippet appearance()}
+		<section class="card" id="appearance">
+			<h2>Appearance</h2>
+			<div class="seg" role="radiogroup" aria-label="Theme">
+				{#each [['light', 'Light'], ['dark', 'Dark']] as [v, label] (v)}
+					<button
+						class="btn"
+						class:primary={theme === v}
+						role="radio"
+						aria-checked={theme === v}
+						onclick={() => setTheme(v as Theme)}
+					>
+						<Icon name={v === 'light' ? 'sun' : 'moon'} size={16} />{label}
+					</button>
+				{/each}
+			</div>
+		</section>
+	{/snippet}
+
+
+
+	{#snippet tier()}
+		<section class="card" id="tier">
+			<h2>What Skylight stores</h2>
+			<p class="muted fine">
+				Either way your Skyward login is encrypted. They differ in who can unlock it, and when.
+				Skylight keeps them separate on purpose, so you can only be on one at a time.
+			</p>
+			<div class="opts" role="radiogroup" aria-label="What Skylight stores">
+				{#each [1, 2] as const as t (t)}
+					{@const off = t === 2 && !app.features.backgroundSync}
+					{@const selected = (pendingTier ?? currentTier) === t}
+					<button
+						type="button"
+						class="opt"
+						class:sel={selected}
+						class:dim={off}
+						role="radio"
+						aria-checked={selected}
+						disabled={off}
+						onclick={() => pickTier(t)}
+					>
+						<span class="opt-t">
+							<strong>
+								{tierNames[t]}
+								{#if t === currentTier}<em class="badge">Current</em>{/if}
+								{#if off}<em class="faint">(not enabled on this server)</em>{/if}
+							</strong>
+							<small>{tierBlurbs[t]}</small>
+						</span>
+					</button>
+				{/each}
+			</div>
+			{#if pendingTier}
+			<div class="acts">
+					<button class="btn" type="button" onclick={() => (pendingTier = null)}>Cancel</button>
+					<button class="btn primary" type="button" onclick={confirmTierChange}>Update</button>
+				</div>
+			{/if}
+		</section>
+	{/snippet}
+
+	{#snippet notifications()}
+		<section class="card" id="notifications">
+			<h2>Notifications</h2>
+			<p class="muted fine">
+				Skylight compares each sync with the last one and tells you about new or changed grades (and
+				what they did to that class's grade), new attendance entries, added missing assignments and
+				schedule changes. They appear on the Activity page.
+			</p>
+
+			{#if app.account?.tier === 2 && app.features.backgroundSync}
+				<p class="on">
+					<Icon name="check" size={16} /> Background alerts are on. Skylight checks Skyward for you even
+					when this page is closed.
+				</p>
+			{/if}
+
+			<div class="tiles">
+				{#if app.account?.tier === 2 && app.features.backgroundSync}
+					{#if !app.features.pushPublicKey}
+						<p class="faint fine flat">
+							Push notifications aren't set up on this server, so you'll see changes when you next
+							open Skylight.
+						</p>
+					{:else if !pushOk}
+						<p class="faint fine flat">
+							{#if isIos && !installed}This iPhone can only receive push notifications from Skylight
+								once it is added to your Home Screen. Follow the steps below, then open Skylight
+								from its icon.{:else}This browser can't receive push notifications.{/if}
+						</p>
+					{:else}
+						<div class="tile">
+							<Toggle
+								label="Push notifications, even when the browser is closed"
+								checked={pushOn}
+								busy={busy === 'push'}
+								disabled={!!busy}
+								onchange={togglePush}
+							>
+								Sent to this browser when a background check finds a new grade. Each message is
+								encrypted so the browser vendor's push service can't read it. {app.pushDevices} device{app.pushDevices ===
+								1
+									? ''
+									: 's'} registered.
+							</Toggle>
+							{#if pushOn}<div class="acts">
+									<button class="btn" onclick={testPush} disabled={!!busy}
+										>{busy === 'pushtest' ? 'Sending…' : 'Send a test notification'}</button
+									>
+								</div>{/if}
+						</div>
+					{/if}
+				{/if}
+
+				<div class="tile">
+					<Toggle
+						label="Desktop notifications"
+						checked={app.desktopAlerts}
+						busy={deskBusy}
+						disabled={!desktopSupported() || denied}
+						onchange={toggleDesktop}
+					>
+						{#if !desktopSupported()}Not supported by this browser.{:else if denied}Blocked; allow
+							notifications for this site in your browser settings.{:else}Shown when a check finds
+							changes while this tab is in the background.{/if}
+					</Toggle>
+				</div>
+
+				{#if !app.serverMode}
+					<div class="tile">
+						<Toggle
+							label="Remember my last sync on this device"
+							checked={app.remember}
+							onchange={toggleRemember}
+						>
+							Lets Skylight spot changes between visits. Stores your grades in this browser, never
+							your password.
+						</Toggle>
+					</div>
+				{/if}
+
+				<div class="tile">
+					<Toggle
+						label="Check for new grades while this tab is open"
+						checked={app.autoCheck}
+						disabled={!app.canRefresh}
+						onchange={toggleAutoCheck}
+					>
+						{#if app.canRefresh}
+							{#if app.serverMode}Uses the Skyward login saved on your account. Saved to your account,
+								so this follows you to any browser.{:else}Your password
+								is held in this tab's memory and cleared when you close it.{/if}
+							{#if app.lastChecked}
+								Last checked {new Date(app.lastChecked).toLocaleTimeString()}.
+							{/if}
+							{#if app.syncError && !app.serverMode}<b class="errtext">{app.syncError}</b>{/if}
+						{:else}
+							To turn this on, <a class="link" href="/app/guest" onclick={() => app.signOut(false)}
+								>sign in again</a
+							> and turn it on there, or create an account that saves your login.
+						{/if}
+					</Toggle>
+				</div>
+			</div>
+
+			{#if app.account?.tier === 2 && app.features.backgroundSync}
+				<div class="phone">
+					<h3>Notifications on your phone (no app to download)</h3>
+					<p>
+						Open Skylight in Safari, tap <em>Share</em>, then <em>Add to Home Screen</em>. Open Skylight from the new icon, come back
+						to this page and turn on push. (iOS 16.4 or newer.)
+					</p>
+				</div>
+			{/if}
+		</section>
+	{/snippet}
+
+	{#snippet yourData()}
+		<section class="card" id="data">
+			<h2>Your data</h2>
+			{#if app.account}
+				<p class="muted fine">
+					Your grades are stored on the server, encrypted, and only readable while you are signed in{app
+						.account.tier === 2
+						? ' (and by the background job, which is what lets it check while you are away)'
+						: ''}.
+				</p>
+			{:else}
+				<p class="muted fine">
+					You're in guest mode. Your grades are held in this browser{app.remember
+						? ' (and remembered on this device)'
+						: ' tab only'}; your Skyward password was never stored. Signing out clears everything
+					Skylight holds.
+				</p>
+			{/if}
+			<div class="acts">
+				{#if !app.serverMode}<a class="btn" href="/app/guest"
+						><Icon name="refresh" size={16} />Sync again</a
+					>{/if}
+				<button class="btn" onclick={signOut}
+					>{app.account ? 'Sign out' : 'Sign out & clear data'}</button
+				>
+			</div>
+		</section>
+	{/snippet}
+
+	<div class="cols">
+		<div class="col stagger">
+			{#if app.account}
+				{@render tier()}
+			{:else}
+				{@render appearance()}
+			{/if}
+			{@render yourData()}
+		</div>
+		<div class="col stagger">
+			{#if app.account}{@render appearance()}{/if}
+			{@render notifications()}
+		</div>
+	</div>
+
+
+</div>
 
 <style>
-	section { margin-bottom: 16px; max-width: 640px; }
-	.seg { display: flex; gap: 8px; }
+	.wrap {
+		max-width: 1240px;
+	}
+	.head {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+	.head p {
+		margin: 0;
+		font-size: 0.9rem;
+	}
+
+	.cols {
+		display: grid;
+		grid-template-columns: 1fr;
+		gap: 16px;
+		margin-top: 16px;
+		align-items: start;
+	}
+	.col {
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
+		min-width: 0;
+	}
+
+	.group {
+		margin: 0;
+		padding: 6px 0;
+		color: var(--text-3);
+		font-size: 0.75rem;
+		font-weight: 600;
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+	}
+
+	section h2 {
+		margin-bottom: 4px;
+	}
+	section p {
+		margin: 0 0 12px;
+	}
+	.fine {
+		font-size: 0.82rem;
+		line-height: 1.5;
+	}
+
+	.seg {
+		display: flex;
+		gap: 8px;
+		flex-wrap: wrap;
+	}
+	.acts {
+		display: flex;
+		gap: 10px;
+		margin-top: 14px;
+		flex-wrap: wrap;
+	}
+	.form {
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+		align-items: stretch;
+	}
+	.form .btn {
+		align-self: flex-start;
+	}
+	.pair {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 14px;
+	}
+	@media (max-width: 640px) {
+		.pair {
+			grid-template-columns: 1fr;
+		}
+	}
+
+	.banner {
+		margin: 14px 0 0;
+		padding: 11px 15px;
+		border-radius: 12px;
+		background: var(--surface-2);
+		border: 1px solid var(--border);
+	}
+	.banner.err {
+		color: var(--bad);
+		border-color: color-mix(in srgb, var(--bad) 40%, var(--border));
+	}
+
+	.opts {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+	}
+	.opt {
+		display: flex;
+		align-items: flex-start;
+		gap: 11px;
+		width: 100%;
+		padding: 12px 14px;
+		border: 1px solid var(--border);
+		border-radius: 12px;
+		background: var(--surface);
+		font: inherit;
+		color: inherit;
+		text-align: left;
+		cursor: pointer;
+		transition:
+			border-color 0.2s ease,
+			background-color 0.2s ease,
+			box-shadow 0.2s ease;
+	}
+	.opt:hover:not(:disabled) {
+		border-color: var(--text-3);
+	}
+	.opt.sel {
+		border-color: var(--accent);
+		background: color-mix(in srgb, var(--accent) 8%, var(--surface-2));
+		box-shadow: inset 0 0 0 1px var(--accent);
+	}
+	.opt.dim,
+	.opt:disabled {
+		opacity: 0.6;
+		cursor: default;
+	}
+	.opt-t {
+		display: flex;
+		flex-direction: column;
+		gap: 3px;
+		min-width: 0;
+	}
+	.opt-t strong {
+		display: flex;
+		align-items: center;
+		font-weight: 500;
+		font-size: 0.92rem;
+	}
+	.badge {
+		font-style: normal;
+		font-size: 0.66rem;
+		font-weight: 600;
+		letter-spacing: 0.03em;
+		text-transform: uppercase;
+		margin-left: 8px;
+		padding: 2px 7px;
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--accent) 18%, transparent);
+		color: var(--accent);
+	}
+	.opt-t em {
+		font-style: normal;
+		font-size: 0.78rem;
+		margin-left: 6px;
+	}
+	.opt-t small {
+		color: var(--text-3);
+		font-size: 0.8rem;
+		line-height: 1.45;
+	}
+
+	.tiles {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+	}
+	.tile {
+		padding: 13px 15px;
+		border: 1px solid var(--border);
+		border-radius: 12px;
+		background: color-mix(in srgb, var(--surface-2) 50%, transparent);
+	}
+	.tile .acts {
+		margin-top: 12px;
+	}
+	.flat {
+		margin: 0;
+	}
+	.on {
+		display: flex;
+		gap: 8px;
+		align-items: flex-start;
+		color: var(--good);
+		font-size: 0.88rem;
+	}
+	.link {
+		text-decoration: underline;
+	}
+	.errtext {
+		color: var(--bad);
+		font-weight: 400;
+	}
+
+	.phone {
+		margin-top: 16px;
+		padding-top: 14px;
+		border-top: 1px solid var(--border);
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		font-size: 0.84rem;
+		line-height: 1.5;
+		color: var(--text-2);
+	}
+	.phone h3 {
+		font-size: 0.88rem;
+		color: var(--text);
+	}
+	.phone p {
+		margin: 0;
+	}
+	.phone em {
+		font-style: normal;
+		color: var(--text);
+	}
+
+
 </style>

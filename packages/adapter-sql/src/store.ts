@@ -139,6 +139,9 @@ export class SqlAccountStore implements AccountStore {
 		]);
 	}
 
+	async listUsersByTier(tier: Tier): Promise<UserRecord[]> {
+		return (await this.db.all<UserRow>('SELECT * FROM users WHERE tier = ? ORDER BY created_at', [tier])).map(toUser);
+	}
 
 	async putBlob(userId: string, kind: BlobKind, ciphertext: string, now: number): Promise<void> {
 		await this.db.run(
