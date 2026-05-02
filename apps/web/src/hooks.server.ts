@@ -1,11 +1,22 @@
 import type { Handle, HandleServerError } from '@sveltejs/kit';
 import { getServices } from '$lib/server/container';
 
+const SAFE = new Set(['GET', 'HEAD', 'OPTIONS']);
+
 export const handle: Handle = async ({ event, resolve }) => {
 	const isApi = event.url.pathname.startsWith('/app/api/');
 
 	if (isApi) {
-		event.locals.services = await getServices();
+		if (!SAFE.has(event.request.method) && event.request.headers.get('origin') !== event.url.origin) {
+			return new Response(JSON.stringify({ error: 'Cross-origin request refused.' }), {
+				status: 403,
+				headers: { 'content-type': 'application/json' }
+			});
+		}
+
+		event.locals.services = await getServices(event.platform);
+		const cookie = event.cookies.get(event.locals.services.sessionCookie.name);
+		event.locals.session = await event.locals.services.accounts.resolve(cookie);
 	}
 
 	const response = await resolve(event);

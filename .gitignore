@@ -26,5 +26,8 @@ tools/capture/*.jsonl
 # Downloaded Skyward assets used only for reading
 tools/capture/*.bundle.js
 
+# Local dev database and generated dev secrets
+.data/
+apps/web/.data/
 
 

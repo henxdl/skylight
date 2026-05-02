@@ -14,6 +14,8 @@ const K = {
 	desktop: 'skylight:desktop'
 } as const;
 
+const AUTO_CHECK_MS = 15 * 60 * 1000;
+const PULL_MS = 5 * 60 * 1000;
 const MAX_ACTIVITY = 50;
 
 type Store = 'session' | 'local';
@@ -47,6 +49,10 @@ function drop(where: Store, ...keys: string[]): void {
 	} catch {}
 }
 
+export interface Account {
+	username: string;
+	tier: 1 | 2;
+}
 
 
 export class ApiError extends Error {
@@ -66,16 +72,20 @@ export async function apiCall<T = Record<string, unknown>>(method: 'GET' | 'POST
 	return data;
 }
 
-const MIN_GAP_MS = 60 * 1000;
-
 class AppState {
 	snapshot = $state<Snapshot | null>(null);
 	period = $state<string>('NW1');
 	whatIf = $state<Record<string, CourseWhatIf>>({});
 	ready = $state(false);
+
+	account = $state<Account | null>(null);
+	features = $state<{ backgroundSync: boolean; pushPublicKey: string | null }>({ backgroundSync: false, pushPublicKey: null });
+	pushDevices = $state(0);
+
 	activity = $state<ChangeSet[]>([]);
 	seenAt = $state('');
 	toast = $state<ChangeSet | null>(null); // shown as a banner till dismissed
+
 	remember = $state(false);
 	desktopAlerts = $state(false);
 	autoCheck = $state(false);
@@ -84,10 +94,14 @@ class AppState {
 	syncError = $state('');
 	lastChecked = $state('');
 
+	signingIn = $state(false);
+	loadText = $state('');
+	loadFraction = $state(0);
+
+
 	#creds: Credentials | null = null;
-	#lastRun = 0;
-	#queued: ReturnType<typeof setTimeout> | null = null;
 	#timer: ReturnType<typeof setInterval> | null = null;
+	#serverSettings: Record<string, unknown> | null = null;
 
 	get unseen(): ChangeSet[] {
 		return this.activity.filter((c) => c.at > this.seenAt);
@@ -97,23 +111,70 @@ class AppState {
 		return this.unseen.length;
 	}
 
-	get canRefresh(): boolean {
-		return this.hasCredentials;
+	get serverMode(): boolean {
+		return !!this.account;
 	}
 
+	get canRefresh(): boolean {
+		return this.serverMode || this.hasCredentials;
+	}
+
+	#loading: Promise<void> | null = null;
+
 	load(): Promise<void> {
+		return (this.#loading ??= this.#load());
+	}
+
+	async #load() {
 		this.remember = getRaw('local', K.remember) === '1';
 		this.desktopAlerts =
 			getRaw('local', K.desktop) === '1' && typeof Notification !== 'undefined' && Notification.permission === 'granted';
 		this.seenAt = getRaw('local', K.seen) ?? '';
-		if (this.remember) this.activity = read<ChangeSet[]>('local', K.activity) ?? [];
-		const s = read<Snapshot>('session', K.snap);
-		if (s && s.version === 3) {
-			this.snapshot = s;
-			this.period = latestPeriod(s);
+
+		try {
+			await this.refreshMe();
+		} catch {
+			this.account = null;
+		}
+
+		if (this.serverMode) {
+			this.#applyAutoCheck(false);
+			await this.pull(false);
+		} else {
+			if (this.remember) this.activity = read<ChangeSet[]>('local', K.activity) ?? [];
+			const s = read<Snapshot>('session', K.snap);
+			if (s && s.version === 3) {
+				this.snapshot = s;
+				this.period = latestPeriod(s);
+			}
 		}
 		this.ready = true;
-		return Promise.resolve();
+	}
+
+	async refreshMe(): Promise<void> {
+		const me = await apiCall<{
+			user: Account | null;
+			features: { backgroundSync: boolean; pushPublicKey: string | null };
+			pushDevices: number;
+			settings: Record<string, unknown> | null;
+		}>('GET', '/app/api/auth/me');
+		this.account = me.user;
+		this.features = me.features;
+		this.pushDevices = me.pushDevices;
+		// not applied here, would race a settings write still in flight, callers reapply it themselves
+		this.#serverSettings = me.settings;
+	}
+
+	async pull(announce = true): Promise<void> {
+		const d = await apiCall<{ snapshot: Snapshot | null; activity: ChangeSet[] }>('GET', '/app/api/data');
+		const known = this.activity[0]?.at ?? '';
+		this.activity = d.activity;
+		if (d.snapshot && d.snapshot.version === 3) {
+			this.snapshot = d.snapshot;
+			this.period = this.snapshot && selectablePeriods(this.snapshot).includes(this.period) ? this.period : latestPeriod(d.snapshot);
+		}
+		const fresh = d.activity[0];
+		if (announce && fresh && fresh.at > known) this.announce(fresh);
 	}
 
 	private announce(set: ChangeSet) {
@@ -121,21 +182,27 @@ class AppState {
 		if (this.desktopAlerts && document.hidden) showDesktop(set);
 	}
 
-	apply(next: Snapshot) {
-		// first sync of a tab compares against what the device remembered, if it was asked to
-		const prev = this.snapshot ?? (this.remember ? read<Snapshot>('local', K.last) : null);
-		if (prev && prev.version === 3 && prev.districtId === next.districtId) {
-			const set = diffSnapshots(prev, next);
-			if (set) {
-				this.activity = [set, ...this.activity].slice(0, MAX_ACTIVITY);
-				this.announce(set);
+	apply(next: Snapshot, serverChanges?: ChangeSet | null) {
+		if (this.serverMode) {
+			if (serverChanges) {
+				this.activity = [serverChanges, ...this.activity].slice(0, MAX_ACTIVITY);
+				this.announce(serverChanges);
 			}
+		} else {
+			const prev = this.snapshot ?? (this.remember ? read<Snapshot>('local', K.last) : null);
+			if (prev && prev.version === 3 && prev.districtId === next.districtId) {
+				const set = diffSnapshots(prev, next);
+				if (set) {
+					this.activity = [set, ...this.activity].slice(0, MAX_ACTIVITY);
+					this.announce(set);
+				}
+			}
+			write('session', K.snap, next);
+			if (this.remember) this.persistRemembered(next);
 		}
-		write('session', K.snap, next);
-		if (this.remember) this.persistRemembered(next);
 		this.snapshot = next;
 		this.whatIf = {};
-		this.period = latestPeriod(next);
+		this.period = selectablePeriods(next).includes(this.period) ? this.period : latestPeriod(next);
 	}
 
 	private persistRemembered(snapshot: Snapshot | null = this.snapshot) {
@@ -143,28 +210,51 @@ class AppState {
 		write('local', K.activity, this.activity);
 	}
 
-	async sync(creds?: Credentials): Promise<void> {
+	async sync(creds?: Credentials, onProgress?: (p: SyncProgress) => void): Promise<void> {
 		const c = creds ?? this.#creds;
-		if (!c) throw new Error('Sign in again to refresh.');
-		const wait = this.#lastRun + MIN_GAP_MS - Date.now();
-		if (wait > 0) {
-			// too soon, queue one for when the gap is over instead of dropping the click
-			this.#queued ??= setTimeout(() => {
-				this.#queued = null;
-				this.sync().catch(() => {});
-			}, wait);
-			return;
-		}
-		this.#lastRun = Date.now();
+		const useStored = !c && this.serverMode;
+		if (!c && !useStored) throw new Error('Sign in again to refresh.');
 		this.syncing = true;
 		try {
-			const r = await runSync(c);
-			this.apply(r.snapshot);
+			const r = await runSync(useStored ? { useStored: true } : c!, onProgress);
+			this.apply(r.snapshot, r.changes);
 			this.lastChecked = new Date().toISOString();
 			this.syncError = '';
 		} finally {
 			this.syncing = false;
 		}
+	}
+
+	// resolves as soon as skyward accepts the login, rest of the sync runs behind a skeleton
+	beginSync(creds?: Credentials, after?: () => void): Promise<void> {
+		this.syncError = '';
+		this.loadText = 'Signing in to Skyward…';
+		this.loadFraction = 0.04;
+		return new Promise<void>((resolve, reject) => {
+			let verified = false;
+			const verify = () => {
+				if (verified) return;
+				verified = true;
+				this.signingIn = true;
+				resolve();
+			};
+			if (!creds) verify();
+			this.sync(creds, (p) => {
+				if (p.stage !== 'auth') verify();
+				this.loadText = describeProgress(p);
+				this.loadFraction = p.stage === 'more' ? progressFraction(p) : Math.max(this.loadFraction, progressFraction(p));
+			})
+				.then(() => {
+					verify();
+					after?.();
+				})
+				.catch((e) => {
+					const msg = e instanceof Error ? e.message : 'Sign-in failed.';
+					if (verified) this.syncError = msg;
+					else reject(new Error(msg));
+				})
+				.finally(() => (this.signingIn = false));
+		});
 	}
 
 	holdCredentials(creds: Credentials, autoCheck: boolean) {
@@ -173,21 +263,34 @@ class AppState {
 		this.setAutoCheck(autoCheck);
 	}
 
+	// accounts write this back as a pref so it follows to other sessions; guests stay this-tab-only
 	setAutoCheck(on: boolean) {
-		this.autoCheck = on && this.hasCredentials;
+		this.#applyAutoCheck(on);
+	}
+
+	#applyAutoCheck(on: boolean) {
+		this.autoCheck = on && this.canRefresh;
 		if (this.#timer) clearInterval(this.#timer);
 		this.#timer = null;
 		if (!this.autoCheck) return;
-		this.#timer = setInterval(() => {
+		// server already re-reads skyward in this case, tab just looks at the result
+		const backgroundHandled = this.account?.tier === 2 && this.features.backgroundSync;
+		const runCheck = async () => {
 			if (this.syncing) return;
-			this.sync().catch((e) => {
+			try {
+				if (backgroundHandled) await this.pull(true);
+				else await this.sync();
+				this.lastChecked = new Date().toISOString();
+			} catch (e) {
 				this.syncError = e instanceof Error ? e.message : 'Auto-check failed.';
 				// bad password won't fix itself, stop instead of hammering the school's login
 				if (/username or password/i.test(this.syncError)) this.forgetCredentials();
-			});
-		}, 15 * 60 * 1000);
+			}
+		};
+		void runCheck();
+		this.#timer = setInterval(runCheck, backgroundHandled ? PULL_MS : AUTO_CHECK_MS);
 		document.addEventListener('visibilitychange', () => {
-			if (!document.hidden && this.autoCheck && !this.syncing) this.sync().catch(() => {});
+			if (!document.hidden && this.autoCheck) void runCheck();
 		});
 	}
 
@@ -230,6 +333,47 @@ class AppState {
 		this.toast = null;
 	}
 
+
+	async adoptAccount(account: Account) {
+		this.account = account;
+		this.snapshot = null;
+		this.activity = [];
+		drop('session', K.snap);
+		await this.refreshMe().catch(() => {});
+		if (this.serverMode) {
+			this.#applyAutoCheck(this.#serverSettings?.autoCheck === true);
+			await this.pull(false);
+		}
+	}
+
+	async signOutAccount() {
+		try {
+			await apiCall('POST', '/app/api/auth/logout', {});
+		} catch {}
+		this.account = null;
+		this.signOut(true);
+	}
+
+	signOut(forgetDevice = true) {
+		this.forgetCredentials();
+		this.snapshot = null;
+		this.whatIf = {};
+		this.toast = null;
+		drop('session', K.snap);
+		if (forgetDevice) {
+			this.activity = [];
+			this.remember = false;
+			drop('local', K.remember, K.last, K.activity, K.seen);
+		}
+	}
+
+	get lastUsername(): string {
+		return getRaw('session', K.user) ?? '';
+	}
+	set lastUsername(v: string) {
+		write('session', K.user, v);
+	}
+
 	#wi(courseId: string, period: string): WhatIf<SnapshotAssignment> {
 		const course = (this.whatIf[courseId] ??= {});
 		const wi = (course[period] ??= { edits: {}, deleted: [], added: [] });
@@ -237,6 +381,7 @@ class AppState {
 	}
 
 	editScore(courseId: string, period: string, id: string, field: 'earned' | 'possible', val: number | null) {
+		// UI already disables no-count inputs; guard here too so an edit can't sneak onto one
 		const orig = this.snapshot?.courses.find((c) => c.id === courseId)?.periods[period]?.assignments.find((a) => a.id === id);
 		if (orig?.noCount) return;
 		const wi = this.#wi(courseId, period);

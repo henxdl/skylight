@@ -1,5 +1,6 @@
 import { json, type RequestEvent } from '@sveltejs/kit';
 import type { RateLimiter } from '@skylight/ports';
+import { AuthError, type AuthErrorCode, type SessionContext } from '@skylight/core';
 
 // handlers throw HttpFail/AuthError, api() turns them into { error } json
 export class HttpFail extends Error {
@@ -12,6 +13,20 @@ export class HttpFail extends Error {
 	}
 }
 
+const AUTH_STATUS: Record<AuthErrorCode, number> = {
+	'invalid-credentials': 401,
+	'username-taken': 409,
+	'bad-username': 400,
+	'weak-password': 400,
+	'skyward-required': 400,
+	'skyward-rejected': 400,
+	'skyward-unreachable': 502,
+	'skyward-taken': 409,
+	'skyward-mismatch': 403,
+	'no-account': 404,
+	'tier-unavailable': 400,
+	'no-vault': 403
+};
 
 type Handler = (event: RequestEvent) => Promise<Response>;
 
@@ -22,6 +37,7 @@ export const api =
 			return await handler(event);
 		} catch (e) {
 			if (e instanceof HttpFail) return json({ error: e.message }, { status: e.status, headers: e.headers });
+			if (e instanceof AuthError) return json({ error: e.message, code: e.code }, { status: AUTH_STATUS[e.code] });
 			// never echo internal messages, they can carry request/response text
 			console.error('api error', event.url.pathname, e);
 			return json({ error: 'Something went wrong. Please try again.' }, { status: 500 });
@@ -52,6 +68,11 @@ export async function enforce(
 	}
 }
 
+export function requireSession(event: RequestEvent): SessionContext {
+	const s = event.locals.session;
+	if (!s) throw new HttpFail(401, 'Please sign in.');
+	return s;
+}
 
 export async function readJson<T extends Record<string, unknown>>(event: RequestEvent): Promise<Partial<T>> {
 	try {
@@ -64,10 +85,13 @@ export async function readJson<T extends Record<string, unknown>>(event: Request
 export const str = (v: unknown, max = 256): string => (typeof v === 'string' && v.length <= max ? v : '');
 
 export function setSessionCookie(event: RequestEvent, value: string, maxAge: number): void {
-	event.cookies.set('skylight_session', value, { path: '/', httpOnly: true, secure: true, sameSite: 'lax', maxAge });
+	const { name, secure } = event.locals.services.sessionCookie;
+	event.cookies.set(name, value, { path: '/', httpOnly: true, secure, sameSite: 'lax', maxAge });
 }
 
 export function clearSessionCookie(event: RequestEvent): void {
-	event.cookies.delete('skylight_session', { path: '/', httpOnly: true, secure: true, sameSite: 'lax' });
+	const { name, secure } = event.locals.services.sessionCookie;
+	event.cookies.delete(name, { path: '/', httpOnly: true, secure, sameSite: 'lax' });
 }
 
+export const publicUser = (u: { email: string; tier: number }) => ({ username: u.email, tier: u.tier });

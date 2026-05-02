@@ -1,0 +1,31 @@
+export type AuthErrorCode =
+	| 'invalid-credentials'
+	| 'username-taken'
+	| 'bad-username'
+	| 'weak-password'
+	| 'skyward-required'
+	| 'skyward-rejected'
+	| 'skyward-unreachable'
+	| 'skyward-taken'
+	| 'tier-unavailable'
+	| 'no-vault';
+
+const MESSAGES: Record<AuthErrorCode, string> = {
+	'invalid-credentials': 'Incorrect username or password.',
+	'username-taken': 'That username is taken. Pick another.',
+	'bad-username': 'Use 3 to 64 letters, numbers, dashes or underscores for your username.',
+	'weak-password': 'Use a password of at least 10 characters.',
+	'skyward-required': 'Enter your Skyward username and password.',
+	'skyward-rejected': 'Skyward rejected that login.',
+	'skyward-unreachable': "Couldn't reach Skyward to check that login. Please try again in a moment.",
+	'skyward-taken': 'An account already exists for that Skyward login. Sign in, or reset your password.',
+	'tier-unavailable': 'That storage option is not enabled on this server.',
+	'no-vault': 'This account has no stored Skyward data.'
+};
+
+export class AuthError extends Error {
+	override readonly name = 'AuthError';
+	constructor(readonly code: AuthErrorCode) {
+		super(MESSAGES[code]);
+	}
+}
