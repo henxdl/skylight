@@ -164,7 +164,7 @@ export class AccountService {
 			false,
 			['sign']
 		);
-		return toB64Url(new Uint8Array(await crypto.subtle.sign('HMAC', key, utf8.encode(username.toLowerCase()))));
+		return toB64Url(new Uint8Array(await crypto.subtle.sign('HMAC', key, utf8.encode(username.trim().toLowerCase()))));
 	}
 
 
