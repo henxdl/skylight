@@ -64,6 +64,9 @@ export class AccountService {
 		};
 	}
 
+	get backgroundSyncAvailable(): boolean {
+		return !!this.#cfg.masterKek;
+	}
 
 
 	async signup(input: { username: string; password: string; tier: Tier; skyward: SkywardCredentials }): Promise<Issued> {
@@ -72,6 +75,7 @@ export class AccountService {
 		if (!email) throw new AuthError('bad-username');
 		if (input.password.length < 10 || input.password.length > 256) throw new AuthError('weak-password');
 		if (!input.skyward?.username || !input.skyward.password) throw new AuthError('skyward-required');
+		if (input.tier === 2 && !this.#cfg.masterKek) throw new AuthError('tier-unavailable');
 
 		const skywardHash = await this.#skywardHash(input.skyward.username);
 		if (await this.#store.findUserBySkywardHash(skywardHash)) throw new AuthError('skyward-taken');
@@ -144,7 +148,18 @@ export class AccountService {
 		return new Vault(this.#store, ctx.user.id, await this.#userDek(ctx.user, ctx.kek), this.#cfg.now);
 	}
 
+	// tier-2 only; the server key is the only way in when nobody's signed in
+	async serverVault(user: UserRecord): Promise<Vault | null> {
+		const dek = await this.#serverDek(user);
+		return dek ? new Vault(this.#store, user.id, dek, this.#cfg.now) : null;
+	}
 
+	async listBackgroundUsers(): Promise<UserRecord[]> {
+		const users = await this.#store.listUsersByTier(2);
+		const age = new Map<string, number>();
+		for (const u of users) age.set(u.id, (await this.#store.getBlob(u.id, 'snapshot'))?.updatedAt ?? 0);
+		return users.sort((x, y) => age.get(x.id)! - age.get(y.id)!);
+	}
 
 	audit = (userId: string | null, event: string) => this.#store.audit(userId, event, this.#cfg.now());
 
@@ -175,9 +190,19 @@ export class AccountService {
 		return unwrapDek(kek, keys.wrapUser, user.id, 'user');
 	}
 
+	async #serverDek(user: UserRecord): Promise<Uint8Array<ArrayBuffer> | null> {
+		if (user.tier !== 2 || !this.#cfg.masterKek) return null;
+		const keys = await this.#store.getKeys(user.id);
+		if (!keys?.wrapSrv) return null;
+		const srv = await deriveSecretKey(this.#cfg.masterKek, 'srv-wrap', user.id);
+		return unwrapDek(srv, keys.wrapSrv, user.id, 'srv');
+	}
 
 	async #wrapKeys(userId: string, dek: Uint8Array<ArrayBuffer>, kek: Uint8Array<ArrayBuffer>, server: boolean): Promise<KeyRecord> {
-		const wrapSrv = null;
+		const wrapSrv =
+			server && this.#cfg.masterKek
+				? await wrapDek(await deriveSecretKey(this.#cfg.masterKek, 'srv-wrap', userId), dek, userId, 'srv')
+				: null;
 		return { userId, wrapUser: await wrapDek(kek, dek, userId, 'user'), wrapSrv };
 	}
 

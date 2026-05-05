@@ -72,6 +72,7 @@ async function build(pe: PlatformEnv): Promise<Services> {
 			sessionSecret,
 			masterKek,
 			vapid,
+			...(secret('IDENTITY_SECRET') ? { identitySecret: secret('IDENTITY_SECRET')! } : {})
 		}),
 		limiter,
 		sessionCookie: { name: 'skylight_session', secure: !dev }

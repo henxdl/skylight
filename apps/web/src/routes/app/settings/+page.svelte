@@ -105,6 +105,13 @@
 		}
 	}
 
+	const deleteAccount = () =>
+		act('del', async () => {
+			await apiCall('POST', '/app/api/account/delete', { password: delPw });
+			app.account = null;
+			app.signOut(true);
+			await goto('/app/login');
+		});
 
 	async function signOut() {
 		if (app.account) await app.signOutAccount();
@@ -460,6 +467,34 @@
 		</div>
 	</div>
 
+	{#if app.account}
+		<section class="card danger" id="delete">
+			<div class="dtext">
+				<h2>Delete everything</h2>
+				<p class="fine">
+					This permanently deletes your account and everything stored for it. It can't be undone.
+				</p>
+			</div>
+			<form
+				class="dform"
+				onsubmit={(e) => {
+					e.preventDefault();
+					deleteAccount();
+				}}
+			>
+				<Field
+					label="Confirm with your Skylight password"
+					type="password"
+					bind:value={delPw}
+					autocomplete="current-password"
+					disabled={!!busy}
+				/>
+				<button class="btn del" type="submit" disabled={!!busy}
+					>{busy === 'del' ? 'Deleting…' : 'Delete everything'}</button
+				>
+			</form>
+		</section>
+	{/if}
 
 </div>
 
@@ -681,5 +716,42 @@
 		color: var(--text);
 	}
 
+	.danger {
+		margin-top: 16px;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 420px);
+		gap: 18px 28px;
+		align-items: start;
+		border-color: color-mix(in srgb, var(--bad) 35%, var(--border));
+	}
+	.danger h2 {
+		color: var(--bad);
+	}
+	.danger .dtext p {
+		margin: 0;
+		color: var(--text-2);
+	}
+	.dform {
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+	}
+	.dform .btn {
+		align-self: flex-start;
+	}
+	.btn.del {
+		color: var(--bad);
+		border-color: color-mix(in srgb, var(--bad) 40%, var(--border));
+	}
+	.btn.del:hover:not(:disabled) {
+		background: var(--bad);
+		color: var(--accent-text);
+		border-color: var(--bad);
+	}
+	@media (max-width: 780px) {
+		.danger {
+			grid-template-columns: 1fr;
+		}
+	}
 
 </style>

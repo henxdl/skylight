@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { randomBytes, timingSafeEqual, toB64Url, fromB64Url } from './bytes.js';
 import { generateDek, open, openJson, seal, sealJson, unwrapDek, wrapDek } from './envelope.js';
-import { deriveSecretKey } from './kdf.js';
+import { deriveAccountKeys, deriveSecretKey } from './kdf.js';
 import { openCookie, sealCookie } from './sealed-cookie.js';
 
+const FAST = 1000;
+const salt = randomBytes(16);
 
 describe('bytes', () => {
 	it('round-trips base64url without padding', () => {
@@ -21,6 +23,25 @@ describe('bytes', () => {
 	});
 });
 
+describe('deriveAccountKeys', () => {
+	it('is deterministic and separates the verifier from the KEK', async () => {
+		const a = await deriveAccountKeys('correct horse', salt, FAST);
+		const b = await deriveAccountKeys('correct horse', salt, FAST);
+		expect([...a.verifier]).toEqual([...b.verifier]);
+		expect([...a.kek]).toEqual([...b.kek]);
+		expect([...a.verifier]).not.toEqual([...a.kek]);
+	});
+	it('changes with the password and with the salt', async () => {
+		const a = await deriveAccountKeys('one', salt, FAST);
+		expect([...(await deriveAccountKeys('two', salt, FAST)).kek]).not.toEqual([...a.kek]);
+		expect([...(await deriveAccountKeys('one', randomBytes(16), FAST)).kek]).not.toEqual([...a.kek]);
+	});
+	it('treats visually identical unicode passwords the same (NFKC)', async () => {
+		const a = await deriveAccountKeys('é', salt, FAST);
+		const b = await deriveAccountKeys('é', salt, FAST);
+		expect([...a.kek]).toEqual([...b.kek]);
+	});
+});
 
 
 describe('envelope', () => {
@@ -54,7 +75,30 @@ describe('envelope', () => {
 });
 
 describe('DEK wrapping', () => {
+	it('opens with the right password and not the wrong one', async () => {
+		const dek = generateDek();
+		const { kek } = await deriveAccountKeys('right password', salt, FAST);
+		const wrapped = await wrapDek(kek, dek, 'u1', 'user');
+		expect([...(await unwrapDek(kek, wrapped, 'u1', 'user'))]).toEqual([...dek]);
+		const wrong = (await deriveAccountKeys('wrong password', salt, FAST)).kek;
+		await expect(unwrapDek(wrong, wrapped, 'u1', 'user')).rejects.toThrow();
+	});
 
+	it('password change rewraps the same DEK, so existing data still opens', async () => {
+		const dek = generateDek();
+		const oldKek = (await deriveAccountKeys('old', salt, FAST)).kek;
+		const data = await sealJson(dek, { secret: 1 }, 'cred:u1');
+		const wrappedOld = await wrapDek(oldKek, dek, 'u1', 'user');
+
+		const recovered = await unwrapDek(oldKek, wrappedOld, 'u1', 'user');
+		const newSalt = randomBytes(16);
+		const newKek = (await deriveAccountKeys('new', newSalt, FAST)).kek;
+		const wrappedNew = await wrapDek(newKek, recovered, 'u1', 'user');
+
+		const dekAfter = await unwrapDek(newKek, wrappedNew, 'u1', 'user');
+		expect(await openJson(dekAfter, data, 'cred:u1')).toEqual({ secret: 1 });
+		await expect(unwrapDek(oldKek, wrappedNew, 'u1', 'user')).rejects.toThrow();
+	});
 
 	it('the server slot opens with the master key, per user, and never crosses users or slots', async () => {
 		const dek = generateDek();
