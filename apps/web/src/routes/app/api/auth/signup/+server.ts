@@ -8,7 +8,7 @@ export const POST = api(async (event) => {
 
 	const tier = b.tier === 2 ? (2 as Tier) : (1 as Tier);
 	const sk = (b.skyward ?? {}) as { username?: unknown; password?: unknown };
-	const skyward = { username: str(sk.username), password: str(sk.password) };
+	const skyward = { username: str(sk.username).trim(), password: str(sk.password) };
 	await enforce(event, `signup:skyward:${skyward.username.toLowerCase()}`, 5, 900);
 
 	const issued = await event.locals.services.accounts.signup({

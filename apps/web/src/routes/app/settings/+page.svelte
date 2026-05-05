@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { loginName } from '@skylight/core';
 	import Field from '$lib/components/Field.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import Toggle from '$lib/components/Toggle.svelte';
@@ -65,6 +66,7 @@
 
 	const saveSkyward = () =>
 		act('sky', async () => {
+			skyUser = loginName(skyUser);
 			await apiCall('POST', '/app/api/account/skyward', { username: skyUser, password: skyPw });
 			app.syncError = '';
 			await app.sync();

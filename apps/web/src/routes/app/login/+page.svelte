@@ -3,6 +3,7 @@
 	import AuthShell from '$lib/components/AuthShell.svelte';
 	import Field from '$lib/components/Field.svelte';
 	import { AuthForm } from '$lib/authform.svelte';
+	import { loginName } from '@skylight/core';
 	import { app, apiCall, ApiError, type Account } from '$lib/state.svelte';
 
 	let shell: AuthShell;
@@ -14,6 +15,7 @@
 	const submit = (e: SubmitEvent) => {
 		e.preventDefault();
 		const typed = username.trim();
+		username = loginName(typed);
 		return form.run(async () => {
 			const login = (name: string) => apiCall<{ user: Account }>('POST', '/app/api/auth/login', { username: name, password });
 			let r: { user: Account };

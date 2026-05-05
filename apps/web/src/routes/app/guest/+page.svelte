@@ -6,6 +6,7 @@
 	import Progress from '$lib/components/Progress.svelte';
 	import Toggle from '$lib/components/Toggle.svelte';
 	import { AuthForm } from '$lib/authform.svelte';
+	import { loginName } from '@skylight/core';
 	import { app } from '$lib/state.svelte';
 
 	let shell: AuthShell;
@@ -24,6 +25,7 @@
 
 	const submit = (e: SubmitEvent) => {
 		e.preventDefault();
+		username = loginName(username);
 		return form.run(async () => {
 			const creds = { username, password };
 			password = '';

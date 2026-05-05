@@ -4,6 +4,7 @@
 	import Field from '$lib/components/Field.svelte';
 	import Progress from '$lib/components/Progress.svelte';
 	import { AuthForm } from '$lib/authform.svelte';
+	import { loginName } from '@skylight/core';
 	import { app, apiCall, type Account } from '$lib/state.svelte';
 
 	let shell: AuthShell;
@@ -16,6 +17,7 @@
 
 	const submit = (e: SubmitEvent) => {
 		e.preventDefault();
+		skyUser = loginName(skyUser);
 		return form.run(async () => {
 			if (password !== confirm) throw new Error('The passwords do not match.');
 			form.message = 'Checking your Skyward login…';

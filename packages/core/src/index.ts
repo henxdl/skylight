@@ -5,4 +5,5 @@ export * from './attendance/index.js';
 export * from './snapshot/index.js';
 export * from './changes/index.js';
 export * from './crypto/index.js';
+export * from './accounts/index.js';
 export * from './push/index.js';
