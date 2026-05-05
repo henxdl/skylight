@@ -38,7 +38,8 @@ export class KvRateLimiter implements RateLimiter {
 		}
 		if (!e || e.resetAt <= t) e = { count: 0, resetAt: t + windowSeconds * 1000 };
 		e.count++;
-		await this.kv.put(k, JSON.stringify(e), { expirationTtl: windowSeconds });
+		// kv requires a ttl of at least 60s
+		await this.kv.put(k, JSON.stringify(e), { expirationTtl: Math.max(60, Math.ceil((e.resetAt - t) / 1000)) });
 		return { allowed: e.count <= limit, retryAfterSeconds: Math.max(1, Math.ceil((e.resetAt - t) / 1000)) };
 	}
 }
