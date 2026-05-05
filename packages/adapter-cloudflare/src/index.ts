@@ -11,6 +11,7 @@ export interface KVNamespaceLike {
 	put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
 }
 
+// kv has no atomic increment and is eventually consistent, so bursts can slip a few extra requests through
 export class KvRateLimiter implements RateLimiter {
 	// falls back to an in-memory counter once kv write quota is exceeded, instead of 500ing every sign-in
 	constructor(
