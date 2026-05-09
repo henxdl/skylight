@@ -11,6 +11,7 @@ coverage/
 .env.*
 !.env.example
 *.pem
+.dev.vars
 
 # Raw captures may contain PII / live session tokens.
 # Only redacted fixtures under fixtures/redacted/ are committed.
@@ -31,4 +32,7 @@ tools/capture/*.bundle.js
 .data/
 apps/web/.data/
 
+# Production secrets generated for the Cloudflare deploy. Back up somewhere safe, never commit.
+.prod-secrets.local
+**/.prod-secrets.local
 
