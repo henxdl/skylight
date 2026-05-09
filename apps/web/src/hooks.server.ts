@@ -7,7 +7,9 @@ export const handle: Handle = async ({ event, resolve }) => {
 	const isApi = event.url.pathname.startsWith('/app/api/');
 
 	if (isApi) {
-		if (!SAFE.has(event.request.method) && event.request.headers.get('origin') !== event.url.origin) {
+		// cron is called by a scheduler not a browser, it authenticates with its own secret
+		const exempt = event.url.pathname === '/app/api/cron';
+		if (!exempt && !SAFE.has(event.request.method) && event.request.headers.get('origin') !== event.url.origin) {
 			return new Response(JSON.stringify({ error: 'Cross-origin request refused.' }), {
 				status: 403,
 				headers: { 'content-type': 'application/json' }

@@ -11,6 +11,7 @@ import type * as NodeFs from 'node:fs';
 export interface Services {
 	accounts: AccountService;
 	limiter: RateLimiter;
+	cronSecret: string | null;
 	sessionCookie: { name: string; secure: boolean };
 }
 
@@ -82,6 +83,7 @@ async function build(pe: PlatformEnv): Promise<Services> {
 			...(secret('IDENTITY_SECRET') ? { identitySecret: secret('IDENTITY_SECRET')! } : {})
 		}),
 		limiter,
+		cronSecret: secret('CRON_SECRET') ?? null,
 		sessionCookie: { name: 'skylight_session', secure: !dev }
 	};
 }

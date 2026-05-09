@@ -44,9 +44,9 @@ export default ts.config(
 			'@typescript-eslint/no-unused-vars': 'warn'
 		}
 	},
-	// push sw runs in a worker scope, not a window
+	// push sw and the cloudflare entry run in worker scopes, not a window
 	{
-		files: ['apps/web/static/**/*.js'],
+		files: ['apps/web/static/**/*.js', 'apps/cron/**/*.mjs'],
 		languageOptions: {
 			globals: { self: 'readonly', URL: 'readonly', Request: 'readonly', Response: 'readonly', fetch: 'readonly', console: 'readonly' }
 		}

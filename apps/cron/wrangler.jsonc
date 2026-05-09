@@ -1,0 +1,10 @@
+{
+	"$schema": "../web/node_modules/wrangler/config-schema.json",
+	// A tiny worker whose only job is the schedule. Cloudflare Pages has no cron triggers, and a single
+	// invocation of the app can't sync many students (each sync makes ~45 requests, and the free plan
+	// allows 50 per invocation), so this worker lists the users and calls the app once per user.
+	"name": "skylight-cron",
+	"main": "src/index.mjs",
+	"compatibility_date": "2025-09-01",
+	"triggers": { "crons": ["*/15 * * * *"] },
+}
