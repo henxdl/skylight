@@ -39,7 +39,7 @@ export const api =
 			if (e instanceof HttpFail) return json({ error: e.message }, { status: e.status, headers: e.headers });
 			if (e instanceof AuthError) return json({ error: e.message, code: e.code }, { status: AUTH_STATUS[e.code] });
 			// never echo internal messages, they can carry request/response text
-			console.error('api error', event.url.pathname, e);
+			console.error('api error', event.url.pathname, e instanceof Error ? e.name : typeof e);
 			return json({ error: 'Something went wrong. Please try again.' }, { status: 500 });
 		}
 	};
