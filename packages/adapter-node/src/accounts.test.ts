@@ -2,7 +2,12 @@ import { describe, expect, it, beforeEach } from 'vitest';
 import {
 	AccountService,
 	AuthError,
-	type AccountConfig
+	generateVapidKeys,
+	runBackgroundSync,
+	toB64Url,
+	type AccountConfig,
+	type ChangeSet,
+	type VapidConfig
 } from '@skylight/core';
 import { SqlAccountStore } from '@skylight/adapter-sql';
 import { MemoryRateLimiter, NodeSqliteDriver } from './index.js';
@@ -153,6 +158,16 @@ describe('tier 1: credentials encrypted under the password', () => {
 		expect((await store.getKeys(user.id))!.wrapSrv).toBeNull();
 	});
 
+	it('stores and reads back the snapshot and activity feed', async () => {
+		const { cookie } = await svc.signup({ username: 'a@b.co', password: PW, tier: 1, skyward: SKYWARD });
+		const vault = await svc.vault((await svc.resolve(cookie))!);
+		await vault.saveSnapshot({ version: 3, marker: 'snap' } as never);
+		await vault.appendActivity({ at: '1', events: [], gpaBefore: null, gpaAfter: null });
+		await vault.appendActivity({ at: '2', events: [], gpaBefore: null, gpaAfter: null });
+		expect(((await vault.loadSnapshot()) as unknown as { marker: string }).marker).toBe('snap');
+		expect((await vault.loadActivity()).map((a) => a.at)).toEqual(['2', '1']);
+		expect(JSON.stringify(await db.all('SELECT ciphertext FROM blobs'))).not.toContain('snap');
+	});
 });
 
 describe('tier 2: background sync via the server-wrapped key', () => {
@@ -181,7 +196,155 @@ describe('changing things', () => {
 
 });
 
+describe('web push (service level)', () => {
+	async function withPush(fetchImpl: typeof fetch) {
+		const keys = await generateVapidKeys();
+		const vapid: VapidConfig = { ...keys, subject: 'mailto:ops@example.com' };
+		return make({ vapid, fetch: fetchImpl });
+	}
+	const browserSub = async (endpoint: string) => {
+		const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+		return {
+			endpoint,
+			p256dh: toB64Url(new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey))),
+			auth: toB64Url(crypto.getRandomValues(new Uint8Array(16)))
+		};
+	};
+	const changeSet = (): ChangeSet => ({
+		at: '2026-09-19T12:00:00Z',
+		gpaBefore: null,
+		gpaAfter: null,
+		events: [{ type: 'missing', courseId: '1', course: 'CALCULUS BC AP', before: 0, after: 2 }]
+	});
 
+	it('only tier 2 accounts can subscribe, and only when the server has push keys', async () => {
+		const s = await withPush((async () => new Response(null, { status: 201 })) as unknown as typeof fetch);
+		const t2 = (await s.resolve((await s.signup({ username: 'a@b.co', password: PW, tier: 1, skyward: sky(1) })).cookie))!;
+		await rejects(s.addPush(t2, await browserSub('https://push.example.net/a')), 'tier-unavailable');
+
+		const t3 = (await s.resolve((await s.signup({ username: 'b@b.co', password: PW, tier: 2, skyward: sky(2) })).cookie))!;
+		await s.addPush(t3, await browserSub('https://push.example.net/b'));
+		expect(await s.pushSubscriptionCount(t3)).toBe(1);
+
+		const noKeys = await make();
+		const t3b = (await noKeys.resolve((await noKeys.signup({ username: 'c@b.co', password: PW, tier: 2, skyward: sky(3) })).cookie))!;
+		await rejects(noKeys.addPush(t3b, await browserSub('https://push.example.net/c')), 'tier-unavailable');
+		expect(noKeys.pushPublicKey).toBeNull();
+		expect(s.pushPublicKey).toMatch(/^[\w-]{87}$/);
+	});
+
+	it('sends each device an encrypted message, and deletes subscriptions the push service says are gone', async () => {
+		const posted: { url: string; body: Uint8Array }[] = [];
+		const s = await withPush((async (url: string, init: RequestInit) => {
+			posted.push({ url, body: init.body as Uint8Array });
+			return new Response(null, { status: url.endsWith('/dead') ? 410 : 201 });
+		}) as unknown as typeof fetch);
+		const ctx = (await s.resolve((await s.signup({ username: 'a@b.co', password: PW, tier: 2, skyward: SKYWARD })).cookie))!;
+		await s.addPush(ctx, await browserSub('https://push.example.net/phone'));
+		await s.addPush(ctx, await browserSub('https://push.example.net/dead'));
+		expect(await s.pushSubscriptionCount(ctx)).toBe(2);
+
+		const delivered = await s.pushChanges(ctx.user.id, changeSet());
+		expect(delivered).toBe(1);
+		expect(posted.map((p) => p.url).sort()).toEqual(['https://push.example.net/dead', 'https://push.example.net/phone']);
+		expect(new TextDecoder().decode(posted[0]!.body)).not.toContain('CALCULUS');
+		expect(await s.pushSubscriptionCount(ctx)).toBe(1);
+	});
+
+	it("a failing push service never throws into the caller, and nobody can unsubscribe someone else's device", async () => {
+		const s = await withPush((async () => {
+			throw new Error('network down');
+		}) as unknown as typeof fetch);
+		const a = (await s.resolve((await s.signup({ username: 'a@b.co', password: PW, tier: 2, skyward: sky(1) })).cookie))!;
+		const b = (await s.resolve((await s.signup({ username: 'b@b.co', password: PW, tier: 2, skyward: sky(2) })).cookie))!;
+		await s.addPush(a, await browserSub('https://push.example.net/a'));
+		expect(await s.pushChanges(a.user.id, changeSet())).toBe(0);
+		expect(await s.pushSubscriptionCount(a)).toBe(1);
+
+		await s.removePush(b, 'https://push.example.net/a');
+		expect(await s.pushSubscriptionCount(a)).toBe(1);
+		await s.removePush(a, 'https://push.example.net/a');
+		expect(await s.pushSubscriptionCount(a)).toBe(0);
+	});
+
+	it('leaving tier 2 removes push subscriptions', async () => {
+		const s = await withPush((async () => new Response(null, { status: 201 })) as unknown as typeof fetch);
+		const ctx = (await s.resolve((await s.signup({ username: 'a@b.co', password: PW, tier: 2, skyward: SKYWARD })).cookie))!;
+		await s.addPush(ctx, await browserSub('https://push.example.net/a'));
+		await s.setTier(ctx, PW, 1);
+		expect(await count('push_subscriptions')).toBe(0);
+	});
+});
+
+describe('background sync -> push', () => {
+	const vapidOf = async () => ({ ...(await generateVapidKeys()), subject: 'mailto:ops@example.com' });
+	const change = (): ChangeSet => ({
+		at: '2026-09-19T12:00:00Z',
+		gpaBefore: null,
+		gpaAfter: null,
+		events: [{ type: 'missing', courseId: '1', course: 'CALCULUS BC AP', before: 0, after: 1 }]
+	});
+
+	it('saves the change, and pushes it to every tier-2 device, without any user signed in', async () => {
+		const posts: string[] = [];
+		const s = await make({
+			vapid: await vapidOf(),
+			fetch: (async (url: string) => {
+				posts.push(url);
+				return new Response(null, { status: 201 });
+			}) as unknown as typeof fetch
+		});
+		const t3 = await s.signup({ username: 'a@b.co', password: PW, tier: 2, skyward: sky(1) });
+		await s.signup({ username: 'b@b.co', password: PW, tier: 1, skyward: sky(2) });
+		const ctx = (await s.resolve(t3.cookie))!;
+		const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+		await s.addPush(ctx, {
+			endpoint: 'https://fcm.googleapis.com/fcm/send/device',
+			p256dh: toB64Url(new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey))),
+			auth: toB64Url(crypto.getRandomValues(new Uint8Array(16)))
+		});
+
+		let syncs = 0;
+		const summary = await runBackgroundSync(s, {
+			sync: async (vault) => {
+				syncs++;
+				await vault.appendActivity(change());
+				return { snapshot: { version: 3 } as never, changes: change() };
+			}
+		});
+		expect(summary).toEqual({ users: 1, synced: 1, changed: 1, pushed: 1, failed: 0 });
+		expect(syncs).toBe(1);
+		expect(posts).toEqual(['https://fcm.googleapis.com/fcm/send/device']);
+		expect((await (await s.vault(ctx)).loadActivity()).length).toBe(1);
+	});
+
+	it('does not push when nothing changed, and one failing user does not stop the others', async () => {
+		let posted = 0;
+		const s = await make({ vapid: await vapidOf(), fetch: (async () => { posted++; return new Response(null, { status: 201 }); }) as unknown as typeof fetch });
+		await s.signup({ username: 'a@b.co', password: PW, tier: 2, skyward: sky(1) });
+		await s.signup({ username: 'b@b.co', password: PW, tier: 2, skyward: sky(2) });
+		let n = 0;
+		const summary = await runBackgroundSync(s, {
+			sync: async () => {
+				if (n++ === 0) throw new Error('skyward down');
+				return { snapshot: { version: 3 } as never, changes: null };
+			}
+		});
+		expect(summary).toEqual({ users: 2, synced: 1, changed: 0, pushed: 0, failed: 1 });
+		expect(posted).toBe(0);
+		expect(await count('audit_log', "event LIKE 'bg-sync-failed%'")).toBe(1);
+	});
+
+	it('a push failure never fails the sync that found the change', async () => {
+		const s = await make({ vapid: await vapidOf(), fetch: (async () => { throw new Error('push service down'); }) as unknown as typeof fetch });
+		const t3 = await s.signup({ username: 'a@b.co', password: PW, tier: 2, skyward: SKYWARD });
+		const ctx = (await s.resolve(t3.cookie))!;
+		const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+		await s.addPush(ctx, { endpoint: 'https://fcm.googleapis.com/x', p256dh: toB64Url(new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey))), auth: toB64Url(crypto.getRandomValues(new Uint8Array(16))) });
+		const summary = await runBackgroundSync(s, { sync: async () => ({ snapshot: { version: 3 } as never, changes: change() }) });
+		expect(summary).toMatchObject({ synced: 1, changed: 1, pushed: 0, failed: 0 });
+	});
+});
 
 describe('MemoryRateLimiter', () => {
 	it('allows up to the limit per window, then blocks with a retry time, then resets', async () => {

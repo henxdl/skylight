@@ -1,9 +1,12 @@
 import type { AccountStore, BlobKind } from '@skylight/ports';
 import { openJson, sealJson } from '../crypto/envelope.js';
+import type { ChangeSet } from '../changes/diff.js';
 import type { SkywardCredentials } from '../skyward/session.js';
+import type { Snapshot } from '../snapshot/types.js';
 
 // each blob is bound to owner+kind via the aes-gcm aad, so rows can't get swapped between users even with db access
 
+export const MAX_ACTIVITY = 50;
 
 export class Vault {
 	constructor(
@@ -29,6 +32,14 @@ export class Vault {
 
 	loadCredentials = () => this.get<SkywardCredentials>('credential');
 	saveCredentials = (c: SkywardCredentials) => this.put('credential', c);
+	loadSnapshot = () => this.get<Snapshot>('snapshot');
+	saveSnapshot = (s: Snapshot) => this.put('snapshot', s);
 
+	async loadActivity(): Promise<ChangeSet[]> {
+		return (await this.get<ChangeSet[]>('activity')) ?? [];
+	}
 
+	async appendActivity(set: ChangeSet): Promise<void> {
+		await this.put('activity', [set, ...(await this.loadActivity())].slice(0, MAX_ACTIVITY));
+	}
 }

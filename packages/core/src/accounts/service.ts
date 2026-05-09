@@ -1,10 +1,12 @@
-import type { AccountStore, KeyRecord, Tier, UserRecord } from '@skylight/ports';
+import type { AccountStore, KeyRecord, PushSubscriptionRecord, Tier, UserRecord } from '@skylight/ports';
 import { EmailTakenError, SkywardTakenError } from '@skylight/ports';
 import { fromB64Url, randomBytes, timingSafeEqual, toB64Url, utf8 } from '../crypto/bytes.js';
 import { generateDek, unwrapDek, wrapDek } from '../crypto/envelope.js';
 import { PBKDF2_ITERATIONS, deriveAccountKeys, deriveSecretKey } from '../crypto/kdf.js';
 import { openCookie, sealCookie } from '../crypto/sealed-cookie.js';
-import type { VapidConfig } from '../push/index.js';
+import type { ChangeSet } from '../changes/diff.js';
+import { summarize } from '../changes/describe.js';
+import { sendWebPush, type VapidConfig } from '../push/index.js';
 import type { SkywardCredentials } from '../skyward/session.js';
 import { AuthError } from './errors.js';
 import { createSkywardVerifier, type VerifySkyward } from './skyward-verify.js';
@@ -68,6 +70,9 @@ export class AccountService {
 		return !!this.#cfg.masterKek;
 	}
 
+	get pushPublicKey(): string | null {
+		return this.#cfg.vapid?.publicKey ?? null;
+	}
 
 	async signup(input: { username: string; password: string; tier: Tier; skyward: SkywardCredentials }): Promise<Issued> {
 		// `email` field on the store actually holds the skylight username, column predates usernames
@@ -163,11 +168,48 @@ export class AccountService {
 
 	audit = (userId: string | null, event: string) => this.#store.audit(userId, event, this.#cfg.now());
 
+	async addPush(ctx: SessionContext, sub: { endpoint: string; p256dh: string; auth: string }): Promise<void> {
+		if (ctx.user.tier !== 2 || !this.#cfg.vapid) throw new AuthError('tier-unavailable');
+		await this.#store.addPushSubscription(ctx.user.id, { ...sub, createdAt: this.#cfg.now() });
+	}
 
+	async removePush(ctx: SessionContext, endpoint: string): Promise<void> {
+		const mine = (await this.#store.listPushSubscriptions(ctx.user.id)).some((s) => s.endpoint === endpoint);
+		if (mine) await this.#store.removePushSubscription(endpoint);
+	}
 
+	async pushSubscriptionCount(ctx: SessionContext): Promise<number> {
+		return (await this.#store.listPushSubscriptions(ctx.user.id)).length;
+	}
 
+	async pushChanges(userId: string, set: ChangeSet): Promise<number> {
+		const { title, body } = summarize(set);
+		return this.#push(userId, { title, body, url: '/app/activity', tag: 'skylight-changes' });
+	}
 
+	async pushTest(ctx: SessionContext): Promise<number> {
+		return this.#push(ctx.user.id, {
+			title: 'Skylight notifications are on',
+			body: 'You will be told here when a new grade is posted.',
+			url: '/app/activity',
+			tag: 'skylight-test'
+		});
+	}
 
+	async #push(userId: string, msg: { title: string; body: string; url: string; tag: string }): Promise<number> {
+		const vapid = this.#cfg.vapid;
+		if (!vapid) return 0;
+		let sent = 0;
+		for (const sub of await this.#store.listPushSubscriptions(userId)) {
+			const r = await sendWebPush(sub as PushSubscriptionRecord, JSON.stringify(msg), vapid, {
+				...(this.#cfg.fetch ? { fetch: this.#cfg.fetch } : {}),
+				now: this.#cfg.now
+			}).catch(() => null);
+			if (r?.ok) sent++;
+			else if (r?.gone) await this.#store.removePushSubscription(sub.endpoint);
+		}
+		return sent;
+	}
 
 
 	// HMAC of the lowercased username so the db never stores it directly

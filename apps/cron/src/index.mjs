@@ -1,9 +1,34 @@
+async function call(env, body) {
+	const res = await fetch(`${env.TARGET_URL}/app/api/cron`, {
+		method: 'POST',
+		headers: { authorization: `Bearer ${env.CRON_SECRET}`, 'content-type': 'application/json' },
+		body: JSON.stringify(body)
+	});
+	if (!res.ok) {
+		throw new Error(
+			`cron call failed with HTTP ${res.status}: ${(await res.text()).slice(0, 120)}`
+		);
+	}
+	return res.json();
+}
 
 
 
 async function run(env) {
 	if (!env.CRON_SECRET || !env.TARGET_URL) return { skipped: 'not configured' };
-	return { skipped: 'nothing to do yet' };
+	const { users } = await call(env, { list: true });
+	const summary = { users: users.length, synced: 0, changed: 0, pushed: 0, failed: 0 };
+	await Promise.all(
+		users.map(async (userId) => {
+			try {
+				const r = await call(env, { userId });
+				for (const k of ['synced', 'changed', 'pushed', 'failed']) summary[k] += r[k] ?? 0;
+			} catch {
+				summary.failed++;
+			}
+		})
+	);
+	return summary;
 }
 
 export default {

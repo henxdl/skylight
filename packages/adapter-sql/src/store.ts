@@ -1,6 +1,7 @@
 import {
 	EmailTakenError,
 	SkywardTakenError,
+	type PushSubscriptionRecord,
 	type AccountStore,
 	type BlobKind,
 	type BlobRecord,
@@ -43,6 +44,14 @@ export const MIGRATIONS: readonly string[] = [
 		revoked INTEGER NOT NULL DEFAULT 0
 	)`,
 	`CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id)`,
+	`CREATE TABLE IF NOT EXISTS push_subscriptions (
+		endpoint TEXT PRIMARY KEY,
+		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		p256dh TEXT NOT NULL,
+		auth TEXT NOT NULL,
+		created_at INTEGER NOT NULL
+	)`,
+	`CREATE INDEX IF NOT EXISTS push_user ON push_subscriptions(user_id)`,
 	// user_id not a foreign key on purpose, failed logins for unknown emails have none
 	`CREATE TABLE IF NOT EXISTS audit_log (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -163,8 +172,26 @@ export class SqlAccountStore implements AccountStore {
 		await this.db.run('DELETE FROM blobs WHERE user_id = ? AND kind = ?', [userId, kind]);
 	}
 
+	async addPushSubscription(userId: string, sub: PushSubscriptionRecord): Promise<void> {
+		await this.db.run(
+			`INSERT INTO push_subscriptions (endpoint, user_id, p256dh, auth, created_at) VALUES (?, ?, ?, ?, ?)
+			 ON CONFLICT (endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth, created_at = excluded.created_at`,
+			[sub.endpoint, userId, sub.p256dh, sub.auth, sub.createdAt]
+		);
+	}
 
+	async listPushSubscriptions(userId: string): Promise<PushSubscriptionRecord[]> {
+		return (
+			await this.db.all<{ endpoint: string; p256dh: string; auth: string; created_at: number }>(
+				'SELECT endpoint, p256dh, auth, created_at FROM push_subscriptions WHERE user_id = ? ORDER BY created_at',
+				[userId]
+			)
+		).map((r) => ({ endpoint: r.endpoint, p256dh: r.p256dh, auth: r.auth, createdAt: r.created_at }));
+	}
 
+	async removePushSubscription(endpoint: string): Promise<void> {
+		await this.db.run('DELETE FROM push_subscriptions WHERE endpoint = ?', [endpoint]);
+	}
 
 
 
@@ -195,3 +222,4 @@ export class SqlAccountStore implements AccountStore {
 	async audit(userId: string | null, event: string, at: number): Promise<void> {
 		await this.db.run('INSERT INTO audit_log (user_id, event, at) VALUES (?, ?, ?)', [userId, event, at]);
 	}
+
