@@ -1,5 +1,6 @@
 import { env } from '$env/dynamic/private';
 import { dev } from '$app/environment';
+import { D1Driver, KvRateLimiter, type D1DatabaseLike, type KVNamespaceLike } from '@skylight/adapter-cloudflare';
 import { MemoryRateLimiter, NodeSqliteDriver } from '@skylight/adapter-node';
 import { SqlAccountStore } from '@skylight/adapter-sql';
 import { AccountService, generateVapidKeys, type VapidConfig } from '@skylight/core';
@@ -14,6 +15,8 @@ export interface Services {
 }
 
 interface PlatformEnv {
+	DB?: D1DatabaseLike;
+	RATE_LIMIT?: KVNamespaceLike;
 	[key: string]: unknown;
 }
 
@@ -59,6 +62,10 @@ async function build(pe: PlatformEnv): Promise<Services> {
 			const k = devVapid(fs) ?? (await newDevVapid(fs));
 			vapid = { ...k, subject: 'mailto:dev@localhost.invalid' };
 		}
+	} else if (pe.DB) {
+		db = new D1Driver(pe.DB);
+		// no KV binding -> fall back to per-isolate counter, weaker but never "no limit"
+		limiter = pe.RATE_LIMIT ? new KvRateLimiter(pe.RATE_LIMIT, new MemoryRateLimiter()) : new MemoryRateLimiter();
 	} else {
 		throw new Error('No database configured: bind a D1 database as `DB`.');
 	}

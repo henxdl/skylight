@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@skylight/adapter-cloudflare": "workspace:*",
     "@skylight/adapter-node": "workspace:*",
     "@skylight/adapter-sql": "workspace:*",
     "@skylight/core": "workspace:*",
