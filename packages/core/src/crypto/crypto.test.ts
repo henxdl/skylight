@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { randomBytes, timingSafeEqual, toB64Url, fromB64Url } from './bytes.js';
 import { generateDek, open, openJson, seal, sealJson, unwrapDek, wrapDek } from './envelope.js';
-import { deriveAccountKeys, deriveSecretKey } from './kdf.js';
+import { PBKDF2_ITERATIONS, PBKDF2_MAX_ROUND, deriveAccountKeys, deriveSecretKey } from './kdf.js';
 import { openCookie, sealCookie } from './sealed-cookie.js';
 
 const FAST = 1000;
@@ -43,6 +43,40 @@ describe('deriveAccountKeys', () => {
 	});
 });
 
+describe('deriveAccountKeys: rounds capped at 100k for Cloudflare Workers', () => {
+	const pbkdf2 = async (material: Uint8Array<ArrayBuffer> | ArrayBuffer, salt: Uint8Array<ArrayBuffer>, iterations: number) =>
+		crypto.subtle.deriveBits(
+			{ name: 'PBKDF2', hash: 'SHA-256', salt, iterations },
+			await crypto.subtle.importKey('raw', material, 'PBKDF2', false, ['deriveBits']),
+			256
+		);
+	const hkdf = async (master: ArrayBuffer, info: string) =>
+		new Uint8Array(
+			await crypto.subtle.deriveBits(
+				{ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: new TextEncoder().encode(info) },
+				await crypto.subtle.importKey('raw', master, 'HKDF', false, ['deriveBits']),
+				256
+			)
+		);
+
+	it('a total above the cap equals a manual chain of rounds', async () => {
+		const password = 'chained password';
+		const chained = await pbkdf2(await pbkdf2(new TextEncoder().encode(password), salt, 100_000), salt, 50_000);
+		const got = await deriveAccountKeys(password, salt, 150_000);
+		expect([...got.kek]).toEqual([...(await hkdf(chained, 'skylight/kek/v1'))]);
+		expect([...got.verifier]).toEqual([...(await hkdf(chained, 'skylight/auth/v1'))]);
+	});
+
+	it('a total at or under the cap is one ordinary PBKDF2, and more work gives a different key', async () => {
+		const single = await pbkdf2(new TextEncoder().encode('p'), salt, 100_000);
+		expect([...(await deriveAccountKeys('p', salt, 100_000)).kek]).toEqual([...(await hkdf(single, 'skylight/kek/v1'))]);
+		expect([...(await deriveAccountKeys('p', salt, 100_001)).kek]).not.toEqual([...(await deriveAccountKeys('p', salt, 100_000)).kek]);
+	});
+
+	it('the production total is more than one capped round', () => {
+		expect(PBKDF2_ITERATIONS / PBKDF2_MAX_ROUND).toBe(6);
+	});
+});
 
 describe('envelope', () => {
 	const key = generateDek();

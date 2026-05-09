@@ -1,4 +1,5 @@
 import type { Handle, HandleServerError } from '@sveltejs/kit';
+import { dev } from '$app/environment';
 import { getServices } from '$lib/server/container';
 
 const SAFE = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -23,6 +24,11 @@ export const handle: Handle = async ({ event, resolve }) => {
 
 	const response = await resolve(event);
 	response.headers.set('x-content-type-options', 'nosniff');
+	response.headers.set('referrer-policy', 'no-referrer');
+	response.headers.set('permissions-policy', 'camera=(), microphone=(), geolocation=()');
+	response.headers.set('cross-origin-opener-policy', 'same-origin');
+	// HSTS on localhost would make the browser refuse plain http there afterward
+	if (!dev) response.headers.set('strict-transport-security', 'max-age=31536000; includeSubDomains');
 	if (isApi) response.headers.set('cache-control', 'no-store');
 	return response;
 };

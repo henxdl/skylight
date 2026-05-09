@@ -3,6 +3,9 @@ import { utf8 } from './bytes.js';
 // hkdf branches "auth" (stored verifier) and "kek" (never stored) so the verifier reveals nothing about the kek
 export const PBKDF2_ITERATIONS = 600_000;
 
+// workers' webcrypto caps pbkdf2 at 100k rounds, so bigger totals chain capped rounds (same total attacker work)
+export const PBKDF2_MAX_ROUND = 100_000;
+
 export interface AccountKeys {
 	verifier: Uint8Array<ArrayBuffer>;
 	kek: Uint8Array<ArrayBuffer>;
@@ -16,8 +19,15 @@ export async function deriveAccountKeys(
 	salt: Uint8Array<ArrayBuffer>,
 	iterations: number = PBKDF2_ITERATIONS
 ): Promise<AccountKeys> {
-	const pw = await crypto.subtle.importKey('raw', utf8.encode(password.normalize('NFKC')), 'PBKDF2', false, ['deriveBits']);
-	const master = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, pw, 256);
+	let mat: Uint8Array<ArrayBuffer> | ArrayBuffer = utf8.encode(password.normalize('NFKC'));
+	let left = iterations;
+	while (left > 0) {
+		const round = Math.min(PBKDF2_MAX_ROUND, left);
+		const pw = await crypto.subtle.importKey('raw', mat, 'PBKDF2', false, ['deriveBits']);
+		mat = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: round }, pw, 256);
+		left -= round;
+	}
+	const master = mat as ArrayBuffer;
 	const hk = await crypto.subtle.importKey('raw', master, 'HKDF', false, ['deriveBits']);
 	const branch = async (info: Uint8Array<ArrayBuffer>) =>
 		new Uint8Array(

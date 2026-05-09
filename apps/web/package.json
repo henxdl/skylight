@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite dev",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "cf:deploy": "vite build && wrangler pages deploy --project-name skylight-app --branch main --commit-dirty=true"
   },
   "dependencies": {
     "@skylight/adapter-cloudflare": "workspace:*",
