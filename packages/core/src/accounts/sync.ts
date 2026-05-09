@@ -82,3 +82,6 @@ export async function runBackgroundSync(
 	return summary;
 }
 
+export async function listBackgroundUserIds(accounts: AccountService, limit = 50): Promise<string[]> {
+	return (await accounts.listBackgroundUsers()).slice(0, limit).map((u) => u.id);
+}

@@ -35,4 +35,14 @@ export default {
 		ctx.waitUntil(run(env).then((s) => console.log('cron', JSON.stringify(s))));
 	},
 
+	async fetch(request, env) {
+		if (request.method !== 'POST' || request.headers.get('authorization') !== `Bearer ${env.CRON_SECRET}`) {
+			return new Response('Not found', { status: 404 });
+		}
+		try {
+			return Response.json(await run(env));
+		} catch (e) {
+			return Response.json({ error: String(e instanceof Error ? e.message : e) }, { status: 502 });
+		}
+	}
 };
