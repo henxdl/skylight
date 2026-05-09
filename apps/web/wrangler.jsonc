@@ -13,7 +13,7 @@
 	],
 	"kv_namespaces": [
 		{
-			"binding": "RATE_LIMITER",
+			"binding": "RATE_LIMIT",
 			"id": "4ae4750fbb4745f392d3fe0f387c6ed4"
 		}
 	],
