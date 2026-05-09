@@ -35,6 +35,12 @@ describe('KvRateLimiter', () => {
 		expect(store.state.puts).toBe(3);
 	});
 
+	it('denies when KV is unreachable', async () => {
+		const store = kv();
+		store.state.quota = 0;
+		expect((await new KvRateLimiter(store).hit('a', 5, 60)).allowed).toBe(false);
+	});
+
 
 
 });
