@@ -19,12 +19,14 @@ export async function syncIntoVault(
 	vault: Vault,
 	onProgress?: (p: SyncProgress) => void,
 	district: DistrictConfig = DEFAULT_DISTRICT,
+	options: { budget?: number } = {}
 ): Promise<SyncResult> {
 	const creds = await vault.loadCredentials();
 	if (!creds) throw new AuthError('skyward-required');
 	const prev = await vault.loadSnapshot().catch(() => null);
 
 	const snapshot = await buildSnapshot(new HttpClient({ jar: new CookieJar() }), district, creds, onProgress, {
+		...(options.budget === undefined ? {} : { budget: options.budget })
 	});
 	const found = prev && prev.version === snapshot.version
 		? diffSnapshots(prev, snapshot)
@@ -51,19 +53,20 @@ export async function runBackgroundSync(
 	options: {
 		limit?: number;
 		district?: DistrictConfig;
+		budget?: number;
 		only?: readonly string[];
 		sync?: (vault: Vault) => Promise<SyncResult>;
 	} = {}
 ): Promise<BackgroundSummary> {
 	const all = await accounts.listBackgroundUsers();
-	const users = all;
+	const users = (options.only ? all.filter((u) => options.only!.includes(u.id)) : all).slice(0, options.limit ?? 20);
 	const summary: BackgroundSummary = { users: users.length, synced: 0, changed: 0, pushed: 0, failed: 0 };
 
 	for (const user of users) {
 		try {
 			const vault = await accounts.serverVault(user);
 			if (!vault) throw new Error('no server key');
-			const { changes } = await (options.sync ?? ((v) => syncIntoVault(v, undefined, options.district)))(vault);
+			const { changes } = await (options.sync ?? ((v) => syncIntoVault(v, undefined, options.district, options.budget === undefined ? {} : { budget: options.budget })))(vault);
 			summary.synced++;
 			if (changes) {
 				summary.changed++;

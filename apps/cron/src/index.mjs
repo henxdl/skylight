@@ -18,16 +18,15 @@ async function run(env) {
 	if (!env.CRON_SECRET || !env.TARGET_URL) return { skipped: 'not configured' };
 	const { users } = await call(env, { list: true });
 	const summary = { users: users.length, synced: 0, changed: 0, pushed: 0, failed: 0 };
-	await Promise.all(
-		users.map(async (userId) => {
-			try {
-				const r = await call(env, { userId });
-				for (const k of ['synced', 'changed', 'pushed', 'failed']) summary[k] += r[k] ?? 0;
-			} catch {
-				summary.failed++;
-			}
-		})
-	);
+	// sequential on purpose, skyward doesn't like being hammered
+	for (const userId of users) {
+		try {
+			const r = await call(env, { userId });
+			for (const k of ['synced', 'changed', 'pushed', 'failed']) summary[k] += r[k] ?? 0;
+		} catch {
+			summary.failed++;
+		}
+	}
 	return summary;
 }
 
