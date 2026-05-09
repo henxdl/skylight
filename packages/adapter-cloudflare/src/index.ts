@@ -40,8 +40,9 @@ export class D1Driver implements SqlDriver {
 		return this.stmt(sql, params).first<T>();
 	}
 
+	// d1 runs a batch as a single implicit transaction
 	async batch(statements: readonly SqlStatement[]): Promise<void> {
-		for (const s of statements) await this.stmt(s.sql, s.params).run();
+		await this.db.batch(statements.map((s) => this.stmt(s.sql, s.params)));
 	}
 }
 
