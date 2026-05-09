@@ -14,7 +14,6 @@ export interface D1PreparedStatementLike {
 export interface D1DatabaseLike {
 	prepare(sql: string): D1PreparedStatementLike;
 	batch(statements: D1PreparedStatementLike[]): Promise<unknown[]>;
-	exec(sql: string): Promise<unknown>;
 }
 
 export class D1Driver implements SqlDriver {
@@ -24,8 +23,9 @@ export class D1Driver implements SqlDriver {
 		return params.length ? this.db.prepare(sql).bind(...params) : this.db.prepare(sql);
 	}
 
+	// d1's exec() treats every newline as a statement boundary, breaks multi-line ddl
 	async exec(sql: string): Promise<void> {
-		await this.db.exec(sql);
+		await this.db.prepare(sql).run();
 	}
 
 	async run(sql: string, params?: Params): Promise<void> {
