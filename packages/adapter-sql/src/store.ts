@@ -13,7 +13,7 @@ import {
 } from '@skylight/ports';
 
 // tables cascade on delete but deleteUser also deletes explicitly, belt and suspenders
-const MIGRATIONS: readonly string[] = [
+export const MIGRATIONS: readonly string[] = [
 	`CREATE TABLE IF NOT EXISTS users (
 		id TEXT PRIMARY KEY,
 		email TEXT NOT NULL UNIQUE,
