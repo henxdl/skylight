@@ -16,7 +16,8 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "capture": "pnpm --filter @skylight/capture start",
-    "secrets": "pnpm --filter @skylight/capture exec tsx src/gen-secrets.ts"
+    "secrets": "pnpm --filter @skylight/capture exec tsx src/gen-secrets.ts",
+    "undeploy:web": "pnpm --filter @skylight/web cf:down"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",
