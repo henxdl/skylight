@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "cf:deploy": "vite build && wrangler pages deploy --project-name skylight-app --branch main --commit-dirty=true",
-    "cf:down": "wrangler pages project delete skylight-app"
+    "cf:down": "wrangler pages deploy takedown --project-name skylight-app --branch main --commit-dirty=true"
   },
   "dependencies": {
     "@skylight/adapter-cloudflare": "workspace:*",
