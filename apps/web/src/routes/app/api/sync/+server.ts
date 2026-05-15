@@ -22,8 +22,11 @@ const MESSAGES: Record<SkywardErrorKind, string> = {
 };
 
 export const POST = api(async (event) => {
-	const body = await readJson<{ useStored: boolean; username: string; password: string }>(event);
-	const { accounts } = event.locals.services;
+	// guest sends back its existing snapshot so unchanged grades don't get re-read
+	if (Number(event.request.headers.get('content-length') ?? 0) > 2_000_000) throw new HttpFail(413, 'Request too large.');
+	const b = await readJson<{ useStored: boolean; username: string; password: string; previous: unknown }>(event);
+	const { accounts, subrequestBudget } = event.locals.services;
+	const budget = subrequestBudget === undefined ? {} : { budget: subrequestBudget };
 
 	let run: (send: (o: unknown) => void) => Promise<void>;
 
@@ -32,7 +35,7 @@ export const POST = api(async (event) => {
 		await enforce(event, `sync:ip:${clientIp(event)}`, 20, 3600);
 		const vault = await accounts.vault(ctx);
 		run = async (send) => {
-			const r = await syncIntoVault(vault, (p) => send({ type: 'progress', ...p }), DEFAULT_DISTRICT);
+			const r = await syncIntoVault(vault, (p) => send({ type: 'progress', ...p }), DEFAULT_DISTRICT, budget);
 			send({ type: 'done', snapshot: r.snapshot, changes: r.changes });
 		};
 	} else {
@@ -41,12 +44,15 @@ export const POST = api(async (event) => {
 		if (!username || !password) throw new HttpFail(400, 'Username and password are required.');
 		await enforce(event, `sync:ip:${clientIp(event)}`, 8, 600);
 		await enforce(event, `sync:skyward:${username.toLowerCase()}`, 6, 600);
+		const prev = b.previous as { version?: unknown; districtId?: unknown } | undefined;
+		const previous = prev && typeof prev === 'object' && prev.version === 3 && prev.districtId === DEFAULT_DISTRICT.id ? (b.previous as Snapshot) : null;
 		run = async (send) => {
 			const snapshot = await buildSnapshot(
 				new HttpClient({ jar: new CookieJar() }),
 				DEFAULT_DISTRICT,
 				{ username, password },
-				(p) => send({ type: 'progress', ...p })
+				(p) => send({ type: 'progress', ...p }),
+				{ previous, ...budget }
 			);
 			send({ type: 'done', snapshot, changes: null });
 		};

@@ -12,6 +12,7 @@ export interface Services {
 	accounts: AccountService;
 	limiter: RateLimiter;
 	cronSecret: string | null;
+	subrequestBudget: number | undefined; // unset = core default (46), bump SUBREQUEST_BUDGET on a bigger plan
 	sessionCookie: { name: string; secure: boolean };
 }
 
@@ -84,8 +85,14 @@ async function build(pe: PlatformEnv): Promise<Services> {
 		}),
 		limiter,
 		cronSecret: secret('CRON_SECRET') ?? null,
+		subrequestBudget: budgetFrom(secret('SUBREQUEST_BUDGET')),
 		sessionCookie: { name: 'skylight_session', secure: !dev }
 	};
+}
+
+function budgetFrom(raw: string | undefined): number | undefined {
+	const n = Number(raw);
+	return Number.isInteger(n) && n >= 30 ? n : undefined;
 }
 
 function readDevSecrets(fs: typeof NodeFs): Record<string, unknown> {

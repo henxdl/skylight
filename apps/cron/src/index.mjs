@@ -1,5 +1,7 @@
+// same-account workers.dev urls fail with error 1042, so this goes over the public url
 async function call(env, body) {
-	const res = await fetch(`${env.TARGET_URL}/app/api/cron`, {
+	const target = env.APP ? env.APP : { fetch: (url, init) => fetch(url, init) };
+	const res = await target.fetch(`${env.TARGET_URL}/app/api/cron`, {
 		method: 'POST',
 		headers: { authorization: `Bearer ${env.CRON_SECRET}`, 'content-type': 'application/json' },
 		body: JSON.stringify(body)
