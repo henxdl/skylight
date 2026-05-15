@@ -17,6 +17,7 @@
     "format": "prettier --write .",
     "capture": "pnpm --filter @skylight/capture start",
     "secrets": "pnpm --filter @skylight/capture exec tsx src/gen-secrets.ts",
+    "deploy:web": "pnpm --filter @skylight/web cf:deploy",
     "undeploy:web": "pnpm --filter @skylight/web cf:down"
   },
   "devDependencies": {
