@@ -1,5 +1,6 @@
 <script lang="ts">
 	// courseId is a prop, not read from page.params, so the sheet can stay open over any page
+	import CountUp from '$lib/components/CountUp.svelte';
 	import GradeChart from '$lib/components/GradeChart.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import PeriodSelect from '$lib/components/PeriodSelect.svelte';
@@ -137,7 +138,7 @@
 			<div class="card score">
 				<strong style:color={gradeColor(view.percent)}>{letter(view.percent)}</strong>
 				<span class="num grade" style:color={gradeColor(view.percent)}>
-					{fmtPct(view.percent, 2)}
+					<CountUp value={view.percent} decimals={2} suffix="%" />
 				</span>
 				{#if dirty && delta != null && Math.abs(delta) >= 0.005}
 					<span class="delta num" class:up={delta > 0}>{delta > 0 ? '+' : ''}{delta.toFixed(2)} vs. actual</span>

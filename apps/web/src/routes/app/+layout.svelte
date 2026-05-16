@@ -2,67 +2,169 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
+	import { cubicOut } from 'svelte/easing';
+	import { fade, fly } from 'svelte/transition';
 	import { briefEvent } from '@skylight/core';
+	import AccountMenu from '$lib/components/AccountMenu.svelte';
 	import DashboardSkeleton from '$lib/components/DashboardSkeleton.svelte';
+	import Icon from '$lib/components/Icon.svelte';
+	import { rotateStatus } from '$lib/messages';
+	import { ms } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
 
 	let { children } = $props();
 
+
+	const main = [
+		{ href: '/app', label: 'Dashboard', icon: 'home' },
+		{ href: '/app/grades', label: 'Grades', icon: 'list' },
+		{ href: '/app/gpa', label: 'GPA', icon: 'gpa' },
+		{ href: '/app/attendance', label: 'Attendance', icon: 'check' },
+		{ href: '/app/activity', label: 'Activity', icon: 'bell' }
+	] as const;
+
 	const AUTH = ['/app/login', '/app/signup', '/app/guest', '/app/reset'];
 	const onAuth = $derived(AUTH.some((p) => page.url.pathname.startsWith(p)));
+	const active = (href: string) => (href === '/app' ? page.url.pathname === '/app' : page.url.pathname.startsWith(href));
 	const onSettings = $derived(page.url.pathname.startsWith('/app/settings'));
+	const onAdmin = $derived(page.url.pathname.startsWith('/app/admin'));
+
+	const activeIdx = $derived(main.findIndex((n) => active(n.href)));
 
 	const banner = $derived.by(() => {
-		const first = app.toast?.events[0];
-		return first ? briefEvent(first) : null;
+		const set = app.toast;
+		const first = set?.events[0];
+		if (!set || !first) return null;
+		const b = briefEvent(first);
+		return set.events.length > 1
+			? { title: `${set.events.length} updates`, line: set.events.map((e) => briefEvent(e).title).slice(0, 3).join(' · ') }
+			: { title: b.title, line: b.line };
 	});
+
+	let syncLine = $state('');
+	$effect(() => (app.syncing ? rotateStatus((l) => (syncLine = l)) : undefined));
+
+	async function syncNow() {
+		try {
+			await app.sync();
+		} catch (e) {
+			app.syncError = e instanceof Error ? e.message : 'Sync failed.';
+		}
+	}
 
 	onMount(() => app.load());
 	$effect(() => {
-		if (app.ready && !app.snapshot && !onAuth) goto('/app/login', { replaceState: true });
+		if (app.ready && !app.snapshot && !app.serverMode && !app.signingIn && !onAuth) goto('/app/login', { replaceState: true });
 	});
 </script>
 
 {#if onAuth}
 	{@render children()}
-{:else}
-	<div class="shell">
-		<nav>
-			<a href="/app">Dashboard</a>
-			<a href="/app/activity">Activity{#if app.unread > 0} ({app.unread}){/if}</a>
-			<a href="/app/attendance">Attendance</a>
-			<a href="/app/schedule">Schedule</a>
-			<a href="/app/gpa">History</a>
-			<a href="/app/settings">Settings</a>
+{:else if app.snapshot || app.serverMode || app.signingIn}
+	<div class="shell" in:fade={{ duration: ms(350) }}>
+		<nav aria-label="Main">
+			<a class="me" href="/app">
+				<svg viewBox="0 0 32 32" width="40" height="40" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--accent)" /><path d="M11 7.4L23.2 9.8L23.8 24.6L6.2 21.6Z" fill="none" stroke="var(--accent-text)" stroke-width="2.8" stroke-linejoin="round" /><path d="M16.9 8.6L14.6 23" fill="none" stroke="var(--accent-text)" stroke-width="2.4" stroke-linecap="round" /><path d="M8.9 13.6L23.5 16.3" fill="none" stroke="var(--accent-text)" stroke-width="2.4" stroke-linecap="round" /><path d="M17.4 9.3L22.6 10.3L22.7 15.5L16.7 14.4Z" fill="var(--accent-text)" stroke="var(--accent-text)" stroke-width="1" stroke-linejoin="round" /></svg>
+			</a>
+
+			<div class="links" style:--idx={Math.max(activeIdx, 0)}>
+				<i class="ind" class:hidden={activeIdx < 0} aria-hidden="true"></i>
+				{#each main as n (n.href)}
+					<a
+						href={n.href}
+						class:active={active(n.href)}
+						aria-current={active(n.href) ? 'page' : undefined}
+					>
+						<Icon name={n.icon} />
+						{#if n.href === '/app/activity' && app.unread > 0}<i class="badge" aria-label="{app.unread} unread">{app.unread}</i>{/if}
+					</a>
+				{/each}
+			</div>
+
+			<div class="foot">
+				<a
+					class="settings"
+					class:active={onSettings}
+					aria-current={onSettings ? 'page' : undefined}
+					href="/app/settings"
+				><Icon name="settings" /></a
+				>
+				<AccountMenu />
+			</div>
 		</nav>
+
 		<main>
 			{#if banner}
-				<div class="banner" role="status">
-					<strong>{banner.title}</strong> <span class="muted">{banner.line}</span>
-					<a href="/app/activity" onclick={() => app.dismissToast()}>View</a>
-					<button class="x" aria-label="Dismiss" onclick={() => app.dismissToast()}>×</button>
+				<div class="banner popup-surface" role="status" in:fly={{ y: -16, duration: ms(380), easing: cubicOut }} out:fade={{ duration: ms(200) }}>
+					<Icon name="bell" size={18} />
+					<div class="text"><strong>{banner.title}</strong><span class="muted">{banner.line}</span></div>
+					<a class="btn" href="/app/activity" onclick={() => app.dismissToast()}>View</a>
+					<button class="x" aria-label="Dismiss" onclick={() => app.dismissToast()}><Icon name="x" size={16} /></button>
 				</div>
 			{/if}
-			{#if app.snapshot || onSettings}
-				{@render children()}
-			{:else if app.syncing}
-				<DashboardSkeleton />
-			{/if}
+
+			{#key page.url.pathname}
+				<div class="page" in:fly={{ y: 16, duration: ms(340), easing: cubicOut }}>
+					{#if app.snapshot || onSettings}
+						{@render children()}
+					{:else if app.signingIn || app.syncing}
+						<DashboardSkeleton />
+					{:else}
+						<div class="card first">
+							<h1>Load your grades</h1>
+							<p class="muted">Nothing has been synced to your account yet. Skylight will sign in to Skyward with the login you saved.</p>
+							{#if app.syncError}<p class="err">{app.syncError} <a class="underline" href="/app/settings">Update your Skyward login</a></p>{/if}
+							<button class="btn primary" onclick={syncNow} disabled={app.syncing}>{#if app.syncing}<span class="spinner"></span> {syncLine || "Syncing"}…{:else}Sync now{/if}</button>
+						</div>
+					{/if}
+				</div>
+			{/key}
 		</main>
+
 	</div>
+
 {/if}
 
 <style>
-	.shell { display: grid; grid-template-columns: 200px 1fr; min-height: 100vh; gap: 16px; padding: 16px; }
-	nav { display: flex; flex-direction: column; gap: 6px; padding: 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); align-self: start; }
-	nav a { padding: 8px 10px; border-radius: 10px; color: var(--text-2); }
-	nav a:hover { background: var(--surface-2); color: var(--text); }
-	main { min-width: 0; }
+	.shell { display: grid; grid-template-columns: 76px 1fr; min-height: 100vh; gap: 16px; padding: 16px; }
+	nav {
+		position: sticky; top: 16px; align-self: start; height: calc(100vh - 32px);
+		display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 14px 0;
+		background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+	}
+	.me { display: block; border-radius: 50%; transition: transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1); }
+	.me:hover { transform: scale(1.08) rotate(-3deg); }
+
+	.links { --step: 52px; position: relative; display: flex; flex-direction: column; gap: 8px; }
+	.links a, .settings { position: relative; z-index: 1; width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; color: var(--text-3); transition: color 0.2s ease, transform 0.2s ease, background-color 0.2s ease; }
+	.links a:hover, .settings:hover { color: var(--text); transform: scale(1.08); }
+	.links a.active, .settings.active { color: var(--text); }
+	.settings.active { background: var(--surface-2); }
+	.ind { position: absolute; z-index: 0; left: 0; top: 0; width: 44px; height: 44px; border-radius: 12px; background: var(--surface-2); transform: translateY(calc(var(--idx) * var(--step))); transition: transform 0.45s cubic-bezier(0.3, 1.25, 0.5, 1), opacity 0.2s ease; }
+	.ind.hidden { opacity: 0; }
+	.foot { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+	.badge { position: absolute; top: 3px; right: 2px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: var(--accent); color: var(--accent-text); font: 600 0.65rem/16px system-ui; font-style: normal; text-align: center; animation: pop 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.3) both; }
+
+	main { min-width: 0; padding: 6px 4px 40px; max-width: 1400px; }
+	.first { max-width: 520px; display: flex; flex-direction: column; gap: 12px; }
+	.first p { margin: 0; }
+	.err { color: var(--bad); }
+	.underline { text-decoration: underline; }
+	.banner { display: flex; align-items: center; gap: 12px; padding: 12px 16px; margin-bottom: 16px; }
+	.banner .text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+	.banner .text span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.85rem; }
+	.x { background: none; border: 0; color: var(--text-3); cursor: pointer; padding: 4px; }
 
 	@media (max-width: 760px) {
-		.shell { grid-template-columns: 1fr; padding: 12px; }
-		nav { flex-direction: row; overflow-x: auto; }
+		.shell { grid-template-columns: 1fr; padding: 12px 12px 84px; gap: 0; }
+		nav { position: fixed; inset: auto 0 0 0; top: auto; height: auto; flex-direction: row; justify-content: center; gap: 4px; border-radius: 0; border-width: 1px 0 0; padding: 8px; z-index: 20; }
+		.me { display: none; }
+		.links { --step: 44px; flex-direction: row; gap: 4px; }
+		.links a, .settings, .ind { width: 40px; height: 40px; }
+		.ind { transform: translateX(calc(var(--idx) * var(--step))); }
+		.foot { flex-direction: row; gap: 4px; }
 	}
-	.banner { display: flex; gap: 10px; align-items: center; padding: 10px 14px; margin-bottom: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
-	.x { margin-left: auto; background: none; border: 0; color: var(--text-3); cursor: pointer; }
+	@media (max-width: 430px) {
+		.settings { display: none; }
+	}
 </style>

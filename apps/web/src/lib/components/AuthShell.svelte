@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { onMount, type Snippet } from 'svelte';
 	import CountUp from '$lib/components/CountUp.svelte';
+	import { ms } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
 
 	let { children }: { children: Snippet } = $props();
@@ -14,7 +15,7 @@
 		const r = from?.getBoundingClientRect();
 		reveal = { x: r ? r.left + r.width / 2 : innerWidth / 2, y: r ? r.top + r.height / 2 : innerHeight / 2 };
 		dur = duration;
-		return new Promise((resolve) => setTimeout(resolve, duration));
+		return new Promise((resolve) => setTimeout(resolve, ms(duration)));
 	}
 
 	export function cancelReveal() {
