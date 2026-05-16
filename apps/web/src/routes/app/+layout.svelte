@@ -127,8 +127,9 @@
 
 <style>
 	.shell { display: grid; grid-template-columns: 76px 1fr; min-height: 100vh; gap: 16px; padding: 16px; }
+	/* z-index needed or animated page cards paint on top of the sticky nav's menus */
 	nav {
-		position: sticky; top: 16px; align-self: start; height: calc(100vh - 32px);
+		position: sticky; top: 16px; align-self: start; height: calc(100vh - 32px); z-index: 20;
 		display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 14px 0;
 		background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
 	}
