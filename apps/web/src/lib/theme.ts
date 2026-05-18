@@ -13,7 +13,9 @@ export function readTheme(): Theme {
 }
 
 export function applyTheme(theme: Theme): void {
-	document.documentElement.dataset.theme = theme;
+	const root = document.documentElement;
+	root.dataset.theme = theme;
+	document.querySelector('meta[name="theme-color"]')?.setAttribute('content', BAR[theme]);
 	try {
 		localStorage.setItem(KEY, theme);
 	} catch {}
