@@ -72,6 +72,9 @@ export function courseGrade(course: SnapshotCourse, period: string, wi?: CourseW
 	return periodView(course, period, wi).percent;
 }
 
+export const isoToday = () => new Date().toISOString().slice(0, 10);
+export const daysBetween = (a: string, b: string) =>
+	Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
 
 export function fmtDate(iso: string | null): string {
 	if (!iso) return '–';
@@ -93,6 +96,20 @@ export function prettyCourse(name: string): string {
 		.replace(/\b(Ap|Apgt|Ii|Iii|Iv|Bc|Ab|Pe)\b/g, (m) => m.toUpperCase());
 }
 
+export type Semester = 'S1' | 'S2';
+
+// S2 once any course has NW3 or NW4 graded, else S1
+export function currentSemester(snap: Snapshot): Semester {
+	return snap.courses.some((c) => c.periods.NW3 || c.periods.NW4) ? 'S2' : 'S1';
+}
+
+export const hasSemesterData = (snap: Snapshot, sem: Semester): boolean =>
+	snap.courses.some((c) => (sem === 'S1' ? c.periods.NW1 || c.periods.NW2 : c.periods.NW3 || c.periods.NW4));
+
+export const SEMESTER_COLUMNS: Record<Semester, { nw: [string, string]; exam: string; label: string }> = {
+	S1: { nw: ['NW1', 'NW2'], exam: 'SE1', label: 'Semester 1' },
+	S2: { nw: ['NW3', 'NW4'], exam: 'SE2', label: 'Semester 2' }
+};
 
 export function coursePeriod(snap: Snapshot, course: SnapshotCourse): string | null {
 	const periods = [

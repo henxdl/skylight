@@ -1,36 +1,436 @@
 <script lang="ts">
-	import { gradeColor } from '$lib/color';
-	import { courseGrade, coursePeriod, fmtPct, prettyCourse, timeAgo } from '$lib/derive';
+	import {
+		PLANO_GPA_CONFIG as CFG,
+		briefEvent,
+		computeGpaReport,
+		currentGpaCourses,
+		priorGpaCourses,
+		schoolYearOf,
+		type Brief,
+		type ChangeSet
+	} from '@skylight/core';
+	import Avatar from '$lib/components/Avatar.svelte';
+	import CountUp from '$lib/components/CountUp.svelte';
+	import Icon from '$lib/components/Icon.svelte';
+	import Progress from '$lib/components/Progress.svelte';
+	import { gradeColor, letter } from '$lib/color';
+	import { greeting } from '$lib/greetings';
+	import { rotateStatus } from '$lib/messages';
 	import { app } from '$lib/state.svelte';
+	import {
+		SEMESTER_COLUMNS,
+		courseGrade,
+		coursePeriod,
+		currentSemester,
+		daysBetween,
+		fmtPct,
+		isoToday,
+		latestPeriod,
+		periodLabel,
+		prettyCourse,
+		timeAgo,
+		type Semester
+	} from '$lib/derive';
+
+	const snap = $derived(app.snapshot!);
+	const today = isoToday();
+	const profile = $derived(snap.profile ?? null);
+	const fname = $derived(profile ? `${profile.firstName} ${profile.lastName}`.trim() : '');
+
+	const sem = $derived<Semester>(currentSemester(snap));
+	const cols = $derived(SEMESTER_COLUMNS[sem]);
 
 	const rows = $derived(
-		(app.snapshot?.courses ?? [])
-			.map((c) => ({ c, period: coursePeriod(app.snapshot!, c) }))
+		snap.courses
+			.map((c) => ({
+				c,
+				period: coursePeriod(snap, c),
+				nw: cols.nw.map((p) => courseGrade(c, p, app.whatIf[c.id])),
+				exam: c.grid[cols.exam]?.percent ?? null,
+				sem: courseGrade(c, sem, app.whatIf[c.id])
+			}))
 			.sort((a, b) => (a.period ? Number(a.period.split('/')[0]) : 99) - (b.period ? Number(b.period.split('/')[0]) : 99))
 	);
+
+
+
+	const graded = $derived(rows.filter((r) => r.sem != null && !CFG.excludedFromGpa(r.c.name)));
+
+	// ranked classes match GPA's rules, so this headline stays consistent with the GPA page
+	const mean = (xs: number[]) => (xs.length ? xs.reduce((s, n) => s + n, 0) / xs.length : null);
+	const rankedRows = $derived(graded.filter((r) => CFG.countsForRank(r.c.name)));
+	const ranked = $derived(mean(rankedRows.map((r) => r.sem!)));
+	const cumulative = $derived(mean(graded.map((r) => r.sem!)));
+	const headline = $derived(ranked ?? cumulative);
+	const headlineLabel = $derived(ranked == null ? 'Cumulative average' : `Ranked classes · ${cols.label}`);
+
+	const weekAgo = $derived(new Date(Date.parse(today) - 7 * 86_400_000).toISOString().slice(0, 10));
+	const week = $derived(
+		snap.courses
+			.flatMap((c) => Object.values(c.periods).flatMap((p) => p.assignments))
+			.filter((a) => a.earned != null && a.possible != null && a.dueDate && a.dueDate >= weekAgo && !a.noCount)
+	);
+	const weekAvg = $derived(
+		week.length ? (week.reduce((s, a) => s + a.earned!, 0) / week.reduce((s, a) => s + a.possible!, 0)) * 100 : null
+	);
+	const current = $derived(latestPeriod(snap));
+	const termEnd = $derived(
+		snap.courses.map((c) => c.periods[current]?.termEnd).filter((d): d is string => !!d).sort().at(-1) ?? null
+	);
+	const daysLeft = $derived(termEnd ? Math.max(0, daysBetween(today, termEnd)) : null);
+
+	type Row = Brief & { at: string };
+
+	const rowsOf = (set: ChangeSet): Row[] => set.events.map((e) => ({ at: set.at, ...briefEvent(e) }));
+
+	const signed = (d: number | null) => (d == null ? '' : Math.abs(d).toFixed(1));
+	const moved = (r: Row) => r.before != null && r.after != null;
+
+	const unseen = $derived(app.unseen.flatMap(rowsOf).sort((a, b) => Date.parse(b.at) - Date.parse(a.at)));
+	const fresh = $derived(unseen.slice(0, 5));
+	const moreFresh = $derived(Math.max(0, unseen.length - fresh.length));
+	let dismissedAt = $state('');
+	const showNew = $derived(unseen.length > 0 && (unseen[0]?.at ?? '') > dismissedAt);
+
+	function dismissNew() {
+		dismissedAt = unseen[0]?.at ?? new Date().toISOString();
+		app.markSeen();
+		app.dismissToast();
+	}
+
+	// this card already shows what the layout's toast would, so dismiss that
+	$effect(() => {
+		if (showNew) app.dismissToast();
+	});
+
+	const news = $derived(app.activity.flatMap(rowsOf).slice(0, 6));
+
+	const recent = $derived.by(() => {
+		const items: Row[] = [];
+		for (const c of snap.courses) {
+			for (const p of Object.values(c.periods)) {
+				for (const a of p.assignments) {
+					if (!a.dueDate || a.earned == null || a.possible == null || a.possible <= 0 || a.noCount) continue;
+					items.push({
+						at: a.dueDate,
+						kind: 'grade',
+						title: prettyCourse(c.name),
+						line: `${a.name} · ${fmtPct((a.earned / a.possible) * 100)} (${a.earned}/${a.possible})`,
+						before: null,
+						after: null,
+						delta: null
+					});
+				}
+			}
+		}
+		items.push(...news);
+		return items.sort((x, y) => Date.parse(y.at) - Date.parse(x.at)).slice(0, 8);
+	});
+
+	const att = $derived(snap.attendance);
+	const lastAbsence = $derived(att?.days[0] ?? null);
+	const hasTotals = $derived(!!att && Object.values(att.totals).some((v) => v != null));
+
+	const gpa = $derived(
+		computeGpaReport(
+			currentGpaCourses(snap, today),
+			snap.academicHistory ? priorGpaCourses(snap.academicHistory, schoolYearOf(today)) : []
+		)
+	);
+
+
+	const filling = false;
+
+	let status = $state('');
+	$effect(() => {
+		if (!app.syncing) {
+			status = '';
+			return;
+		}
+		return rotateStatus((line) => (status = line));
+	});
+
+	// rolled once per visit, not reactive, so the greeting doesn't change while you look at it
+	const now = new Date();
+	const roll = Math.random();
+	const hello = $derived(greeting(profile?.firstName ?? '', now, () => roll));
+	const pushing = $derived(app.account?.tier === 2 && app.pushDevices > 0);
+
+	async function refresh() {
+		try {
+			await app.sync();
+		} catch (e) {
+			app.syncError = e instanceof Error ? e.message : 'Refresh failed.';
+		}
+	}
 </script>
 
 <svelte:head><title>Dashboard · Skylight</title></svelte:head>
 
-<h1>Grades</h1>
-<p class="muted">Last synced {timeAgo(app.snapshot?.fetchedAt ?? '')}</p>
-<div class="card list">
-	{#each rows as r (r.c.id)}
-		{@const g = courseGrade(r.c, app.period)}
-		<a class="row" href="/app/courses/{r.c.id}">
-			<span class="per">{r.period ?? '·'}</span>
-			<span class="name">{prettyCourse(r.c.name)}</span>
-			<b class="num" style:color={gradeColor(g)}>{fmtPct(g)}</b>
-		</a>
-	{:else}
-		<p class="muted">No grades yet. Sync again once your teachers have entered some.</p>
-	{/each}
+<div class="home">
+	<header class="rise">
+		<Avatar photo={profile?.photo ?? null} name={fname} size={72} />
+		<div class="who">
+			<h1>{hello}</h1>
+			<p class="muted sub">
+				{cols.label} · synced {timeAgo(snap.fetchedAt)} ·
+				{#if app.canRefresh}
+					<span class="faint">automatic</span>
+				{:else}<a class="link" href="/app/guest">refresh</a>{/if}
+			</p>
+			{#if app.syncing}<div class="bar"><Progress value={0.6} label={status} /></div>{/if}
+			{#if app.syncError}<p class="err small">{app.syncError}</p>{/if}
+		</div>
+	</header>
+
+
+
+	{#if showNew}
+		<section class="card whatsnew rise" aria-labelledby="whatsnew-title">
+			<div class="row">
+				<div>
+					<h2 id="whatsnew-title">What's new</h2>
+					<p class="muted small nsub">{unseen.length} change{unseen.length === 1 ? '' : 's'} since you last looked, and what each one did to that class.</p>
+				</div>
+				<div class="nact">
+					<a class="btn" href="/app/activity">All activity <Icon name="arrow" size={15} /></a>
+					<button class="btn icon" aria-label="Dismiss what's new" onclick={dismissNew}><Icon name="x" size={16} /></button>
+				</div>
+			</div>
+			<ul class="cascade nlist">
+				{#each fresh as n, i (n.at + n.title + i)}
+					<li>
+						<span class="t"><strong>{n.title}</strong><span class="line">{n.line}</span></span>
+						<span class="move num">
+							{#if moved(n)}
+								<span class="faint">{fmtPct(n.before)}</span>
+								<Icon name="arrow" size={13} />
+								<b style:color={gradeColor(n.after)}>{fmtPct(n.after)}</b>
+								<em class="chip" class:up={(n.delta ?? 0) > 0.004} class:down={(n.delta ?? 0) < -0.004}>{signed(n.delta)}</em>
+							{/if}
+						</span>
+						<span class="when faint">{timeAgo(n.at)}</span>
+					</li>
+				{/each}
+			</ul>
+			{#if moreFresh > 0}<p class="faint small more">and {moreFresh} more on the activity page</p>{/if}
+		</section>
+	{/if}
+
+	<section class="top stagger">
+		<div class="card stats">
+			<div class="avg">
+				{#if filling}<i class="skeleton avgsk"></i>{:else}<strong class="num" style:color={gradeColor(headline)}><CountUp value={headline} suffix="%" /></strong>{/if}
+				<span class="avgtext">
+					<span class="cap">{headlineLabel}</span>
+					{#if ranked != null && cumulative != null}<span class="second num">Cumulative {fmtPct(cumulative)}</span>{/if}
+				</span>
+			</div>
+			<div class="mini">
+				<div>{#if filling}<i class="skeleton minisk"></i>{:else}<b class="num" style:color={gradeColor(weekAvg)}><CountUp value={weekAvg} suffix="%" /></b>{/if}<span>This week</span></div>
+				<div>{#if filling}<i class="skeleton minisk"></i>{:else}<b class="num"><CountUp value={week.length} decimals={0} /></b>{/if}<span>Graded</span></div>
+				<div><b class="num"><CountUp value={daysLeft} decimals={0} fallback="–" /></b><span>Days left</span></div>
+			</div>
+		</div>
+
+		<div class="card news lift">
+			<div class="row">
+				<h2>Recent activity</h2>
+				{#if app.unread > 0}<a class="unread" href="/app/activity">{app.unread} unread</a>{/if}
+			</div>
+			{#if recent.length === 0}
+				<p class="muted empty">Nothing yet. New grades, missing work and attendance changes show up here.</p>
+			{:else}
+				<div class="feed">
+					<ul class="cascade">
+						{#each recent as n, i (n.at + n.title + i)}
+							<li>
+								<span class="dot" class:up={(n.delta ?? 0) > 0.004} class:down={(n.delta ?? 0) < -0.004}></span>
+								<span class="t"><strong>{n.title}</strong><span class="line">{n.line}</span></span>
+								<span class="chipcell">{#if moved(n)}<em class="chip" class:up={(n.delta ?? 0) > 0.004} class:down={(n.delta ?? 0) < -0.004}>{signed(n.delta)}</em>{/if}</span>
+								<span class="when faint">{timeAgo(n.at)}</span>
+							</li>
+						{/each}
+					</ul>
+					<div class="veil" aria-hidden="true"></div>
+					<a class="btn all" href="/app/activity">All activity <Icon name="arrow" size={15} /></a>
+				</div>
+			{/if}
+		</div>
+	</section>
+
+	<section class="cols stagger">
+		<div class="card grades">
+			<div class="row"><h2>{cols.label} grades</h2><a class="faint small" href="/app/grades">Every period <Icon name="arrow" size={13} /></a></div>
+			<div class="table" role="table" aria-label="Grades by class period">
+				<div class="thead" role="row">
+					<span></span><span>Class</span><span class="r">{cols.nw[0]}</span><span class="r">{cols.nw[1]}</span><span class="r">Exam</span><span class="r">Sem</span><span></span>
+				</div>
+				<div class="cascade">
+					{#each rows as r (r.c.id)}
+						<a class="trow" href="/app/courses/{r.c.id}" role="row">
+							<span class="per" title="Class period">{r.period ?? '·'}</span>
+							<span class="name">
+								{prettyCourse(r.c.name)}
+								{#if app.hasWhatIf(r.c.id)}<em class="tag">what-if</em>{/if}
+								{#if r.c.missingAssignments}<em class="tag miss">{r.c.missingAssignments} missing</em>{/if}
+							</span>
+							{#each r.nw as g, i (i)}<span class="r num sm" style:grid-column={3 + i} style:color={gradeColor(g)}>{#if g == null && filling && r.c.grid[cols.nw[i]!]}<i class="skeleton cell"></i>{:else}{fmtPct(g)}{/if}</span>{/each}
+							<span class="r num sm examcell" style:color={gradeColor(r.exam)}>{fmtPct(r.exam)}</span>
+							<span class="r semcell num" style:color={gradeColor(r.sem)}>
+								{#if r.sem == null && filling && cols.nw.some((p) => r.c.grid[p])}<i class="skeleton cell wide"></i>{:else}<b>{fmtPct(r.sem)}</b><i>{letter(r.sem)}</i>{/if}
+							</span>
+							<span class="go" aria-hidden="true"><Icon name="arrow" size={15} /></span>
+						</a>
+					{/each}
+				</div>
+			</div>
+		</div>
+
+		<aside class="side stagger">
+			<div class="card note lift">
+				<h2>Notifications</h2>
+				{#if pushing}
+					<p class="ok"><Icon name="check" size={16} /> Push is on for {app.pushDevices} device{app.pushDevices === 1 ? '' : 's'}.</p>
+					<p class="muted small">Checked in the background every 15 minutes, even when this page is closed.</p>
+				{:else if app.desktopAlerts}
+					<p class="ok"><Icon name="check" size={16} /> Desktop alerts are on.</p>
+					<p class="muted small">You'll be told about changes while this tab is open.</p>
+				{:else}
+					<p class="muted small">Get told the moment a grade posts, including on your phone.</p>
+					<a class="btn" href="/app/settings"><Icon name="bell" size={16} /> Turn on notifications</a>
+				{/if}
+			</div>
+
+			<div class="card lift">
+				<div class="row"><h2>GPA</h2><a class="faint small" href="/app/gpa">Details</a></div>
+				<div class="gpas">
+					<div><b class="num"><CountUp value={gpa.ranked.finished} decimals={2} /></b><span>Ranked</span></div>
+					<div><b class="num"><CountUp value={gpa.cumulative.withCurrent} decimals={2} /></b><span>Cumulative</span></div>
+					<div><b class="num"><CountUp value={gpa.unweighted.withCurrent} decimals={2} /></b><span>Unweighted</span></div>
+				</div>
+			</div>
+
+			<div class="card lift">
+				<div class="row"><h2>Attendance</h2><a class="faint small" href="/app/attendance">Details</a></div>
+				{#if att}
+					<div class="gpas">
+						{#if hasTotals}
+							<div><b class="num">{att.totals.daysAbsent ?? '–'}</b><span>Absent</span></div>
+							<div><b class="num">{att.totals.daysUnexcused ?? '–'}</b><span>Unexcused</span></div>
+							<div><b class="num">{att.totals.tardies ?? '–'}</b><span>Tardies</span></div>
+						{:else}
+							<div><b class="num">{att.days.length}</b><span>Days with entries</span></div>
+						{/if}
+					</div>
+					{#if lastAbsence}<p class="muted small">Latest: {lastAbsence.weekday} {lastAbsence.date.slice(5)} · {lastAbsence.marks.map((m) => `P${m.period} ${m.code}`).join(', ') || 'recorded'}</p>{/if}
+				{:else}<p class="muted small">Attendance isn't loaded yet.</p>{/if}
+			</div>
+		</aside>
+	</section>
+
 </div>
 
 <style>
-	.list { display: flex; flex-direction: column; margin-top: 12px; }
-	.row { display: flex; align-items: center; gap: 10px; padding: 10px 4px; border-top: 1px solid var(--border); }
-	.row:first-child { border-top: 0; }
-	.per { width: 26px; text-align: center; color: var(--text-3); }
-	.name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.home { display: flex; flex-direction: column; gap: 14px; }
+	header { display: flex; align-items: center; gap: 14px; }
+	.who { flex: 1; min-width: 0; }
+	h1 { font-size: 1.4rem; }
+	.sub { margin: 3px 0 0; font-size: 0.85rem; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+	.bar { max-width: 260px; margin-top: 8px; }
+	.link { background: none; border: 0; padding: 0; cursor: pointer; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 2px; display: inline-flex; gap: 6px; align-items: center; }
+	.small { font-size: 0.8rem; }
+	.err { color: var(--bad); margin: 6px 0 0; }
+	.notice { margin: 0; padding: 10px 14px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); font-size: 0.9rem; }
+
+	.whatsnew { padding: 16px 18px; border-color: var(--text-3); box-shadow: 0 10px 30px rgb(0 0 0 / 0.08); }
+	.whatsnew h2 { font-size: 1.15rem; }
+	.whatsnew .row { align-items: flex-start; }
+	.nsub { margin: 3px 0 0; }
+	.nact { display: flex; gap: 8px; align-items: center; flex: none; }
+	.nact .btn { padding: 7px 12px; font-size: 0.85rem; }
+	.btn.icon { padding: 7px 9px; }
+	.nlist { list-style: none; margin: 12px 0 0; padding: 0; }
+	.nlist li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 14px; align-items: center; padding: 9px 0; border-top: 1px solid var(--border); }
+	.move { display: inline-flex; align-items: center; gap: 6px; font-size: 0.9rem; white-space: nowrap; }
+	.move b { font-weight: 650; }
+	.more { margin: 10px 0 0; }
+
+	.chip { font-style: normal; font-size: 0.78rem; font-weight: 650; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); font-variant-numeric: tabular-nums; }
+
+	.top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+	.stats { padding: 14px 18px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; }
+	.avg { display: flex; align-items: center; gap: 12px; }
+	.avg strong { font-size: 2.1rem; font-weight: 700; letter-spacing: -0.03em; line-height: 1; }
+	.avgtext { display: flex; flex-direction: column; min-width: 0; }
+	.cap { color: var(--text-2); font-size: 0.85rem; }
+	.second { color: var(--text-3); font-size: 0.78rem; }
+	.mini { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; border-top: 1px solid var(--border); padding-top: 10px; }
+	.mini b, .gpas b { font-size: 1.15rem; font-weight: 650; display: block; }
+	.mini span, .gpas span { color: var(--text-3); font-size: 0.76rem; }
+	.summary-ai :global(.ai) { margin-top: 0; }
+
+	.row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+	.news { padding: 14px 18px 0; display: flex; flex-direction: column; }
+	.news ul { list-style: none; margin: 0; padding: 0; }
+	.news li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid var(--border); }
+	.news li:first-child { border-top: 0; }
+	.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); }
+	.dot.up { background: var(--good); box-shadow: 0 0 0 4px color-mix(in srgb, var(--good) 18%, transparent); }
+	.dot.down { background: var(--bad); box-shadow: 0 0 0 4px color-mix(in srgb, var(--bad) 18%, transparent); }
+	.t { display: flex; flex-direction: column; min-width: 0; }
+	.t strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.line { color: var(--text-2); font-size: 0.88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.when { font-size: 0.76rem; white-space: nowrap; }
+	.unread { font-size: 0.78rem; padding: 3px 10px; border-radius: 999px; background: var(--accent); color: var(--accent-text); animation: pop 0.4s ease both; }
+	.empty { margin: 12px 0 18px; }
+
+	.feed { position: relative; margin-top: 8px; max-height: 196px; overflow: hidden; padding-bottom: 46px; }
+	.veil { position: absolute; inset: auto 0 0 0; height: 86px; background: linear-gradient(to bottom, transparent, var(--surface) 62%); pointer-events: none; }
+	.all { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); padding: 7px 14px; font-size: 0.85rem; background: var(--surface-2); }
+	.all:hover { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+	/* motion.css's .btn:active scale() would stomp this translateX, so redo both here */
+	.all:active:not(:disabled) { transform: translateX(-50%) scale(0.97); }
+
+	.cols { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 14px; align-items: start; }
+	.grades { display: flex; flex-direction: column; min-height: 0; }
+	.table { min-width: 760px; margin-top: 8px; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-x: auto; }
+	.table .thead { flex: none; }
+	.table .cascade { flex: 1; min-height: 0; overflow-y: auto; }
+	.thead, .trow { display: grid; grid-template-columns: 34px minmax(0, 1fr) 76px 76px 76px 92px 22px; gap: 8px; align-items: center; }
+	.thead { font-size: 0.75rem; color: var(--text-3); padding: 0 8px 8px; }
+	.trow { padding: 10px 8px; border-top: 1px solid var(--border); border-radius: 10px; transition: background-color 0.2s ease, transform 0.2s ease; }
+	.trow:hover { background: var(--surface-2); transform: translateX(3px); }
+	.per { grid-column: 1; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: var(--surface-2); color: var(--text-2); font-size: 0.8rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+	.name { grid-column: 2; min-width: 0; }
+	.examcell { grid-column: 5; }
+	.go { grid-column: 7; display: grid; place-items: center; color: var(--text-3); transition: color 0.2s ease, transform 0.2s ease; }
+	.trow:hover .go { color: var(--text); transform: translateX(2px); }
+	.r { text-align: right; }
+	.sm { font-size: 0.9rem; }
+	.semcell { grid-column: 6; display: flex; align-items: baseline; justify-content: flex-end; gap: 8px; }
+	.semcell b { font-size: 1.05rem; }
+	.semcell i { font-style: normal; font-weight: 700; font-size: 0.8rem; width: 1ch; }
+	.avgsk { display: block; width: 140px; height: 34px; border-radius: 10px; }
+	.minisk { display: block; width: 54px; height: 20px; margin-bottom: 4px; }
+	.skeleton.cell { display: inline-block; width: 48px; height: 13px; vertical-align: middle; }
+	.skeleton.cell.wide { width: 70px; }
+	.tag { font-style: normal; font-size: 0.7rem; margin-left: 8px; padding: 2px 7px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border); }
+	.tag.miss { color: var(--bad); }
+
+	.side { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+	.side > .card { min-height: 120px; }
+	.note p { margin: 8px 0 12px; }
+	.ok { color: var(--good); display: flex; gap: 8px; align-items: center; font-weight: 500; }
+	.gpas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
+
+	@media (max-width: 1100px) { .top, .cols { grid-template-columns: 1fr; } }
+	@media (max-width: 700px) {
+		header { flex-wrap: wrap; }
+		.avg strong { font-size: 1.9rem; }
+		.nlist li { grid-template-columns: minmax(0, 1fr) auto; }
+		.nlist .when { display: none; }
+		.news li { grid-template-columns: 10px minmax(0, 1fr) auto; }
+		.news .when { display: none; }
+	}
 </style>
