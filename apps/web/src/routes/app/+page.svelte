@@ -418,7 +418,7 @@
 	.tag { font-style: normal; font-size: 0.7rem; margin-left: 8px; padding: 2px 7px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border); }
 	.tag.miss { color: var(--bad); }
 
-	.side { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+	.side { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
 	.side > .card { min-height: 120px; }
 	.note p { margin: 8px 0 12px; }
 	.ok { color: var(--good); display: flex; gap: 8px; align-items: center; font-weight: 500; }
