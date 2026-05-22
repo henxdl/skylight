@@ -424,7 +424,12 @@
 	.ok { color: var(--good); display: flex; gap: 8px; align-items: center; font-weight: 500; }
 	.gpas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
 
-	@media (max-width: 1100px) { .top, .cols { grid-template-columns: 1fr; } }
+	@media (max-width: 1100px) {
+		.top, .cols { grid-template-columns: 1fr; }
+		.home { height: auto; min-height: 0; overflow: visible; }
+		.table { overflow-x: visible; }
+		.table .cascade { overflow-y: visible; }
+	}
 	@media (max-width: 700px) {
 		header { flex-wrap: wrap; }
 		.avg strong { font-size: 1.9rem; }
