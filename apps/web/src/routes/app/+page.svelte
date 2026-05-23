@@ -420,7 +420,7 @@
 	.tag.miss { color: var(--bad); }
 
 	.side { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
-	.side > .card { flex: 1; min-height: 96px; }
+	.side > .card { flex: 1; min-height: 0; overflow-y: auto; }
 	.note p { margin: 8px 0 12px; }
 	.ok { color: var(--good); display: flex; gap: 8px; align-items: center; font-weight: 500; }
 	.gpas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
