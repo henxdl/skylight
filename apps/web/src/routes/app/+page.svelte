@@ -332,8 +332,7 @@
 </div>
 
 <style>
-	/* 78px = shell + page padding from +layout.svelte .shell/main */
-	.home { display: flex; flex-direction: column; gap: 14px; height: calc(100dvh - 78px); min-height: 0; overflow: hidden; }
+	.home { display: flex; flex-direction: column; gap: 14px; }
 	header { display: flex; align-items: center; gap: 14px; }
 	.who { flex: 1; min-width: 0; }
 	h1 { font-size: 1.4rem; }
