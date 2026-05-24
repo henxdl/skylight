@@ -332,7 +332,8 @@
 </div>
 
 <style>
-	.home { display: flex; flex-direction: column; gap: 14px; }
+	/* 78px = shell + page padding from +layout.svelte .shell/main */
+	.home { display: flex; flex-direction: column; gap: 14px; height: calc(100dvh - 78px); min-height: 0; overflow: hidden; }
 	header { display: flex; align-items: center; gap: 14px; }
 	.who { flex: 1; min-width: 0; }
 	h1 { font-size: 1.4rem; }
@@ -429,6 +430,10 @@
 		.top, .cols { grid-template-columns: 1fr; }
 		.home { height: auto; min-height: 0; overflow: visible; }
 		.table { overflow-x: visible; }
+		.table .cascade { overflow-y: visible; }
+	}
+	@media (max-height: 760px) and (min-width: 1101px) {
+		.home { height: auto; overflow: visible; }
 		.table .cascade { overflow-y: visible; }
 	}
 	@media (max-width: 700px) {
