@@ -6,9 +6,9 @@ const BAR: Record<Theme, string> = { dark: '#0a0a0c', light: '#e6e6e8' };
 
 export function readTheme(): Theme {
 	try {
-		return localStorage.getItem(KEY) === 'dark' ? 'dark' : 'light';
+		return localStorage.getItem(KEY) === 'light' ? 'light' : 'dark';
 	} catch {
-		return 'light';
+		return 'dark';
 	}
 }
 

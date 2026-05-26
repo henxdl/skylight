@@ -1,19 +1,19 @@
 :root {
-	--bg: #e6e6e8;
-	--surface: #f3f3f4;
-	--surface-2: #e2e2e5;
-	--border: #cfcfd3;
-	--text: #1d1d20;
-	--text-2: #5c5c63;
-	--text-3: #8b8b93;
-	--accent: #2b2b30;
-	--accent-text: #fafafa;
-	--good: #2f8f4e;
-	--warn: #b7791f;
-	--bad: #c0392b;
-	--radius: 14px;
-	--shadow: 0 1px 2px rgb(0 0 0 / 0.04);
-	color-scheme: light;
+	--bg: #0a0a0c;
+	--surface: #111114;
+	--surface-2: #1a1a1e;
+	--border: #26262b;
+	--text: #ececee;
+	--text-2: #8a8a92;
+	--text-3: #55555d;
+	--accent: #ececee;
+	--accent-text: #0a0a0c;
+	--good: #4cc274;
+	--warn: #e0a23a;
+	--bad: #ef6a5b;
+	--radius: 10px;
+	--shadow: none;
+	color-scheme: dark;
 
 	--fs-xs: 0.75rem;
 	--fs-sm: 0.8125rem;
@@ -34,21 +34,22 @@
 	--font: ui-sans-serif, system-ui, -apple-system, 'Segoe UI Variable Text', 'Segoe UI', Inter,
 		Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
-:root[data-theme='dark'] {
-	--bg: #0a0a0c;
-	--surface: #111114;
-	--surface-2: #1a1a1e;
-	--border: #26262b;
-	--text: #ececee;
-	--text-2: #a2a2aa;
-	--text-3: #6f6f78;
-	--accent: #ececee;
-	--accent-text: #0a0a0c;
-	--good: #4cc274;
-	--warn: #e0a23a;
-	--bad: #ef6a5b;
-	--shadow: none;
-	color-scheme: dark;
+:root[data-theme='light'] {
+	--bg: #e6e6e8;
+	--surface: #f3f3f4;
+	--surface-2: #e2e2e5;
+	--border: #cfcfd3;
+	--text: #1d1d20;
+	--text-2: #75757c;
+	--text-3: #a3a3aa;
+	--accent: #2b2b30;
+	--accent-text: #fafafa;
+	--good: #2f8f4e;
+	--warn: #b7791f;
+	--bad: #c0392b;
+	--shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+	--shadow-popup: 0 16px 40px rgb(0 0 0 / 0.16), 0 2px 8px rgb(0 0 0 / 0.08);
+	color-scheme: light;
 }
 
 * { box-sizing: border-box; }
@@ -60,7 +61,7 @@ body {
 	font: var(--fs-base) / 1.5 var(--font);
 	font-variant-numeric: tabular-nums lining-nums;
 }
-:root[data-theme='dark'] body { -webkit-font-smoothing: antialiased; }
+:root:not([data-theme='light']) body { -webkit-font-smoothing: antialiased; }
 
 h1, h2, h3, h4 { margin: 0; font-weight: 600; text-wrap: balance; }
 h1 { font-size: var(--fs-xl); line-height: 1.2; letter-spacing: var(--ls-xl); }
@@ -101,8 +102,8 @@ table { width: 100%; border-collapse: collapse; }
 th { text-align: left; font-weight: 600; color: var(--text-3); font-size: var(--fs-xs); letter-spacing: var(--ls-xs); padding: 0 10px 8px; }
 td { padding: 9px 10px; border-top: 1px solid var(--border); }
 th.r, td.r { text-align: right; }
-:root { --grade-s: 62%; --grade-l: 38%; }
-:root[data-theme='dark'] { --grade-l: 58%; }
+:root { --grade-s: 62%; --grade-l: 58%; }
+:root[data-theme='light'] { --grade-l: 38%; }
 
 .auth-form { display: flex; flex-direction: column; gap: 16px; }
 .auth-title { font-size: var(--fs-2xl); line-height: 1.15; letter-spacing: var(--ls-2xl); margin: 0; }

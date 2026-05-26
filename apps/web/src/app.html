@@ -12,9 +12,12 @@
 		<meta name="apple-mobile-web-app-capable" content="yes" />
 		<meta name="apple-mobile-web-app-title" content="Skylight" />
 		<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-		<script>
+		<script nonce="%sveltekit.nonce%">
 			try {
-				if (localStorage.getItem('skylight:theme') === 'dark') document.documentElement.dataset.theme = 'dark';
+				if (localStorage.getItem('skylight:theme') === 'light') {
+					document.documentElement.dataset.theme = 'light';
+					document.querySelector('meta[name="theme-color"]').setAttribute('content', '#e6e6e8');
+				}
 			} catch (e) {}
 		</script>
 		%sveltekit.head%
