@@ -9,7 +9,7 @@
 	import { currentSubscription, disablePush, enablePush, pushSupported } from '$lib/push';
 	import { app, apiCall, type Account } from '$lib/state.svelte';
 
-	let theme = $state<Theme>('light');
+	let theme = $state<Theme>('dark');
 	let denied = $state(false);
 
 	$effect(() => {
@@ -185,7 +185,7 @@
 		<section class="card" id="appearance">
 			<h2>Appearance</h2>
 			<div class="seg" role="radiogroup" aria-label="Theme">
-				{#each [['light', 'Light'], ['dark', 'Dark']] as [v, label] (v)}
+				{#each [['dark', 'Dark'], ['light', 'Light']] as [v, label] (v)}
 					<button
 						class="btn"
 						class:primary={theme === v}
