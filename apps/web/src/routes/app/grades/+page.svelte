@@ -72,7 +72,7 @@
 		<span></span><span>Class</span>
 		<!-- keyed on col.id so only columns appearing/leaving animate, not the rows below -->
 		{#each columns as col (col.id)}
-			<span class="r" in:fly={{ x: 18, duration: ms(140), easing: cubicOut }} out:fly={{ x: 18, duration: ms(180), easing: cubicOut }}>{col.label}</span>
+			<span class="r" in:fly={{ x: 18, duration: ms(260), easing: cubicOut }} out:fly={{ x: 18, duration: ms(180), easing: cubicOut }}>{col.label}</span>
 		{/each}
 	</div>
 	<div class="cascade">
