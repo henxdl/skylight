@@ -19,6 +19,7 @@
 	const name = $derived(fullName || app.account?.username || 'Your account');
 	const sub = $derived(app.account ? app.account.username : 'Guest session');
 
+	afterNavigate(() => (open = false));
 
 	async function toggle(e: MouseEvent) {
 		open = !open;
