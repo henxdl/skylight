@@ -296,6 +296,15 @@
 					</button>
 				{/each}
 			</div>
+			{#if pendingTier === 2}
+				<div class="trust-note">
+					<strong>Before you switch:</strong> checking Skyward while you're away means the server has to
+					be able to open your login without you present, so it holds a second key that can do that on
+					its own. If our database and that server key were ever both exposed, a Skyward login could be
+					read from them; with Saved &amp; encrypted alone, your password is the only way in, so that
+					risk doesn't exist. You can switch back here any time, which deletes the extra key.
+				</div>
+			{/if}
 			{#if pendingTier}
 			<div class="acts">
 					<button class="btn" type="button" onclick={() => (pendingTier = null)}>Cancel</button>
@@ -664,6 +673,18 @@
 		color: var(--text-3);
 		font-size: 0.8rem;
 		line-height: 1.45;
+	}
+	.trust-note {
+		border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--border));
+		background: color-mix(in srgb, var(--warn) 9%, transparent);
+		border-radius: 12px;
+		padding: 10px 14px;
+		font-size: 0.8rem;
+		line-height: 1.5;
+		color: var(--text-2);
+	}
+	.trust-note strong {
+		color: var(--text);
 	}
 
 	.tiles {
