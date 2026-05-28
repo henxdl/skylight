@@ -525,6 +525,11 @@
 		gap: 16px;
 		min-width: 0;
 	}
+	@media (min-width: 1040px) {
+		.cols {
+			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+		}
+	}
 
 	.group {
 		margin: 0;

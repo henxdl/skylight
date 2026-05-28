@@ -190,8 +190,31 @@ describe('tier 2: background sync via the server-wrapped key', () => {
 
 
 describe('changing things', () => {
+	it('password change keeps the data readable, kills old sessions and the old password', async () => {
+		const { cookie } = await svc.signup({ username: 'a@b.co', password: PW, tier: 1, skyward: SKYWARD });
+		const ctx = (await svc.resolve(cookie))!;
+		await rejects(svc.changePassword(ctx, 'not my password', 'a brand new password'), 'invalid-credentials');
+		await rejects(svc.changePassword(ctx, PW, 'short'), 'weak-password');
+
+		const issued = await svc.changePassword(ctx, PW, 'a brand new password');
+		expect(await svc.resolve(cookie)).toBeNull();
+		const vault = await svc.vault((await svc.resolve(issued.cookie))!);
+		expect(await vault.loadCredentials()).toEqual(SKYWARD);
+
+		await rejects(svc.login({ username: 'a@b.co', password: PW }), 'invalid-credentials');
+		const again = await svc.login({ username: 'a@b.co', password: 'a brand new password' });
+		expect(await (await svc.vault((await svc.resolve(again.cookie))!)).loadCredentials()).toEqual(SKYWARD);
+	});
 
 
+	it('updating the stored Skyward login must be the same student and must work', async () => {
+		const { cookie } = await svc.signup({ username: 'a@b.co', password: PW, tier: 1, skyward: SKYWARD });
+		const ctx = (await svc.resolve(cookie))!;
+		await rejects(svc.updateSkyward(ctx, sky(2)), 'skyward-mismatch');
+		await rejects(svc.updateSkyward(ctx, sky(1, 'bad')), 'skyward-rejected');
+		await svc.updateSkyward(ctx, sky(1, 'fresh-password'));
+		expect(await (await svc.vault(ctx)).loadCredentials()).toEqual(sky(1, 'fresh-password'));
+	});
 
 
 });

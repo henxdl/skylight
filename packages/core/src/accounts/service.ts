@@ -145,9 +145,32 @@ export class AccountService {
 		await this.#store.revokeSession(ctx.sessionId);
 	}
 
+	async changePassword(ctx: SessionContext, oldPassword: string, newPassword: string): Promise<Issued> {
+		if (newPassword.length < 10 || newPassword.length > 256) throw new AuthError('weak-password');
+		const oldKeys = await this.#verify(ctx.user, oldPassword);
+
+		const salt = randomBytes(16);
+		const next = await deriveAccountKeys(newPassword, salt, this.#cfg.iterations);
+		const dek = await this.#userDek(ctx.user, oldKeys.kek);
+		const wrapped = await wrapDek(next.kek, dek, 'user', ctx.user.id);
+		const auth = { salt: toB64Url(salt), verifier: toB64Url(next.verifier), iterations: this.#cfg.iterations };
+		await this.#store.updateAuth(ctx.user.id, auth, wrapped);
+		await this.#store.revokeUserSessions(ctx.user.id);
+		await this.#store.audit(ctx.user.id, 'password-changed', this.#cfg.now());
+		return this.#issue({ ...ctx.user, ...auth }, next.kek);
+	}
 
 
+	async updateSkyward(ctx: SessionContext, creds: SkywardCredentials): Promise<void> {
+		const vault = await this.vault(ctx);
+		await this.#requireSameStudent(ctx.user, creds);
+		await vault.saveCredentials(creds);
+	}
 
+	async deleteAccount(ctx: SessionContext, password: string): Promise<void> {
+		await this.#verify(ctx.user, password);
+		await this.#store.deleteUser(ctx.user.id);
+	}
 
 	async vault(ctx: SessionContext): Promise<Vault> {
 		return new Vault(this.#store, ctx.user.id, await this.#userDek(ctx.user, ctx.kek), this.#cfg.now);
@@ -224,7 +247,17 @@ export class AccountService {
 		return toB64Url(new Uint8Array(await crypto.subtle.sign('HMAC', key, utf8.encode(username.trim().toLowerCase()))));
 	}
 
+	async #requireSameStudent(user: UserRecord, creds: SkywardCredentials | undefined): Promise<void> {
+		if (!creds?.username || !creds.password) throw new AuthError('skyward-required');
+		if ((await this.#skywardHash(creds.username)) !== user.skywardHash) throw new AuthError('skyward-mismatch');
+		await this.#verifySkyward(creds);
+	}
 
+	async #verify(user: UserRecord, password: string) {
+		const keys = await deriveAccountKeys(password, fromB64Url(user.salt), user.iterations);
+		if (!timingSafeEqual(keys.verifier, fromB64Url(user.verifier))) throw new AuthError('invalid-credentials');
+		return keys;
+	}
 
 	async #userDek(user: UserRecord, kek: Uint8Array<ArrayBuffer>) {
 		const keys = await this.#store.getKeys(user.id);

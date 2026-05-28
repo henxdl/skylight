@@ -7,6 +7,7 @@ export type AuthErrorCode =
 	| 'skyward-rejected'
 	| 'skyward-unreachable'
 	| 'skyward-taken'
+	| 'skyward-mismatch'
 	| 'tier-unavailable'
 	| 'no-vault';
 
@@ -19,6 +20,7 @@ const MESSAGES: Record<AuthErrorCode, string> = {
 	'skyward-rejected': 'Skyward rejected that login.',
 	'skyward-unreachable': "Couldn't reach Skyward to check that login. Please try again in a moment.",
 	'skyward-taken': 'An account already exists for that Skyward login. Sign in, or reset your password.',
+	'skyward-mismatch': 'That Skyward login belongs to a different student than this account.',
 	'tier-unavailable': 'That storage option is not enabled on this server.',
 	'no-vault': 'This account has no stored Skyward data.'
 };

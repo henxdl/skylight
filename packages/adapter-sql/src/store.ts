@@ -135,6 +135,19 @@ export class SqlAccountStore implements AccountStore {
 		return r ? { userId: r.user_id, wrapUser: r.wrap_user, wrapSrv: r.wrap_srv } : null;
 	}
 
+	async updateAuth(
+		userId: string,
+		auth: Pick<UserRecord, 'salt' | 'verifier' | 'iterations'>,
+		wrapUser: string
+	): Promise<void> {
+		await this.db.batch([
+			{
+				sql: 'UPDATE users SET salt = ?, verifier = ?, iterations = ? WHERE id = ?',
+				params: [auth.salt, auth.verifier, auth.iterations, userId]
+			},
+			{ sql: 'UPDATE user_keys SET wrap_user = ? WHERE user_id = ?', params: [wrapUser, userId] }
+		]);
+	}
 
 
 	async setTier(userId: string, tier: Tier, keys: KeyRecord): Promise<void> {
@@ -223,3 +236,14 @@ export class SqlAccountStore implements AccountStore {
 		await this.db.run('INSERT INTO audit_log (user_id, event, at) VALUES (?, ?, ?)', [userId, event, at]);
 	}
 
+	async deleteUser(userId: string): Promise<void> {
+		await this.db.batch([
+			{ sql: 'DELETE FROM blobs WHERE user_id = ?', params: [userId] },
+			{ sql: 'DELETE FROM push_subscriptions WHERE user_id = ?', params: [userId] },
+			{ sql: 'DELETE FROM sessions WHERE user_id = ?', params: [userId] },
+			{ sql: 'DELETE FROM user_keys WHERE user_id = ?', params: [userId] },
+			{ sql: 'DELETE FROM audit_log WHERE user_id = ?', params: [userId] },
+			{ sql: 'DELETE FROM users WHERE id = ?', params: [userId] }
+		]);
+	}
+}
