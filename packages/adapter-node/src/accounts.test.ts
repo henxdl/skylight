@@ -206,6 +206,21 @@ describe('changing things', () => {
 		expect(await (await svc.vault((await svc.resolve(again.cookie))!)).loadCredentials()).toEqual(SKYWARD);
 	});
 
+	it('moves between tiers, rewrapping the key and keeping the data readable', async () => {
+		const { cookie } = await svc.signup({ username: 'a@b.co', password: PW, tier: 1, skyward: SKYWARD });
+		const ctx = (await svc.resolve(cookie))!;
+		await rejects(svc.setTier(ctx, 'wrong wrong wrong', 2), 'invalid-credentials');
+
+		const up = await svc.setTier(ctx, PW, 2);
+		expect(up.tier).toBe(2);
+		const ctx2 = (await svc.resolve((await svc.login({ username: 'a@b.co', password: PW })).cookie))!;
+		expect(await (await svc.vault(ctx2)).loadCredentials()).toEqual(SKYWARD);
+		expect(await (await svc.serverVault(up))!.loadCredentials()).toEqual(SKYWARD);
+
+		const back = await svc.setTier(ctx2, PW, 1);
+		expect(await svc.serverVault(back)).toBeNull();
+		expect(await (await svc.vault(ctx2)).loadCredentials()).toEqual(SKYWARD);
+	});
 
 	it('updating the stored Skyward login must be the same student and must work', async () => {
 		const { cookie } = await svc.signup({ username: 'a@b.co', password: PW, tier: 1, skyward: SKYWARD });

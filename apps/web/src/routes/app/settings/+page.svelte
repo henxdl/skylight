@@ -82,26 +82,63 @@
 			return 'Password changed. Other devices were signed out.';
 		});
 
-	// pendingTier is a staged choice, null = nothing staged
+	// pendingTier is a staged choice, null = nothing staged; committing always goes through the confirm popup
 	const currentTier = $derived(app.account?.tier ?? 1);
 	let pendingTier = $state<1 | 2 | null>(null);
+	let tierModalOpen = $state(false);
+	let tierModalEl = $state<HTMLDivElement | null>(null);
+	let tierPw = $state('');
+	let tierErr = $state('');
 
 	function pickTier(t: 1 | 2) {
 		pendingTier = t === currentTier ? null : t;
 	}
 
+	$effect(() => {
+		if (!tierModalOpen) return;
+		const away = (e: PointerEvent) => {
+			if (!tierModalEl?.contains(e.target as Node)) closeTierModal();
+		};
+		document.addEventListener('pointerdown', away, true);
+		return () => document.removeEventListener('pointerdown', away, true);
+	});
+
+	let tierOpener: HTMLElement | null = null;
+
+	function openTierModal() {
+		if (!pendingTier) return;
+		tierOpener = document.activeElement as HTMLElement | null;
+		tierPw = '';
+		tierErr = '';
+		tierModalOpen = true;
+	}
+
+	function closeTierModal() {
+		if (busy === 'tier') return;
+		tierModalOpen = false;
+		tierPw = '';
+		tierErr = '';
+		tierOpener?.focus();
+	}
+
 	async function confirmTierChange() {
 		if (busy || !pendingTier) return;
 		busy = 'tier';
+		tierErr = '';
 		try {
-			const r = await apiCall<{ user: Account }>('POST', '/app/api/account/tier', { tier: pendingTier });
+			const r = await apiCall<{ user: Account }>('POST', '/app/api/account/tier', {
+				password: tierPw,
+				tier: pendingTier
+			});
 			await app.adoptAccount(r.user);
 			pendingTier = null;
+			tierModalOpen = false;
 			msg = { kind: 'ok', text: 'Storage option updated.' };
 		} catch (e) {
-			msg = { kind: 'err', text: e instanceof Error ? e.message : 'Something went wrong.' };
+			tierErr = e instanceof Error ? e.message : 'Something went wrong.';
 		} finally {
 			busy = '';
+			tierPw = '';
 		}
 	}
 
@@ -163,6 +200,7 @@
 
 <svelte:head><title>Settings · Skylight</title></svelte:head>
 
+<svelte:window onkeydown={(e) => { if (tierModalOpen && e.key === 'Escape') closeTierModal(); }} />
 
 <div class="wrap">
 	<header class="head">
@@ -308,7 +346,7 @@
 			{#if pendingTier}
 			<div class="acts">
 					<button class="btn" type="button" onclick={() => (pendingTier = null)}>Cancel</button>
-					<button class="btn primary" type="button" onclick={confirmTierChange}>Update</button>
+					<button class="btn primary" type="button" onclick={openTierModal}>Update</button>
 				</div>
 			{/if}
 		</section>
@@ -505,6 +543,47 @@
 		</section>
 	{/if}
 
+	{#if tierModalOpen && pendingTier}
+		<div class="popup-backdrop" aria-hidden="true"></div>
+		<div class="modal-wrap">
+			<div
+				class="tier-modal popup-surface"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="tier-modal-title"
+				bind:this={tierModalEl}
+			>
+				<h3 id="tier-modal-title">Confirm the switch</h3>
+				<p class="muted fine">
+					Switching to <strong>{tierNames[pendingTier]}</strong> needs your Skylight password.
+				</p>
+				<form
+					class="form"
+					onsubmit={(e) => {
+						e.preventDefault();
+						confirmTierChange();
+					}}
+				>
+					<Field
+						label="Skylight password"
+						type="password"
+						bind:value={tierPw}
+						autocomplete="current-password"
+						disabled={busy === 'tier'}
+					/>
+					{#if tierErr}<p class="err" role="alert">{tierErr}</p>{/if}
+					<div class="acts">
+						<button class="btn" type="button" onclick={closeTierModal} disabled={busy === 'tier'}
+							>Cancel</button
+						>
+						<button class="btn primary" type="submit" disabled={busy === 'tier' || !tierPw}
+							>{busy === 'tier' ? 'Updating…' : 'Update'}</button
+						>
+					</div>
+				</form>
+			</div>
+		</div>
+	{/if}
 </div>
 
 <style>
@@ -780,4 +859,29 @@
 		}
 	}
 
+	/* surface/border/radius/shadow come from .popup-surface/.popup-backdrop, this is just layout */
+	.modal-wrap {
+		position: fixed;
+		inset: 0;
+		z-index: 40;
+		display: grid;
+		place-items: center;
+		padding: 24px;
+	}
+	.tier-modal {
+		width: min(420px, 100%);
+		padding: 20px 22px;
+	}
+	.tier-modal h3 {
+		margin: 0 0 6px;
+		font-size: 1.05rem;
+	}
+	.tier-modal .form {
+		margin-top: 12px;
+	}
+	.tier-modal .err {
+		margin: 0;
+		color: var(--bad);
+		font-size: 0.85rem;
+	}
 </style>

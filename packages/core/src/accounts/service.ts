@@ -160,6 +160,18 @@ export class AccountService {
 		return this.#issue({ ...ctx.user, ...auth }, next.kek);
 	}
 
+	async setTier(ctx: SessionContext, password: string, tier: Tier): Promise<UserRecord> {
+		const { user } = ctx;
+		const { kek } = await this.#verify(user, password);
+		if (tier === 2 && !this.#cfg.masterKek) throw new AuthError('tier-unavailable');
+		if (tier === user.tier) return user;
+
+		const dek = await this.#userDek(user, kek);
+		await this.#store.setTier(user.id, tier, await this.#wrapKeys(user.id, dek, kek, tier === 2));
+		if (tier < 2) for (const s of await this.#store.listPushSubscriptions(user.id)) await this.#store.removePushSubscription(s.endpoint);
+		await this.#store.audit(user.id, `tier-${tier}`, this.#cfg.now());
+		return { ...user, tier };
+	}
 
 	async updateSkyward(ctx: SessionContext, creds: SkywardCredentials): Promise<void> {
 		const vault = await this.vault(ctx);
