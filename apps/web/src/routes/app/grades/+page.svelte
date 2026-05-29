@@ -99,7 +99,7 @@
 						aria-label={v == null ? 'No grade' : undefined}
 						in:fly={{ x: 18, duration: ms(260), easing: cubicOut }}
 						out:fly={{ x: 18, duration: ms(180), easing: cubicOut }}
-					>{#if v == null}–{:else}{Math.round(v)}{/if}</span>
+					>{#if v == null}<i class="dash" aria-hidden="true"></i>{:else}{Math.round(v)}{/if}</span>
 				{/each}
 			</a>
 		{/each}
@@ -145,6 +145,8 @@
 		font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums;
 	}
 	.chip.empty { opacity: 0.5; }
+	/* drawn bar, not the "–" glyph, which sat low enough in its line box to read as an underscore */
+	.dash { display: block; width: 12px; height: 3px; border-radius: 2px; background: currentColor; }
 
 	.empty { padding: 24px 8px; text-align: center; }
 
