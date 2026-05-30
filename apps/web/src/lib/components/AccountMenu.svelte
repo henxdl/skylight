@@ -86,7 +86,7 @@
 
 	{#if open}
 		<div
-			class="pop"
+			class="menu-panel"
 			id="account-menu"
 			bind:this={pop}
 			in:fly={{ y: 8, duration: ms(180), easing: cubicOut }}
@@ -129,7 +129,7 @@
 	.trigger.open { background: var(--surface-2); }
 	.trigger:focus-visible { outline: 2px solid var(--text-3); outline-offset: 2px; }
 
-	.pop { position: absolute; z-index: 30; bottom: 0; left: calc(100% + 10px); width: 250px; padding: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+	.menu-panel { position: absolute; z-index: 30; bottom: 0; left: calc(100% + 10px); width: 250px; padding: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
 
 	.who { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 10px; }
 	.who:hover { background: var(--surface-2); }
@@ -152,6 +152,6 @@
 
 	@media (max-width: 760px) {
 		.trigger { width: 44px; height: 44px; }
-		.pop { position: fixed; left: 12px; right: 12px; bottom: 74px; width: auto; }
+		.menu-panel { position: fixed; left: 12px; right: 12px; bottom: 74px; width: auto; }
 	}
 </style>
