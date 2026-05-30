@@ -32,7 +32,7 @@
 	const FROM_GRID = new Set<ColId>(['SE1', 'SE2', 'FIN']);
 
 	type View = 's1' | 's2' | 'both';
-	let view = $state<View>('s1');
+	let view = $state<View>(currentSemester(app.snapshot!) === 'S2' ? 's2' : 's1');
 	const columns = $derived(view === 's1' ? S1_COLS : view === 's2' ? S2_COLS : [...S1_COLS, ...S2_COLS]);
 
 	const snap = $derived(app.snapshot!);
