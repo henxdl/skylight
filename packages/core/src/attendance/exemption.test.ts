@@ -55,6 +55,13 @@ describe('classAttendanceSummaries', () => {
 		expect(math.tardies).toBe(1);
 	});
 
+	it('flags whether this class is covered by the rule (AP-level, math, or English)', () => {
+		const math = rows.find((r) => r.course === 'MATH')!;
+		const aide = rows.find((r) => r.course === 'OFFICE AIDE - L')!;
+		expect(math.covered).toBe(true);
+		expect(aide.covered).toBe(false);
+	});
+
 	it('flags a class as not exempt once its absences exceed the configured threshold', () => {
 		const lowThreshold: AttendanceExemptionConfig = { ...ATTENDANCE_EXEMPTION_CONFIG, absenceThreshold: 0 };
 		const flagged = classAttendanceSummaries(ATTENDANCE, SCHEDULE, lowThreshold);

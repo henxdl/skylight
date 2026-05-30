@@ -1,3 +1,4 @@
+import { ENGLISH_SUBJECT, MATH_SUBJECT, PLANO_GPA_CONFIG } from '../grades/gpa.config.js';
 import type { AttendanceData, AttendanceLegend, AttendanceMark } from '../skyward/parse/attendance.js';
 import { entriesOn, weekdayRotationCode, type Schedule } from '../skyward/parse/schedule.js';
 
@@ -9,7 +10,8 @@ export interface AttendanceExemptionConfig {
 
 export const ATTENDANCE_EXEMPTION_CONFIG: AttendanceExemptionConfig = {
 	absenceThreshold: 7,
-	covered: () => true
+	covered: (name) =>
+		PLANO_GPA_CONFIG.classify(name) === 'ap' || MATH_SUBJECT.test(name.toUpperCase()) || ENGLISH_SUBJECT.test(name.toUpperCase())
 };
 
 export interface ClassAttendanceSummary {
