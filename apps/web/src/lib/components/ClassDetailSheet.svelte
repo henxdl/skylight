@@ -1,0 +1,122 @@
+<script module lang="ts">
+	// pushState so opening a class doesn't leave the dashboard unmounted underneath; replaceState
+	// when swapping between classes so hopping around doesn't take two backs to close
+	import { goto, pushState, replaceState } from '$app/navigation';
+	import { page } from '$app/state';
+
+	export function openCourseSheet(id: string): void {
+		const href = `/app/courses/${id}`;
+		if (page.state?.courseId) replaceState(href, { courseId: id });
+		else pushState(href, { courseId: id });
+	}
+</script>
+
+<script lang="ts">
+	import { tick } from 'svelte';
+	import { cubicOut } from 'svelte/easing';
+	import { fade } from 'svelte/transition';
+	import ClassDetail from '$lib/components/ClassDetail.svelte';
+	import Icon from '$lib/components/Icon.svelte';
+	import { ms } from '$lib/motion';
+
+	const courseId = $derived(page.state?.courseId ?? null);
+
+	let panel = $state<HTMLDivElement | null>(null);
+	let openedAt = $state<string | null>(null);
+	// a fast double-click can land on the backdrop right after opening and flash-close the sheet
+	let openedTime = 0;
+
+	// also used as the close transition, svelte just runs it backwards on outro
+	function rise(_node: Element, { duration = 260 }: { duration?: number } = {}) {
+		return {
+			duration: ms(duration),
+			easing: cubicOut,
+			css: (t: number, u: number) => `transform: translateY(${u * 28}px) scale(${1 - u * 0.03}); opacity: ${t}`
+		};
+	}
+
+	function close() {
+		if (typeof history !== 'undefined' && history.length > 1) history.back();
+		else goto('/app');
+	}
+
+	function onKeydown(e: KeyboardEvent) {
+		if (courseId && e.key === 'Escape') close();
+	}
+
+	$effect(() => {
+		if (!courseId) return;
+		const outside = (e: PointerEvent) => {
+			if (performance.now() - t0 < 400) return;
+			if (!panel?.contains(e.target as Node)) close();
+		};
+		document.addEventListener('pointerdown', outside, true);
+		return () => document.removeEventListener('pointerdown', outside, true);
+	});
+
+	$effect(() => {
+		if (!courseId) {
+			openedAt = null;
+			return;
+		}
+		const isNew = openedAt !== courseId;
+		openedAt = courseId;
+		if (isNew) t0 = performance.now();
+		const prevOverflow = document.documentElement.style.overflow;
+		document.documentElement.style.overflow = 'hidden';
+		if (isNew) tick().then(() => panel?.focus());
+		return () => {
+			document.documentElement.style.overflow = prevOverflow;
+		};
+	});
+</script>
+
+<svelte:window onkeydown={onKeydown} />
+
+{#if courseId}
+	<div class="backdrop" aria-hidden="true" transition:fade={{ duration: ms(200) }}></div>
+	<div class="wrap" transition:rise={{ duration: 300 }}>
+		<div class="sheet card" role="dialog" aria-modal="true" aria-label="Class detail" bind:this={panel} tabindex="-1">
+			<div class="chrome">
+				<i class="grabber" aria-hidden="true"></i>
+				<button class="close" type="button" onclick={close} aria-label="Close"><Icon name="x" size={18} /></button>
+			</div>
+			<div class="body">
+				{#key courseId}
+					<ClassDetail {courseId} embedded />
+				{/key}
+			</div>
+		</div>
+	</div>
+{/if}
+
+<style>
+	.backdrop {
+		position: fixed; inset: 0; z-index: 40;
+		background: color-mix(in srgb, black 55%, transparent);
+		backdrop-filter: blur(2px);
+	}
+	:global(:root[data-theme='light']) .backdrop { background: color-mix(in srgb, black 30%, transparent); }
+
+	.wrap { position: fixed; inset: 0; z-index: 41; display: flex; align-items: center; justify-content: center; padding: 32px; pointer-events: none; }
+	.sheet { pointer-events: auto; width: min(1040px, 100%); max-height: min(88vh, 900px); display: flex; flex-direction: column; box-shadow: 0 30px 80px rgb(0 0 0 / 0.35); overflow: hidden; }
+	.sheet:focus-visible { outline: 2px solid var(--text-3); outline-offset: -2px; }
+
+	.chrome { display: flex; align-items: center; justify-content: center; position: relative; flex: none; min-height: 48px; padding: 8px 8px 0; }
+	.grabber { width: 36px; height: 4px; border-radius: 999px; background: var(--border); }
+	.close {
+		position: absolute; top: 8px; right: 8px; display: grid; place-items: center; width: 32px; height: 32px;
+		background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; color: var(--text-2); cursor: pointer;
+		transition: color 0.2s ease, transform 0.2s ease;
+	}
+	.close:hover { color: var(--text); transform: scale(1.06); }
+
+	.body { min-height: 0; overflow-y: auto; padding: 4px 28px 28px; }
+
+	@media (max-width: 760px) {
+		.wrap { padding: 0; align-items: flex-end; }
+		.sheet { width: 100%; max-height: 94vh; height: 94vh; border-radius: var(--radius) var(--radius) 0 0; border-bottom: 0; }
+		.chrome { padding: 10px 8px 4px; }
+		.body { padding: 4px 16px 24px; }
+	}
+</style>

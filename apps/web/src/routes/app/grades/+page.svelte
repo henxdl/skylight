@@ -1,12 +1,14 @@
 <script lang="ts">
 	// nine-weeks/semester grades are what-if aware, exams and final come straight off skyward's grid instead
 	import type { SnapshotCourse } from '@skylight/core';
+	import { page } from '$app/state';
 	import { cubicOut } from 'svelte/easing';
 	import { fly } from 'svelte/transition';
+	import { openCourseSheet } from '$lib/components/ClassDetailSheet.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { gradeColor } from '$lib/color';
 	import { courseGrade, coursePeriod, currentSemester, prettyCourse } from '$lib/derive';
-	import { ms } from '$lib/motion';
+	import { courseKey, ms, receiveCourse, sendCourse } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
 
 	type ColId = 'NW1' | 'NW2' | 'SE1' | 'S1' | 'NW3' | 'NW4' | 'SE2' | 'S2' | 'FIN';
@@ -34,6 +36,7 @@
 	const columns = $derived(view === 's1' ? S1_COLS : view === 's2' ? S2_COLS : [...S1_COLS, ...S2_COLS]);
 
 	const snap = $derived(app.snapshot!);
+	const openId = $derived(page.state?.courseId ?? null);
 
 	function valueFor(course: SnapshotCourse, col: ColId): number | null {
 		if (FROM_GRID.has(col)) return course.grid[col]?.percent ?? null;
@@ -51,6 +54,11 @@
 	const rowMinWidth = $derived(38 + 150 + columns.length * 74 + 40);
 
 
+	function openRow(e: MouseEvent, id: string) {
+		if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+		e.preventDefault();
+		openCourseSheet(id);
+	}
 </script>
 
 <svelte:head><title>Grades · Skylight</title></svelte:head>
@@ -80,16 +88,20 @@
 			<a
 				class="trow"
 				href="/app/courses/{r.c.id}"
-				
+				onclick={(e) => openRow(e, r.c.id)}
 				style:grid-template-columns={rowTemplate}
 				style:min-width="{rowMinWidth}px"
 			>
 				<span class="per" title="Class period">{r.period ?? '·'}</span>
-				<span class="name">
-					{prettyCourse(r.c.name)}
-					{#if app.hasWhatIf(r.c.id)}<em class="tag">what-if</em>{/if}
-					{#if r.c.missingAssignments}<em class="tag miss">{r.c.missingAssignments} missing</em>{/if}
-				</span>
+				{#if openId !== r.c.id}
+					<span class="name" in:receiveCourse={{ key: courseKey('name', r.c.id) }} out:sendCourse={{ key: courseKey('name', r.c.id) }}>
+						{prettyCourse(r.c.name)}
+						{#if app.hasWhatIf(r.c.id)}<em class="tag">what-if</em>{/if}
+						{#if r.c.missingAssignments}<em class="tag miss">{r.c.missingAssignments} missing</em>{/if}
+					</span>
+				{:else}
+					<span class="name" aria-hidden="true"></span>
+				{/if}
 				{#each columns as col (col.id)}
 					{@const v = valueFor(r.c, col.id)}
 					<span

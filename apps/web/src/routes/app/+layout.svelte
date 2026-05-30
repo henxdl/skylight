@@ -6,6 +6,7 @@
 	import { fade, fly } from 'svelte/transition';
 	import { briefEvent } from '@skylight/core';
 	import AccountMenu from '$lib/components/AccountMenu.svelte';
+	import ClassDetailSheet from '$lib/components/ClassDetailSheet.svelte';
 	import DashboardSkeleton from '$lib/components/DashboardSkeleton.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { rotateStatus } from '$lib/messages';
@@ -121,6 +122,7 @@
 			{/key}
 		</main>
 
+		<ClassDetailSheet />
 	</div>
 
 {/if}

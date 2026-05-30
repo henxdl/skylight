@@ -5,6 +5,7 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import PeriodSelect from '$lib/components/PeriodSelect.svelte';
 	import { gradeColor, letter } from '$lib/color';
+	import { courseKey, receiveCourse, sendCourse } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
 	import { coursePeriod, fmtDate, fmtPct, fmtPts, isNineWeeks, periodLabel, periodView, prettyCourse } from '$lib/derive';
 	import { neededScore, round, type SnapshotAssignment } from '@skylight/core';
@@ -119,7 +120,7 @@
 			{#if !embedded}<a class="back" href="/app"><Icon name="arrow" size={15} />Classes</a>{/if}
 			<div class="titlerow">
 				<i class="dot" style:background={gradeColor(view.percent)}></i>
-				<h1>
+				<h1 in:receiveCourse={{ key: courseKey('name', course.id) }} out:sendCourse={{ key: courseKey('name', course.id) }}>
 					{prettyCourse(course.name)}
 				</h1>
 			</div>
@@ -137,7 +138,7 @@
 		<div class="top stagger">
 			<div class="card score">
 				<strong style:color={gradeColor(view.percent)}>{letter(view.percent)}</strong>
-				<span class="num grade" style:color={gradeColor(view.percent)}>
+				<span class="num grade" style:color={gradeColor(view.percent)} in:receiveCourse={{ key: courseKey('grade', course.id) }} out:sendCourse={{ key: courseKey('grade', course.id) }}>
 					<CountUp value={view.percent} decimals={2} suffix="%" />
 				</span>
 				{#if dirty && delta != null && Math.abs(delta) >= 0.005}
