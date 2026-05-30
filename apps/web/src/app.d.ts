@@ -7,6 +7,9 @@ declare global {
 			services: Services; // only set on /app/api/* requests
 			session: SessionContext | null;
 		}
+		interface PageState {
+			courseId?: string;
+		}
 	}
 }
 export {};
