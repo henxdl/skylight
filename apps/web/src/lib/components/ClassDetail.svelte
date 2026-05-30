@@ -119,7 +119,6 @@
 		<div class="identity">
 			{#if !embedded}<a class="back" href="/app"><Icon name="arrow" size={15} />Classes</a>{/if}
 			<div class="titlerow">
-				<i class="dot" style:background={gradeColor(view.percent)}></i>
 				<h1 in:receiveCourse={{ key: courseKey('name', course.id) }} out:sendCourse={{ key: courseKey('name', course.id) }}>
 					{prettyCourse(course.name)}
 				</h1>
