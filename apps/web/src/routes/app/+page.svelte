@@ -9,7 +9,9 @@
 		type Brief,
 		type ChangeSet
 	} from '@skylight/core';
+	import { goto } from '$app/navigation';
 	import Avatar from '$lib/components/Avatar.svelte';
+	import { openCourseSheet } from '$lib/components/ClassDetailSheet.svelte';
 	import CountUp from '$lib/components/CountUp.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import Progress from '$lib/components/Progress.svelte';
@@ -52,6 +54,13 @@
 			.sort((a, b) => (a.period ? Number(a.period.split('/')[0]) : 99) - (b.period ? Number(b.period.split('/')[0]) : 99))
 	);
 
+	// opens in the real grades tab instead of the sheet, so there's one canonical place courses open from
+	async function openInGrades(e: MouseEvent, id: string) {
+		if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+		e.preventDefault();
+		await goto('/app/grades');
+		openCourseSheet(id);
+	}
 
 
 	const graded = $derived(rows.filter((r) => r.sem != null && !CFG.excludedFromGpa(r.c.name)));
@@ -268,7 +277,7 @@
 				</div>
 				<div class="cascade">
 					{#each rows as r (r.c.id)}
-						<a class="trow" href="/app/courses/{r.c.id}" role="row">
+						<a class="trow" href="/app/courses/{r.c.id}" role="row" onclick={(e) => openInGrades(e, r.c.id)}>
 							<span class="per" title="Class period">{r.period ?? '·'}</span>
 							<span class="name">
 								{prettyCourse(r.c.name)}
