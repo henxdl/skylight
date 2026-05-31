@@ -18,7 +18,8 @@
 	const reason = (code: string | null) => (code ? (att?.legend.reasons[code] ?? code) : null);
 	const fmt = (n: number | null) => (n == null ? '–' : String(n));
 
-	const classRows = $derived(att ? classAttendanceSummaries(att, schedule) : []);
+	// only ap/math/english count for exemption, so `covered` filters the rest out, not just unmarks them
+	const classRows = $derived(att ? classAttendanceSummaries(att, schedule).filter((r) => r.covered) : []);
 </script>
 
 <svelte:head><title>Attendance · Skylight</title></svelte:head>
