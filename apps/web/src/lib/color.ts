@@ -6,9 +6,15 @@ export function gradeColor(percent: number | null | undefined): string {
 }
 
 const LETTER_SCALE: ReadonlyArray<{ min: number; label: string }> = [
-	{ min: 90, label: 'A' },
-	{ min: 80, label: 'B' },
-	{ min: 70, label: 'C' }
+	{ min: 97, label: 'A+' },
+	{ min: 93, label: 'A' },
+	{ min: 90, label: 'A-' },
+	{ min: 87, label: 'B+' },
+	{ min: 83, label: 'B' },
+	{ min: 80, label: 'B-' },
+	{ min: 77, label: 'C+' },
+	{ min: 73, label: 'C' },
+	{ min: 70, label: 'C-' }
 ];
 
 export function letter(percent: number | null | undefined): string {

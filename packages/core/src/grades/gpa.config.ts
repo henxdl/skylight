@@ -11,10 +11,16 @@ export interface GpaConfig {
 
 // 97+ is 4.0, each tier below drops 0.2, except 70 drops 0.4 from the 71 tier
 const SCALE: GpaConfig['scale'] = [
-	{ min: 90, points: 4 },
-	{ min: 80, points: 3 },
-	{ min: 70, points: 2 },
-	{ min: 60, points: 1 },
+	{ min: 97, points: 4.0 },
+	{ min: 93, points: 3.8 },
+	{ min: 90, points: 3.6 },
+	{ min: 87, points: 3.4 },
+	{ min: 83, points: 3.2 },
+	{ min: 80, points: 3.0 },
+	{ min: 77, points: 2.8 },
+	{ min: 73, points: 2.6 },
+	{ min: 71, points: 2.4 },
+	{ min: 70, points: 2.0 },
 	{ min: 0, points: 0 }
 ];
 
@@ -97,5 +103,5 @@ export const PLANO_GPA_CONFIG: GpaConfig = {
 		if (RANK_INCLUDE.some((x) => n.includes(norm(x)))) return true;
 		return !NOT_CORE.test(n) && CORE_SUBJECTS.some((re) => re.test(n));
 	},
-	unweightedScope: 'all'
+	unweightedScope: 'current-year'
 };
