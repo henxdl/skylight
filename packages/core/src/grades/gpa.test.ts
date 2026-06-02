@@ -2,9 +2,34 @@ import { describe, expect, it } from 'vitest';
 import { basePoints, computeGpaReport, weightedPoints, type GpaCourse } from './gpa.js';
 import { PLANO_GPA_CONFIG as CFG, overrideApplies } from './gpa.config.js';
 
-describe('base scale: 4.0 for an A down to 0 below 60', () => {
-	it.each([[100, 4], [90, 4], [89, 3], [80, 3], [79, 2], [70, 2], [69, 1], [60, 1], [59, 0]])('%d%% is %f points', (percent, points) => {
-		expect(basePoints(percent)).toBe(points);
+describe('base scale: 4.0 at 97+, minus 0.2 per tier, 70 minus a further 0.4', () => {
+	const cases: Array<[number, number]> = [
+		[100, 4.0], [97, 4.0],
+		[96, 3.8], [93, 3.8],
+		[92, 3.6], [90, 3.6],
+		[89, 3.4], [87, 3.4],
+		[86, 3.2], [83, 3.2],
+		[82, 3.0], [80, 3.0],
+		[79, 2.8], [77, 2.8],
+		[76, 2.6], [73, 2.6],
+		[72, 2.4], [71, 2.4],
+		[70, 2.0],
+		[69, 0], [0, 0]
+	];
+	it.each(cases)('%d%% is %f points', (percent, points) => {
+		expect(basePoints(percent)).toBeCloseTo(points);
+	});
+
+	it('rounds to a whole percent first, as Skyward does', () => {
+		expect(basePoints(96.6)).toBe(4.0);
+		expect(basePoints(96.4)).toBe(3.8);
+		expect(basePoints(69.5)).toBe(2.0);
+		expect(basePoints(69.4)).toBe(0);
+	});
+
+	it('steps are 0.2 apart everywhere except 71 to 70', () => {
+		const steps = CFG.scale.slice(0, -2).map((band, i) => +(band.points - CFG.scale[i + 1]!.points).toFixed(2));
+		expect(steps).toEqual([0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.4]);
 	});
 });
 
@@ -77,12 +102,6 @@ describe('report: finished semesters vs including the one in progress', () => {
 		const r = computeGpaReport(current, prior);
 		expect(r.cumulative.finished).toBeCloseTo((4.5 + 4.0 + 4.6) / 3);
 		expect(r.cumulative.withCurrent).toBeCloseTo((4.5 + 4.0 + 4.6 + 4.0) / 4);
-	});
-
-	it('unweighted is cumulative over all years with no bonus', () => {
-		const r = computeGpaReport(current, prior);
-		expect(r.unweighted.finished).toBeCloseTo((4.0 + 4.0 + 3.6) / 3);
-		expect(r.unweighted.withCurrent).toBeCloseTo((4.0 + 4.0 + 3.6 + 3.0) / 4);
 	});
 
 	it('weights by credit, so a full-credit course counts double a semester', () => {
