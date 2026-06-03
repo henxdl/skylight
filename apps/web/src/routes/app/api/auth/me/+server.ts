@@ -9,6 +9,7 @@ export const GET = api(async (event) => {
 		features: {
 			backgroundSync: accounts.backgroundSyncAvailable,
 			pushPublicKey: accounts.pushPublicKey
-		}
+		},
+		settings: s ? await accounts.getSettings(s) : null
 	});
 });

@@ -138,7 +138,7 @@ class AppState {
 		}
 
 		if (this.serverMode) {
-			this.#applyAutoCheck(false);
+			this.#applyAutoCheck(this.#serverSettings?.autoCheck === true);
 			await this.pull(false);
 		} else {
 			if (this.remember) this.activity = read<ChangeSet[]>('local', K.activity) ?? [];

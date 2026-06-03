@@ -232,6 +232,23 @@ describe('changing things', () => {
 	});
 
 
+	it('deleting an account removes every row that references it', async () => {
+		svc = await make({ vapid: { ...(await generateVapidKeys()), subject: 'mailto:ops@example.com' } });
+		const { cookie, user } = await svc.signup({ username: 'a@b.co', password: PW, tier: 2, skyward: SKYWARD });
+		const ctx = (await svc.resolve(cookie))!;
+		await (await svc.vault(ctx)).saveSnapshot({ version: 3 } as never);
+		await svc.putSettings(ctx, { theme: 'dark' });
+		await svc.addPush(ctx, { endpoint: 'https://push.example.net/x', p256dh: 'p', auth: 'a' });
+
+		await rejects(svc.deleteAccount(ctx, 'wrong wrong wrong'), 'invalid-credentials');
+		await svc.deleteAccount(ctx, PW);
+
+		for (const t of ['users', 'user_keys', 'blobs', 'settings', 'sessions', 'audit_log', 'push_subscriptions']) {
+			expect(await count(t, t === 'users' ? 'id = ?' : 'user_id = ?', [user.id])).toBe(0);
+		}
+		expect(await svc.resolve(cookie)).toBeNull();
+		await svc.signup({ username: 'a@b.co', password: PW, tier: 1, skyward: SKYWARD });
+	});
 });
 
 describe('web push (service level)', () => {
