@@ -266,6 +266,10 @@ class AppState {
 	// accounts write this back as a pref so it follows to other sessions; guests stay this-tab-only
 	setAutoCheck(on: boolean) {
 		this.#applyAutoCheck(on);
+		if (this.serverMode) {
+			this.#serverSettings = { ...(this.#serverSettings ?? {}), autoCheck: this.autoCheck };
+			apiCall('POST', '/app/api/account/settings', { autoCheck: this.autoCheck }).catch(() => {});
+		}
 	}
 
 	#applyAutoCheck(on: boolean) {

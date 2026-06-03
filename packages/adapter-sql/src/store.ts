@@ -37,6 +37,10 @@ export const MIGRATIONS: readonly string[] = [
 		updated_at INTEGER NOT NULL,
 		PRIMARY KEY (user_id, kind)
 	)`,
+	`CREATE TABLE IF NOT EXISTS settings (
+		user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+		json TEXT NOT NULL
+	)`,
 	`CREATE TABLE IF NOT EXISTS sessions (
 		id TEXT PRIMARY KEY,
 		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -206,7 +210,23 @@ export class SqlAccountStore implements AccountStore {
 		await this.db.run('DELETE FROM push_subscriptions WHERE endpoint = ?', [endpoint]);
 	}
 
+	async getSettings(userId: string): Promise<Record<string, unknown>> {
+		const r = await this.db.first<{ json: string }>('SELECT json FROM settings WHERE user_id = ?', [userId]);
+		if (!r) return {};
+		try {
+			return JSON.parse(r.json) as Record<string, unknown>;
+		} catch {
+			return {};
+		}
+	}
 
+	async putSettings(userId: string, settings: Record<string, unknown>): Promise<void> {
+		await this.db.run(
+			`INSERT INTO settings (user_id, json) VALUES (?, ?)
+			 ON CONFLICT (user_id) DO UPDATE SET json = excluded.json`,
+			[userId, JSON.stringify(settings)]
+		);
+	}
 
 	async createSession(s: SessionRecord): Promise<void> {
 		await this.db.run('INSERT INTO sessions (id, user_id, expires_at, revoked) VALUES (?, ?, ?, 0)', [
@@ -240,6 +260,7 @@ export class SqlAccountStore implements AccountStore {
 		await this.db.batch([
 			{ sql: 'DELETE FROM blobs WHERE user_id = ?', params: [userId] },
 			{ sql: 'DELETE FROM push_subscriptions WHERE user_id = ?', params: [userId] },
+			{ sql: 'DELETE FROM settings WHERE user_id = ?', params: [userId] },
 			{ sql: 'DELETE FROM sessions WHERE user_id = ?', params: [userId] },
 			{ sql: 'DELETE FROM user_keys WHERE user_id = ?', params: [userId] },
 			{ sql: 'DELETE FROM audit_log WHERE user_id = ?', params: [userId] },
