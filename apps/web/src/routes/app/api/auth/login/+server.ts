@@ -10,5 +10,9 @@ export const POST = api(async (event) => {
 
 	const issued = await event.locals.services.accounts.login({ username, password: str(b.password) });
 	setSessionCookie(event, issued.cookie, issued.maxAge);
+	record(event, async (a) => {
+		await a.count('signin', 'account');
+		await a.seen('student', issued.user.skywardHash);
+	});
 	return json({ user: publicUser(issued.user) });
 });

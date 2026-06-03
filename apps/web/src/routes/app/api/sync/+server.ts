@@ -9,7 +9,7 @@ import {
 	type Snapshot,
 	type SkywardErrorKind
 } from '@skylight/core';
-import { HttpFail, api, clientIp, enforce, readJson, requireSession, str } from '$lib/server/api';
+import { HttpFail, api, clientIp, enforce, readJson, record, requireSession, str } from '$lib/server/api';
 
 // guest mode: password only lives for this one request, never stored
 const MESSAGES: Record<SkywardErrorKind, string> = {
@@ -37,6 +37,10 @@ export const POST = api(async (event) => {
 		run = async (send) => {
 			const r = await syncIntoVault(vault, (p) => send({ type: 'progress', ...p }), DEFAULT_DISTRICT, budget);
 			send({ type: 'done', snapshot: r.snapshot, changes: r.changes });
+			record(event, async (a) => {
+				await a.count('sync', 'account');
+				await a.seen('student', ctx.user.skywardHash);
+			});
 		};
 	} else {
 		const username = str(b.username).trim();
@@ -55,6 +59,10 @@ export const POST = api(async (event) => {
 				{ previous, ...budget }
 			);
 			send({ type: 'done', snapshot, changes: null });
+			record(event, async (a) => {
+				await a.count('sync', 'guest');
+				await a.seen('student', await accounts.studentKey(username));
+			});
 		};
 	}
 

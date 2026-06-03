@@ -2,14 +2,15 @@ import { env } from '$env/dynamic/private';
 import { dev } from '$app/environment';
 import { D1Driver, KvRateLimiter, type D1DatabaseLike, type KVNamespaceLike } from '@skylight/adapter-cloudflare';
 import { MemoryRateLimiter, NodeSqliteDriver } from '@skylight/adapter-node';
-import { SqlAccountStore } from '@skylight/adapter-sql';
-import { AccountService, generateVapidKeys, type VapidConfig } from '@skylight/core';
+import { SqlAccountStore, SqlAnalyticsStore } from '@skylight/adapter-sql';
+import { AccountService, Analytics, generateVapidKeys, type VapidConfig } from '@skylight/core';
 import type { RateLimiter, SqlDriver } from '@skylight/ports';
 import type * as NodeFs from 'node:fs';
 
 // only file that knows which platform is underneath; new host = new branch here + adapter package
 export interface Services {
 	accounts: AccountService;
+	analytics: Analytics;
 	limiter: RateLimiter;
 	cronSecret: string | null;
 	subrequestBudget: number | undefined; // unset = core default (46), bump SUBREQUEST_BUDGET on a bigger plan
@@ -74,7 +75,9 @@ async function build(pe: PlatformEnv): Promise<Services> {
 
 	if (!sessionSecret) throw new Error('SESSION_SECRET is not set.');
 	const store = new SqlAccountStore(db);
+	const analyticsStore = new SqlAnalyticsStore(db);
 	await store.migrate();
+	await analyticsStore.migrate();
 
 	return {
 		accounts: new AccountService(store, {
@@ -83,6 +86,7 @@ async function build(pe: PlatformEnv): Promise<Services> {
 			vapid,
 			...(secret('IDENTITY_SECRET') ? { identitySecret: secret('IDENTITY_SECRET')! } : {})
 		}),
+		analytics: new Analytics(analyticsStore),
 		limiter,
 		cronSecret: secret('CRON_SECRET') ?? null,
 		subrequestBudget: budgetFrom(secret('SUBREQUEST_BUDGET')),

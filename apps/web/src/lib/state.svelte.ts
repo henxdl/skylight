@@ -1,5 +1,6 @@
 import { diffSnapshots, type ChangeSet, type Snapshot, type SnapshotAssignment, type SyncProgress, type WhatIf } from '@skylight/core';
 import { latestPeriod, selectablePeriods, type CourseWhatIf } from './derive';
+import { trackFeature } from './analytics';
 import { showDesktop } from './notify';
 import { describeProgress, progressFraction, runSync, type Credentials } from './sync';
 
@@ -388,6 +389,7 @@ class AppState {
 		// UI already disables no-count inputs; guard here too so an edit can't sneak onto one
 		const orig = this.snapshot?.courses.find((c) => c.id === courseId)?.periods[period]?.assignments.find((a) => a.id === id);
 		if (orig?.noCount) return;
+		trackFeature('whatif');
 		const wi = this.#wi(courseId, period);
 		wi.edits = { ...wi.edits, [id]: { ...wi.edits[id], [field]: val } };
 	}
@@ -400,11 +402,13 @@ class AppState {
 	}
 
 	toggleDelete(courseId: string, period: string, id: string) {
+		trackFeature('whatif');
 		const wi = this.#wi(courseId, period);
 		wi.deleted = wi.deleted.includes(id) ? wi.deleted.filter((d) => d !== id) : [...wi.deleted, id];
 	}
 
 	addHypothetical(courseId: string, period: string, item: Omit<SnapshotAssignment, 'id'>) {
+		trackFeature('whatif');
 		const wi = this.#wi(courseId, period);
 		wi.added = [...wi.added, { ...item, id: `wi-${crypto.randomUUID()}` }];
 	}

@@ -1,3 +1,4 @@
+import { trackFeature } from './analytics';
 
 export type Theme = 'light' | 'dark';
 
@@ -13,10 +14,13 @@ export function readTheme(): Theme {
 }
 
 export function applyTheme(theme: Theme): void {
+	trackFeature('theme');
 	const root = document.documentElement;
-	root.dataset.theme = theme;
+	if (theme === 'light') root.dataset.theme = 'light';
+	else delete root.dataset.theme;
 	document.querySelector('meta[name="theme-color"]')?.setAttribute('content', BAR[theme]);
 	try {
-		localStorage.setItem(KEY, theme);
+		if (theme === 'light') localStorage.setItem(KEY, 'light');
+		else localStorage.removeItem(KEY);
 	} catch {}
 }

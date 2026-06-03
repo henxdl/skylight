@@ -1,6 +1,6 @@
 import { json, type RequestEvent } from '@sveltejs/kit';
 import type { RateLimiter } from '@skylight/ports';
-import { AuthError, type AuthErrorCode, type SessionContext } from '@skylight/core';
+import { AuthError, type AuthErrorCode, type SessionContext, type Analytics } from '@skylight/core';
 
 // handlers throw HttpFail/AuthError, api() turns them into { error } json
 export class HttpFail extends Error {
@@ -44,6 +44,12 @@ export const api =
 		}
 	};
 
+// fire-and-forget, keeps running via waitUntil after the response is sent
+export function record(event: RequestEvent, fn: (a: Analytics) => Promise<unknown>): void {
+	const task = fn(event.locals.services.analytics).catch((e) => console.error('analytics', e instanceof Error ? e.name : typeof e));
+	const ctx = (event.platform as { context?: { waitUntil?(p: Promise<unknown>): void } } | undefined)?.context;
+	if (ctx?.waitUntil) ctx.waitUntil(task);
+}
 
 export function clientIp(event: RequestEvent): string {
 	try {

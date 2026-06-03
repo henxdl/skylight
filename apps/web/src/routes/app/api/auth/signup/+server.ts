@@ -18,5 +18,9 @@ export const POST = api(async (event) => {
 		skyward
 	});
 	setSessionCookie(event, issued.cookie, issued.maxAge);
+	record(event, async (a) => {
+		await a.count('signup');
+		await a.seen('student', issued.user.skywardHash);
+	});
 	return json({ user: publicUser(issued.user) });
 });

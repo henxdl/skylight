@@ -7,6 +7,7 @@
 	import { gradeColor, letter } from '$lib/color';
 	import { courseKey, receiveCourse, sendCourse } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
+	import { trackFeature } from '$lib/analytics';
 	import { coursePeriod, fmtDate, fmtPct, fmtPts, isNineWeeks, periodLabel, periodView, prettyCourse } from '$lib/derive';
 	import { neededScore, round, type SnapshotAssignment } from '@skylight/core';
 
@@ -261,11 +262,11 @@
 				<details class="tool">
 					<summary><h2>What do I need?</h2></summary>
 					<div class="row">
-					<label>Target %<input type="number" min="0" max="200" step="0.1" bind:value={target} /></label>
+						<label>Target %<input type="number" min="0" max="200" step="0.1" bind:value={target} oninput={() => trackFeature('solver')} /></label>
 						<label>On a new
 							<select bind:value={needCat}>{#each categories as c (c)}<option value={c}>{c}</option>{/each}</select>
 						</label>
-					<label>Out of<input type="number" min="1" step="1" bind:value={needPossible} /></label>
+						<label>Out of<input type="number" min="1" step="1" bind:value={needPossible} oninput={() => trackFeature('solver')} /></label>
 					</div>
 					{#if need}
 						<p class="result">

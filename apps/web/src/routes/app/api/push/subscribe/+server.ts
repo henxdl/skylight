@@ -25,5 +25,6 @@ export const POST = api(async (event) => {
 		throw new HttpFail(400, 'That push service is not supported.');
 	}
 	await event.locals.services.accounts.addPush(ctx, { endpoint, p256dh, auth });
+	record(event, (a) => a.count('feature', 'push'));
 	return json({ ok: true });
 });

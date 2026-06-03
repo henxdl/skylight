@@ -99,6 +99,13 @@ export interface RateLimiter {
 	hit(key: string, limit: number, windowSeconds: number): Promise<RateLimitResult>;
 }
 
+export type AnalyticsScope = 'day' | 'month';
+
+export interface AnalyticsStore {
+	migrate(): Promise<void>;
+	increment(day: string, event: string, detail: string, n?: number): Promise<void>;
+	counts(fromDay: string, toDay: string): Promise<Array<{ day: string; event: string; detail: string; n: number }>>;
+}
 
 export interface SqlStatement {
 	sql: string;

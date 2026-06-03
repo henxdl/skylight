@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
@@ -12,9 +12,12 @@
 	import { rotateStatus } from '$lib/messages';
 	import { ms } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
+	import { trackPageview } from '$lib/analytics';
 
 	let { children } = $props();
 
+	// route.id is the pattern (/app/courses/[id]), not the resolved path, so this never leaks which course
+	afterNavigate(({ to }) => trackPageview(to?.route.id));
 
 	const main = [
 		{ href: '/app', label: 'Dashboard', icon: 'home' },

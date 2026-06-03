@@ -7,3 +7,4 @@ export * from './changes/index.js';
 export * from './crypto/index.js';
 export * from './accounts/index.js';
 export * from './push/index.js';
+export * from './analytics/index.js';
