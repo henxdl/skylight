@@ -34,7 +34,7 @@ export const POST = api(async (event) => {
 				visited = true;
 			} else await a.count('feature', i.detail);
 		}
-		if (visited) await a.seen('visitor', ip);
+		if (visited) await a.seen('visitor', `${ip}\u0000${agent}`);
 	});
 	return new Response(null, { status: 204 });
 });

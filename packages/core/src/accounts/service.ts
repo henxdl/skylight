@@ -248,6 +248,10 @@ export class AccountService {
 		return sent;
 	}
 
+	// same hash accounts get linked by, so analytics count a student once whether guest or signed in
+	studentKey(skywardUsername: string): Promise<string> {
+		return this.#skywardHash(skywardUsername);
+	}
 
 	// HMAC of the lowercased username so the db never stores it directly
 	async #skywardHash(username: string): Promise<string> {

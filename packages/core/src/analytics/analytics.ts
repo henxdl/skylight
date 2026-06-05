@@ -1,4 +1,5 @@
 import type { AnalyticsStore } from '@skylight/ports';
+import { toB64Url } from '../crypto/bytes.js';
 
 // unique counts: hmac identity under a random per-period key so same person = same code within a period, then the key and codes get deleted on rollup
 
@@ -27,8 +28,17 @@ export interface AnalyticsReport {
 	live: { day: string; month: string; today: Record<UniqueKind, number>; thisMonth: Record<UniqueKind, number> };
 }
 
+const utf8 = new TextEncoder();
 
+function randomKey(): string {
+	return toB64Url(crypto.getRandomValues(new Uint8Array(32)));
+}
 
+async function codeFor(key: string, kind: UniqueKind, who: string): Promise<string> {
+	const hmac = await crypto.subtle.importKey('raw', utf8.encode(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+	const mac = new Uint8Array(await crypto.subtle.sign('HMAC', hmac, utf8.encode(`${kind}\u0000${who}`)));
+	return toB64Url(mac.slice(0, 16));
+}
 
 export class Analytics {
 	constructor(
@@ -40,6 +50,14 @@ export class Analytics {
 		return this.store.increment(periodsAt(this.now()).day, event, detail);
 	}
 
+	async seen(kind: UniqueKind, who: string): Promise<void> {
+		if (!who) return;
+		const { day, month } = periodsAt(this.now());
+		for (const [scope, period] of [['day', day], ['month', month]] as const) {
+			const key = await this.store.salt(scope, period, randomKey());
+			await this.store.see(scope, period, kind, await codeFor(key, kind, who));
+		}
+	}
 
 
 }

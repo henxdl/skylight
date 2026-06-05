@@ -104,6 +104,9 @@ export type AnalyticsScope = 'day' | 'month';
 export interface AnalyticsStore {
 	migrate(): Promise<void>;
 	increment(day: string, event: string, detail: string, n?: number): Promise<void>;
+	salt(scope: AnalyticsScope, period: string, fresh: string): Promise<string>;
+	see(scope: AnalyticsScope, period: string, kind: string, code: string): Promise<void>;
+	countSeen(scope: AnalyticsScope, period: string): Promise<Array<{ kind: string; n: number }>>;
 	counts(fromDay: string, toDay: string): Promise<Array<{ day: string; event: string; detail: string; n: number }>>;
 }
 

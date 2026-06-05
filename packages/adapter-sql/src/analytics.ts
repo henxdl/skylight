@@ -8,8 +8,20 @@ const MIGRATIONS = [
 		n INTEGER NOT NULL,
 		PRIMARY KEY (day, event, detail)
 	)`,
+	`CREATE TABLE IF NOT EXISTS analytics_salts (
+		period TEXT PRIMARY KEY,
+		salt TEXT NOT NULL
+	)`,
+	`CREATE TABLE IF NOT EXISTS analytics_seen (
+		scope TEXT NOT NULL,
+		period TEXT NOT NULL,
+		kind TEXT NOT NULL,
+		code TEXT NOT NULL,
+		PRIMARY KEY (scope, period, kind, code)
+	)`
 ];
 
+const saltKey = (scope: AnalyticsScope, period: string) => `${scope}:${period}`;
 
 export class SqlAnalyticsStore implements AnalyticsStore {
 	constructor(private readonly db: SqlDriver) {}
@@ -26,8 +38,19 @@ export class SqlAnalyticsStore implements AnalyticsStore {
 		);
 	}
 
+	async salt(scope: AnalyticsScope, period: string, fresh: string): Promise<string> {
+		await this.db.run('INSERT OR IGNORE INTO analytics_salts (period, salt) VALUES (?, ?)', [saltKey(scope, period), fresh]);
+		const row = await this.db.first<{ salt: string }>('SELECT salt FROM analytics_salts WHERE period = ?', [saltKey(scope, period)]);
+		return row?.salt ?? fresh;
+	}
 
+	see(scope: AnalyticsScope, period: string, kind: string, code: string): Promise<void> {
+		return this.db.run('INSERT OR IGNORE INTO analytics_seen (scope, period, kind, code) VALUES (?, ?, ?, ?)', [scope, period, kind, code]);
+	}
 
+	countSeen(scope: AnalyticsScope, period: string): Promise<Array<{ kind: string; n: number }>> {
+		return this.db.all('SELECT kind, COUNT(*) AS n FROM analytics_seen WHERE scope = ? AND period = ? GROUP BY kind', [scope, period]);
+	}
 
 
 
