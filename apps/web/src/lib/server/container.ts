@@ -11,6 +11,7 @@ import type * as NodeFs from 'node:fs';
 export interface Services {
 	accounts: AccountService;
 	analytics: Analytics;
+	isAdmin(username: string): boolean; // set via ADMIN_USERNAMES
 	limiter: RateLimiter;
 	cronSecret: string | null;
 	subrequestBudget: number | undefined; // unset = core default (46), bump SUBREQUEST_BUDGET on a bigger plan
@@ -78,6 +79,12 @@ async function build(pe: PlatformEnv): Promise<Services> {
 	const analyticsStore = new SqlAnalyticsStore(db);
 	await store.migrate();
 	await analyticsStore.migrate();
+	const admins = new Set(
+		(secret('ADMIN_USERNAMES') ?? '')
+			.split(',')
+			.map((u) => u.trim().toLowerCase())
+			.filter(Boolean)
+	);
 
 	return {
 		accounts: new AccountService(store, {
@@ -87,6 +94,7 @@ async function build(pe: PlatformEnv): Promise<Services> {
 			...(secret('IDENTITY_SECRET') ? { identitySecret: secret('IDENTITY_SECRET')! } : {})
 		}),
 		analytics: new Analytics(analyticsStore),
+		isAdmin: (username) => dev || admins.has(username.toLowerCase()), // dev: everyone's an admin, no setup needed
 		limiter,
 		cronSecret: secret('CRON_SECRET') ?? null,
 		subrequestBudget: budgetFrom(secret('SUBREQUEST_BUDGET')),

@@ -1,4 +1,4 @@
-import type { AnalyticsStore } from '@skylight/ports';
+import type { AnalyticsScope, AnalyticsStore } from '@skylight/ports';
 import { toB64Url } from '../crypto/bytes.js';
 
 // unique counts: hmac identity under a random per-period key so same person = same code within a period, then the key and codes get deleted on rollup
@@ -59,5 +59,29 @@ export class Analytics {
 		}
 	}
 
+	async rollup(): Promise<void> {
+		const { day, month } = periodsAt(this.now());
+		for (const { scope, period } of await this.store.openPeriods()) {
+			if (period === (scope === 'day' ? day : month)) continue;
+			await this.store.close(scope, period, scope === 'day' ? period : `${period}-01`);
+		}
+	}
 
+	async report(days = 30): Promise<AnalyticsReport> {
+		await this.rollup();
+		const now = this.now();
+		const { day, month } = periodsAt(now);
+		const from = periodsAt(now - (days - 1) * 86_400_000).day;
+		const live = async (scope: AnalyticsScope, period: string) => {
+			const out: Record<UniqueKind, number> = { student: 0, visitor: 0 };
+			for (const { kind, n } of await this.store.countSeen(scope, period)) if (kind === 'student' || kind === 'visitor') out[kind] = n;
+			return out;
+		};
+		return {
+			from,
+			to: day,
+			rows: await this.store.counts(`${from.slice(0, 7)}-01`, day),
+			live: { day, month, today: await live('day', day), thisMonth: await live('month', month) }
+		};
+	}
 }

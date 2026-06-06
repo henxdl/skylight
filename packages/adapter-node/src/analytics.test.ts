@@ -16,6 +16,8 @@ beforeEach(async () => {
 	a = new Analytics(store, () => now);
 });
 
+const uniques = async (detail: string) =>
+	(await a.report(60)).rows.filter((r) => r.event === 'unique' && r.detail === detail).map((r) => [r.day, r.n]);
 
 describe('periodsAt', () => {
 	it("uses Plano's clock, so late evening still counts as that day", () => {
@@ -25,11 +27,57 @@ describe('periodsAt', () => {
 });
 
 describe('Analytics', () => {
+	it('adds up events per day', async () => {
+		await a.count('pageview', '/');
+		await a.count('pageview', '/');
+		await a.count('signin');
+		const r = await a.report();
+		expect(r.rows).toEqual([
+			{ day: '2026-09-21', event: 'pageview', detail: '/', n: 2 },
+			{ day: '2026-09-21', event: 'signin', detail: '', n: 1 }
+		]);
+	});
 
 
+	it('counts a person once a day and once a month', async () => {
+		await a.seen('student', 'alice');
+		await a.seen('student', 'alice');
+		await a.seen('student', 'bob');
+		await a.seen('visitor', 'alice');
+		expect((await a.report()).live).toMatchObject({ today: { student: 2, visitor: 1 }, thisMonth: { student: 2, visitor: 1 } });
 
+		now = at('2026-09-22T15:00:00Z');
+		await a.seen('student', 'alice');
+		expect((await a.report()).live).toMatchObject({ today: { student: 1 }, thisMonth: { student: 2 } });
+	});
 
+	it('rolls a finished day up to a number, then forgets its codes and its key', async () => {
+		await a.seen('student', 'alice');
+		await a.seen('student', 'bob');
+		now = at('2026-09-22T15:00:00Z');
+		expect(await uniques('student:day')).toEqual([['2026-09-21', 2]]);
 
+		const left = await db.all<{ n: number }>("SELECT COUNT(*) AS n FROM analytics_seen WHERE scope = 'day' AND period = '2026-09-21'");
+		const keys = await db.all<{ period: string }>('SELECT period FROM analytics_salts');
+		expect(left[0]!.n).toBe(0);
+		expect(keys.map((k) => k.period)).toEqual(['month:2026-09']);
+	});
+
+	it('rolls a finished month up under its first day', async () => {
+		await a.seen('student', 'alice');
+		now = at('2026-09-29T15:00:00Z');
+		await a.seen('student', 'bob');
+		now = at('2026-10-02T15:00:00Z');
+		expect(await uniques('student:month')).toEqual([['2026-09-01', 2]]);
+	});
+
+	it('never counts a period twice, however often it is rolled up', async () => {
+		await a.seen('student', 'alice');
+		now = at('2026-09-22T15:00:00Z');
+		await a.report();
+		await a.report();
+		expect(await uniques('student:day')).toEqual([['2026-09-21', 1]]);
+	});
 
 	it('never stores who, and cannot match one person across two days', async () => {
 		await a.seen('student', 'alice-student-key');
@@ -43,4 +91,8 @@ describe('Analytics', () => {
 		expect(everything).not.toContain('alice');
 	});
 
+	it('ignores an empty identity rather than counting it', async () => {
+		await a.seen('student', '');
+		expect((await a.report()).live.today.student).toBe(0);
+	});
 });

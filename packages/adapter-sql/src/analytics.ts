@@ -52,7 +52,22 @@ export class SqlAnalyticsStore implements AnalyticsStore {
 		return this.db.all('SELECT kind, COUNT(*) AS n FROM analytics_seen WHERE scope = ? AND period = ? GROUP BY kind', [scope, period]);
 	}
 
+	openPeriods(): Promise<Array<{ scope: AnalyticsScope; period: string }>> {
+		return this.db.all('SELECT DISTINCT scope, period FROM analytics_seen');
+	}
 
+	close(scope: AnalyticsScope, period: string, day: string): Promise<void> {
+		return this.db.batch([
+			{
+				sql: `INSERT INTO analytics_counts (day, event, detail, n)
+				      SELECT ?, 'unique', kind || ':' || ?, COUNT(*) FROM analytics_seen WHERE scope = ? AND period = ? GROUP BY kind
+				      ON CONFLICT (day, event, detail) DO UPDATE SET n = n + excluded.n`,
+				params: [day, scope, scope, period]
+			},
+			{ sql: 'DELETE FROM analytics_seen WHERE scope = ? AND period = ?', params: [scope, period] },
+			{ sql: 'DELETE FROM analytics_salts WHERE period = ?', params: [saltKey(scope, period)] }
+		]);
+	}
 
 	counts(fromDay: string, toDay: string): Promise<Array<{ day: string; event: string; detail: string; n: number }>> {
 		return this.db.all('SELECT day, event, detail, n FROM analytics_counts WHERE day >= ? AND day <= ? ORDER BY day, event, detail', [fromDay, toDay]);

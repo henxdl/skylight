@@ -1,0 +1,361 @@
+<script lang="ts">
+	import type { AnalyticsReport } from '@skylight/core';
+	import { apiCall, ApiError } from '$lib/state.svelte';
+
+	// access is gated server-side via ADMIN_USERNAMES, not in this component
+	const RANGES = [7, 30, 90] as const;
+	let days = $state<(typeof RANGES)[number]>(30);
+	let report = $state<AnalyticsReport | null>(null);
+	let loading = $state(true);
+	let denied = $state(false);
+	let err = $state('');
+
+	$effect(() => {
+		const want = days;
+		loading = true;
+		apiCall<AnalyticsReport>('GET', `/app/api/admin/analytics?days=${want}`)
+			.then((r) => {
+				if (want === days) report = r;
+				err = '';
+			})
+			.catch((e) => {
+				if (e instanceof ApiError && (e.status === 404 || e.status === 401)) denied = true;
+				else err = e instanceof Error ? e.message : 'Could not load usage.';
+			})
+			.finally(() => (loading = false));
+	});
+
+	type Day = {
+		day: string;
+		students: number;
+		visitors: number;
+		pageviews: number;
+		signups: number;
+		signins: number;
+		opens: number;
+		syncAccount: number;
+		syncGuest: number;
+		syncBackground: number;
+	};
+
+	const table = $derived.by<Day[]>(() => {
+		if (!report) return [];
+		const r = report;
+		const out = new Map<string, Day>();
+		for (let t = Date.parse(`${r.from}T12:00:00Z`); ; t += 86_400_000) {
+			const d = new Date(t).toISOString().slice(0, 10);
+			out.set(d, { day: d, students: 0, visitors: 0, pageviews: 0, signups: 0, signins: 0, opens: 0, syncAccount: 0, syncGuest: 0, syncBackground: 0 });
+			if (d >= r.to) break;
+		}
+		for (const row of r.rows) {
+			const d = out.get(row.day);
+			if (!d) continue;
+			if (row.event === 'pageview') d.pageviews += row.n;
+			else if (row.event === 'signup') d.signups += row.n;
+			else if (row.event === 'signin') d.signins += row.n;
+			else if (row.event === 'open') d.opens += row.n;
+			else if (row.event === 'sync' && row.detail === 'account') d.syncAccount += row.n;
+			else if (row.event === 'sync' && row.detail === 'guest') d.syncGuest += row.n;
+			else if (row.event === 'sync' && row.detail === 'background') d.syncBackground += row.n;
+			else if (row.event === 'unique' && row.detail === 'student:day') d.students = row.n;
+			else if (row.event === 'unique' && row.detail === 'visitor:day') d.visitors = row.n;
+		}
+		// today is still in progress, so its uniques come from the live counter, not the rolled-up rows
+		const today = out.get(r.live.day);
+		if (today) {
+			today.students = r.live.today.student;
+			today.visitors = r.live.today.visitor;
+		}
+		return [...out.values()];
+	});
+
+	const months = $derived.by(() => {
+		if (!report) return [];
+		const m = new Map<string, { month: string; students: number; visitors: number }>();
+		const at = (month: string) => m.get(month) ?? m.set(month, { month, students: 0, visitors: 0 }).get(month)!;
+		for (const row of report.rows) {
+			if (row.event !== 'unique') continue;
+			if (row.detail === 'student:month') at(row.day.slice(0, 7)).students = row.n;
+			if (row.detail === 'visitor:month') at(row.day.slice(0, 7)).visitors = row.n;
+		}
+		const now = at(report.live.month);
+		now.students = report.live.thisMonth.student;
+		now.visitors = report.live.thisMonth.visitor;
+		return [...m.values()].sort((a, b) => b.month.localeCompare(a.month));
+	});
+
+	function totals(event: string) {
+		if (!report) return [];
+		const sum = new Map<string, number>();
+		for (const row of report.rows) if (row.event === event && row.day >= report.from) sum.set(row.detail, (sum.get(row.detail) ?? 0) + row.n);
+		return [...sum].map(([detail, n]) => ({ detail, n })).sort((a, b) => b.n - a.n);
+	}
+	const pages = $derived(totals('pageview'));
+	const features = $derived(totals('feature'));
+	const sum = (k: keyof Omit<Day, 'day'>) => table.reduce((a, d) => a + d[k], 0);
+
+	const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
+	const fig = (n: number) => (n >= 10_000 ? compact.format(n) : n.toLocaleString('en'));
+	const dayLabel = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+	const monthLabel = (m: string) => new Date(`${m}-15T12:00:00Z`).toLocaleDateString('en', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+	const PAGE_NAMES: Record<string, string> = {
+		'/(site)': 'Home',
+		'/(site)/features': 'Features',
+		'/(site)/how-it-works': 'How it works',
+		'/(site)/security': 'Security',
+		'/(site)/privacy': 'Privacy',
+		'/(site)/terms': 'Terms',
+		'/(site)/faq': 'FAQ',
+		'/(site)/about': 'About',
+		'/app': 'Dashboard',
+		'/app/courses/[id]': 'A class',
+		'/app/activity': 'Activity',
+		'/app/gpa': 'GPA',
+		'/app/attendance': 'Attendance',
+		'/app/schedule': 'Schedule',
+		'/app/settings': 'Settings',
+		'/app/login': 'Sign in',
+		'/app/signup': 'Sign up',
+		'/app/guest': 'Guest sign-in',
+		'/app/reset': 'Password reset',
+		'/app/admin': 'This page'
+	};
+	const FEATURE_NAMES: Record<string, string> = {
+		whatif: 'What-if edits',
+		solver: '"What do I need?"',
+		theme: 'Theme switched',
+		'ai-overview': 'AI overview',
+		push: 'Phone alerts turned on'
+	};
+
+	const peak = $derived(Math.max(1, ...table.map((d) => d.students)));
+	let hover = $state<number | null>(null);
+	const shown = $derived(hover == null ? null : table[hover]);
+</script>
+
+<svelte:head>
+	<title>Usage · Skylight</title>
+	<meta name="robots" content="noindex" />
+</svelte:head>
+
+{#if denied}
+	<p class="muted">Not found.</p>
+{:else}
+	<div class="wrap">
+		<header class="head">
+			<div>
+				<h1>Usage</h1>
+				<p class="muted sub">Anonymous counts. Nothing here can be traced to a student.</p>
+			</div>
+			<div class="seg" role="radiogroup" aria-label="Range">
+				{#each RANGES as r (r)}
+					<button class="btn" class:primary={days === r} role="radio" aria-checked={days === r} onclick={() => (days = r)}>{r} days</button>
+				{/each}
+			</div>
+		</header>
+
+		{#if err}<p class="banner err" role="alert">{err}</p>{/if}
+
+		{#if report}
+			<div class="body" class:stale={loading}>
+				<section class="kpis">
+					<div class="card hero">
+						<span class="label">Students this month</span>
+						<strong class="value">{fig(report.live.thisMonth.student)}</strong>
+						<span class="faint note">{monthLabel(report.live.month)}, so far</span>
+					</div>
+					<div class="card tile">
+						<span class="label">Students today</span>
+						<strong class="value">{fig(report.live.today.student)}</strong>
+					</div>
+					<div class="card tile">
+						<span class="label">Visitors today</span>
+						<strong class="value">{fig(report.live.today.visitor)}</strong>
+					</div>
+					<div class="card tile">
+						<span class="label">Visitors this month</span>
+						<strong class="value">{fig(report.live.thisMonth.visitor)}</strong>
+					</div>
+					<div class="card tile">
+						<span class="label">Sign-ups, last {days} days</span>
+						<strong class="value">{fig(sum('signups'))}</strong>
+					</div>
+				</section>
+
+				<section class="card">
+					<div class="row">
+						<h2>Students per day</h2>
+						<span class="faint small">{dayLabel(report.from)} to {dayLabel(report.to)}</span>
+					</div>
+					<div class="chart" role="img" aria-label="Unique students per day. The same numbers are in the table below.">
+						<div class="peakline" aria-hidden="true"><span class="num">{fig(peak)}</span></div>
+						<div class="cols" style:--n={table.length}>
+							{#each table as d, i (d.day)}
+								<button
+									class="slot"
+									class:today={d.day === report.live.day}
+									aria-label="{dayLabel(d.day)}: {d.students} students"
+									onpointerenter={() => (hover = i)}
+									onpointerleave={() => (hover = null)}
+									onfocus={() => (hover = i)}
+									onblur={() => (hover = null)}
+								>
+									<i style:height="{(d.students / peak) * 100}%"></i>
+								</button>
+							{/each}
+						</div>
+						{#if shown}
+							<div class="tip" role="status" style:--x={hover! / Math.max(1, table.length - 1)}>
+								<strong class="num">{shown.students}</strong> students
+								<span class="faint">· {shown.visitors} visitors · {dayLabel(shown.day)}</span>
+							</div>
+						{/if}
+					</div>
+				</section>
+
+				<section class="card">
+					<h2>Day by day</h2>
+					<div class="scroll">
+						<table>
+							<thead>
+								<tr>
+									<th>Day</th>
+									<th class="r">Students</th>
+									<th class="r">Visitors</th>
+									<th class="r">Page views</th>
+									<th class="r">Sign-ups</th>
+									<th class="r">Sign-ins</th>
+									<th class="r">Opens</th>
+									<th class="r">Syncs: account</th>
+									<th class="r">guest</th>
+									<th class="r">background</th>
+								</tr>
+							</thead>
+							<tbody>
+								{#each [...table].reverse() as d (d.day)}
+									<tr>
+										<td>{dayLabel(d.day)}{#if d.day === report.live.day} <span class="faint">(so far)</span>{/if}</td>
+										<td class="r">{d.students}</td>
+										<td class="r">{d.visitors}</td>
+										<td class="r">{d.pageviews}</td>
+										<td class="r">{d.signups}</td>
+										<td class="r">{d.signins}</td>
+										<td class="r">{d.opens}</td>
+										<td class="r">{d.syncAccount}</td>
+										<td class="r">{d.syncGuest}</td>
+										<td class="r">{d.syncBackground}</td>
+									</tr>
+								{/each}
+							</tbody>
+						</table>
+					</div>
+				</section>
+
+				<div class="three">
+					<section class="card">
+						<h2>By month</h2>
+						<table>
+							<thead><tr><th>Month</th><th class="r">Students</th><th class="r">Visitors</th></tr></thead>
+							<tbody>
+								{#each months as m (m.month)}
+									<tr><td>{monthLabel(m.month)}</td><td class="r">{m.students}</td><td class="r">{m.visitors}</td></tr>
+								{/each}
+							</tbody>
+						</table>
+					</section>
+
+					<section class="card">
+						<h2>Pages, last {days} days</h2>
+						{#if pages.length}
+							<table>
+								<thead><tr><th>Page</th><th class="r">Views</th></tr></thead>
+								<tbody>
+									{#each pages as p (p.detail)}
+										<tr><td>{PAGE_NAMES[p.detail] ?? p.detail}</td><td class="r">{p.n}</td></tr>
+									{/each}
+								</tbody>
+							</table>
+						{:else}
+							<p class="muted">No page views yet.</p>
+						{/if}
+					</section>
+
+					<section class="card">
+						<h2>Features, last {days} days</h2>
+						{#if features.length}
+							<table>
+								<thead><tr><th>Feature</th><th class="r">Uses</th></tr></thead>
+								<tbody>
+									{#each features as f (f.detail)}
+										<tr><td>{FEATURE_NAMES[f.detail] ?? f.detail}</td><td class="r">{f.n}</td></tr>
+									{/each}
+								</tbody>
+							</table>
+							<p class="faint small">Counted once per page view, not once per keystroke.</p>
+						{:else}
+							<p class="muted">No feature use yet.</p>
+						{/if}
+					</section>
+				</div>
+
+				<p class="faint small foot">
+					A student is counted once a day and once a month, whether they use an account or guest mode.
+					Visitors are people browsing without signing in, told apart by network and browser, so a whole
+					school on one network can read as a few visitors. Anyone whose browser asks not to be tracked is
+					not counted at all.
+				</p>
+			</div>
+		{:else if loading}
+			<p class="muted">Loading…</p>
+		{/if}
+	</div>
+{/if}
+
+<style>
+	.wrap { display: flex; flex-direction: column; gap: 16px; }
+	.head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+	.sub { margin: 4px 0 0; }
+	.seg { display: flex; gap: 6px; }
+	.banner.err { color: var(--bad); margin: 0; }
+	.body { display: flex; flex-direction: column; gap: 16px; transition: opacity 0.2s ease; }
+	.body.stale { opacity: 0.55; }
+	.row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 12px; }
+	.small { font-size: var(--fs-sm); }
+	h2 { margin-bottom: 10px; }
+	.row h2 { margin: 0; }
+
+	.kpis { display: grid; grid-template-columns: 1.6fr repeat(4, 1fr); gap: 14px; }
+	.kpis .card { display: flex; flex-direction: column; gap: 4px; }
+	.label { font-size: var(--fs-sm); color: var(--text-2); }
+	.value { font-weight: 600; font-variant-numeric: proportional-nums lining-nums; font-size: var(--fs-2xl); line-height: 1.1; letter-spacing: var(--ls-2xl); }
+	.hero .value { font-size: 3rem; letter-spacing: var(--ls-3xl); }
+	.note { font-size: var(--fs-sm); }
+
+	.chart { position: relative; height: 170px; padding-top: 18px; }
+	.peakline { position: absolute; inset: 18px 0 auto 0; border-top: 1px solid var(--border); }
+	.peakline span { position: absolute; right: 0; top: -16px; font-size: var(--fs-xs); color: var(--text-3); }
+	.cols { display: flex; align-items: flex-end; justify-content: center; gap: 2px; height: 100%; border-bottom: 1px solid var(--border); }
+	/* hit area is the full slot height, not just the bar, so short bars stay easy to click */
+	.slot { flex: 1 1 0; max-width: 24px; height: 100%; display: flex; align-items: flex-end; padding: 0; border: 0; background: none; cursor: default; }
+	.slot i { display: block; width: 100%; min-height: 0; background: var(--text-3); border-radius: 4px 4px 0 0; transition: background-color 0.15s ease; }
+	.slot.today i { background: var(--text); }
+	.slot:hover i, .slot:focus-visible i { background: var(--text-2); }
+	.slot.today:hover i, .slot.today:focus-visible i { background: var(--text); }
+	.slot:focus-visible { outline: 2px solid var(--text-3); outline-offset: 2px; }
+	.tip {
+		position: absolute; top: 0; left: calc(var(--x) * 100%); translate: -50% -100%; white-space: nowrap; pointer-events: none;
+		padding: 6px 10px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--border); font-size: var(--fs-sm);
+	}
+
+	.scroll { overflow-x: auto; }
+	.scroll table { min-width: 760px; }
+	.three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; align-items: start; }
+	.foot { margin: 0; max-width: 80ch; }
+
+	@media (max-width: 1100px) {
+		.kpis { grid-template-columns: repeat(2, 1fr); }
+		.kpis .hero { grid-column: 1 / -1; }
+		.three { grid-template-columns: 1fr; }
+	}
+</style>
