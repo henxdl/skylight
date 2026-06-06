@@ -40,6 +40,10 @@ function flush(): void {
 
 function send(type: Item['type'], detail: string): void {
 	if (!allowed()) return;
+	if (!listening && typeof document !== 'undefined') {
+		listening = true;
+		document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && flush());
+	}
 	queue.push({ type, detail });
 	if (queue.length >= MAX_BATCH) flush();
 	else timer ??= setTimeout(flush, WAIT_MS);
