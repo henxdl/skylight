@@ -6,8 +6,13 @@ interface Item {
 	detail: string;
 }
 
+const WAIT_MS = 8000;
+const MAX_BATCH = 20;
 
 let reported = new Set<Feature>();
+const queue: Item[] = [];
+let timer: ReturnType<typeof setTimeout> | undefined;
+let listening = false;
 
 function allowed(): boolean {
 	if (typeof navigator === 'undefined') return false;
@@ -15,18 +20,29 @@ function allowed(): boolean {
 	return nav.globalPrivacyControl !== true && nav.doNotTrack !== '1';
 }
 
-
-function send(type: Item['type'], detail: string): void {
-	if (!allowed()) return;
+function flush(): void {
+	clearTimeout(timer);
+	timer = undefined;
+	if (queue.length === 0) return;
+	const batch = queue.splice(0, MAX_BATCH);
 	try {
 		void fetch('/app/api/event', {
 			method: 'POST',
+			keepalive: true,
 			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ events: [{ type, detail }] })
+			body: JSON.stringify({ events: batch })
 		}).catch(() => {});
 	} catch {
 		/* counting must never get in the way */
 	}
+	if (queue.length > 0) flush();
+}
+
+function send(type: Item['type'], detail: string): void {
+	if (!allowed()) return;
+	queue.push({ type, detail });
+	if (queue.length >= MAX_BATCH) flush();
+	else timer ??= setTimeout(flush, WAIT_MS);
 }
 
 export function trackPageview(routeId: string | null | undefined): void {

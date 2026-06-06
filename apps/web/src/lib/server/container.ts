@@ -13,6 +13,7 @@ export interface Services {
 	analytics: Analytics;
 	isAdmin(username: string): boolean; // set via ADMIN_USERNAMES
 	limiter: RateLimiter;
+	localLimiter: RateLimiter; // isolate-memory only, for high-volume low-stakes limits
 	cronSecret: string | null;
 	subrequestBudget: number | undefined; // unset = core default (46), bump SUBREQUEST_BUDGET on a bigger plan
 	sessionCookie: { name: string; secure: boolean };
@@ -96,6 +97,7 @@ async function build(pe: PlatformEnv): Promise<Services> {
 		analytics: new Analytics(analyticsStore),
 		isAdmin: (username) => dev || admins.has(username.toLowerCase()), // dev: everyone's an admin, no setup needed
 		limiter,
+		localLimiter: new MemoryRateLimiter(),
 		cronSecret: secret('CRON_SECRET') ?? null,
 		subrequestBudget: budgetFrom(secret('SUBREQUEST_BUDGET')),
 		sessionCookie: { name: 'skylight_session', secure: !dev }

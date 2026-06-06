@@ -4,19 +4,27 @@ import { HttpFail, api, clientIp, enforce, readJson, record, str } from '$lib/se
 const FEATURES = new Set(['whatif', 'solver', 'theme']);
 const ROUTE = /^\/[\w\-/()[\].]{0,80}$/;
 const BOT = /bot|crawl|spider|slurp|headless|preview|lighthouse|monitor/i;
+const MAX_BATCH = 20;
 
 interface Item {
 	type: string;
 	detail: string;
 }
 
+// a lone { type, detail } still works, for tabs opened before batching shipped
 async function items(event: Parameters<typeof readJson>[0]): Promise<Item[]> {
-	const body = await readJson<{ type: string; detail: string }>(event);
-	return [{ type: str(body.type, 20), detail: str(body.detail, 100) }];
+	const b = await readJson<{ type: string; detail: string; events: unknown }>(event);
+	const raw = Array.isArray(b.events) ? b.events : [b];
+	if (raw.length === 0 || raw.length > MAX_BATCH) throw new HttpFail(400, 'Unknown event.');
+	return raw.map((e) => {
+		const o = (e && typeof e === 'object' ? e : {}) as Record<string, unknown>;
+		return { type: str(o.type, 20), detail: str(o.detail, 100) };
+	});
 }
 
 export const POST = api(async (event) => {
-	await enforce(event, `event:ip:${clientIp(event)}`, 60, 60);
+	// in-memory limiter, not kv - this fires every batch and kv writes count against a daily quota
+	await enforce(event, `event:ip:${clientIp(event)}`, 60, 60, event.locals.services.localLimiter);
 	const list = await items(event);
 	for (const i of list) {
 		const ok = (i.type === 'pageview' && ROUTE.test(i.detail)) || (i.type === 'feature' && FEATURES.has(i.detail));

@@ -38,6 +38,11 @@ describe('Analytics', () => {
 		]);
 	});
 
+	it('adds a whole batch in one call, the way the client flushes them', async () => {
+		await a.count('pageview', '/app', 4);
+		await a.count('pageview', '/app');
+		expect((await a.report()).rows).toEqual([{ day: '2026-09-21', event: 'pageview', detail: '/app', n: 5 }]);
+	});
 
 	it('counts a person once a day and once a month', async () => {
 		await a.seen('student', 'alice');

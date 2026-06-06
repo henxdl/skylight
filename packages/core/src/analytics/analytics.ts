@@ -46,8 +46,8 @@ export class Analytics {
 		private readonly now: () => number = Date.now
 	) {}
 
-	count(event: string, detail = ''): Promise<void> {
-		return this.store.increment(periodsAt(this.now()).day, event, detail);
+	count(event: string, detail = '', n = 1): Promise<void> {
+		return this.store.increment(periodsAt(this.now()).day, event, detail, n);
 	}
 
 	async seen(kind: UniqueKind, who: string): Promise<void> {
