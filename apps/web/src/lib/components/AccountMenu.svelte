@@ -106,6 +106,9 @@
 				<a class="row" href="/app/signup" onclick={() => close()}>Create an account</a>
 			{/if}
 			<a class="row" href="/app/settings" onclick={() => close()}>Settings</a>
+			{#if app.features.admin}
+				<a class="row" href="/app/admin" onclick={() => close()}>Usage</a>
+			{/if}
 
 			<div class="sep" role="separator"></div>
 

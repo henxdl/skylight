@@ -8,7 +8,8 @@ export const GET = api(async (event) => {
 		user: s ? publicUser(s.user) : null,
 		features: {
 			backgroundSync: accounts.backgroundSyncAvailable,
-			pushPublicKey: accounts.pushPublicKey
+			pushPublicKey: accounts.pushPublicKey,
+			admin: !!s && event.locals.services.isAdmin(s.user.email)
 		},
 		settings: s ? await accounts.getSettings(s) : null
 	});

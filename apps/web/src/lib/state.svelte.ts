@@ -80,7 +80,7 @@ class AppState {
 	ready = $state(false);
 
 	account = $state<Account | null>(null);
-	features = $state<{ backgroundSync: boolean; pushPublicKey: string | null }>({ backgroundSync: false, pushPublicKey: null });
+	features = $state<{ backgroundSync: boolean; pushPublicKey: string | null; admin?: boolean }>({ backgroundSync: false, pushPublicKey: null });
 	pushDevices = $state(0);
 
 	activity = $state<ChangeSet[]>([]);
@@ -155,7 +155,7 @@ class AppState {
 	async refreshMe(): Promise<void> {
 		const me = await apiCall<{
 			user: Account | null;
-			features: { backgroundSync: boolean; pushPublicKey: string | null };
+			features: { backgroundSync: boolean; pushPublicKey: string | null; admin?: boolean };
 			pushDevices: number;
 			settings: Record<string, unknown> | null;
 		}>('GET', '/app/api/auth/me');
