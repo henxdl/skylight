@@ -109,7 +109,7 @@
 
 			{#key page.url.pathname}
 				<div class="page" in:fly={{ y: 16, duration: ms(340), easing: cubicOut }}>
-					{#if app.snapshot || onSettings}
+					{#if app.snapshot || onSettings || onAdmin}
 						{@render children()}
 					{:else if app.signingIn || app.syncing}
 						<DashboardSkeleton />
