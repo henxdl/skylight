@@ -15,7 +15,7 @@ const K = {
 	desktop: 'skylight:desktop'
 } as const;
 
-const AUTO_CHECK_MS = 30 * 60 * 1000;
+const AUTO_CHECK_MS = 15 * 60 * 1000;
 const PULL_MS = 5 * 60 * 1000;
 const MAX_ACTIVITY = 50;
 
