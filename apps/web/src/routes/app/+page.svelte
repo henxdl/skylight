@@ -184,7 +184,7 @@
 			<p class="muted sub">
 				{cols.label} · synced {timeAgo(snap.fetchedAt)} ·
 				{#if app.canRefresh}
-					<span class="faint">automatic</span>
+					<button class="link" onclick={refresh} disabled={app.syncing}>{#if app.syncing}<span class="spinner"></span> refreshing{:else}refresh{/if}</button>
 				{:else}<a class="link" href="/app/guest">refresh</a>{/if}
 			</p>
 			{#if app.syncing}<div class="bar"><Progress value={0.6} label={status} /></div>{/if}
