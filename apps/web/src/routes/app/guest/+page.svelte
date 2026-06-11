@@ -37,6 +37,8 @@
 				app.lastUsername = username;
 				if (stayIn) app.holdCredentials(creds, true);
 			});
+			// the tutorial tour's guest trigger keys off this call, not the button click
+			await app.recordGuestSignIn(username);
 			form.done = true;
 			await shell.playSuccess(submitBtn);
 			await goto('/app');

@@ -43,6 +43,7 @@
 			skyPw = password = confirm = '';
 			const r = await apiCall<{ user: Account }>('POST', '/app/api/auth/signup', body);
 			await app.adoptAccount(r.user);
+			await app.suppressTutorialIfAlreadySeen(skyUser);
 			void app.beginSync();
 			form.done = true;
 			await shell.playSuccess(submitBtn);
