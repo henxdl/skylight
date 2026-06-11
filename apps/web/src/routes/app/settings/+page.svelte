@@ -235,6 +235,7 @@
 					</button>
 				{/each}
 			</div>
+			<button class="btn replay" type="button" onclick={() => app.replayTutorial()}>Replay the tour</button>
 		</section>
 	{/snippet}
 
@@ -644,6 +645,9 @@
 		display: flex;
 		gap: 8px;
 		flex-wrap: wrap;
+	}
+	.replay {
+		margin-top: 14px;
 	}
 	.acts {
 		display: flex;

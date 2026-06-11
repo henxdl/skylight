@@ -12,12 +12,15 @@ const K = {
 	last: 'skylight:last',
 	activity: 'skylight:activity',
 	seen: 'skylight:seen',
-	desktop: 'skylight:desktop'
+	desktop: 'skylight:desktop',
+	tutorial: 'skylight:tutorial'
 } as const;
 
 const AUTO_CHECK_MS = 15 * 60 * 1000;
 const PULL_MS = 5 * 60 * 1000;
 const MAX_ACTIVITY = 50;
+// bump to re-show the tour once more for everyone
+const TUTORIAL_VERSION = 1;
 
 type Store = 'session' | 'local';
 const store = (w: Store) => (w === 'session' ? sessionStorage : localStorage);
@@ -55,6 +58,25 @@ export interface Account {
 	tier: 1 | 2;
 }
 
+interface TutorialLocalState {
+	seen: Record<string, number>; // username hash -> tour version last completed
+}
+
+function readTutorialLocal(): TutorialLocalState {
+	const parsed = read<Partial<TutorialLocalState>>('local', K.tutorial);
+	return { seen: parsed?.seen && typeof parsed.seen === 'object' ? parsed.seen : {} };
+}
+
+function writeTutorialLocal(state: TutorialLocalState): void {
+	write('local', K.tutorial, state);
+}
+
+// not for secrecy, just keeps the raw username out of localStorage
+async function hashUsername(username: string): Promise<string> {
+	const bytes = new TextEncoder().encode(username.trim().toLowerCase());
+	const digest = await crypto.subtle.digest('SHA-256', bytes);
+	return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
 
 export class ApiError extends Error {
 	constructor(message: string, readonly status: number, readonly code: string | undefined) {
@@ -99,10 +121,13 @@ class AppState {
 	loadText = $state('');
 	loadFraction = $state(0);
 
+	// async guest hash lookup means this can't be a plain $derived, see #refreshTutorialOpen
+	tutorialOpen = $state(false);
 
 	#creds: Credentials | null = null;
 	#timer: ReturnType<typeof setInterval> | null = null;
 	#serverSettings: Record<string, unknown> | null = null;
+	#guestUsernameHash: string | null = null;
 
 	get unseen(): ChangeSet[] {
 		return this.activity.filter((c) => c.at > this.seenAt);
@@ -149,6 +174,7 @@ class AppState {
 				this.period = latestPeriod(s);
 			}
 		}
+		await this.#refreshTutorialOpen();
 		this.ready = true;
 	}
 
@@ -338,6 +364,52 @@ class AppState {
 		this.toast = null;
 	}
 
+	async #refreshTutorialOpen(): Promise<void> {
+		if (this.serverMode) {
+			const seenVersion = typeof this.#serverSettings?.tutorialVersion === 'number' ? this.#serverSettings.tutorialVersion : 0;
+			this.tutorialOpen = seenVersion < TUTORIAL_VERSION;
+			return;
+		}
+		if (!this.#guestUsernameHash) {
+			this.tutorialOpen = false;
+			return;
+		}
+		const seenVersion = readTutorialLocal().seen[this.#guestUsernameHash] ?? 0;
+		this.tutorialOpen = seenVersion < TUTORIAL_VERSION;
+	}
+
+	async recordGuestSignIn(username: string): Promise<void> {
+		this.#guestUsernameHash = await hashUsername(username);
+		await this.#refreshTutorialOpen();
+	}
+
+	async markTutorialSeen(): Promise<void> {
+		this.tutorialOpen = false;
+		if (this.serverMode) {
+			this.#serverSettings = { ...(this.#serverSettings ?? {}), tutorialVersion: TUTORIAL_VERSION };
+			await apiCall('POST', '/app/api/account/settings', { tutorialVersion: TUTORIAL_VERSION }).catch(() => {});
+			return;
+		}
+		if (!this.#guestUsernameHash) return;
+		const local = readTutorialLocal();
+		local.seen[this.#guestUsernameHash] = TUTORIAL_VERSION;
+		writeTutorialLocal(local);
+	}
+
+	// matched by username, not "this browser saw a tour", so a sibling's new account still gets one
+	async suppressTutorialIfAlreadySeen(skywardUsername: string): Promise<void> {
+		if (!this.serverMode) return;
+		const hash = await hashUsername(skywardUsername);
+		const seenVersion = readTutorialLocal().seen[hash] ?? 0;
+		if (seenVersion < TUTORIAL_VERSION) return;
+		this.#serverSettings = { ...(this.#serverSettings ?? {}), tutorialVersion: TUTORIAL_VERSION };
+		this.tutorialOpen = false;
+		await apiCall('POST', '/app/api/account/settings', { tutorialVersion: TUTORIAL_VERSION }).catch(() => {});
+	}
+
+	replayTutorial(): void {
+		this.tutorialOpen = true;
+	}
 
 	async adoptAccount(account: Account) {
 		this.account = account;
@@ -345,6 +417,7 @@ class AppState {
 		this.activity = [];
 		drop('session', K.snap);
 		await this.refreshMe().catch(() => {});
+		await this.#refreshTutorialOpen();
 		if (this.serverMode) {
 			this.#applyAutoCheck(this.#serverSettings?.autoCheck === true);
 			await this.pull(false);

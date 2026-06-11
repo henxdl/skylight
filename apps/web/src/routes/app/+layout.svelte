@@ -9,6 +9,7 @@
 	import ClassDetailSheet from '$lib/components/ClassDetailSheet.svelte';
 	import DashboardSkeleton from '$lib/components/DashboardSkeleton.svelte';
 	import Icon from '$lib/components/Icon.svelte';
+	import TutorialOverlay from '$lib/components/TutorialOverlay.svelte';
 	import { rotateStatus } from '$lib/messages';
 	import { ms } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
@@ -128,6 +129,7 @@
 		<ClassDetailSheet />
 	</div>
 
+	<TutorialOverlay />
 {/if}
 
 <style>
