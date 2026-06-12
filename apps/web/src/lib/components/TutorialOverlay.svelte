@@ -97,7 +97,18 @@
 	const progress = $derived(Math.round(((index + 1) / steps.length) * 100));
 
 	function measure() {
-		rect = null;
+		if (!step?.anchor) {
+			rect = null;
+			return;
+		}
+		const el = document.querySelector(step.anchor);
+		if (!el) {
+			rect = null;
+			return;
+		}
+		const r = el.getBoundingClientRect();
+		const pad = 8;
+		rect = { top: r.top - pad, left: r.left - pad, width: r.width + pad * 2, height: r.height + pad * 2 };
 	}
 
 	async function goToStep(i: number) {
