@@ -47,13 +47,13 @@
 			},
 			{
 				title: 'Your grades at a glance',
-				anchor: '.summary-old',
+				anchor: '.card.stats',
 				path: '/app',
 				body: "This week's average and what got graded recently. Any new or changed grade also shows up on Activity first."
 			},
 			{
 				title: 'Every class',
-				anchor: '.grades-table',
+				anchor: '.card.grades',
 				path: '/app',
 				body: "Tap any class to see the assignment breakdown, or try a 'what-if' score. Nothing here touches Skyward."
 			},
