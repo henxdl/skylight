@@ -112,8 +112,19 @@
 	}
 
 	async function goToStep(i: number) {
+		const target = steps[i];
+		if (!target) return;
 		index = i;
+		if (target.path && target.path !== page.url.pathname) {
+			navigating = true;
+			try {
+				await goto(target.path);
+			} finally {
+				navigating = false;
+			}
+		}
 		await tick();
+		// give the new page's entrance transition a frame to lay out before measuring
 		requestAnimationFrame(() => requestAnimationFrame(measure));
 	}
 
