@@ -4,7 +4,12 @@ import { HttpFail, api, clientIp, enforce, readJson, record, str } from '$lib/se
 const MODEL = '@cf/meta/llama-3.1-8b-instruct-fp8';
 
 const SYSTEM =
-	"You write one line for a high school student's grade dashboard from the data below. Keep it short.";
+	"You write one line for a high school student's grade dashboard, from the facts given and nothing else. " +
+	"Rules: ONE short sentence, under 25 words. Every number and every class or test name you write must appear in " +
+	"the facts; never invent, estimate or add any. Say how the overall grade is doing (use its letter), and mention " +
+	"the single lowest class with its grade if it is notably lower than the rest, or a recent change if there is " +
+	"one. Style examples: \"Overall grade remains an A, with Humanities lowest at an 88.\" or \"Overall grade is a B " +
+	"after a 72 on the Unit 3 Quiz in Chemistry.\" No greeting, no emojis, no advice or predictions.";
 
 export const POST = api(async (event) => {
 	const { ai } = event.locals.services;
@@ -12,7 +17,7 @@ export const POST = api(async (event) => {
 	await enforce(event, `ai:${event.getClientAddress()}`, 12, 3600);
 
 	const b = await readJson<{ digest: string }>(event);
-	const digest = str(b.digest, 20_000).trim();
+	const digest = str(b.digest, 3500).trim();
 	if (!digest) throw new HttpFail(400, 'Nothing to summarize.');
 
 	const out = (await ai.run(MODEL, {
