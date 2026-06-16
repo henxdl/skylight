@@ -1,3 +1,4 @@
+import { letter } from './color';
 import {
 	PLANO_PERIOD_RULES,
 	examInputs,
@@ -131,3 +132,9 @@ export function timeAgo(iso: string, now = Date.now()): string {
 	return d < 7 ? `${d}d ago` : new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
+// digest sent to the ai overview: grades only, no name/photo/login
+export function buildDigest(label: string, rows: Array<{ name: string; sem: number | null }>, lines: string[], overall: number | null = null): string {
+	const grades = rows.filter((r) => r.sem != null).map((r) => `${prettyCourse(r.name)}: ${r.sem!.toFixed(1)}`);
+	return [overall != null ? `Overall average: ${overall.toFixed(1)} (${letter(overall)})` : '', `${label} grades by course:`, ...grades, '', 'Recent changes (newest first):', ...(lines.length ? lines : ['none'])].join('
+');
+}

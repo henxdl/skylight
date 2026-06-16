@@ -17,4 +17,6 @@
 			"id": "4ae4750fbb4745f392d3fe0f387c6ed4"
 		}
 	],
+	// optional AI overview, opt-in per click, remove to turn off
+	"ai": { "binding": "AI" }
 }

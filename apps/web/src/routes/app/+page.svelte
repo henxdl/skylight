@@ -10,6 +10,7 @@
 		type ChangeSet
 	} from '@skylight/core';
 	import { goto } from '$app/navigation';
+	import AiOverview from '$lib/components/AiOverview.svelte';
 	import Avatar from '$lib/components/Avatar.svelte';
 	import { openCourseSheet } from '$lib/components/ClassDetailSheet.svelte';
 	import CountUp from '$lib/components/CountUp.svelte';
@@ -21,6 +22,7 @@
 	import { app } from '$lib/state.svelte';
 	import {
 		SEMESTER_COLUMNS,
+		buildDigest,
 		courseGrade,
 		coursePeriod,
 		currentSemester,
@@ -147,6 +149,9 @@
 		)
 	);
 
+	const digest = $derived(
+		buildDigest(cols.label, rows.map((r) => ({ name: r.c.name, sem: r.sem })), news.slice(0, 5).map((n) => `${n.title}: ${n.line}`), cumulative)
+	);
 
 	const filling = false;
 
@@ -240,6 +245,7 @@
 				<div>{#if filling}<i class="skeleton minisk"></i>{:else}<b class="num"><CountUp value={week.length} decimals={0} /></b>{/if}<span>Graded</span></div>
 				<div><b class="num"><CountUp value={daysLeft} decimals={0} fallback="–" /></b><span>Days left</span></div>
 			</div>
+			<div class="summary-ai"><AiOverview {digest} /></div>
 		</div>
 
 		<div class="card news lift">

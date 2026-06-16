@@ -9,6 +9,7 @@ export const GET = api(async (event) => {
 		features: {
 			backgroundSync: accounts.backgroundSyncAvailable,
 			pushPublicKey: accounts.pushPublicKey,
+			ai: !!event.locals.services.ai,
 			admin: !!s && event.locals.services.isAdmin(s.user.email)
 		},
 		settings: s ? await accounts.getSettings(s) : null

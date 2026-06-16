@@ -8,6 +8,10 @@ import type { RateLimiter, SqlDriver } from '@skylight/ports';
 import type * as NodeFs from 'node:fs';
 
 // only file that knows which platform is underneath; new host = new branch here + adapter package
+export interface AiLike {
+	run(model: string, input: unknown): Promise<{ response?: string }>;
+}
+
 export interface Services {
 	accounts: AccountService;
 	analytics: Analytics;
@@ -16,12 +20,14 @@ export interface Services {
 	localLimiter: RateLimiter; // isolate-memory only, for high-volume low-stakes limits
 	cronSecret: string | null;
 	subrequestBudget: number | undefined; // unset = core default (46), bump SUBREQUEST_BUDGET on a bigger plan
+	ai: AiLike | undefined;
 	sessionCookie: { name: string; secure: boolean };
 }
 
 interface PlatformEnv {
 	DB?: D1DatabaseLike;
 	RATE_LIMIT?: KVNamespaceLike;
+	AI?: AiLike;
 	[key: string]: unknown;
 }
 
@@ -100,6 +106,7 @@ async function build(pe: PlatformEnv): Promise<Services> {
 		localLimiter: new MemoryRateLimiter(),
 		cronSecret: secret('CRON_SECRET') ?? null,
 		subrequestBudget: budgetFrom(secret('SUBREQUEST_BUDGET')),
+		ai: dev && !secret('SKYLIGHT_DEV_AI') ? undefined : pe.AI, // dev would hit cloudflare's real service and could bill
 		sessionCookie: { name: 'skylight_session', secure: !dev }
 	};
 }
