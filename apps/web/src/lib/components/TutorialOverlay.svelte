@@ -67,6 +67,7 @@
 				title: guestMode || !canPush ? 'Notifications' : 'Background alerts',
 				anchor: '#notifications',
 				path: '/app/settings',
+				notify: true,
 				body:
 					guestMode || !canPush
 						? "Want a heads-up when something posts? Skylight can show a notification while this tab is open in the background."
@@ -200,6 +201,17 @@
 		<h2>{step.title}</h2>
 		<p>{step.body}</p>
 
+		{#if step.notify}
+			<div class="notify-row">
+				{#if guestMode || !canPush}
+					<Toggle label="Enable notifications" checked={app.desktopAlerts} busy={notifyBusy} onchange={enableNotifications} />
+				{:else if isIos && !installedHome}
+					<p class="faint small">Add Skylight to your Home Screen first. Open Settings any time to finish this.</p>
+				{:else}
+					<Toggle label="Enable background alerts" checked={app.pushDevices > 0} busy={notifyBusy} onchange={enableNotifications} />
+				{/if}
+			</div>
+		{/if}
 
 		<div class="actions">
 			{#if index > 0}<button class="btn" onclick={back} disabled={navigating}>Back</button>{/if}
