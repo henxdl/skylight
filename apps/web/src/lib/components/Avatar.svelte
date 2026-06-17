@@ -5,6 +5,19 @@
 </script>
 
 <span class="avatar" style:width="{size}px" style:height="{size}px" style:font-size="{Math.round(size * 0.42)}px" title={name}>
+	{#if photo}
+		<!-- width/height reserve the box before decode so the browser scales once, not twice -->
+		<img
+			src={photo}
+			alt={name ? `${name}'s photo` : 'Profile photo'}
+			width={size}
+			height={size}
+			decoding="async"
+			draggable="false"
+			class:loaded
+			onload={() => (loaded = true)}
+		/>
+	{/if}
 	{#if !photo || !loaded}<b aria-hidden="true">{initial}</b>{/if}
 </span>
 

@@ -67,3 +67,22 @@ export async function fetchAcademicHistory(
 	const page = await loadScreen(http, district, '/Grading/StudentSection/AcademicHistoryStudentAccess');
 	return parseAcademicHistory(page.html);
 }
+
+export async function fetchProfilePhoto(http: HttpClient, district: DistrictConfig, photoPath: string): Promise<string | null> {
+	return readImage(http, district, photoPath.replace(/&amp;/g, '&'), Infinity).catch(() => null);
+}
+
+async function readImage(http: HttpClient, district: DistrictConfig, path: string, maxBytes: number): Promise<string | null> {
+	http.beginOperation();
+	const res = await http.request(new URL(path, appUrl(district, '/')), {
+		step: 'profile:photo',
+		xhr: true,
+		binary: true
+	});
+	const type = res.headers.get('content-type') ?? '';
+	if (res.status !== 200 || !res.bytes?.length || !/^image\/(png|jpeg|gif|webp)/.test(type)) return null;
+	if (res.bytes.length > maxBytes) return null;
+	let bin = '';
+	for (const b of res.bytes) bin += String.fromCharCode(b);
+	return `data:${type.split(';')[0]};base64,${btoa(bin)}`;
+}

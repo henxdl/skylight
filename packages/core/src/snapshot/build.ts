@@ -1,10 +1,11 @@
 import { ClassLinkAdfsProvider } from '../skyward/auth/classlink-adfs.js';
 import { fetchBrowse, findBrowseKeys, loadScreen } from '../skyward/browse.js';
 import type { DistrictConfig } from '../skyward/districts/types.js';
-import { fetchAcademicHistory, fetchAttendance, fetchSchedule } from '../skyward/student-data.js';
+import { fetchAcademicHistory, fetchAttendance, fetchProfilePhoto, fetchSchedule } from '../skyward/student-data.js';
 import { fetchGradeBucket } from '../skyward/grade-bucket-detail.js';
 import type { HttpClient } from '../skyward/http/client.js';
 import { pruneEnded } from '../skyward/parse/schedule.js';
+import { parseProfile } from '../skyward/parse/profile.js';
 import { parseStudentGrades } from '../skyward/parse/student-grades.js';
 import type { SkywardCredentials } from '../skyward/session.js';
 import { bucketToEngine } from '../grades/adapter.js';
@@ -78,6 +79,11 @@ export async function buildSnapshot(
 	const key = findBrowseKeys(page.html).find((k) => k.startsWith('StudentGrades-'));
 	if (!key) throw new Error('Gradebook grid not found on the Skyward page.');
 	const tbl = parseStudentGrades(await fetchBrowse(http, district, page, key));
+
+	const info = parseProfile(page.html);
+	let photo = previous?.profile?.photo ?? null;
+	if (info?.photoPath && !photo) photo = await fetchProfilePhoto(http, district, info.photoPath).catch(() => null);
+	const profile: SnapshotProfile | undefined = info ? { firstName: info.firstName, lastName: info.lastName, photo } : previous?.profile;
 
 	// best effort: whatever misses the budget keeps its previous value instead of going blank
 	const extra = async <T>(stage: SyncProgress['stage'], needed: number, fetcher: () => Promise<T>, fallback: T | null) => {

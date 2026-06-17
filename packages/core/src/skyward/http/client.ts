@@ -58,6 +58,7 @@ export interface RequestOptions {
 	origin?: string;
 	// suppresses Upgrade-Insecure-Requests, which real browsers only send for top-level navigations
 	xhr?: boolean;
+	binary?: boolean;
 }
 
 export class HttpClient {
@@ -154,7 +155,14 @@ export class HttpClient {
 
 		let bytes: Uint8Array | undefined;
 		let text = '';
-		text = await readCappedText(res, options.step);
+		if (options.binary) {
+			bytes = new Uint8Array(await res.arrayBuffer());
+			if (bytes.length > 256 * 1024) {
+				throw new SkywardError('protocol', `Binary response at step "${options.step}" is too large.`, { step: options.step });
+			}
+		} else {
+			text = await readCappedText(res, options.step);
+		}
 		const locHdr = res.headers.get('location');
 		const location = locHdr ? new URL(locHdr, target).toString() : undefined;
 
