@@ -1,4 +1,5 @@
 import { json } from '@sveltejs/kit';
+import { numbersAreGrounded } from '@skylight/core';
 import { HttpFail, api, clientIp, enforce, readJson, record, str } from '$lib/server/api';
 
 const MODEL = '@cf/meta/llama-3.1-8b-instruct-fp8';
@@ -20,16 +21,26 @@ export const POST = api(async (event) => {
 	const digest = str(b.digest, 3500).trim();
 	if (!digest) throw new HttpFail(400, 'Nothing to summarize.');
 
-	const out = (await ai.run(MODEL, {
-		messages: [
-			{ role: 'system', content: SYSTEM },
-			{ role: 'user', content: digest }
-		],
-		max_tokens: 80,
-		temperature: 0.1 // fact summary, not creative writing
-	})) as { response?: string };
+	let out: { response?: string };
+	try {
+		out = await ai.run(MODEL, {
+			messages: [
+				{ role: 'system', content: SYSTEM },
+				{ role: 'user', content: digest }
+			],
+			max_tokens: 80,
+			temperature: 0.1 // fact summary, not creative writing
+		});
+	} catch (e) {
+		// the provider's own error never echoes the request back, safe to log
+		console.error('ai failed', (e instanceof Error ? e.message : String(e)).slice(0, 200));
+		throw new HttpFail(502, 'The AI service is unavailable right now. Try again later.');
+	}
 	const text = (out.response ?? '').trim().slice(0, 300);
 	if (!text) throw new HttpFail(502, 'The model returned nothing. Try again.');
+	if (!numbersAreGrounded(text, digest)) {
+		throw new HttpFail(502, 'The summary didn\x27t match your data, so it was discarded. Try again.');
+	}
 	record(event, (a) => a.count('feature', 'ai-overview'));
 	return json({ text });
 });
