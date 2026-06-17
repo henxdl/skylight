@@ -6,11 +6,32 @@
 
 	let text = $state('');
 	let busy = $state(false);
+	const cache = new Map<string, string>();
+	const KEY = 'skylight:overview';
+	const remembered = (): { digest: string; text: string } | null => {
+		try {
+			return JSON.parse(sessionStorage.getItem(KEY) ?? 'null');
+		} catch {
+			return null;
+		}
+	};
 
 	async function generate(d: string) {
+		const mem = remembered();
+		const hit = cache.get(d) ?? (mem?.digest === d ? mem.text : null);
+		if (hit) {
+			text = hit;
+			return;
+		}
 		busy = true;
 		try {
 			const r = await apiCall<{ text: string }>('POST', '/app/api/overview', { digest: d });
+			cache.set(d, r.text);
+			try {
+				sessionStorage.setItem(KEY, JSON.stringify({ digest: d, text: r.text }));
+			} catch {
+				// safari private mode throws on sessionStorage writes
+			}
 			if (d === digest) text = r.text;
 		} catch {
 			// best-effort, just show nothing if the model call fails
