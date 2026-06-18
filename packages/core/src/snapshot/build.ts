@@ -80,10 +80,21 @@ export async function buildSnapshot(
 	if (!key) throw new Error('Gradebook grid not found on the Skyward page.');
 	const tbl = parseStudentGrades(await fetchBrowse(http, district, page, key));
 
+	// name is free (it's in every page header), photo is at most 2 requests, refreshed daily at most
 	const info = parseProfile(page.html);
 	let photo = previous?.profile?.photo ?? null;
-	if (info?.photoPath && !photo) photo = await fetchProfilePhoto(http, district, info.photoPath).catch(() => null);
-	const profile: SnapshotProfile | undefined = info ? { firstName: info.firstName, lastName: info.lastName, photo } : previous?.profile;
+	let photoRev = previous?.profile?.photoRev;
+	if (info?.photoPath && photoNeedsFetch(previous?.profile, canReuse) && room(2)) {
+		const fresh = await fetchProfilePhoto(http, district, info.photoPath).catch(() => null);
+		// only stamp the rev on success, so a failed fetch gets retried next time
+		if (fresh) {
+			photo = fresh;
+			photoRev = PHOTO_REV;
+		}
+	}
+	const profile: SnapshotProfile | undefined = info
+		? { firstName: info.firstName, lastName: info.lastName, photo, ...(photoRev != null ? { photoRev } : {}) }
+		: previous?.profile;
 
 	// best effort: whatever misses the budget keeps its previous value instead of going blank
 	const extra = async <T>(stage: SyncProgress['stage'], needed: number, fetcher: () => Promise<T>, fallback: T | null) => {

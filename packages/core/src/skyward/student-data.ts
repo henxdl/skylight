@@ -68,8 +68,22 @@ export async function fetchAcademicHistory(
 	return parseAcademicHistory(page.html);
 }
 
+// header photo's media id also answers DownloadLargeThumbnail (skyward's own avatar box uses it)
+const SMALL_VARIANT = '/DownloadSmallThumbnail/';
+const LARGE_VARIANT = '/DownloadLargeThumbnail/';
+
+// photo gets inlined into every snapshot read, so cap it - past this fall back to the small one
+const MAX_PHOTO_BYTES = 96 * 1024;
+
 export async function fetchProfilePhoto(http: HttpClient, district: DistrictConfig, photoPath: string): Promise<string | null> {
-	return readImage(http, district, photoPath.replace(/&amp;/g, '&'), Infinity).catch(() => null);
+	const header = photoPath.replace(/&amp;/g, '&');
+	const large = header.includes(SMALL_VARIANT) ? header.replace(SMALL_VARIANT, LARGE_VARIANT) : null;
+	// the large variant can 404 or answer with a sign-in page, so the header's own path is the fallback
+	if (large) {
+		const better = await readImage(http, district, large, MAX_PHOTO_BYTES).catch(() => null);
+		if (better) return better;
+	}
+	return readImage(http, district, header, Infinity).catch(() => null);
 }
 
 async function readImage(http: HttpClient, district: DistrictConfig, path: string, maxBytes: number): Promise<string | null> {
