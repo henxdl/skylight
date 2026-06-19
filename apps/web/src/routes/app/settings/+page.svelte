@@ -35,6 +35,17 @@
 		denied = desktopSupported() && Notification.permission === 'denied';
 	}
 
+	// nextCheckAt only updates when a check runs, so the countdown needs its own tick
+	let now = $state(Date.now());
+	$effect(() => {
+		const t = setInterval(() => (now = Date.now()), 15_000);
+		return () => clearInterval(t);
+	});
+	const nextSyncLabel = $derived.by(() => {
+		if (!app.autoCheck || !app.nextCheckAt) return null;
+		const minutes = Math.max(0, Math.round((Date.parse(app.nextCheckAt) - now) / 60_000));
+		return minutes <= 0 ? 'Next sync any moment.' : `Next sync in ${minutes} minute${minutes === 1 ? '' : 's'}.`;
+	});
 
 	let busy = $state('');
 	let msg = $state<{ kind: 'ok' | 'err'; text: string } | null>(null);
@@ -444,7 +455,9 @@
 							{#if app.serverMode}Uses the Skyward login saved on your account. Saved to your account,
 								so this follows you to any browser.{:else}Your password
 								is held in this tab's memory and cleared when you close it.{/if}
-							{#if app.lastChecked}
+							{#if nextSyncLabel}
+								{nextSyncLabel}
+							{:else if app.lastChecked}
 								Last checked {new Date(app.lastChecked).toLocaleTimeString()}.
 							{/if}
 							{#if app.syncError && !app.serverMode}<b class="errtext">{app.syncError}</b>{/if}

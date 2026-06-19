@@ -116,6 +116,7 @@ class AppState {
 	syncing = $state(false);
 	syncError = $state('');
 	lastChecked = $state('');
+	nextCheckAt = $state(''); // '' when auto-check is off, drives the countdown in Settings
 
 	signingIn = $state(false);
 	loadText = $state('');
@@ -303,9 +304,11 @@ class AppState {
 		this.autoCheck = on && this.canRefresh;
 		if (this.#timer) clearInterval(this.#timer);
 		this.#timer = null;
+		this.nextCheckAt = '';
 		if (!this.autoCheck) return;
 		// server already re-reads skyward in this case, tab just looks at the result
 		const backgroundHandled = this.account?.tier === 2 && this.features.backgroundSync;
+		const intervalMs = backgroundHandled ? PULL_MS : AUTO_CHECK_MS;
 		const runCheck = async () => {
 			if (this.syncing) return;
 			try {
@@ -316,16 +319,12 @@ class AppState {
 				this.syncError = e instanceof Error ? e.message : 'Auto-check failed.';
 				// bad password won't fix itself, stop instead of hammering the school's login
 				if (/username or password/i.test(this.syncError)) this.forgetCredentials();
+			} finally {
+				this.nextCheckAt = new Date(Date.now() + intervalMs).toISOString();
 			}
 		};
 		void runCheck();
-		this.#timer = setInterval(runCheck, backgroundHandled ? PULL_MS : AUTO_CHECK_MS);
-		window.addEventListener('focus', () => {
-			if (this.autoCheck) void runCheck();
-		});
-		document.addEventListener('visibilitychange', () => {
-			if (!document.hidden && this.autoCheck) void runCheck();
-		});
+		this.#timer = setInterval(runCheck, intervalMs);
 	}
 
 	forgetCredentials() {
