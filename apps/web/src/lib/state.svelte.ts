@@ -320,6 +320,9 @@ class AppState {
 		};
 		void runCheck();
 		this.#timer = setInterval(runCheck, backgroundHandled ? PULL_MS : AUTO_CHECK_MS);
+		window.addEventListener('focus', () => {
+			if (this.autoCheck) void runCheck();
+		});
 		document.addEventListener('visibilitychange', () => {
 			if (!document.hidden && this.autoCheck) void runCheck();
 		});
