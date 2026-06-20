@@ -171,6 +171,7 @@
 	const pushOk = $derived(pushSupported());
 	// iphones only allow push to a home-screen web app, never to a plain safari tab
 	const isIos = typeof navigator !== 'undefined' && /iPad|iPhone|iPod/.test(navigator.userAgent);
+	const isAndroid = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
 	const installed =
 		typeof matchMedia !== 'undefined' &&
 		(matchMedia('(display-mode: standalone)').matches ||
@@ -473,10 +474,29 @@
 			{#if app.account?.tier === 2 && app.features.backgroundSync}
 				<div class="phone">
 					<h3>Notifications on your phone (no app to download)</h3>
-					<p>
-						Open Skylight in Safari, tap <em>Share</em>, then <em>Add to Home Screen</em>. Open Skylight from the new icon, come back
-						to this page and turn on push. (iOS 16.4 or newer.)
-					</p>
+					{#if isIos}
+						<p>
+							Open Skylight in Safari, tap <em>Share</em>, then <em>Add to Home Screen</em>. Open
+							Skylight from the new icon, come back to this page and turn on push. Apple only allows
+							web notifications for Home Screen web apps. (iOS 16.4 or newer.)
+						</p>
+						<p class="faint">
+							Once it's on, Skylight checks for new grades every 15 minutes and your phone is told
+							the moment one posts, even with the browser closed.
+						</p>
+					{:else if isAndroid}
+						<p>
+							It works right in Chrome. Turn on push above and allow notifications when asked.
+							Installing Skylight from the browser menu makes it feel like an app but isn't
+							required.
+						</p>
+						<p class="faint">
+							Once it's on, Skylight checks for new grades every 15 minutes and your phone is told
+							the moment one posts, even with the browser closed.
+						</p>
+					{:else}
+						<p>Open this site on your phone to set up notifications.</p>
+					{/if}
 				</div>
 			{/if}
 		</section>

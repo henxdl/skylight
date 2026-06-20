@@ -12,6 +12,7 @@ export const GET = api(async (event) => {
 			ai: !!event.locals.services.ai,
 			admin: !!s && event.locals.services.isAdmin(s.user.email)
 		},
+		pushDevices: s && s.user.tier === 2 ? await accounts.pushSubscriptionCount(s) : 0,
 		settings: s ? await accounts.getSettings(s) : null
 	});
 });
