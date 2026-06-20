@@ -18,6 +18,7 @@ const K = {
 
 const AUTO_CHECK_MS = 15 * 60 * 1000;
 const PULL_MS = 5 * 60 * 1000;
+const AUTO_CHECK_HEARTBEAT_MS = 30 * 1000;
 const MAX_ACTIVITY = 50;
 // bump to re-show the tour once more for everyone
 const TUTORIAL_VERSION = 1;
@@ -323,8 +324,12 @@ class AppState {
 				this.nextCheckAt = new Date(Date.now() + intervalMs).toISOString();
 			}
 		};
+		// setInterval alone gets throttled in backgrounded tabs; this heartbeat re-checks "is it
+		// due yet" on a short timer so it self-corrects once the tab is foregrounded again
 		void runCheck();
-		this.#timer = setInterval(runCheck, intervalMs);
+		this.#timer = setInterval(() => {
+			if (!this.nextCheckAt || Date.now() >= Date.parse(this.nextCheckAt)) void runCheck();
+		}, AUTO_CHECK_HEARTBEAT_MS);
 	}
 
 	forgetCredentials() {
