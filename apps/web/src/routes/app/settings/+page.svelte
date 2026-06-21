@@ -476,7 +476,7 @@
 					<h3>Notifications on your phone (no app to download)</h3>
 					{#if isIos}
 						<p>
-							Open Skylight in Safari, tap <em>Share</em>, then <em>Add to Home Screen</em>. Open
+							Open Skylight in your browser, tap <em>Share</em> (or the menu button in Chrome), then <em>Add to Home Screen</em>. Open
 							Skylight from the new icon, come back to this page and turn on push. Apple only allows
 							web notifications for Home Screen web apps. (iOS 16.4 or newer.)
 						</p>
