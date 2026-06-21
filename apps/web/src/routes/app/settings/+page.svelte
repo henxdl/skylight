@@ -1,9 +1,12 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { cubicOut } from 'svelte/easing';
+	import { slide } from 'svelte/transition';
 	import { loginName } from '@skylight/core';
 	import Field from '$lib/components/Field.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import Toggle from '$lib/components/Toggle.svelte';
+	import { ms } from '$lib/motion';
 	import { applyTheme, readTheme, type Theme } from '$lib/theme';
 	import { desktopSupported } from '$lib/notify';
 	import { currentSubscription, disablePush, enablePush, pushSupported } from '$lib/push';
@@ -357,7 +360,7 @@
 				</div>
 			{/if}
 			{#if pendingTier}
-			<div class="acts">
+				<div class="acts" in:slide={{ duration: ms(220), easing: cubicOut }} out:slide={{ duration: ms(160) }}>
 					<button class="btn" type="button" onclick={() => (pendingTier = null)}>Cancel</button>
 					<button class="btn primary" type="button" onclick={openTierModal}>Update</button>
 				</div>
