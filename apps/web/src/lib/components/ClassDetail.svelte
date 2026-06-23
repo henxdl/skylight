@@ -124,7 +124,7 @@
 					{prettyCourse(course.name)}
 				</h1>
 			</div>
-			<p class="muted sub">{[coursePeriod(app.snapshot!, course) ? `Period ${coursePeriod(app.snapshot!, course)}` : '', course.teacher.trim(), course.schedule].filter(Boolean).join(' · ')}</p>
+			<p class="muted sub">{[coursePeriod(app.snapshot!, course) ? `Period ${coursePeriod(app.snapshot!, course)}` : '', course.teacher, course.schedule].filter(Boolean).join(' · ')}</p>
 		</div>
 		<PeriodSelect />
 	</header>
