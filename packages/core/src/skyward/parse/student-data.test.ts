@@ -121,6 +121,16 @@ describe('schedule', () => {
 		expect(entriesOn(s, 'M', '2026-08-10')).toEqual([]);
 	});
 
+	it('joins the teachers of a co-taught section into one list', () => {
+		const html = `<div id="scheduleMatrix">${column('M', [['4', [card('', '08/11/2026', '05/21/2027', ['PHYSICS', '5 / D', 'A Teach;\nB Teach', '404', 'YR'])]]])}</div>`;
+		expect(parseSchedule(html).entries[0]!.teacher).toBe('A Teach, B Teach');
+	});
+
+	it('keeps a section that has no teacher listed', () => {
+		const html = `<div id="scheduleMatrix">${column('M', [['4', [card('', '08/11/2026', '05/21/2027', ['STUDY HALL', '5 / D'])]]])}</div>`;
+		expect(parseSchedule(html).entries[0]).toMatchObject({ course: 'STUDY HALL', teacher: '', room: '', term: '' });
+	});
+
 	it('skips a card with no course name, like a lunch slot', () => {
 		const html = `<div id="scheduleMatrix">${column('M', [['3', [card('', '08/11/2026', '05/21/2027', [''])]]])}</div>`;
 		expect(parseSchedule(html).entries).toEqual([]);
