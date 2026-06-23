@@ -27,6 +27,13 @@ function isoDate(s: string | undefined): string | null {
 	return m ? `${m[3]}-${m[1]!.padStart(2, '0')}-${m[2]!.padStart(2, '0')}` : null;
 }
 
+// co-taught sections list every teacher in the one cell, newline or semicolon separated
+const tidyTeachers = (s: string): string =>
+	s
+		.split(/\s*[;\n]\s*/)
+		.filter(Boolean)
+		.join(', ');
+
 export function parseSchedule(html: string): Schedule {
 	const doc = parseHtml(html);
 	const matrix = queryOne(doc, '#scheduleMatrix');
@@ -55,7 +62,7 @@ export function parseSchedule(html: string): Schedule {
 					period,
 					course,
 					section,
-					teacher,
+					teacher: tidyTeachers(teacher),
 					room,
 					term,
 					startDate: isoDate(attr(card, 'data-startdate')),
