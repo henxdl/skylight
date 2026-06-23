@@ -73,7 +73,7 @@
 					{#each att.days as d (d.id)}
 						{#each d.marks as m, i (m.period)}
 							<tr class:first={i === 0}>
-								<td>{#if i === 0}{new Date(d.date).toLocaleDateString()} <span class="faint">{d.weekday}</span>{/if}</td>
+								<td>{#if i === 0}{fmtDate(d.date)} <span class="faint">{d.weekday}</span>{/if}</td>
 								<td class="num">{m.period}</td>
 								<td class="muted">{classFor(d.date, m.period) ?? '–'}</td>
 								<td>
@@ -84,7 +84,7 @@
 								</td>
 							</tr>
 						{:else}
-							<tr class="first"><td>{new Date(d.date).toLocaleDateString()} <span class="faint">{d.weekday}</span></td><td colspan="3" class="muted">Recorded</td></tr>
+							<tr class="first"><td>{fmtDate(d.date)} <span class="faint">{d.weekday}</span></td><td colspan="3" class="muted">Recorded</td></tr>
 						{/each}
 					{/each}
 				</tbody>

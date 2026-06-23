@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseAttendanceGrid, parseAttendanceLegend, parseAttendanceTotals } from './attendance.js';
-import { entriesOn, parseSchedule } from './schedule.js';
+import { entriesOn, parseSchedule, weekdayRotationCode } from './schedule.js';
 
 /* synthetic fixtures shaped like the real Qmlativ markup (see docs/qmlativ-data-access.md) */
 
@@ -134,6 +134,12 @@ describe('schedule', () => {
 	it('skips a card with no course name, like a lunch slot', () => {
 		const html = `<div id="scheduleMatrix">${column('M', [['3', [card('', '08/11/2026', '05/21/2027', [''])]]])}</div>`;
 		expect(parseSchedule(html).entries).toEqual([]);
+	});
+
+	it('reads the weekday from the date itself, whatever timezone the machine is in', () => {
+		expect(weekdayRotationCode('2026-09-17')).toBe('R');
+		expect(weekdayRotationCode('2026-09-14')).toBe('M');
+		expect(weekdayRotationCode('2026-09-19')).toBeNull();
 	});
 
 	it('fails loudly when the matrix is missing', () => {

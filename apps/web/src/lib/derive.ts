@@ -73,7 +73,9 @@ export function courseGrade(course: SnapshotCourse, period: string, wi?: CourseW
 	return periodView(course, period, wi).percent;
 }
 
-export const isoToday = () => new Date().toISOString().slice(0, 10);
+// plano is on central time, so "today" has to be the district's date, not wherever the browser is
+const DISTRICT_TZ = 'America/Chicago';
+export const isoToday = () => new Date().toLocaleDateString('en-CA', { timeZone: DISTRICT_TZ });
 export const daysBetween = (a: string, b: string) =>
 	Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
 
