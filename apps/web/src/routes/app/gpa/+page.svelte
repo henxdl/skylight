@@ -179,6 +179,7 @@
 		padding: 12px 14px; font-size: 0.8rem; font-weight: 400; text-align: left; text-transform: none;
 		letter-spacing: normal; color: var(--text-2); line-height: 1.45;
 	}
+	@media (max-width: 700px) { .infopop { right: auto; left: -180px; } }
 	.tag { font-style: normal; font-size: 0.7rem; margin-left: 8px; padding: 2px 7px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border); }
 	@media (max-width: 700px) { .tiles { grid-template-columns: 1fr; } .hist { grid-template-columns: 1fr; } .card { overflow-x: auto; } }
 </style>
