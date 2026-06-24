@@ -64,8 +64,7 @@ export class KvRateLimiter implements RateLimiter {
 		try {
 			return await this.#hitKv(key, limit, windowSeconds);
 		} catch {
-			// deny when kv can't be reached, better than letting a login flood through
-			return { allowed: false, retryAfterSeconds: 30 };
+			return this.fallback ? this.fallback.hit(key, limit, windowSeconds) : { allowed: true, retryAfterSeconds: 1 };
 		}
 	}
 
