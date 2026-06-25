@@ -15,7 +15,6 @@ const clamped = <T extends GradedItem>(it: T): T => ({
 	earned: nonNeg(it.earned),
 	possible: nonNeg(it.possible)
 });
-
 export function applyWhatIf<T extends GradedItem>(items: readonly T[], w: Partial<WhatIf<T>>): T[] {
 	const deleted = new Set(w.deleted ?? []);
 	const out: T[] = [];

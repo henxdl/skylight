@@ -72,7 +72,7 @@
 		const v = (e.currentTarget as HTMLInputElement).value.trim();
 		if (v === '') return null;
 		const n = Number(v);
-	return Number.isFinite(n) ? n : null;
+	return Number.isFinite(n) && n >= 0 ? n : null;
 	}
 	const pctOf = (a: SnapshotAssignment) => (a.earned != null && a.possible ? (a.earned / a.possible) * 100 : null);
 

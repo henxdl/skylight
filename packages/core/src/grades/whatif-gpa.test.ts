@@ -47,6 +47,11 @@ describe('applyWhatIf', () => {
 		expect(computeTermGrade(out, WEIGHTS).percent).toBe(before);
 	});
 
+	it('clamps a negative edit to zero instead of producing a nonsense grade', () => {
+		const out = applyWhatIf(CALC, { edits: { '3': { earned: -20 } } });
+		expect(out.find((i) => i.id === '3')!.earned).toBe(0);
+	});
+
 	it('counts an added hypothetical normally, since it has no "No Count" flag of its own', () => {
 		const out = applyWhatIf(CALC, { added: [g('h1', 'Major Grades', 0, 100)] });
 		expect(round(computeTermGrade(out, WEIGHTS).percent!)).toBeLessThan(round(computeTermGrade(CALC, WEIGHTS).percent!));
