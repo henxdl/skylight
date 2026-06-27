@@ -52,6 +52,11 @@ describe('applyWhatIf', () => {
 		expect(out.find((i) => i.id === '3')!.earned).toBe(0);
 	});
 
+	it('clamps a negative hypothetical the same way', () => {
+		const out = applyWhatIf(CALC, { added: [g('h1', 'Major Grades', -5, 100)] });
+		expect(out.find((i) => i.id === 'h1')!.earned).toBe(0);
+	});
+
 	it('counts an added hypothetical normally, since it has no "No Count" flag of its own', () => {
 		const out = applyWhatIf(CALC, { added: [g('h1', 'Major Grades', 0, 100)] });
 		expect(round(computeTermGrade(out, WEIGHTS).percent!)).toBeLessThan(round(computeTermGrade(CALC, WEIGHTS).percent!));

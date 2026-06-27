@@ -68,11 +68,13 @@
 	const roGroups = $derived(groupByCategory(roItems, (a) => a.category, (a) => a.dueDate));
 	const plural = (n: number) => `${n} assignment${n === 1 ? '' : 's'}`;
 
+	// nobody's gradebook goes this high, so a stray extra zero can't wreck the grade
+	const MAX_POINTS = 10_000;
 	function num(e: Event): number | null {
 		const v = (e.currentTarget as HTMLInputElement).value.trim();
 		if (v === '') return null;
 		const n = Number(v);
-	return Number.isFinite(n) && n >= 0 ? n : null;
+		return Number.isFinite(n) && n >= 0 && n <= MAX_POINTS ? n : null;
 	}
 	const pctOf = (a: SnapshotAssignment) => (a.earned != null && a.possible ? (a.earned / a.possible) * 100 : null);
 
