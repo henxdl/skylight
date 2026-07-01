@@ -8,8 +8,10 @@
 	<div class="wrap">
 		<h1>Features</h1>
 		<ul>
-			<li>Grades</li>
-			<li>What-if</li>
+			<li>Live grades that update the moment your teacher posts</li>
+			<li>What-if: change a score and see the class grade move</li>
+			<li>GPA, cumulative and unweighted, with academic history</li>
+			<li>Push notifications so you never miss an update</li>
 		</ul>
 	</div>
 </section>
