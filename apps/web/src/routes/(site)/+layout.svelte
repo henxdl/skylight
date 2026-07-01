@@ -1,4 +1,5 @@
 <script lang="ts">
+	import '$lib/marketing/marketing.css';
 	import { afterNavigate } from '$app/navigation';
 	import { trackPageview } from '$lib/analytics';
 	import SiteFooter from '$lib/marketing/SiteFooter.svelte';

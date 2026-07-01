@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="Skylight — your Plano ISD Skyward grades, clearer">
+	<defs>
+		<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+			<stop offset="0" stop-color="#17171a"/>
+			<stop offset="1" stop-color="#101012"/>
+		</linearGradient>
+		<radialGradient id="halo" cx="0.72" cy="0.3" r="0.55">
+			<stop offset="0" stop-color="#4cc274" stop-opacity="0.30"/>
+			<stop offset="1" stop-color="#4cc274" stop-opacity="0"/>
+		</radialGradient>
+		<linearGradient id="area" x1="0" y1="0" x2="0" y2="1">
+			<stop offset="0" stop-color="#4cc274" stop-opacity="0.34"/>
+			<stop offset="1" stop-color="#4cc274" stop-opacity="0"/>
+		</linearGradient>
+		<pattern id="dots" width="26" height="26" patternUnits="userSpaceOnUse">
+			<circle cx="1.6" cy="1.6" r="1.6" fill="#2e2e33"/>
+		</pattern>
+	</defs>
+
+	<rect width="1200" height="630" fill="url(#bg)"/>
+	<rect width="1200" height="630" fill="url(#dots)" opacity="0.7"/>
+	<rect width="1200" height="630" fill="url(#halo)"/>
+
+	<!-- mark -->
+	<g transform="translate(80 74)">
+		<rect width="60" height="60" rx="17" fill="#ececee"/>
+		<g transform="scale(1.875)">
+			<path d="M11 7.4L23.2 9.8L23.8 24.6L6.2 21.6Z" fill="none" stroke="#131315" stroke-width="2.8" stroke-linejoin="round"/>
+			<path d="M16.9 8.6L14.6 23" fill="none" stroke="#131315" stroke-width="2.4" stroke-linecap="round"/>
+			<path d="M8.9 13.6L23.5 16.3" fill="none" stroke="#131315" stroke-width="2.4" stroke-linecap="round"/>
+			<path d="M17.4 9.3L22.6 10.3L22.7 15.5L16.7 14.4Z" fill="#131315" stroke="#131315" stroke-width="1" stroke-linejoin="round"/>
+		</g>
+	</g>
+	<text x="158" y="118" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="34" font-weight="700" letter-spacing="-0.5" fill="#ececee">Skylight</text>
+
+	<!-- headline -->
+	<text x="80" y="266" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="72" font-weight="700" letter-spacing="-2.5" fill="#ececee">A better <tspan fill="#4cc274">window</tspan></text>
+	<text x="80" y="348" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="72" font-weight="700" letter-spacing="-2.5" fill="#ececee">for Skyward.</text>
+	<text x="80" y="424" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="27" fill="#a2a2aa">Live grades, what-if scores, GPA and alerts.</text>
+	<text x="80" y="464" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="27" fill="#a2a2aa">An independent project for Plano ISD.</text>
+
+	<!-- chart card -->
+	<g transform="translate(672 168)">
+		<rect width="452" height="300" rx="22" fill="#1b1b1e" stroke="#2e2e33"/>
+		<text x="28" y="52" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="21" font-weight="600" fill="#ececee">AP Calculus BC</text>
+		<text x="28" y="78" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="16" fill="#6f6f78">Period 1 · 9 Weeks 2</text>
+		<text x="424" y="62" text-anchor="end" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="42" font-weight="700" letter-spacing="-1.5" fill="#4cc274">91.5%</text>
+
+		<g stroke="#2e2e33" stroke-width="1">
+			<line x1="28" x2="424" y1="128" y2="128"/>
+			<line x1="28" x2="424" y1="178" y2="178"/>
+			<line x1="28" x2="424" y1="228" y2="228"/>
+		</g>
+		<path d="M28 232 L78 222 L128 238 L178 196 L228 184 L278 190 L328 142 L378 122 L424 100 L424 262 L28 262 Z" fill="url(#area)"/>
+		<path d="M28 232 L78 222 L128 238 L178 196 L228 184 L278 190 L328 142 L378 122 L424 100" fill="none" stroke="#4cc274" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+		<circle cx="424" cy="100" r="7" fill="#4cc274"/>
+	</g>
+
+	<!-- notification chip -->
+	<g transform="translate(624 432)">
+		<rect width="330" height="52" rx="26" fill="#1b1b1e" stroke="#2e2e33"/>
+		<circle cx="30" cy="26" r="6" fill="#4cc274"/>
+		<text x="50" y="33" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="19" font-weight="600" fill="#ececee">100 on Unit 2 Exam · Ovr 90.3 → 91.5</text>
+	</g>
+
+	<text x="80" y="566" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="19" fill="#6f6f78">skylight-app.pages.dev · Not affiliated with Skyward or Plano ISD</text>
+</svg>

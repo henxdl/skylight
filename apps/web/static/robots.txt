@@ -1,0 +1,6 @@
+# The public site is crawlable; the app behind the sign-in is not worth crawling.
+User-agent: *
+Allow: /
+Disallow: /app/
+
+Sitemap: https://skylight-app.pages.dev/sitemap.xml
