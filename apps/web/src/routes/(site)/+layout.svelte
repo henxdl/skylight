@@ -1,0 +1,23 @@
+<script lang="ts">
+	import { afterNavigate } from '$app/navigation';
+	import { trackPageview } from '$lib/analytics';
+	import SiteFooter from '$lib/marketing/SiteFooter.svelte';
+	import SiteHeader from '$lib/marketing/SiteHeader.svelte';
+
+	let { children } = $props();
+
+	afterNavigate(({ to }) => trackPageview(to?.route.id));
+</script>
+
+<div class="site">
+	<a class="skip" href="#main">Skip to content</a>
+	<SiteHeader />
+	<main id="main" tabindex="-1">{@render children()}</main>
+	<SiteFooter />
+</div>
+
+<style>
+	main:focus {
+		outline: none;
+	}
+</style>
