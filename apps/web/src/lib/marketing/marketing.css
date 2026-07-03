@@ -109,9 +109,148 @@
 	background: transparent;
 }
 
+/* picks a column count that divides evenly into however many cards there are, last row full
+   no :has() support just falls back to a fixed three-up */
+.site .tiles {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 14px;
+}
+.site .tiles:not(.two):has(> :nth-child(2):last-child) {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.site .tiles:not(.two):has(> :nth-child(4):last-child) {
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+/* 5 cards: row of 3, then 2 half-width, both edge to edge */
+.site .tiles:not(.two):has(> :nth-child(5):last-child) {
+	grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.site .tiles:not(.two):has(> :nth-child(5):last-child) > * {
+	grid-column: span 2;
+}
+.site .tiles:not(.two):has(> :nth-child(5):last-child) > :nth-child(n + 4) {
+	grid-column: span 3;
+}
+.site .tiles.two {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (max-width: 760px) {
+	/* counts that don't split evenly in two just stack, no gap */
+	.site .tiles,
+	.site .tiles:not(.two):has(> :nth-child(5):last-child) {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.site .tiles:not(.two):has(> :nth-child(5):last-child) > * {
+		grid-column: auto;
+	}
+	.site .tiles.two,
+	.site .tiles:not(.two):has(> :nth-child(2):last-child),
+	.site .tiles:not(.two):has(> :nth-child(4):last-child),
+	.site .tiles:not(.two):has(> :nth-child(6):last-child) {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+@media (max-width: 560px) {
+	.site .tiles,
+	.site .tiles.two,
+	.site .tiles:not(.two):has(> :nth-child(2):last-child),
+	.site .tiles:not(.two):has(> :nth-child(4):last-child),
+	.site .tiles:not(.two):has(> :nth-child(5):last-child),
+	.site .tiles:not(.two):has(> :nth-child(6):last-child) {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+.site .tile {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 20px;
+}
+.site .tile .ico {
+	width: 38px;
+	height: 38px;
+	border-radius: 11px;
+	display: grid;
+	place-items: center;
+	background: var(--surface-2);
+	color: var(--text-2);
+	margin-bottom: 4px;
+}
+.site .tile p {
+	color: var(--text-2);
+	font-size: 0.93rem;
+	line-height: 1.5;
+}
+.site .tile ul {
+	margin: 4px 0 0;
+	padding-left: 18px;
+	color: var(--text-2);
+	font-size: 0.93rem;
+	line-height: 1.6;
+}
 
 
+.site .prose {
+	display: flex;
+	flex-direction: column;
+	gap: 18px;
+}
+.site .prose h2 {
+	font-size: 1.35rem;
+	margin-top: 22px;
+}
+.site .prose h3 {
+	font-size: 1rem;
+	margin-top: 10px;
+}
+.site .prose p,
+.site .prose li {
+	color: var(--text-2);
+	line-height: 1.62;
+}
+.site .prose strong {
+	color: var(--text);
+	font-weight: 600;
+}
+.site .prose ul,
+.site .prose ol {
+	margin: 0;
+	padding-left: 22px;
+	display: grid;
+	gap: 8px;
+}
+.site .prose > :first-child {
+	margin-top: 0;
+}
 
+.site .note {
+	display: flex;
+	gap: 12px;
+	padding: 16px 18px;
+	border-radius: var(--radius);
+	border: 1px solid var(--border);
+	background: var(--surface-2);
+	font-size: 0.93rem;
+	line-height: 1.55;
+	color: var(--text-2);
+}
+.site .note .mark {
+	flex: none;
+	color: var(--text-3);
+	margin-top: 1px;
+}
+.site .note.warn {
+	border-color: color-mix(in srgb, var(--warn) 45%, var(--border));
+	background: color-mix(in srgb, var(--warn) 9%, transparent);
+}
+.site .note.warn .mark {
+	color: var(--warn);
+}
+.site .note strong {
+	color: var(--text);
+}
 
 
 .site header.top {
