@@ -1,7 +1,13 @@
 <!doctype html>
 <!--
+  The takedown placeholder. `pnpm undeploy:web` publishes this one file as the
+  production deployment, which replaces the app: Pages serves 404.html for any path it
+  has no file for, and this directory has no other file, so every URL returns 404 and
+  nothing of Skyward, the app or the marketing site is public any more.
+
   Cloudflare Pages always keeps one active production deployment and refuses to delete
   it (API error 8000034), so "no deployment at all" is not a state a project can be in.
+  Publishing this is the closest thing, and `pnpm deploy:web` puts the real site back.
 -->
 <html lang="en">
 	<head>
