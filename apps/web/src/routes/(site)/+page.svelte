@@ -118,7 +118,6 @@
 
 	<div class="wrap herogrid">
 		<div class="copy">
-			<span class="chip">Made for Plano ISD Skyward</span>
 			<h1>Supercharge your grades with Skylight.</h1>
 			<p class="lede">
 				Unlock the full power of your Skyward grades. Skylight is the all-in-one, next-generation
