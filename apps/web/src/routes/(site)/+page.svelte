@@ -12,43 +12,59 @@
 	const STEPS = [
 		{
 			eyebrow: 'Grades',
-			title: 'Powerful grade tracking',
-			body: 'See all of your grades in one beautiful dashboard that is always up to date.'
+			title: 'Every class on one screen',
+			body: 'Terms, exams and semester averages, recalculated from your own assignments so the number on screen matches what they add up to.'
 		},
 		{
 			eyebrow: 'What-if',
-			title: 'Plan for success',
-			body: 'Our what-if calculator helps you reach your goals by exploring endless possibilities.'
+			title: 'Change a score, see what happens',
+			body: 'Edit an assignment, add one that has not happened yet, or drop one. Grades move with the real category weights. Ask what you need on the next test and it works backwards for you.'
 		},
 		{
 			eyebrow: 'Activity',
-			title: 'Never miss an update',
-			body: 'Get real-time notifications the second your grades change, right on your phone.'
+			title: 'Know the moment it changes',
+			body: 'A new grade becomes one line: the class, what posted, and that class average before and after. It lands in your feed, and on your phone if you want it there.'
 		}
 	];
 
 	const TILES = [
-		{ icon: 'list' as const, title: 'Live gradebook', body: 'Stay on top of all of your classes.' },
-		{ icon: 'plus' as const, title: 'What-if', body: 'Explore endless what-if scenarios.' },
-		{ icon: 'gpa' as const, title: 'GPA', body: 'Track your GPA and academic history with ease.' },
+		{
+			icon: 'list' as const,
+			title: 'Live gradebook',
+			body: 'Every class, every term, ordered by the period you actually have it.'
+		},
+		{
+			icon: 'plus' as const,
+			title: 'What-if and solver',
+			body: 'Try scores, then ask what you need to land where you want. It runs in your browser.'
+		},
+		{
+			icon: 'gpa' as const,
+			title: 'GPA and history',
+			body: 'Ranked, cumulative and unweighted, with the courses behind them.'
+		},
 		{
 			icon: 'calendar' as const,
-			title: 'Attendance',
-			body: 'Never miss a beat with attendance and your schedule.'
+			title: 'Attendance and schedule',
+			body: 'Next to the grades they belong to, instead of four clicks away.'
 		}
 	];
 
 	const TIERS = [
-		{ name: 'Guest', line: 'Try it instantly.', body: 'Jump right in without creating an account.' },
+		{
+			name: 'Guest',
+			line: 'Nothing is saved.',
+			body: 'No account. Your grades live in the tab and disappear when you close it.'
+		},
 		{
 			name: 'Saved & encrypted',
-			line: 'Secure by design.',
-			body: 'Your data is protected with industry-leading encryption.'
+			line: 'Locked to your password.',
+			body: 'Encrypted with a key only your password opens. The server can read it while you are signed in, and not otherwise.'
 		},
 		{
 			name: 'Background alerts',
-			line: 'Never miss an update.',
-			body: 'Get notified about new grades around the clock.'
+			line: 'Opt in, with a trade.',
+			body: 'To check while you are asleep, the server has to open the vault without you. It is the weaker setting, and it says so before you pick it.'
 		}
 	];
 
@@ -109,7 +125,7 @@
 
 <Seo
 	title="Skylight: a better window for Skyward"
-	description="The smartest way to manage your grades. Skylight brings your live grades, GPA and more together in one beautiful place."
+	description="Skylight is an independent grade manager for Plano ISD Skyward: live grades, what-if scores, GPA, attendance and an alert when something changes. You decide what gets stored."
 	path="/"
 />
 
@@ -118,10 +134,10 @@
 
 	<div class="wrap herogrid">
 		<div class="copy">
-			<h1>Supercharge your grades with Skylight.</h1>
+			<h1>A better window for Skyward.</h1>
 			<p class="lede">
-				Unlock the full power of your Skyward grades. Skylight is the all-in-one, next-generation
-				grade manager that helps you stay on top of every class, effortlessly.
+				Skylight signs in for you and lays your grades out properly. Everything current, a what-if
+				calculator on every class, and a notification the moment something posts.
 			</p>
 
 			<div class="actions">
@@ -145,7 +161,7 @@
 	<div class="wrap">
 		<div class="head" use:rise>
 			<span class="eyebrow">What it does</span>
-			<h2>Everything you need to succeed</h2>
+			<h2>Skyward has your grades. Skylight makes them readable.</h2>
 			<p class="lede">Three screens do most of the work.</p>
 		</div>
 
@@ -230,7 +246,7 @@
 	<div class="wrap">
 		<div class="head" use:rise>
 			<span class="eyebrow">In the app</span>
-			<h2>Packed with powerful features</h2>
+			<h2>Built for the thing you check twice a day</h2>
 		</div>
 		<div class="tiles" use:rise={{ children: true, y: 22 }}>
 			{#each TILES as t (t.title)}
@@ -247,7 +263,7 @@
 <section class="band cta">
 	<div class="wrap" use:rise={{ y: 24 }}>
 		<div class="ctacard card">
-			<h2>Ready to take control of your grades?</h2>
+			<h2>Open it and look at your own numbers</h2>
 			<p class="lede">
 				Sign in with your Skyward login, or stay in guest mode and store nothing at all.
 			</p>

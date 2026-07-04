@@ -9,9 +9,10 @@
 	import WhatIfDemo from '$lib/marketing/WhatIfDemo.svelte';
 
 	const GRADEBOOK = [
-		'Live grades for every class.',
-		'Terms, exams and semester grades.',
-		'Assignments grouped by category.'
+		'Every class with its period number, so the list runs in the order your day does.',
+		'Both nine-week terms side by side, with the semester exam and the semester grade.',
+		'Assignments grouped by category, with the weight each category carries.',
+		'A grade-over-time chart, built by replaying your assignments in order.'
 	];
 
 	const GPA = [
@@ -24,12 +25,22 @@
 		{
 			icon: 'calendar' as const,
 			title: 'Attendance & schedule',
-			body: 'Keep track of attendance and your schedule.'
+			body: 'Your attendance record and your schedule, in the same app as the grades they belong to.'
+		},
+		{
+			icon: 'sun' as const,
+			title: 'Light and dark',
+			body: 'Follows your system by default, or pin it either way. The interface is grey on purpose, so colour only ever means one thing: how a grade is doing.'
+		},
+		{
+			icon: 'spark' as const,
+			title: 'AI overview (opt-in)',
+			body: 'Ask for it and you get a short summary of how things are going. It is sent your course names and grades, nothing else. It runs on Cloudflare Workers AI and nothing is kept.'
 		},
 		{
 			icon: 'refresh' as const,
 			title: 'Guest mode',
-			body: 'Try Skylight without an account.'
+			body: 'No account at all. Sign in with your Skyward login, read your grades, close the tab. Nothing is saved on the server.'
 		}
 	];
 </script>
@@ -43,7 +54,7 @@
 <PageHero
 	eyebrow="Features"
 	title="Everything Skylight does"
-	lede="Skylight is packed with powerful features designed to help you get the most out of your grades."
+	lede="It reads your Plano ISD Skyward account and rebuilds it as something you can check in five seconds on a phone."
 />
 
 <section class="band">

@@ -4,18 +4,23 @@ export const SITE_URL = 'https://skylight-app.pages.dev';
 
 export const PRIMARY: Link[] = [
 	{ href: '/features', label: 'Features' },
+	{ href: '/how-it-works', label: 'How it works' },
+	{ href: '/security', label: 'Security' },
 	{ href: '/faq', label: 'FAQ' },
 	{ href: '/about', label: 'About' }
 ];
 
 export const FOOTER_PRODUCT: Link[] = [
 	{ href: '/features', label: 'Features' },
+	{ href: '/how-it-works', label: 'How it works' },
 	{ href: '/faq', label: 'FAQ' },
 	{ href: '/about', label: 'About' }
 ];
 
 export const FOOTER_TRUST: Link[] = [
-	{ href: '/privacy', label: 'Privacy' }
+	{ href: '/security', label: 'Security' },
+	{ href: '/privacy', label: 'Privacy' },
+	{ href: '/terms', label: 'Terms' }
 ];
 
 export const FOOTER_APP: Link[] = [
