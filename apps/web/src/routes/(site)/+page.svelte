@@ -115,7 +115,6 @@
 
 <section class="hero">
 	<div class="wash" aria-hidden="true"></div>
-	<div class="dots" aria-hidden="true"></div>
 
 	<div class="wrap herogrid">
 		<div class="copy">
@@ -264,15 +263,6 @@
 </section>
 
 <style>
-	.dots {
-		position: absolute;
-		inset: 0;
-		z-index: 0;
-		pointer-events: none;
-		opacity: 0.5;
-		background-image: radial-gradient(color-mix(in srgb, var(--good) 40%, transparent) 1.5px, transparent 1.5px);
-		background-size: 26px 26px;
-	}
 	.hero {
 		position: relative;
 		overflow: clip;
