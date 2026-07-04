@@ -9,7 +9,7 @@
 	const STEPS = [
 		{
 			title: 'You give Skylight your Skyward login',
-			body: 'The same username and password you use for Plano ISD Skyward - Skylight uses it for one thing: signing in to Skyward as you.'
+			body: 'The same username and password you use for Plano ISD Skyward. Skylight uses it for one thing: signing in to Skyward as you.'
 		},
 		{
 			title: 'It signs in and reads your pages',

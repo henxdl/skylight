@@ -18,7 +18,7 @@
 	const GPA = [
 		'Ranked, cumulative and unweighted GPA.',
 		'Academic history: the courses and marks behind those numbers.',
-		'The figures come from configured rules - they are estimates, not an official transcript or an official rank.'
+		'The figures come from configured rules. They are estimates, not an official transcript or an official rank.'
 	];
 
 	const EXTRA = [
