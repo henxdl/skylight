@@ -109,9 +109,13 @@
 				They are kept on Skylight's own server, and no outside analytics company sees them.
 			</p>
 			<p>
-				It also counts how many different students used it each day. To do that it keeps a random ID
-				in a cookie in your browser, so that the same student counts once however many times they
-				come back.
+				It also counts how many different students used it each day and each month. To do that without
+				knowing who they were, it makes a new random key every day and every month, turns each student
+				into a code under that key, and stores only the code, so the same student counts once. When
+				the day or month ends, the codes are counted and then deleted along with the key. Codes from
+				different days cannot be matched to each other, because each day's key is different. For people
+				browsing without signing in, the code is made from their network address and browser; the
+				address itself is never stored.
 			</p>
 			<p>
 				No cookie is set for this and nothing is stored in your browser. If your browser sends Do Not
