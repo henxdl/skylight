@@ -29,7 +29,7 @@
 		<p class="fine">
 			<strong>Independent and unofficial.</strong> Not affiliated with, endorsed by or supported by Skyward,
 			Inc., Qmlativ or Plano ISD, whose trademarks are their own. Grades, GPA and rank here are estimates,
-			so check Skyward for anything that counts. Licensed <a href="/LICENSE.md">PolyForm Noncommercial 1.0.0</a>.
+			so check Skyward for anything that counts. Licensed PolyForm Noncommercial 1.0.0.
 		</p>
 	</div>
 </footer>
