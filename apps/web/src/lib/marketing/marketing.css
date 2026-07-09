@@ -30,18 +30,25 @@
 }
 
 .site h1 {
-	font-size: 2.6rem;
-	line-height: 1.1;
+	font-size: clamp(2.05rem, 6vw, 3.35rem);
+	line-height: 1.04;
+	letter-spacing: var(--ls-3xl);
 	font-weight: 700;
+	text-wrap: balance;
 }
 .site h2 {
-	font-size: 1.7rem;
-	line-height: 1.2;
+	font-size: clamp(1.45rem, 3.4vw, 2.05rem);
+	line-height: 1.12;
+	letter-spacing: var(--ls-2xl);
 	font-weight: 700;
+	text-wrap: balance;
 }
 .site h3 {
-	font-size: 1.1rem;
+	font-size: var(--fs-md);
+	line-height: 1.4;
+	letter-spacing: var(--ls-md);
 	font-weight: 600;
+	text-wrap: balance;
 }
 .site p {
 	margin: 0;
