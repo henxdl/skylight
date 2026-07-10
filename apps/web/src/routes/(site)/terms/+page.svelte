@@ -49,7 +49,7 @@
 			<p>
 				Skylight comes with no warranty of any kind. It reads Skyward's own website, so a change
 				there can break it without warning. It can be down, it can be wrong, and it can stop
-				existing. Please do not rely on it for anything that you can't take back.
+				existing. Do not make a decision you cannot undo based on a number it showed you.
 			</p>
 
 			<h2>Your data is yours to remove</h2>

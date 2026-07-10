@@ -13,7 +13,7 @@
 		},
 		{
 			title: 'It signs in and reads your pages',
-			body: 'It follows the district sign-in chain, then reading the screens like grades, assignments, attendance, schedule, academic history is what you would have done. No extension and no automated browser. It talks to Skyward directly.'
+			body: 'It follows the district sign-in chain, then reads the screens you would have read yourself: grades, assignments, attendance, schedule, academic history. No extension and no automated browser. It talks to Skyward directly.'
 		},
 		{
 			title: 'It works the grades out again',

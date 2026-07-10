@@ -54,7 +54,7 @@
 				{
 					q: 'What is the what-if calculator?',
 					a: [
-						"Skylight's powerful what-if calculator lets you explore endless possibilities for your grades, so you can plan for success. There is also a solver for the other question: what do I need on the next one to end up where I want?",
+						"Change a score, add an assignment that has not happened yet, or delete one, and the grade recalculates against the real category weights. There is also a solver for the other question: what do I need on the next one to end up where I want?",
 						"Both run in your browser. Nothing you try is sent anywhere."
 					]
 				},
