@@ -1,15 +1,18 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { afterNavigate } from '$app/navigation';
 	import Icon from '$lib/components/Icon.svelte';
 	import Logo from '$lib/marketing/Logo.svelte';
 	import { PRIMARY } from '$lib/marketing/nav';
 	import { applyTheme, readTheme, type Theme } from '$lib/theme';
 
+	let open = $state(false);
 	let stuck = $state(false);
 	let theme = $state<Theme>('dark');
 
 	const current = (href: string) => (page.url.pathname === href ? 'page' : undefined);
 
+	afterNavigate(() => (open = false));
 
 	// re-reads on nav so a theme change on the settings page also sticks here
 	$effect(() => {
@@ -54,8 +57,24 @@
 
 			<a class="btn primary cta-desktop" href="/app/login">Open Skylight</a>
 
+			<button class="iconbtn menubtn" type="button" onclick={() => (open = !open)} aria-expanded={open}>
+				{#if open}
+					<Icon name="x" size={18} />
+				{:else}
+					<span aria-hidden="true">Menu</span>
+				{/if}
+			</button>
 		</div>
 	</div>
 
+	{#if open}
+		<div class="wrap drawer" id="site-menu">
+			<ul>
+				{#each PRIMARY as l (l.href)}
+					<li><a href={l.href} aria-current={current(l.href)}>{l.label}</a></li>
+				{/each}
+			</ul>
+		</div>
+	{/if}
 </header>
 
