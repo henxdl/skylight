@@ -73,8 +73,20 @@
 				{#each PRIMARY as l (l.href)}
 					<li><a href={l.href} aria-current={current(l.href)}>{l.label}</a></li>
 				{/each}
+				<li><a href="/privacy" aria-current={current('/privacy')}>Privacy</a></li>
 			</ul>
+			<div class="drawer-cta">
+				<a class="btn primary block" href="/app/login">Open Skylight</a>
+				<a class="btn block" href="/app/guest">Continue as guest</a>
+			</div>
 		</div>
 	{/if}
 </header>
 
+<style>
+	.drawer-cta {
+		display: grid;
+		gap: 8px;
+		margin-top: 14px;
+	}
+</style>
