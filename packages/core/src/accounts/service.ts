@@ -152,7 +152,7 @@ export class AccountService {
 		const salt = randomBytes(16);
 		const next = await deriveAccountKeys(newPassword, salt, this.#cfg.iterations);
 		const dek = await this.#userDek(ctx.user, oldKeys.kek);
-		const wrapped = await wrapDek(next.kek, dek, 'user', ctx.user.id);
+		const wrapped = await wrapDek(next.kek, dek, ctx.user.id, 'user');
 		const auth = { salt: toB64Url(salt), verifier: toB64Url(next.verifier), iterations: this.#cfg.iterations };
 		await this.#store.updateAuth(ctx.user.id, auth, wrapped);
 		await this.#store.revokeUserSessions(ctx.user.id);
