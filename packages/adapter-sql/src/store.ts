@@ -110,8 +110,9 @@ export class SqlAccountStore implements AccountStore {
 			await this.db.batch(statements);
 		} catch (e) {
 			const msg = String(e instanceof Error ? e.message : e);
-			if (msg.includes('users.skyward_hash')) throw new SkywardTakenError();
-			if (msg.includes('UNIQUE constraint failed')) throw new EmailTakenError();
+			// sqlite/d1 name the violated column, eg "UNIQUE constraint failed: users.skyward_hash"
+			if (/skyward_hash/i.test(msg)) throw new SkywardTakenError();
+			if (/unique|constraint/i.test(msg)) throw new EmailTakenError();
 			throw e;
 		}
 	}
