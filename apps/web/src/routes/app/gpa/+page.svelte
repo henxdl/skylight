@@ -105,7 +105,7 @@
 							><Icon name="info" size={15} /></button>
 							{#if infoOpen}
 								<span class="infopop popup-surface" role="note" in:fly={{ y: 6, duration: ms(160), easing: cubicOut }} out:fade={{ duration: ms(100) }}>
-									Every letter grade is worth 4, 3, 2, 1 or 0 points. CBE/eSchools, advisory, and non-high school credit middle school classes are not counted. Core classes factor into the ranked GPA.
+									CBE/eSchools, advisory, and non-high school credit middle school classes are not counted. Core classes factor into the ranked GPA.
 								</span>
 							{/if}
 						</span>
