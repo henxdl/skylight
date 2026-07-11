@@ -96,6 +96,10 @@ describe('signup and login', () => {
 		await rejects(svc.signup({ username: 'A@B.CO', password: PW, tier: 1, skyward: sky(2) }), 'username-taken');
 	});
 
+	it('accepts a Skyward-style username with a dot in it', async () => {
+		const { user } = await svc.signup({ username: 'first.last', password: PW, tier: 1, skyward: SKYWARD });
+		expect(user.email).toBe('first.last');
+	});
 
 
 	it('logs in with the right password and gives the same error for a wrong password or unknown username', async () => {

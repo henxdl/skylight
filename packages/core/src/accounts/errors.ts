@@ -14,7 +14,7 @@ export type AuthErrorCode =
 const MESSAGES: Record<AuthErrorCode, string> = {
 	'invalid-credentials': 'Incorrect username or password.',
 	'username-taken': 'That username is taken. Pick another.',
-	'bad-username': 'Use 3 to 64 letters, numbers, dashes or underscores for your username.',
+	'bad-username': 'Use 3 to 64 letters, numbers, dots, dashes or underscores for your username.',
 	'weak-password': 'Use a password of at least 10 characters.',
 	'skyward-required': 'Enter your Skyward username and password.',
 	'skyward-rejected': 'Skyward rejected that login.',

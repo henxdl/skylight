@@ -40,8 +40,8 @@ export interface Issued {
 	user: UserRecord;
 }
 
-// email-shaped usernames are fine too, so @ is in the set
-const USERNAME = /^[a-z0-9][a-z0-9@_-]{2,63}$/;
+// allows @ and . so an email address from an older account still works as a username
+const USERNAME = /^[a-z0-9][a-z0-9._@-]{2,63}$/;
 const DEFAULT_TTL = 7 * 24 * 3600;
 
 export class AccountService {
