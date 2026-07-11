@@ -27,7 +27,7 @@
 		<h1>{title}</h1>
 		<p class="muted">
 			{#if is404}
-				That link is out of date or mistyped.
+				The link may be out of date, or the address may have a typo in it.
 			{:else}
 				{page.error?.message ?? 'An unexpected error occurred.'} Try again in a moment.
 			{/if}
