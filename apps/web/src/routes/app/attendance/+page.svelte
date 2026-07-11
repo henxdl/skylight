@@ -120,5 +120,5 @@
 		border-top-left-radius: 10px; border-bottom-left-radius: 10px;
 	}
 	.class-card tbody tr:hover td:last-child, .entries tbody tr:hover td:last-child { border-top-right-radius: 10px; border-bottom-right-radius: 10px; }
-	@media (max-width: 700px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
+	@media (max-width: 700px) { .tiles { grid-template-columns: repeat(2, 1fr); } .card { overflow-x: auto; } }
 </style>
