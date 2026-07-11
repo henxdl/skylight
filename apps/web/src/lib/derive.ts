@@ -93,6 +93,8 @@ export function periodLabel(p: string): string {
 }
 
 export function prettyCourse(name: string): string {
+	// study hall style periods can come through with no course name at all
+	if (!name) return '';
 	return name
 		.toLowerCase()
 		.replace(/\b([a-z])/g, (m) => m.toUpperCase())
