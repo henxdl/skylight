@@ -107,7 +107,8 @@ async function build(pe: PlatformEnv): Promise<Services> {
 		cronSecret: secret('CRON_SECRET') ?? null,
 		subrequestBudget: budgetFrom(secret('SUBREQUEST_BUDGET')),
 		ai: dev && !secret('SKYLIGHT_DEV_AI') ? undefined : pe.AI, // dev would hit cloudflare's real service and could bill
-		sessionCookie: { name: 'skylight_session', secure: !dev }
+		// __Host- needs Secure, which plain http localhost can't always do
+		sessionCookie: dev ? { name: 'skylight_session', secure: false } : { name: '__Host-skylight', secure: true }
 	};
 }
 
