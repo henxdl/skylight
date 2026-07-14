@@ -20,6 +20,7 @@ const AUTO_CHECK_MS = 15 * 60 * 1000;
 const PULL_MS = 5 * 60 * 1000;
 const AUTO_CHECK_HEARTBEAT_MS = 30 * 1000;
 const MAX_ACTIVITY = 50;
+const MAX_SYNC_RUNS = 4;
 // bump to re-show the tour once more for everyone
 const TUTORIAL_VERSION = 1;
 
@@ -245,8 +246,16 @@ class AppState {
 		if (!c && !useStored) throw new Error('Sign in again to refresh.');
 		this.syncing = true;
 		try {
-			const r = await runSync(useStored ? { useStored: true } : c!, onProgress);
-			this.apply(r.snapshot, r.changes);
+			// a sync too big for one request budget comes back flagged incomplete, re-run with
+			// what we've got until it's whole or we hit MAX_SYNC_RUNS
+			let prev: Snapshot | null = this.snapshot;
+			for (let run = 1; run <= MAX_SYNC_RUNS; run++) {
+				const r = await runSync(useStored ? { useStored: true } : c!, onProgress, prev);
+				this.apply(r.snapshot, r.changes);
+				prev = r.snapshot;
+				if (!r.snapshot.incomplete) break;
+				onProgress?.({ stage: 'more', run: run + 1, of: MAX_SYNC_RUNS });
+			}
 			this.lastChecked = new Date().toISOString();
 			this.syncError = '';
 		} finally {

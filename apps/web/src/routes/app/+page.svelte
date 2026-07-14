@@ -153,7 +153,7 @@
 		buildDigest(cols.label, rows.map((r) => ({ name: r.c.name, sem: r.sem })), news.slice(0, 5).map((n) => `${n.title}: ${n.line}`), cumulative)
 	);
 
-	const filling = false;
+	const filling = $derived(app.syncing && !!snap.incomplete);
 
 	let status = $state('');
 	$effect(() => {
@@ -197,6 +197,9 @@
 		</div>
 	</header>
 
+	{#if snap.incomplete}
+		<p class="notice rise">Some grades are still loading. <button class="link" onclick={refresh} disabled={app.syncing}>Finish now</button></p>
+	{/if}
 
 
 	{#if showNew}

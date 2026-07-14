@@ -12,12 +12,13 @@ export interface SyncResult {
 
 export async function runSync(
 	source: Credentials | { useStored: true },
-	onProgress: (p: SyncProgress) => void = () => {}
+	onProgress: (p: SyncProgress) => void = () => {},
+	prev: Snapshot | null = null
 ): Promise<SyncResult> {
 	const res = await fetch('/app/api/sync', {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
-		body: JSON.stringify(source)
+		body: JSON.stringify('useStored' in source || !prev ? source : { ...source, previous: prev })
 	});
 	if (!res.ok || !res.body) throw new Error(`Request failed (HTTP ${res.status}).`);
 
