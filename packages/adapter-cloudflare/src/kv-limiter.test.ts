@@ -35,6 +35,12 @@ describe('KvRateLimiter', () => {
 		expect(store.state.puts).toBe(3);
 	});
 
+	it('keeps separate counters per key, so two students on one household IP do not share a budget', async () => {
+		const l = new KvRateLimiter(kv());
+		expect((await l.hit('login:user:alice', 1, 60)).allowed).toBe(true);
+		expect((await l.hit('login:user:bob', 1, 60)).allowed).toBe(true);
+		expect((await l.hit('login:user:alice', 1, 60)).allowed).toBe(false);
+	});
 
 	it('keeps limiting in memory once KV refuses writes, instead of throwing', async () => {
 		const store = kv();

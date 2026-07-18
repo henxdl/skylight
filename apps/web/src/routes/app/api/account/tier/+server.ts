@@ -4,7 +4,7 @@ import { api, enforce, publicUser, readJson, requireSession, str } from '$lib/se
 
 export const POST = api(async (event) => {
 	const ctx = requireSession(event);
-	await enforce(event, `acct:${event.getClientAddress()}`, 10, 900);
+	await enforce(event, `acct:${ctx.user.id}`, 10, 900);
 	const b = await readJson<{ password: string; tier: number }>(event);
 	const tier = b.tier === 1 || b.tier === 2 ? (b.tier as Tier) : null;
 	if (!tier) return json({ error: 'Choose a storage option.' }, { status: 400 });

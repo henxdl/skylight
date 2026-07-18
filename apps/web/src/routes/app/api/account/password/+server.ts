@@ -3,7 +3,7 @@ import { api, enforce, publicUser, readJson, requireSession, setSessionCookie, s
 
 export const POST = api(async (event) => {
 	const ctx = requireSession(event);
-	await enforce(event, `acct:${event.getClientAddress()}`, 10, 900);
+	await enforce(event, `acct:${ctx.user.id}`, 10, 900);
 	const b = await readJson<{ oldPassword: string; newPassword: string }>(event);
 	const issued = await event.locals.services.accounts.changePassword(ctx, str(b.oldPassword), str(b.newPassword));
 	setSessionCookie(event, issued.cookie, issued.maxAge); // every old session was just revoked

@@ -32,7 +32,7 @@ export const POST = api(async (event) => {
 
 	if (b.useStored === true) {
 		const ctx = requireSession(event);
-		await enforce(event, `sync:ip:${clientIp(event)}`, 20, 3600);
+		await enforce(event, `sync:user:${ctx.user.id}`, 20, 3600);
 		const vault = await accounts.vault(ctx);
 		run = async (send) => {
 			const r = await syncIntoVault(vault, (p) => send({ type: 'progress', ...p }), DEFAULT_DISTRICT, budget);

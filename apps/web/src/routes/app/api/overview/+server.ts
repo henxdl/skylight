@@ -15,7 +15,7 @@ const SYSTEM =
 export const POST = api(async (event) => {
 	const { ai } = event.locals.services;
 	if (!ai) throw new HttpFail(404, 'AI overview is not enabled on this server.');
-	await enforce(event, `ai:${event.getClientAddress()}`, 12, 3600);
+	await enforce(event, `ai:${event.locals.session?.user.id ?? clientIp(event)}`, 12, 3600);
 
 	const b = await readJson<{ digest: string }>(event);
 	const digest = str(b.digest, 3500).trim();
