@@ -101,6 +101,10 @@ describe('signup and login', () => {
 		expect(user.email).toBe('first.last');
 	});
 
+	it('trims the username, so a stray space does not make a second account', async () => {
+		await svc.signup({ username: ' a@b.co', password: PW, tier: 1, skyward: sky(1) });
+		await rejects(svc.signup({ username: 'a@b.co ', password: PW, tier: 1, skyward: sky(2) }), 'username-taken');
+	});
 
 	it('logs in with the right password and gives the same error for a wrong password or unknown username', async () => {
 		await svc.signup({ username: 'a@b.co', password: PW, tier: 1, skyward: SKYWARD });

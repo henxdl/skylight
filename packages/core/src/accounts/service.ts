@@ -310,6 +310,6 @@ export class AccountService {
 }
 
 function normalizeUsername(raw: string): string | null {
-	const e = raw.toLowerCase();
+	const e = raw.trim().toLowerCase();
 	return USERNAME.test(e) ? e : null;
 }

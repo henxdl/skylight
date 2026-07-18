@@ -12,7 +12,7 @@ export const POST = api(async (event) => {
 	await enforce(event, `signup:skyward:${skyward.username.toLowerCase()}`, 5, 900);
 
 	const issued = await event.locals.services.accounts.signup({
-		username: str(b.username) || skyward.username,
+		username: str(b.username).trim() || skyward.username,
 		password: str(b.password),
 		tier,
 		skyward

@@ -11,6 +11,12 @@ describe('loginName', () => {
 		expect(loginName('a@b@c')).toBe('a');
 	});
 
+	it('trims, and leaves a plain username alone', () => {
+		expect(loginName('  123456  ')).toBe('123456');
+		expect(loginName('student_1')).toBe('student_1');
+		expect(loginName(' 123456 @pisd.edu')).toBe('123456');
+		expect(loginName('bobby.tables@pisd.edu')).toBe('bobby.tables');
+	});
 
 	it('gives an empty string for a bare domain, so required-field checks still catch it', () => {
 		expect(loginName('@pisd.edu')).toBe('');

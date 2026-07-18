@@ -1,5 +1,6 @@
 // login may come in as an email; keep only what's before the @
 export function loginName(raw: string): string {
-	const at = raw.indexOf('@');
-	return at === -1 ? raw : raw.slice(0, at);
+	const t = raw.trim();
+	const at = t.indexOf('@');
+	return at === -1 ? t : t.slice(0, at).trim();
 }

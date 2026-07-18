@@ -39,7 +39,7 @@
 			if (password !== confirm) throw new Error('The passwords do not match.');
 			form.message = 'Checking your Skyward login…';
 			form.progress = 0.1;
-			const body = { username: username || skyUser, password, tier, skyward: { username: skyUser, password: skyPw } };
+			const body = { username: username.trim() || skyUser.trim(), password, tier, skyward: { username: skyUser, password: skyPw } };
 			skyPw = password = confirm = '';
 			const r = await apiCall<{ user: Account }>('POST', '/app/api/auth/signup', body);
 			await app.adoptAccount(r.user);
