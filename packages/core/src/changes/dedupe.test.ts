@@ -26,4 +26,9 @@ describe('dropSeen', () => {
 		expect(dropSeen(next, undefined)).toEqual(next);
 	});
 
+	it('treats a grade that changes twice in a row as two changes (real double-change-in-one-sync case)', () => {
+		const last = set(grade(item('Unit 2 Exam', 85, { earned: 70, possible: 100 })));
+		const again = set(grade(item('Unit 2 Exam', 95, { earned: 85, possible: 100 })));
+		expect(dropSeen(again, last)).toEqual(again);
+	});
 });
