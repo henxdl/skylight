@@ -100,6 +100,12 @@
 			title: 'Privacy and safety',
 			items: [
 				{
+					q: 'Is my Skyward password safe?',
+					a: [
+						"It is used for one thing: signing in to Skyward as you. In guest mode it is never stored. With an account it is encrypted with a key that comes from your Skylight password, which the server does not keep, so it can only read your data while you are signed in."
+					]
+				},
+				{
 					q: 'What is the catch with background alerts?',
 					a: [
 						"To check your grades while you are asleep, the server has to open your vault without you, so it keeps a second copy of your data key locked with a server secret. Anyone who got hold of both the database and that secret could read the Skyward login.",
