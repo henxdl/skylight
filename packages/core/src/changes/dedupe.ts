@@ -3,7 +3,8 @@ import type { ChangeEvent, ChangeSet } from './diff.js';
 // a retried sync can find the same change again, so every event gets stable keys and whatever the feed already holds is dropped
 export function eventKeys(e: ChangeEvent): string[] {
 	switch (e.type) {
-		case 'grade': return e.items.map((i) => `${e.courseId}|${e.period}|${i.name}|${i.dueDate ?? ''}`);
+		// the score is part of the key, an assignment re-scored twice in one sync window is two changes not one
+		case 'grade': return e.items.map((i) => `${e.courseId}|${e.period}|${i.name}|${i.dueDate ?? ''}|${i.earned}/${i.possible}`);
 		case 'attendance': return e.days.map((d) => `att|${d.id}`);
 		case 'missing': return [`missing|${e.courseId}|${e.after}`];
 		case 'schedule': return [...e.added.map((a) => `add|${a}`), ...e.removed.map((r) => `drop|${r}`)];
