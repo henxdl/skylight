@@ -6,7 +6,7 @@
 			login: 'Never stored',
 			grades: 'This browser tab only',
 			background: 'No',
-			note: 'Nothing is saved.'
+			note: 'Nothing at all is saved on the server.'
 		},
 		{
 			tier: 'Saved & encrypted',
@@ -14,7 +14,7 @@
 			login: 'Encrypted',
 			grades: 'Encrypted',
 			background: 'No',
-			note: 'Encrypted.'
+			note: 'Readable only while you are signed in.'
 		},
 		{
 			tier: 'Background alerts',
@@ -22,7 +22,7 @@
 			login: 'Encrypted, plus a server-key copy',
 			grades: 'Encrypted, plus a server-key copy',
 			background: 'Every 15 min',
-			note: 'Opt-in.'
+			note: 'Opt-in. The server can open this on its own. See the warning below.'
 		}
 	];
 </script>

@@ -208,8 +208,8 @@
 
 	const tierNames = { 1: 'Saved & encrypted', 2: 'Background alerts' } as const;
 	const tierBlurbs = {
-		1: 'Your Skyward login and grades stay on the server, encrypted with a key made from your Skylight password.',
-		2: 'Also checks Skyward on a schedule and can alert your phone with Skylight closed. The server keeps a second key of its own to do that.'
+		1: 'Your Skyward login and grades stay on the server, encrypted with a key made only from your Skylight password. Nobody, including us, can open that without it, but Skylight can only check for changes while you have it open.',
+		2: "Also checks Skyward on a schedule and can alert your phone with Skylight closed. To do that without you signed in, the server keeps a second key of its own that can open your data. That's a real trade-off. See below."
 	} as const;
 </script>
 
