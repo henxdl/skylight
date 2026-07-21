@@ -29,6 +29,7 @@ export class Vault {
 		await this.store.putBlob(this.userId, kind, await sealJson(this.dek, val, this.aad(kind)), this.now());
 	}
 
+	sealFor = (kind: BlobKind, val: unknown) => sealJson(this.dek, val, this.aad(kind));
 
 	loadCredentials = () => this.get<SkywardCredentials>('credential');
 	saveCredentials = (c: SkywardCredentials) => this.put('credential', c);

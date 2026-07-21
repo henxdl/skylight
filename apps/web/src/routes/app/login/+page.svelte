@@ -54,7 +54,7 @@
 		<button bind:this={submitBtn} class="btn primary block" type="submit" disabled={form.busy || form.done}>
 			{#if form.busy}<span class="spinner"></span> Signing in…{:else}Sign in{/if}
 		</button>
-		<div class="right"><a class="linkbtn" href="https://www.pisd.edu/">Forgot your password?</a></div>
+		<div class="right"><a class="linkbtn" href="/app/reset">Forgot your password?</a></div>
 
 		<div class="divider">or</div>
 		<div class="alt-links">

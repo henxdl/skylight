@@ -154,6 +154,38 @@ export class SqlAccountStore implements AccountStore {
 		]);
 	}
 
+	async resetAccount(
+		userId: string,
+		auth: Pick<UserRecord, 'salt' | 'verifier' | 'iterations'>,
+		keys: KeyRecord,
+		blobs: readonly { kind: BlobKind; ciphertext: string | null }[],
+		now: number
+	): Promise<void> {
+		const statements: SqlStatement[] = [
+			{
+				sql: 'UPDATE users SET salt = ?, verifier = ?, iterations = ? WHERE id = ?',
+				params: [auth.salt, auth.verifier, auth.iterations, userId]
+			},
+			{ sql: 'DELETE FROM user_keys WHERE user_id = ?', params: [userId] },
+			{
+				sql: 'INSERT INTO user_keys (user_id, wrap_user, wrap_srv) VALUES (?, ?, ?)',
+				params: [userId, keys.wrapUser, keys.wrapSrv]
+			}
+		];
+		for (const b of blobs) {
+			statements.push(
+				b.ciphertext === null
+					? { sql: 'DELETE FROM blobs WHERE user_id = ? AND kind = ?', params: [userId, b.kind] }
+					: {
+							sql: `INSERT INTO blobs (user_id, kind, ciphertext, updated_at) VALUES (?, ?, ?, ?)
+								 ON CONFLICT (user_id, kind) DO UPDATE SET ciphertext = excluded.ciphertext, updated_at = excluded.updated_at`,
+							params: [userId, b.kind, b.ciphertext, now]
+						}
+			);
+		}
+		statements.push({ sql: 'UPDATE sessions SET revoked = 1 WHERE user_id = ?', params: [userId] });
+		await this.db.batch(statements);
+	}
 
 	async setTier(userId: string, tier: Tier, keys: KeyRecord): Promise<void> {
 		await this.db.batch([

@@ -196,6 +196,69 @@ describe('tier 2: background sync via the server-wrapped key', () => {
 	});
 });
 
+describe('forgot password: prove the student with their Skyward login', () => {
+	const NEW = 'swordfish99';
+
+	it('sets a new password, kills old sessions and the old password, and signs the user in', async () => {
+		const { cookie } = await svc.signup({ username: 'a@b.co', password: PW, tier: 1, skyward: SKYWARD });
+		const issued = await svc.resetPassword({ skyward: SKYWARD, newPassword: NEW });
+		expect(await svc.resolve(cookie)).toBeNull();
+		expect((await svc.resolve(issued.cookie))!.user.email).toBe('a@b.co');
+		await rejects(svc.login({ username: 'a@b.co', password: PW }), 'invalid-credentials');
+		expect((await svc.login({ username: 'a@b.co', password: NEW })).user.email).toBe('a@b.co');
+	});
+
+	it('works with the Skyward password that is current now, not the one from signup', async () => {
+		await svc.signup({ username: 'a@b.co', password: PW, tier: 1, skyward: sky(1, 'old-skyward-pass') });
+		await svc.resetPassword({ skyward: sky(1, 'changed-skyward-pass'), newPassword: NEW });
+		const { cookie } = await svc.login({ username: 'a@b.co', password: NEW });
+		expect(await (await svc.vault((await svc.resolve(cookie))!)).loadCredentials()).toEqual(sky(1, 'changed-skyward-pass'));
+	});
+
+	it('tier 1: the old encrypted data is unrecoverable so it is discarded, and the login is stored fresh', async () => {
+		const { cookie } = await svc.signup({ username: 'a@b.co', password: PW, tier: 1, skyward: SKYWARD });
+		const before = await svc.vault((await svc.resolve(cookie))!);
+		await before.saveSnapshot({ version: 3, marker: 'old' } as never);
+		await before.appendActivity({ at: '1', events: [], gpaBefore: null, gpaAfter: null });
+
+		const issued = await svc.resetPassword({ skyward: SKYWARD, newPassword: NEW });
+		const vault = await svc.vault((await svc.resolve(issued.cookie))!);
+		expect(await vault.loadCredentials()).toEqual(SKYWARD);
+		expect(await vault.loadSnapshot()).toBeNull();
+		expect(await vault.loadActivity()).toEqual([]);
+		expect((await store.getKeys((await svc.resolve(issued.cookie))!.user.id))!.wrapSrv).toBeNull();
+	});
+
+	it('tier 2: the server-wrapped key recovers the data key, so nothing is lost', async () => {
+		const { cookie, user } = await svc.signup({ username: 'a@b.co', password: PW, tier: 2, skyward: SKYWARD });
+		const before = await svc.vault((await svc.resolve(cookie))!);
+		await before.saveSnapshot({ version: 3, marker: 'kept' } as never);
+		await before.appendActivity({ at: '7', events: [], gpaBefore: null, gpaAfter: null });
+
+		const issued = await svc.resetPassword({ skyward: SKYWARD, newPassword: NEW });
+		const vault = await svc.vault((await svc.resolve(issued.cookie))!);
+		expect(((await vault.loadSnapshot()) as unknown as { marker: string }).marker).toBe('kept');
+		expect((await vault.loadActivity()).map((a) => a.at)).toEqual(['7']);
+		expect(await (await svc.serverVault(user))!.loadCredentials()).toEqual(SKYWARD);
+		await rejects(svc.login({ username: 'a@b.co', password: PW }), 'invalid-credentials');
+	});
+
+	it('needs a working Skyward login and an existing account, and checks the new password', async () => {
+		await svc.signup({ username: 'a@b.co', password: PW, tier: 1, skyward: SKYWARD });
+		await rejects(svc.resetPassword({ skyward: sky(1, 'bad'), newPassword: NEW }), 'skyward-rejected');
+		await rejects(svc.resetPassword({ skyward: sky(99), newPassword: NEW }), 'no-account');
+		await rejects(svc.resetPassword({ skyward: SKYWARD, newPassword: 'short' }), 'weak-password');
+		expect((await svc.login({ username: 'a@b.co', password: PW })).user.email).toBe('a@b.co');
+	});
+
+	it("one student can't reset another student's account", async () => {
+		await svc.signup({ username: 'a@b.co', password: PW, tier: 1, skyward: sky(1) });
+		await svc.signup({ username: 'b@b.co', password: PW, tier: 1, skyward: sky(2) });
+		await svc.resetPassword({ skyward: sky(2), newPassword: NEW });
+		expect((await svc.login({ username: 'a@b.co', password: PW })).user.email).toBe('a@b.co');
+		await rejects(svc.login({ username: 'b@b.co', password: PW }), 'invalid-credentials');
+	});
+});
 
 describe('changing things', () => {
 	it('password change keeps the data readable, kills old sessions and the old password', async () => {

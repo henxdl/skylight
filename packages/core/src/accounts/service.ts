@@ -128,6 +128,40 @@ export class AccountService {
 		return this.#issue(user, kek);
 	}
 
+	// tier 1 can't recover the old dek and rebuilds from skyward; tier 2 recovers it via the server-wrapped key
+	async resetPassword(input: { skyward: SkywardCredentials; newPassword: string }): Promise<Issued> {
+		if (input.newPassword.length < 10 || input.newPassword.length > 256) throw new AuthError('weak-password');
+		if (!input.skyward?.username || !input.skyward.password) throw new AuthError('skyward-required');
+		await this.#verifySkyward(input.skyward);
+
+		const user = await this.#store.findUserBySkywardHash(await this.#skywardHash(input.skyward.username));
+		if (!user) throw new AuthError('no-account');
+
+		const salt = randomBytes(16);
+		const next = await deriveAccountKeys(input.newPassword, salt, this.#cfg.iterations);
+		let keys: KeyRecord;
+		const blobs: { kind: 'credential' | 'snapshot' | 'activity'; ciphertext: string | null }[] = [];
+
+		if (user.tier === 2) {
+			const dek = await this.#serverDek(user);
+			if (!dek) throw new AuthError('tier-unavailable');
+			keys = await this.#wrapKeys(user.id, dek, next.kek, true);
+			blobs.push({ kind: 'credential', ciphertext: await new Vault(this.#store, user.id, dek, this.#cfg.now).sealFor('credential', input.skyward) });
+		} else {
+			const dek = generateDek();
+			keys = await this.#wrapKeys(user.id, dek, next.kek, false);
+			blobs.push(
+				{ kind: 'credential', ciphertext: await new Vault(this.#store, user.id, dek, this.#cfg.now).sealFor('credential', input.skyward) },
+				{ kind: 'snapshot', ciphertext: null },
+				{ kind: 'activity', ciphertext: null }
+			);
+		}
+
+		const auth = { salt: toB64Url(salt), verifier: toB64Url(next.verifier), iterations: this.#cfg.iterations };
+		await this.#store.resetAccount(user.id, auth, keys, blobs, this.#cfg.now());
+		await this.#store.audit(user.id, 'password-reset', this.#cfg.now());
+		return this.#issue({ ...user, ...auth }, next.kek);
+	}
 
 	async resolve(cookie: string | undefined): Promise<SessionContext | null> {
 		if (!cookie) return null;
