@@ -6,6 +6,24 @@ const ANYTIME: readonly string[] = [
 	'Hello, {name}',
 	'Good to see you, {name}',
 	'Nice to see you, {name}',
+	'Look who it is, {name}',
+	'Back again, {name}',
+	'Ready when you are, {name}',
+	'Here you are, {name}',
+	'What are we looking at today, {name}',
+	'How are things, {name}',
+	'How is it going, {name}',
+	"What's up, {name}",
+	'Hey there, {name}',
+	'Nice timing, {name}',
+	'Glad you stopped by, {name}',
+	'Let us see how it looks, {name}',
+	'Let us take a look, {name}',
+	'Time for a check-in, {name}',
+	'Your grades, as of right now',
+	'Here is where things stand',
+	'Here is the latest',
+	'Everything in one place, {name}'
 ];
 
 const MORNING: readonly string[] = [
