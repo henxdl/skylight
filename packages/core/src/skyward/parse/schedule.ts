@@ -53,6 +53,7 @@ export function parseSchedule(html: string): Schedule {
 			if (!periods.includes(period)) periods.push(period);
 			for (const card of queryAll(row, '.dataMatrixCell')) {
 				const cls = card.attribs.class ?? '';
+				if (/\bdropped\b/.test(cls)) continue;
 				const [course = '', section = '', teacher = '', room = '', term = ''] = queryAll(card, '.matrixCellText').map(
 					(t) => text(t)
 				);

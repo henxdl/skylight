@@ -115,6 +115,14 @@ describe('schedule', () => {
 		expect(s.periods).toEqual(['1', '2']);
 	});
 
+	it('drops dropped sections and flags adjusted ones', () => {
+		expect(s.entries.map((e) => e.course)).toEqual(['MATH', 'ART', 'MATH', 'ART']);
+		expect(s.entries[0]).toMatchObject({
+			day: 'M', period: '1', teacher: 'A Teach', room: '202', term: 'YR',
+			startDate: '2026-08-12', endDate: '2027-05-21', adjusted: true
+		});
+	});
+
 	it('finds what is in effect on a given day', () => {
 		expect(entriesOn(s, 'M', '2026-09-01').map((e) => e.course)).toEqual(['MATH', 'ART']);
 		expect(entriesOn(s, 'M', '2027-01-15').map((e) => e.course)).toEqual(['MATH']);
