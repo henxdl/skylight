@@ -74,9 +74,22 @@
 		}
 	}
 
+	let flashTimer: ReturnType<typeof setTimeout> | undefined;
+	// toggles save the moment they flip, so say so, otherwise nobody can tell it took
+	function flash(text: string) {
+		msg = { kind: 'ok', text };
+		clearTimeout(flashTimer);
+		flashTimer = setTimeout(() => (msg = null), 2500);
+	}
 
-	const toggleRemember = (on: boolean) => app.setRemember(on);
-	const toggleAutoCheck = (on: boolean) => app.setAutoCheck(on);
+	const toggleRemember = (on: boolean) => {
+		app.setRemember(on);
+		flash('Saved.');
+	};
+	const toggleAutoCheck = (on: boolean) => {
+		app.setAutoCheck(on);
+		flash('Saved.');
+	};
 
 	const saveSkyward = () =>
 		act('sky', async () => {
