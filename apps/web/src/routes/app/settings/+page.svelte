@@ -23,6 +23,7 @@
 	function setTheme(t: Theme) {
 		theme = t;
 		applyTheme(t);
+		flash('Saved.');
 	}
 
 	let deskBusy = $state(false);
@@ -36,6 +37,7 @@
 			deskBusy = false;
 		}
 		denied = desktopSupported() && Notification.permission === 'denied';
+		flash('Saved.');
 	}
 
 	// nextCheckAt only updates when a check runs, so the countdown needs its own tick
