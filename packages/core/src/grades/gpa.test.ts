@@ -104,6 +104,12 @@ describe('report: finished semesters vs including the one in progress', () => {
 		expect(r.cumulative.withCurrent).toBeCloseTo((4.5 + 4.0 + 4.6 + 4.0) / 4);
 	});
 
+	it('unweighted is cumulative over all years with no bonus', () => {
+		const r = computeGpaReport(current, prior);
+		expect(r.unweighted.finished).toBeCloseTo((4.0 + 4.0 + 3.6) / 3);
+		expect(r.unweighted.withCurrent).toBeCloseTo((4.0 + 4.0 + 3.6 + 3.0) / 4);
+	});
+
 	it('weights by credit, so a full-credit course counts double a semester', () => {
 		const r = computeGpaReport([c('ART', 100, true, 1), c('MUSIC', 80, true, 0.5)], []);
 		expect(r.cumulative.finished).toBeCloseTo((4.0 * 1 + 3.0 * 0.5) / 1.5);
