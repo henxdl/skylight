@@ -103,5 +103,5 @@ export const PLANO_GPA_CONFIG: GpaConfig = {
 		if (RANK_INCLUDE.some((x) => n.includes(norm(x)))) return true;
 		return !NOT_CORE.test(n) && CORE_SUBJECTS.some((re) => re.test(n));
 	},
-	unweightedScope: 'current-year'
+	unweightedScope: 'all'
 };
