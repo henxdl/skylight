@@ -60,6 +60,8 @@ const scheduleKeys = (s: Snapshot): Map<string, string> => {
 };
 
 export function diffSnapshots(prev: Snapshot, next: Snapshot): ChangeSet | null {
+	// partial baseline means missing grades, so everything read later would look "new"
+	if (prev.incomplete) return null;
 	const events: ChangeEvent[] = [];
 	const prevCourses = new Map(prev.courses.map((c) => [c.id, c]));
 
