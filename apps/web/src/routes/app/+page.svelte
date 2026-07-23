@@ -64,6 +64,8 @@
 		openCourseSheet(id);
 	}
 
+	// right after a rollover the classes are listed but nothing in the new semester is graded yet
+	const awaiting = $derived(rows.length > 0 && rows.every((r) => r.sem == null && r.exam == null));
 
 	const graded = $derived(rows.filter((r) => r.sem != null && !CFG.excludedFromGpa(r.c.name)));
 
@@ -201,6 +203,9 @@
 		<p class="notice rise">Some grades are still loading. <button class="link" onclick={refresh} disabled={app.syncing}>Finish now</button></p>
 	{/if}
 
+	{#if awaiting && !snap.incomplete}
+		<p class="notice rise">New semester data is loading. Grades show up here as your teachers enter them.</p>
+	{/if}
 
 	{#if showNew}
 		<section class="card whatsnew rise" aria-labelledby="whatsnew-title">
