@@ -4,8 +4,8 @@ import type { DistrictConfig } from '../skyward/districts/types.js';
 import { fetchAcademicHistory, fetchAttendance, fetchProfilePhoto, fetchSchedule } from '../skyward/student-data.js';
 import { fetchGradeBucket } from '../skyward/grade-bucket-detail.js';
 import type { HttpClient } from '../skyward/http/client.js';
-import { pruneEnded } from '../skyward/parse/schedule.js';
 import { parseProfile } from '../skyward/parse/profile.js';
+import { pruneEnded } from '../skyward/parse/schedule.js';
 import { parseStudentGrades } from '../skyward/parse/student-grades.js';
 import type { SkywardCredentials } from '../skyward/session.js';
 import { bucketToEngine } from '../grades/adapter.js';
@@ -104,6 +104,7 @@ export async function buildSnapshot(
 	};
 	const knownLegend = previous?.attendance?.legend;
 	const attendance = await extra('attendance', knownLegend ? 3 : 4, () => fetchAttendance(http, district, knownLegend ? { knownLegend } : {}), previous?.attendance ?? null);
+	// a cached schedule can still list sections that ended or were dropped since
 	const cachedSchedule = previous?.schedule ? pruneEnded(previous.schedule, new Date(nowMs).toISOString().slice(0, 10)) : null;
 	const schedule = await extra('schedule', 2, () => fetchSchedule(http, district), cachedSchedule);
 	const academicHistory =
@@ -181,7 +182,7 @@ export async function buildSnapshot(
 		gridPeriods: tbl.periods,
 		courses,
 		attendance,
-		schedule: schedule ?? (previous?.schedule ? pruneEnded(previous.schedule, new Date(nowMs).toISOString().slice(0, 10)) : null),
+		schedule,
 		academicHistory,
 		...(missing > 0 ? { incomplete: true as const } : {}),
 		...(profile ? { profile } : {})

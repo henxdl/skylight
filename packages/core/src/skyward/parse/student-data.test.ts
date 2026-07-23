@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseAttendanceGrid, parseAttendanceLegend, parseAttendanceTotals } from './attendance.js';
-import { entriesOn, parseSchedule, weekdayRotationCode } from './schedule.js';
+import { entriesOn, parseSchedule, pruneEnded, weekdayRotationCode } from './schedule.js';
 
 /* synthetic fixtures shaped like the real Qmlativ markup (see docs/qmlativ-data-access.md) */
 
@@ -148,6 +148,12 @@ describe('schedule', () => {
 		expect(weekdayRotationCode('2026-09-17')).toBe('R');
 		expect(weekdayRotationCode('2026-09-14')).toBe('M');
 		expect(weekdayRotationCode('2026-09-19')).toBeNull();
+	});
+
+	it('prunes sections that ended before a day, keeping open-ended ones', () => {
+		const kept = pruneEnded(s, '2027-01-15');
+		expect(kept.entries.map((e) => e.course)).toEqual(['MATH', 'MATH']);
+		expect(kept.days).toEqual(s.days);
 	});
 
 	it('fails loudly when the matrix is missing', () => {
