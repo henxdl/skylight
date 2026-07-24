@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { classAttendanceSummaries, entriesOn, weekdayRotationCode } from '@skylight/core';
+	import { classAttendanceSummaries, entriesOn, schoolYearOf, weekdayRotationCode } from '@skylight/core';
 	import { app } from '$lib/state.svelte';
-	import { fmtDate, prettyCourse } from '$lib/derive';
+	import { fmtDate, isoToday, prettyCourse } from '$lib/derive';
 
 	const att = $derived(app.snapshot?.attendance ?? null);
 	const schedule = $derived(app.snapshot?.schedule ?? null);
@@ -29,7 +29,7 @@
 {#if !att}
 	<div class="card"><p class="muted">Attendance couldn't be read from Skyward on the last sync. Try syncing again.</p></div>
 {:else}
-	<p class="muted sub">This school year.</p>
+	<p class="muted sub">{schoolYearOf(isoToday())} school year.</p>
 
 	{#if !Object.values(att.totals).some((v) => v != null)}
 		<p class="faint small">Skyward isn't showing year-to-date totals right now, so here are the entries themselves.</p>
