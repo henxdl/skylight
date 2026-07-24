@@ -1,5 +1,6 @@
 import { ENGLISH_SUBJECT, MATH_SUBJECT, PLANO_GPA_CONFIG } from '../grades/gpa.config.js';
 import type { AttendanceData, AttendanceLegend, AttendanceMark } from '../skyward/parse/attendance.js';
+import { schoolYearOf } from '../snapshot/gpa-inputs.js';
 import { entriesOn, weekdayRotationCode, type Schedule } from '../skyward/parse/schedule.js';
 
 // district exam-exemption risk tracker, tracked year-to-date since skyward's grid has no semester split
@@ -47,7 +48,9 @@ function courseAt(schedule: Schedule, date: string, period: string): string | nu
 export function classAttendanceSummaries(
 	attendance: AttendanceData,
 	schedule: Schedule | null,
-	config: AttendanceExemptionConfig = ATTENDANCE_EXEMPTION_CONFIG
+	config: AttendanceExemptionConfig = ATTENDANCE_EXEMPTION_CONFIG,
+	// only marks from this school year count, so last year's absences don't carry over
+	schoolYear?: string
 ): ClassAttendanceSummary[] {
 	interface Bucket {
 		periods: Set<string>;
@@ -72,6 +75,7 @@ export function classAttendanceSummaries(
 			bucketFor(entry.course).periods.add(entry.period);
 		}
 		for (const day of attendance.days) {
+			if (schoolYear && schoolYearOf(day.date) !== schoolYear) continue;
 			for (const mark of day.marks) {
 				const course = courseAt(schedule, day.date, mark.period);
 				if (!course) continue;
