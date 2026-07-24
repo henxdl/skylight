@@ -85,6 +85,11 @@ describe('diffSnapshots', () => {
 	});
 
 
+	it('never diffs against an incomplete baseline', () => {
+		const prev = snap([course('1', [a('a', 90)])], { incomplete: true });
+		const next = snap([course('1', [a('a', 90), a('b', 70)])]);
+		expect(diffSnapshots(prev, next)).toBeNull();
+	});
 
 	it('does not report a course that was not in the earlier snapshot', () => {
 		const prev = snap([course('1', [a('a', 90)])]);
