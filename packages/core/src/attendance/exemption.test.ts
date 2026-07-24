@@ -77,6 +77,16 @@ describe('classAttendanceSummaries', () => {
 		expect(math).toMatchObject({ excusedAbsences: 0, unexcusedAbsences: 0, unspecifiedAbsences: 1 });
 	});
 
+	it('leaves out marks from an earlier school year once one is given', () => {
+		const spanning: AttendanceData = {
+			...ATTENDANCE,
+			days: [...ATTENDANCE.days, day('800', '2026-05-14', 'Thursday', [{ period: '2', code: 'ADN - DR', type: 'ADN', reason: 'DR' }])]
+		};
+		const mathOf = (all: ReturnType<typeof classAttendanceSummaries>) => all.find((r) => r.course === 'MATH')!;
+		expect(mathOf(classAttendanceSummaries(spanning, SCHEDULE)).absences).toBe(2);
+		expect(mathOf(classAttendanceSummaries(spanning, SCHEDULE, ATTENDANCE_EXEMPTION_CONFIG, '2026-2027')).absences).toBe(1);
+	});
+
 	it('returns nothing when there is no schedule to match periods against', () => {
 		expect(classAttendanceSummaries(ATTENDANCE, null)).toEqual([]);
 	});
