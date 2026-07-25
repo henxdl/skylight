@@ -76,6 +76,13 @@
 						"Right after a new semester starts, Skyward can take a day or so to publish your new classes, so for a while there is nothing to show. Skylight says the new semester is loading instead of leaving a blank page, and fills in by itself once Skyward has the data.",
 						"Nothing was lost, and you do not get a flood of alerts for the whole new term."
 					]
+				},
+				{
+					q: 'Is there a class rank or percentile?',
+					a: [
+						"No. Skyward does not expose a real class rank, only the GPA it works out, and Skylight has no honest way to place you among students it cannot see. A percentile built from an anonymous pool would be misleading at any size this app will reach, and it would mean collecting data Skylight does not collect.",
+						"The ranked GPA is still there, so you can set it next to whatever your counsellor tells you."
+					]
 				}
 			]
 		},
