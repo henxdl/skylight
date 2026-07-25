@@ -235,7 +235,7 @@ export class AccountService {
 		return users.sort((x, y) => age.get(x.id)! - age.get(y.id)!);
 	}
 
-	getSettings = (ctx: SessionContext) => this.#store.getSettings(ctx.sessionId);
+	getSettings = (ctx: SessionContext) => this.#store.getSettings(ctx.user.id);
 	putSettings = (ctx: SessionContext, s: Record<string, unknown>) => this.#store.putSettings(ctx.user.id, s);
 	audit = (userId: string | null, event: string) => this.#store.audit(userId, event, this.#cfg.now());
 
