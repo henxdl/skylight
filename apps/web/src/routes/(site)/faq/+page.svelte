@@ -69,6 +69,13 @@
 					a: [
 						"Both nine-week terms, the semester exam and the semester grade, assignments grouped by weighted category, and the period number. Attendance, your schedule and academic history are in there too."
 					]
+				},
+				{
+					q: 'Why did my dashboard look empty for a day?',
+					a: [
+						"Right after a new semester starts, Skyward can take a day or so to publish your new classes, so for a while there is nothing to show. Skylight says the new semester is loading instead of leaving a blank page, and fills in by itself once Skyward has the data.",
+						"Nothing was lost, and you do not get a flood of alerts for the whole new term."
+					]
 				}
 			]
 		},
