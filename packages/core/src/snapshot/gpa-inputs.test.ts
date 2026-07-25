@@ -53,28 +53,42 @@ describe('semesterFinished', () => {
 });
 
 describe('priorGpaCourses', () => {
-	it('leaves the current school year out of historical GPA inputs', () => {
-		const history: AcademicHistory = {
+	const history: AcademicHistory = {
+		terms: [
+			{
+				schoolYear: '2025-2026',
+				school: 'Plano West Senior High',
+				periods: ['S1', 'S2'],
+				courses: [{ name: 'ALG 2 H', length: 'YR', studentSectionId: '1', grades: { S1: 91, S2: 94, FIN: 93 } }]
+			},
+			{
+				schoolYear: '2026-2027',
+				school: 'Plano West Senior High',
+				periods: ['S1', 'S2'],
+				courses: [{ name: 'PRE-CALC H', length: 'YR', studentSectionId: '2', grades: { S1: 96, S2: null, FIN: null } }]
+			}
+		]
+	};
+
+	it('leaves out the school year still in progress, which also shows up in history once grades post', () => {
+		expect(priorGpaCourses(history, '2026-2027').map((c) => c.name)).toEqual(['ALG 2 H', 'ALG 2 H']);
+	});
+
+	it('keeps every year when there is no current year to exclude', () => {
+		expect(priorGpaCourses(history, null)).toHaveLength(3);
+	});
+
+	it('counts a term recorded with only a final grade as one full credit', () => {
+		const finalOnly: AcademicHistory = {
 			terms: [
 				{
-					schoolYear: '2024-2025',
-					school: 'High School',
-					periods: ['S1'],
-					courses: [{ name: 'Course', length: 'Year', studentSectionId: 'old', grades: { S1: 90 } }]
-				},
-				{
-					schoolYear: '2025-2026',
-					school: 'High School',
-					periods: ['S1'],
-					courses: [
-						{ name: 'Course', length: 'Year', studentSectionId: 'current', grades: { S1: 95 } }
-					]
+					schoolYear: '2023-2024',
+					school: 'Plano West Senior High',
+					periods: ['FIN'],
+					courses: [{ name: 'ART 1', length: 'YR', studentSectionId: '3', grades: { FIN: 100 } }]
 				}
 			]
 		};
-
-		expect(priorGpaCourses(history, '2025-2026')).toMatchObject([
-			{ percent: 90, schoolYear: '2024-2025' }
-		]);
+		expect(priorGpaCourses(finalOnly, '2026-2027')).toMatchObject([{ name: 'ART 1', percent: 100, credit: 1 }]);
 	});
 });
