@@ -44,7 +44,7 @@
 
 	const fmt = (n: number | null) => (n == null ? '–' : n.toFixed(3));
 	const counted = $derived(current.filter((c) => !CFG.excludedFromGpa(c.name)));
-	const priorTerms = $derived(history?.terms ?? []);
+	const priorTerms = $derived(history?.terms.filter((t) => t.schoolYear !== schoolYear) ?? []);
 	const g = (n: number | null | undefined) => (n == null ? '–' : String(n));
 	const levelLabel = (name: string) => ({ ap: 'AP', honors: 'Honors', regular: 'Regular' })[CFG.classify(name)] ?? 'Regular';
 

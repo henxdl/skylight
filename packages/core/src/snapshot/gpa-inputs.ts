@@ -50,6 +50,7 @@ export function currentGpaCourses(
 export function priorGpaCourses(history: AcademicHistory, currentYear: string | null): GpaCourse[] {
 	const out: GpaCourse[] = [];
 	for (const term of history.terms) {
+		// current school year also shows up in history once grades post, don't double count
 		if (currentYear && term.schoolYear === currentYear) continue;
 		for (const c of term.courses) {
 			const { S1, S2, FIN } = c.grades;
