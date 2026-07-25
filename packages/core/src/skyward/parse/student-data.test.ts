@@ -144,6 +144,14 @@ describe('schedule', () => {
 		expect(parseSchedule(html).entries).toEqual([]);
 	});
 
+	it('orders periods numerically when a grade level starts its day at period 0', () => {
+		const html = `<div id="scheduleMatrix">${column('M', [
+			['2', [card('', '08/11/2026', '05/21/2027', ['ART', '3 / C', 'B Teach', '303', 'YR'])]],
+			['0', [card('', '08/11/2026', '05/21/2027', ['BAND', '1 / A', 'C Teach', '101', 'YR'])]]
+		])}</div>`;
+		expect(parseSchedule(html).periods).toEqual(['0', '2']);
+	});
+
 	it('reads the weekday from the date itself, whatever timezone the machine is in', () => {
 		expect(weekdayRotationCode('2026-09-17')).toBe('R');
 		expect(weekdayRotationCode('2026-09-14')).toBe('M');
