@@ -34,6 +34,9 @@ const tidyTeachers = (s: string): string =>
 		.filter(Boolean)
 		.join(', ');
 
+// numeric first, lettered periods after
+const byPeriod = (a: string, b: string): number => Number(a) - Number(b) || a.localeCompare(b);
+
 export function parseSchedule(html: string): Schedule {
 	const doc = parseHtml(html);
 	const matrix = queryOne(doc, '#scheduleMatrix');
@@ -73,6 +76,8 @@ export function parseSchedule(html: string): Schedule {
 			}
 		}
 	}
+	// document order shifts when a grade level's day starts at period 0 instead of 1
+	periods.sort(byPeriod);
 	return { days, periods, entries };
 }
 
