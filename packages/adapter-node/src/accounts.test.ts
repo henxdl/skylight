@@ -302,6 +302,12 @@ describe('changing things', () => {
 		expect(await (await svc.vault(ctx)).loadCredentials()).toEqual(sky(1, 'fresh-password'));
 	});
 
+	it('keeps settings across sign-ins, they belong to the account and not the session', async () => {
+		const { cookie } = await svc.signup({ username: 'a@b.co', password: PW, tier: 1, skyward: SKYWARD });
+		await svc.putSettings((await svc.resolve(cookie))!, { autoCheck: false });
+		const again = (await svc.resolve((await svc.login({ username: 'a@b.co', password: PW })).cookie))!;
+		expect(await svc.getSettings(again)).toEqual({ autoCheck: false });
+	});
 
 	it('deleting an account removes every row that references it', async () => {
 		svc = await make({ vapid: { ...(await generateVapidKeys()), subject: 'mailto:ops@example.com' } });
