@@ -275,7 +275,7 @@
 							{#if need.status === 'already-met'}
 								You'd stay at or above {target}% even with a zero.
 							{:else if need.status === 'reachable'}
-								You need at least <strong class="num">{need.earned} / {needPossible}</strong> ({((need.earned / needPossible) * 100).toFixed(1)}%).
+								You need at least <strong class="num">{need.earned} / {needPossible}</strong> ({round((need.earned / needPossible) * 100, 1)}%).
 							{:else}
 								{target}% isn't reachable with a single {needPossible}-point {needCatValue} assignment.
 							{/if}
