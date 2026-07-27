@@ -35,6 +35,13 @@ const MORNING: readonly string[] = [
 	'Good morning. Coffee first, {name}',
 	'A fresh day, {name}',
 	'Morning. Here is where you stand, {name}',
+	'Hope you slept well, {name}',
+	'New day, {name}',
+	'Off to a good start, {name}',
+	'Before the first bell, {name}',
+	'Checking in before class, {name}',
+	'Bright and early, {name}',
+	'Happy morning, {name}'
 ];
 
 const AFTERNOON: readonly string[] = [
@@ -46,6 +53,11 @@ const AFTERNOON: readonly string[] = [
 	'How has the day been, {name}',
 	'Afternoon check-in, {name}',
 	'Almost time to head home, {name}',
+	'School is out soon, {name}',
+	'Keep going, {name}',
+	'Good to see you this afternoon, {name}',
+	'Between classes, {name}',
+	'Nice afternoon for it, {name}'
 ];
 
 const EVENING: readonly string[] = [
@@ -57,6 +69,9 @@ const EVENING: readonly string[] = [
 	'You made it through the day, {name}',
 	'How was school, {name}',
 	'A calm evening, {name}',
+	'Time to catch up, {name}',
+	'Evening check-in, {name}',
+	'Settling in, {name}'
 ];
 
 const LATE: readonly string[] = [
@@ -68,6 +83,8 @@ const LATE: readonly string[] = [
 	'One last look before bed, {name}',
 	'Night owl mode, {name}',
 	'Rest is part of studying, {name}',
+	'Quiet hours, {name}',
+	'Get some sleep soon, {name}'
 ];
 
 const BY_DAY: readonly (readonly string[])[] = [
