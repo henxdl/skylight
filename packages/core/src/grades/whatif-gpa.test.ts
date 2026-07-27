@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { computeTermGrade, round, type GradedItem } from './calc.js';
 import { applyWhatIf, neededScore } from './whatif.js';
 
-const g = (id: string, category: string, earned: number | null, possible: number | null): GradedItem => ({
+const g = (
+	id: string,
+	category: string,
+	earned: number | null,
+	possible: number | null
+): GradedItem => ({
 	id,
 	category,
 	earned,
@@ -59,7 +64,9 @@ describe('applyWhatIf', () => {
 
 	it('counts an added hypothetical normally, since it has no "No Count" flag of its own', () => {
 		const out = applyWhatIf(CALC, { added: [g('h1', 'Major Grades', 0, 100)] });
-		expect(round(computeTermGrade(out, WEIGHTS).percent!)).toBeLessThan(round(computeTermGrade(CALC, WEIGHTS).percent!));
+		expect(round(computeTermGrade(out, WEIGHTS).percent!)).toBeLessThan(
+			round(computeTermGrade(CALC, WEIGHTS).percent!)
+		);
 	});
 });
 
@@ -81,7 +88,9 @@ describe('neededScore', () => {
 	});
 
 	it('reports when the target is already safe or impossible', () => {
-		expect(neededScore(CALC, WEIGHTS, { category: 'Major Grades', possible: 100, target: 50 })).toEqual({
+		expect(
+			neededScore(CALC, WEIGHTS, { category: 'Major Grades', possible: 100, target: 50 })
+		).toEqual({
 			status: 'already-met',
 			earned: 0
 		});
@@ -91,17 +100,28 @@ describe('neededScore', () => {
 
 	it('lands on the exact score when the answer is a whole number of points', () => {
 		const items = [g('1', 'Major Grades', 80, 100)];
-		const r = neededScore(items, [{ category: 'Major Grades', weight: 100 }], {
+		const weights = [{ category: 'Major Grades', weight: 100 }];
+		const r = neededScore(items, weights, {
 			category: 'Major Grades',
 			possible: 100,
 			target: 85
 		});
+		const at = (earned: number) =>
+			computeTermGrade([...items, g('n', 'Major Grades', earned, 100)], weights).percent!;
+
 		expect(r).toEqual({ status: 'reachable', earned: 90 });
+		if (r.status !== 'reachable') return;
+		expect(at(r.earned)).toBeGreaterThanOrEqual(85);
+		expect(at(r.earned - 0.01)).toBeLessThan(85);
 	});
 
 	it('allows extra credit via maxEarned', () => {
-		const r = neededScore(CALC, WEIGHTS, { category: 'Major Grades', possible: 100, target: 100, maxEarned: 200 });
+		const r = neededScore(CALC, WEIGHTS, {
+			category: 'Major Grades',
+			possible: 100,
+			target: 100,
+			maxEarned: 200
+		});
 		expect(r.status).toBe('reachable');
 	});
 });
-
