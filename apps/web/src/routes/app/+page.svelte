@@ -198,6 +198,7 @@
 			{#if app.syncError}<p class="err small">{app.syncError}</p>{/if}
 		</div>
 	</header>
+	<p class="notice">Most improved this month: pending.</p>
 
 	{#if snap.incomplete}
 		<p class="notice rise">Some grades are still loading. <button class="link" onclick={refresh} disabled={app.syncing}>Finish now</button></p>
