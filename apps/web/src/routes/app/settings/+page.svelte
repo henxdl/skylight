@@ -475,7 +475,7 @@
 								so this follows you to any browser.{:else}Your password
 								is held in this tab's memory and cleared when you close it.{/if}
 							{#if nextSyncLabel}
-								{nextSyncLabel}
+								<span aria-live="polite">{nextSyncLabel}</span>
 							{:else if app.lastChecked}
 								Last checked {new Date(app.lastChecked).toLocaleTimeString()}.
 							{/if}
