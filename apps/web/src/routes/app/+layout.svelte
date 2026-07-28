@@ -68,7 +68,7 @@
 {:else if app.snapshot || app.serverMode || app.signingIn}
 	<div class="shell" in:fade={{ duration: ms(350) }}>
 		<nav aria-label="Main">
-			<a class="me" href="/app">
+			<a class="me" href="/app" aria-label="Skylight home" title="Skylight">
 				<svg viewBox="0 0 32 32" width="40" height="40" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--accent)" /><path d="M11 7.4L23.2 9.8L23.8 24.6L6.2 21.6Z" fill="none" stroke="var(--accent-text)" stroke-width="2.8" stroke-linejoin="round" /><path d="M16.9 8.6L14.6 23" fill="none" stroke="var(--accent-text)" stroke-width="2.4" stroke-linecap="round" /><path d="M8.9 13.6L23.5 16.3" fill="none" stroke="var(--accent-text)" stroke-width="2.4" stroke-linecap="round" /><path d="M17.4 9.3L22.6 10.3L22.7 15.5L16.7 14.4Z" fill="var(--accent-text)" stroke="var(--accent-text)" stroke-width="1" stroke-linejoin="round" /></svg>
 			</a>
 

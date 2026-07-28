@@ -51,7 +51,7 @@
 		</nav>
 
 		<div class="right">
-			<button class="iconbtn" type="button" onclick={cycleTheme}>
+			<button class="iconbtn" type="button" onclick={cycleTheme} aria-label={LABEL[theme]} title={LABEL[theme]}>
 				<Icon name={theme === 'light' ? 'sun' : 'moon'} size={17} />
 			</button>
 
