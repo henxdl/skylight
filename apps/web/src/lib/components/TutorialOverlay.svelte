@@ -92,6 +92,8 @@
 	let index = $state(0);
 	let rect = $state<{ top: number; left: number; width: number; height: number } | null>(null);
 	let navigating = $state(false);
+	let panel = $state<HTMLDivElement | null>(null);
+	let opener: HTMLElement | null = null;
 	let busy = $state(false);
 
 	const step = $derived(steps[index] ?? steps[0]!); // steps is never empty, this just satisfies ts
@@ -138,6 +140,8 @@
 	}
 	async function finish() {
 		await app.markTutorialSeen();
+		opener?.focus();
+		opener = null;
 	}
 
 	async function enableNotifications() {
@@ -155,10 +159,25 @@
 		if (e.key === 'Escape') void finish();
 		else if (e.key === 'ArrowRight') next();
 		else if (e.key === 'ArrowLeft') back();
+		else if (e.key === 'Tab' && panel) {
+			// keep focus inside the tour, Escape is the way out
+			const items = [...panel.querySelectorAll<HTMLElement>('button:not(:disabled), [href], input')];
+			const first = items[0];
+			const last = items.at(-1);
+			if (!first || !last) return;
+			if (e.shiftKey && document.activeElement === first) {
+				e.preventDefault();
+				last.focus();
+			} else if (!e.shiftKey && document.activeElement === last) {
+				e.preventDefault();
+				first.focus();
+			}
+		}
 	}
 
 	$effect(() => {
 		if (!app.tutorialOpen) return;
+		opener = document.activeElement as HTMLElement | null;
 		index = 0;
 		void goToStep(0);
 		const onResize = () => measure();
@@ -189,6 +208,8 @@
 		role="dialog"
 		aria-modal="true"
 		aria-label="Skylight tour"
+		bind:this={panel}
+		tabindex="-1"
 		style:top={rect ? `${rect.top + rect.height + 14}px` : undefined}
 		style:left={rect ? `${Math.max(12, Math.min(rect.left, (typeof innerWidth !== 'undefined' ? innerWidth : 1200) - 356))}px` : undefined}
 		in:fly={{ y: 10, duration: ms(200), easing: cubicOut }}
