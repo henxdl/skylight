@@ -79,6 +79,8 @@
 						href={n.href}
 						class:active={active(n.href)}
 						aria-current={active(n.href) ? 'page' : undefined}
+						aria-label={n.label}
+						title={n.label}
 					>
 						<Icon name={n.icon} />
 						{#if n.href === '/app/activity' && app.unread > 0}<i class="badge" aria-label="{app.unread} unread">{app.unread}</i>{/if}
@@ -92,7 +94,8 @@
 					class:active={onSettings}
 					aria-current={onSettings ? 'page' : undefined}
 					href="/app/settings"
-				><Icon name="settings" /></a
+					aria-label="Settings"
+					title="Settings"><Icon name="settings" /></a
 				>
 				<AccountMenu />
 			</div>
