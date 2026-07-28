@@ -25,6 +25,8 @@
 	let openedAt = $state<string | null>(null);
 	// a fast double-click can land on the backdrop right after opening and flash-close the sheet
 	let openedTime = 0;
+	// closing hands focus back to whatever opened the sheet
+	let opener: HTMLElement | null = null;
 
 	// also used as the close transition, svelte just runs it backwards on outro
 	function rise(_node: Element, { duration = 260 }: { duration?: number } = {}) {
@@ -57,11 +59,14 @@
 	$effect(() => {
 		if (!courseId) {
 			openedAt = null;
+			opener?.focus();
+			opener = null;
 			return;
 		}
 		const isNew = openedAt !== courseId;
 		openedAt = courseId;
 		if (isNew) t0 = performance.now();
+		if (isNew && !opener) opener = document.activeElement as HTMLElement | null;
 		const prevOverflow = document.documentElement.style.overflow;
 		document.documentElement.style.overflow = 'hidden';
 		if (isNew) tick().then(() => panel?.focus());
