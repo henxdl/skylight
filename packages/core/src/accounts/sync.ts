@@ -26,6 +26,7 @@ export async function syncIntoVault(
 	const prev = await vault.loadSnapshot().catch(() => null);
 
 	const snapshot = await buildSnapshot(new HttpClient({ jar: new CookieJar() }), district, creds, onProgress, {
+		previous: prev,
 		...(options.budget === undefined ? {} : { budget: options.budget })
 	});
 	const found = prev && prev.version === snapshot.version
