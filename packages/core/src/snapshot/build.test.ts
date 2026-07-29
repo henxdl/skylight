@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { PARSE_REV, PHOTO_REV, districtChanged, isFresh, periodReusable, photoNeedsFetch, reusableHistory } from './build.js';
+import {
+	PARSE_REV,
+	PHOTO_REV,
+	districtChanged,
+	isFresh,
+	periodReusable,
+	photoNeedsFetch,
+	reusableHistory
+} from './build.js';
 import type { Snapshot, SnapshotPeriod } from './types.js';
 
 const profile = (photo: string | null, photoRev?: number) => ({
@@ -63,12 +71,16 @@ describe('periodReusable', () => {
 	});
 });
 
-const snap = (districtId: string, academicHistory: Snapshot['academicHistory'] = null): Snapshot => ({
+const snap = (
+	districtId: string,
+	academicHistory: Snapshot['academicHistory'] = null
+): Snapshot => ({
 	version: 3,
 	fetchedAt: '2026-09-01T12:00:00.000Z',
 	districtId,
 	gridPeriods: [],
 	courses: [],
+	attendance: null,
 	schedule: null,
 	academicHistory
 });
