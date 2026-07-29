@@ -72,7 +72,6 @@
 	letter-spacing: 0.06em;
 	text-transform: uppercase;
 	color: var(--text-3);
-	opacity: 0.75;
 }
 .site .u {
 	text-decoration: underline;
