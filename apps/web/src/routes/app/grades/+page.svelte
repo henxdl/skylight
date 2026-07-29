@@ -53,6 +53,15 @@
 	const rowTemplate = $derived(`38px minmax(150px,1fr) repeat(${columns.length}, 58px)`);
 	const rowMinWidth = $derived(38 + 150 + columns.length * 74 + 40);
 
+	// arrow keys move between rows, so the table works without a mouse
+	function onKey(e: KeyboardEvent) {
+		if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+		const rowEls = [...document.querySelectorAll<HTMLElement>('.trow')];
+		const nxt = rowEls[rowEls.indexOf(document.activeElement as HTMLElement) + (e.key === 'ArrowDown' ? 1 : -1)];
+		if (!nxt) return;
+		e.preventDefault();
+		nxt.focus();
+	}
 
 	function openRow(e: MouseEvent, id: string) {
 		if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -83,7 +92,7 @@
 			<span class="r" in:fly={{ x: 18, duration: ms(260), easing: cubicOut }} out:fly={{ x: 18, duration: ms(180), easing: cubicOut }}>{col.label}</span>
 		{/each}
 	</div>
-	<div class="cascade">
+	<div class="cascade" role="presentation" onkeydown={onKey}>
 		{#each rows as r (r.c.id)}
 			<a
 				class="trow"
@@ -144,6 +153,8 @@
 	}
 	.trow:hover { background: var(--surface-2); transform: translateX(4px); box-shadow: 0 8px 20px rgb(0 0 0 / 0.14); }
 	.trow:hover::before { opacity: 1; transform: scaleY(1); }
+	.trow:focus-visible { outline: 2px solid var(--text-3); outline-offset: -2px; }
+	.trow:focus-visible::before { opacity: 1; transform: scaleY(1); }
 	/* without grid-row: 1, the departing name's ghost placeholder auto-wraps to a new row and the row jumps height */
 	.trow > * { grid-row: 1; }
 	.per { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: var(--surface-2); color: var(--text-2); font-size: 0.9rem; font-weight: 650; font-variant-numeric: tabular-nums; }
