@@ -381,6 +381,8 @@
 	.more { margin: 10px 0 0; }
 
 	.chip { font-style: normal; font-size: 0.78rem; font-weight: 650; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); font-variant-numeric: tabular-nums; }
+	.chip.up { color: #d9a441; background: color-mix(in srgb, #d9a441 15%, transparent); }
+	.chip.down { color: #5b9bd5; background: color-mix(in srgb, #5b9bd5 15%, transparent); }
 
 	.top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
 	.stats { padding: 14px 18px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; }
