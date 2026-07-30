@@ -13,7 +13,11 @@
 	const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 	const isNew = (at: string) => at > seenBefore;
 	const tone = (b: number | null, a: number | null) => (b == null || a == null || Math.abs(a - b) < 0.005 ? 'var(--text-2)' : a > b ? 'var(--good)' : 'var(--bad)');
-	const signed = (b: number | null, a: number | null) => (b == null || a == null ? '' : Math.abs(a - b).toFixed(1));
+	const signed = (b: number | null, a: number | null) => {
+		if (b == null || a == null) return '';
+		const d = a - b;
+		return `${d > 0.004 ? '+' : d < -0.004 ? '−' : '±'}${Math.abs(d).toFixed(1)}`;
+	};
 
 	const moved = (b: { before: number | null; after: number | null }) => b.before != null && b.after != null;
 </script>
@@ -118,8 +122,8 @@
 	.move { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; flex: none; }
 	.move b { font-weight: 650; }
 	.chip { font-style: normal; font-size: 0.78rem; font-weight: 650; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); font-variant-numeric: tabular-nums; }
-	.chip.up { color: #d9a441; background: color-mix(in srgb, #d9a441 15%, transparent); }
-	.chip.down { color: #5b9bd5; background: color-mix(in srgb, #5b9bd5 15%, transparent); }
+	.chip.up { color: var(--good); background: color-mix(in srgb, var(--good) 15%, transparent); }
+	.chip.down { color: var(--bad); background: color-mix(in srgb, var(--bad) 15%, transparent); }
 
 	.items { margin: 8px 0 0; }
 	.items li { display: flex; gap: 8px; justify-content: space-between; padding: 3px 0; font-size: 0.9rem; color: var(--text-2); }
