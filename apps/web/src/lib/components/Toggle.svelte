@@ -4,6 +4,7 @@
 
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { reducedMotion } from '$lib/motion';
 
 	let {
 		checked = false,
@@ -29,9 +30,11 @@
 
 	function fire() {
 		if (disabled || busy) return;
-		bump = true;
-		if (timer) clearTimeout(timer);
-		timer = setTimeout(() => (bump = false), 320);
+		if (!reducedMotion()) {
+			bump = true;
+			if (timer) clearTimeout(timer);
+			timer = setTimeout(() => (bump = false), 320);
+		}
 		onchange?.(!checked);
 	}
 </script>

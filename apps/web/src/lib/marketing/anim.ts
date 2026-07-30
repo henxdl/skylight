@@ -108,7 +108,7 @@ export const parallax: Action<HTMLElement, { distance?: number } | undefined> = 
 };
 
 export const magnetic: Action<HTMLElement, { strength?: number } | undefined> = (node, params) => {
-	if (!matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+	if (reducedMotion() || !matchMedia('(hover: hover) and (pointer: fine)').matches) return;
 	const strength = params?.strength ?? 0.32;
 	let dead = false;
 	let cleanup: (() => void) | null = null;
@@ -144,7 +144,7 @@ export const magnetic: Action<HTMLElement, { strength?: number } | undefined> = 
 };
 
 export const tilt: Action<HTMLElement, { max?: number } | undefined> = (node, params) => {
-	if (!matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+	if (reducedMotion() || !matchMedia('(hover: hover) and (pointer: fine)').matches) return;
 	const max = params?.max ?? 5;
 	let dead = false;
 	let cleanup: (() => void) | null = null;
