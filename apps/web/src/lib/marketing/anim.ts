@@ -79,6 +79,7 @@ export const rise: Action<HTMLElement, RiseParams | undefined> = (node, params) 
 };
 
 export const parallax: Action<HTMLElement, { distance?: number } | undefined> = (node, params) => {
+	if (reducedMotion()) return;
 	let dead = false;
 	let revert: (() => void) | null = null;
 

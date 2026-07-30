@@ -1,9 +1,10 @@
 import { cubicOut } from 'svelte/easing';
 import { crossfade } from 'svelte/transition';
 
-export const reducedMotion = (): boolean => false;
+export const reducedMotion = (): boolean =>
+	typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export const ms = (n: number): number => n;
+export const ms = (n: number): number => (reducedMotion() ? 0 : n);
 
 export const [sendCourse, receiveCourse] = crossfade({
 	duration: (d) => ms(Math.sqrt(d) * 32),
