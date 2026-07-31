@@ -143,7 +143,7 @@
 	}
 	.thead { font-size: 0.8rem; color: var(--text-3); padding: 0 10px 12px; white-space: nowrap; }
 	.trow {
-		position: relative; padding: 24px 10px 24px 16px; border-radius: 10px;
+		position: relative; padding: 18px 10px 18px 16px; border-radius: 10px;
 		transition: background-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
 	}
 	.trow::before {
