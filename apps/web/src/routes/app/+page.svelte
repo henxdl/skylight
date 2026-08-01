@@ -421,7 +421,7 @@
 	/* default stretch (no align-items: start) is what matches grades and side card heights */
 	.cols { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 14px; flex: 1; min-height: 0; }
 	.grades { display: flex; flex-direction: column; min-height: 0; }
-	.table { min-width: 760px; margin-top: 8px; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-x: auto; }
+	.table { min-width: 600px; margin-top: 8px; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-x: auto; }
 	.table .thead { flex: none; }
 	.table .cascade { flex: 1; min-height: 0; overflow-y: auto; }
 	.thead, .trow { display: grid; grid-template-columns: 34px minmax(0, 1fr) 76px 76px 76px 92px 22px; gap: 8px; align-items: center; }
