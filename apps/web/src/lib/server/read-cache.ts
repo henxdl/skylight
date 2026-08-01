@@ -27,34 +27,47 @@ export function cachedStore(store: AccountStore, opts: CacheOptions = {}): Accou
 	const { kv } = opts;
 	const now = opts.now ?? Date.now;
 	const mem = new Map<string, { value: unknown; until: number }>();
-		let epoch = 0; // a load that started before a write must not put what it read back in the cache
+	const inflight = new Map<string, Promise<unknown>>();
+	let epoch = 0; // a load that started before a write must not put what it read back in the cache
 
 	async function read<T>(key: string, load: () => Promise<T>): Promise<T> {
 		const hit = mem.get(key);
 		if (hit && hit.until > now()) return hit.value as T;
-		const at = epoch;
-		let value: T | null = null;
-		if (kv) {
-			try {
-				const raw = await kv.get(key);
-				if (raw !== null) value = JSON.parse(raw) as T;
-			} catch {
-				/* kv down or a bad entry: read the database instead */
+		// concurrent misses share one database read
+		const pending = inflight.get(key);
+		if (pending) return pending as Promise<T>;
+		const p = (async () => {
+			const at = epoch;
+			let value: T | null = null;
+			if (kv) {
+				try {
+					const raw = await kv.get(key);
+					if (raw !== null) value = JSON.parse(raw) as T;
+				} catch {
+					/* kv down or a bad entry: read the database instead */
+				}
 			}
-		}
-		if (value === null) {
-			value = await load();
-			// unknown users stay uncached so probing usernames can't fill it
-			if (value !== null && kv && at === epoch) await kv.put(key, JSON.stringify(value), { expirationTtl: KV_TTL }).catch(() => {});
-		}
-		if (value !== null && at === epoch) mem.set(key, { value, until: now() + MEM_TTL });
-		return value as T;
+			if (value === null) {
+				value = await load();
+				// unknown users stay uncached so probing usernames can't fill it
+				if (value !== null && kv && at === epoch) await kv.put(key, JSON.stringify(value), { expirationTtl: KV_TTL }).catch(() => {});
+			}
+			if (value !== null && at === epoch) mem.set(key, { value, until: now() + MEM_TTL });
+			return value as T;
+		})().finally(() => {
+			if (inflight.get(key) === p) inflight.delete(key);
+		});
+		inflight.set(key, p);
+		return p;
 	}
 
 	async function forget(id: string): Promise<void> {
 		epoch++;
 		const keys = Object.values(KEYS).map((k) => `ac:${k}:${id}`);
-		for (const k of keys) mem.delete(k);
+		for (const k of keys) {
+			mem.delete(k);
+			inflight.delete(k);
+		}
 		if (kv) await Promise.all(keys.map((k) => kv.delete(k).catch(() => {})));
 	}
 

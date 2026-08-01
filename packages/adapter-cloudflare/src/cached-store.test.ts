@@ -72,4 +72,9 @@ describe('cachedAccountStore', () => {
 		expect(calls.getUser).toBe(1);
 	});
 
+	it('shares one database read between simultaneous misses', async () => {
+		const { store, calls } = setup();
+		await Promise.all([store.getUser('u1'), store.getUser('u1'), store.getUser('u1')]);
+		expect(calls.getUser).toBe(1);
+	});
 });

@@ -129,6 +129,13 @@ describe('cachedStore', () => {
 		expect(calls).toHaveLength(2);
 	});
 
+	it('shares one database read between concurrent misses', async () => {
+		const { store, calls } = fakeStore();
+		const c = cachedStore(store, { kv: fakeKv() });
+		const rows = await Promise.all([c.getUser('u1'), c.getUser('u1'), c.getUser('u1')]);
+		expect(rows.every((r) => r?.id === 'u1')).toBe(true);
+		expect(calls).toEqual(['getUser:u1']);
+	});
 
 	it('does not cache a read that raced a write', async () => {
 		const { store, calls } = fakeStore();

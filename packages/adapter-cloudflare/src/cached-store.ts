@@ -24,6 +24,7 @@ const READS = ['getUser', 'getKeys'];
 
 export function cachedAccountStore(store: AccountStore, kv: KVCacheLike, now: () => number = Date.now): AccountStore {
 	const mem = new Map<string, { at: number; value: unknown }>();
+	const inflight = new Map<string, Promise<unknown>>();
 
 	async function fill(key: string, load: () => Promise<unknown>): Promise<unknown> {
 		const hit = await kv.get(key).catch(() => null);
@@ -38,7 +39,10 @@ export function cachedAccountStore(store: AccountStore, kv: KVCacheLike, now: ()
 	function read(key: string, load: () => Promise<unknown>): Promise<unknown> {
 		const hit = mem.get(key);
 		if (hit && now() - hit.at < MEM_MS) return Promise.resolve(hit.value);
-		return fill(key, load);
+		// two requests missing the same key at once should share one d1 read
+		const pending = inflight.get(key) ?? fill(key, load).finally(() => inflight.delete(key));
+		inflight.set(key, pending);
+		return pending;
 	}
 
 	async function forget(id: string): Promise<void> {
