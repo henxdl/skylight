@@ -166,6 +166,11 @@
 	.banner .text span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.85rem; }
 	.x { background: none; border: 0; color: var(--text-3); cursor: pointer; padding: 4px; }
 
+	/* between phone and desktop the rail stays but the gaps tighten, otherwise the content column gets squeezed */
+	@media (min-width: 761px) and (max-width: 1024px) {
+		.shell { grid-template-columns: 68px 1fr; gap: 10px; padding: 12px; }
+		main { padding: 4px 2px 32px; }
+	}
 	@media (max-width: 760px) {
 		.shell { grid-template-columns: 1fr; padding: 12px 12px 84px; gap: 0; }
 		nav { position: fixed; inset: auto 0 0 0; top: auto; height: auto; flex-direction: row; justify-content: center; gap: 4px; border-radius: 0; border-width: 1px 0 0; padding: 8px; z-index: 20; }
