@@ -680,6 +680,7 @@
 		margin: 0;
 		padding: 6px 0;
 		background: var(--bg);
+		scroll-margin-top: 12px;
 		color: var(--text-3);
 		font-size: 0.75rem;
 		font-weight: 600;
