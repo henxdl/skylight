@@ -6,6 +6,7 @@ import { SqlAccountStore, SqlAnalyticsStore } from '@skylight/adapter-sql';
 import { AccountService, Analytics, generateVapidKeys, type VapidConfig } from '@skylight/core';
 import type { RateLimiter, SqlDriver } from '@skylight/ports';
 import type * as NodeFs from 'node:fs';
+import { cachedStore, type CacheKv } from './read-cache';
 
 // only file that knows which platform is underneath; new host = new branch here + adapter package
 export interface AiLike {
@@ -26,7 +27,7 @@ export interface Services {
 
 interface PlatformEnv {
 	DB?: D1DatabaseLike;
-	RATE_LIMIT?: KVNamespaceLike;
+	RATE_LIMIT?: KVNamespaceLike & CacheKv;
 	AI?: AiLike;
 	[key: string]: unknown;
 }
@@ -82,7 +83,9 @@ async function build(pe: PlatformEnv): Promise<Services> {
 	}
 
 	if (!sessionSecret) throw new Error('SESSION_SECRET is not set.');
-	const store = new SqlAccountStore(db);
+	const sqlStore = new SqlAccountStore(db);
+	// dev reads a local file, nothing worth caching
+	const store = dev ? sqlStore : cachedStore(sqlStore, pe.RATE_LIMIT ? { kv: pe.RATE_LIMIT } : {});
 	const analyticsStore = new SqlAnalyticsStore(db);
 	await store.migrate();
 	await analyticsStore.migrate();

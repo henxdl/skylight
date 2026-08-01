@@ -87,3 +87,4 @@ export class KvRateLimiter implements RateLimiter {
 	}
 }
 
+export * from './cached-store.js';
