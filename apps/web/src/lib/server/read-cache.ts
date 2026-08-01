@@ -12,8 +12,8 @@ const KV_TTL = 60; // kv rejects anything under 60s
 // only what every request re-reads: sessions and blobs go straight to the database
 const KEYS: Record<string, string> = { getUser: 'user', getKeys: 'keys', getSettings: 'settings' };
 
-// methods that change a row a cached read returns, first arg is the user id
-const WRITES = new Set(['updateAuth', 'setTier', 'putSettings', 'deleteUser']);
+// every method that changes a row a cached read returns, first arg is the user id
+const WRITES = new Set(['updateAuth', 'resetAccount', 'setTier', 'putSettings', 'deleteUser']);
 
 type Method = (...args: unknown[]) => Promise<unknown>;
 

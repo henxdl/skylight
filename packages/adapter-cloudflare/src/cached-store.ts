@@ -11,6 +11,9 @@ const KV_TTL = 300; // seconds
 
 // changes that make the cached reads stale, each maps its arguments to the user id
 const MUTATIONS: Record<string, (args: unknown[]) => string> = {
+	createUser: (a) => (a[0] as UserRecord).id,
+	resetAccount: (a) => a[0] as string,
+	setTier: (a) => a[0] as string,
 	updateAuth: (a) => a[0] as string,
 	deleteUser: (a) => a[0] as string
 };
