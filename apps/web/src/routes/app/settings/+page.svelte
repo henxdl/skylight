@@ -674,8 +674,12 @@
 	}
 
 	.group {
+		position: sticky;
+		top: 0;
+		z-index: 2;
 		margin: 0;
 		padding: 6px 0;
+		background: var(--bg);
 		color: var(--text-3);
 		font-size: 0.75rem;
 		font-weight: 600;
