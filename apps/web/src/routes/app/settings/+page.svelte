@@ -551,6 +551,7 @@
 
 	<div class="cols">
 		<div class="col stagger">
+			<p class="group">{app.account ? 'Account' : 'This device'}</p>
 			{#if app.account}
 				{#if app.serverMode}{@render skyward()}{/if}
 				{@render password()}
@@ -561,6 +562,7 @@
 			{@render yourData()}
 		</div>
 		<div class="col stagger">
+			<p class="group">Preferences</p>
 			{#if app.account}{@render appearance()}{/if}
 			{@render notifications()}
 		</div>
