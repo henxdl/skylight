@@ -15,21 +15,29 @@ async function call(env, body) {
 }
 
 
+// a slow run can still be going when the next tick or a manual trigger lands, skip instead of double-syncing
+let running = false;
 
 async function run(env) {
 	if (!env.CRON_SECRET || !env.TARGET_URL) return { skipped: 'not configured' };
-	const { users } = await call(env, { list: true });
-	const summary = { users: users.length, synced: 0, changed: 0, pushed: 0, failed: 0 };
-	// sequential on purpose, skyward doesn't like being hammered
-	for (const userId of users) {
-		try {
-			const r = await call(env, { userId });
-			for (const k of ['synced', 'changed', 'pushed', 'failed']) summary[k] += r[k] ?? 0;
-		} catch {
-			summary.failed++;
+	if (running) return { skipped: 'already running' };
+	running = true;
+	try {
+		const { users } = await call(env, { list: true });
+		const summary = { users: users.length, synced: 0, changed: 0, pushed: 0, failed: 0 };
+		// sequential on purpose, skyward doesn't like being hammered
+		for (const userId of users) {
+			try {
+				const r = await call(env, { userId });
+				for (const k of ['synced', 'changed', 'pushed', 'failed']) summary[k] += r[k] ?? 0;
+			} catch {
+				summary.failed++;
+			}
 		}
+		return summary;
+	} finally {
+		running = false;
 	}
-	return summary;
 }
 
 export default {
