@@ -8,6 +8,8 @@ export interface KVCacheLike extends KVNamespaceLike {
 }
 
 const KV_TTL = 300; // seconds
+// short on purpose, other worker instances can't invalidate this copy so they just let it expire
+const MEM_MS = 5_000;
 
 // changes that make the cached reads stale, each maps its arguments to the user id
 const MUTATIONS: Record<string, (args: unknown[]) => string> = {
@@ -35,7 +37,7 @@ export function cachedAccountStore(store: AccountStore, kv: KVCacheLike, now: ()
 
 	function read(key: string, load: () => Promise<unknown>): Promise<unknown> {
 		const hit = mem.get(key);
-		if (hit) return Promise.resolve(hit.value);
+		if (hit && now() - hit.at < MEM_MS) return Promise.resolve(hit.value);
 		return fill(key, load);
 	}
 

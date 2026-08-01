@@ -116,6 +116,18 @@ describe('cachedStore', () => {
 		expect(calls).toEqual(['getUser:u1']);
 	});
 
+	it('expires the memory layer after a few seconds', async () => {
+		const { store, calls } = fakeStore();
+		let t = 1000;
+		const c = cachedStore(store, { now: () => t });
+		await c.getUser('u1');
+		t += 4_000;
+		await c.getUser('u1');
+		expect(calls).toHaveLength(1);
+		t += 2_000;
+		await c.getUser('u1');
+		expect(calls).toHaveLength(2);
+	});
 
 
 });

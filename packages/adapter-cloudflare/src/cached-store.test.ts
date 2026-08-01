@@ -62,5 +62,14 @@ describe('cachedAccountStore', () => {
 		expect(calls.getUser).toBe(1);
 	});
 
+	it('serves from memory for a moment and then goes back to KV, not the database', async () => {
+		const { store, calls, clock, data } = setup();
+		await store.getUser('u1');
+		data.set('acct:getUser:u1', JSON.stringify({ id: 'from-kv' }));
+		expect(await store.getUser('u1')).toEqual({ id: 'u1' });
+		clock.t = 6_000;
+		expect(await store.getUser('u1')).toEqual({ id: 'from-kv' });
+		expect(calls.getUser).toBe(1);
+	});
 
 });

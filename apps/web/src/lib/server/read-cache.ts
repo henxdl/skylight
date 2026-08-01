@@ -9,9 +9,11 @@ export interface CacheKv {
 
 interface CacheOptions {
 	kv?: CacheKv;
+	now?: () => number;
 }
 
 const KV_TTL = 60; // kv rejects anything under 60s
+const MEM_TTL = 5_000; // other isolates can't invalidate this layer, so it stays short instead of exact
 
 // only what every request re-reads: sessions and blobs go straight to the database
 const KEYS: Record<string, string> = { getUser: 'user', getKeys: 'keys', getSettings: 'settings' };
@@ -23,11 +25,12 @@ type Method = (...args: unknown[]) => Promise<unknown>;
 
 export function cachedStore(store: AccountStore, opts: CacheOptions = {}): AccountStore {
 	const { kv } = opts;
-	const mem = new Map<string, unknown>();
+	const now = opts.now ?? Date.now;
+	const mem = new Map<string, { value: unknown; until: number }>();
 
 	async function read<T>(key: string, load: () => Promise<T>): Promise<T> {
 		const hit = mem.get(key);
-		if (hit !== undefined) return hit as T;
+		if (hit && hit.until > now()) return hit.value as T;
 		let value: T | null = null;
 		if (kv) {
 			try {
@@ -42,7 +45,7 @@ export function cachedStore(store: AccountStore, opts: CacheOptions = {}): Accou
 			// unknown users stay uncached so probing usernames can't fill it
 			if (value !== null && kv) await kv.put(key, JSON.stringify(value), { expirationTtl: KV_TTL }).catch(() => {});
 		}
-		if (value !== null) mem.set(key, value);
+		if (value !== null) mem.set(key, { value, until: now() + MEM_TTL });
 		return value as T;
 	}
 
