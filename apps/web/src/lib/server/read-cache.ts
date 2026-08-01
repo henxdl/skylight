@@ -1,10 +1,14 @@
 import type { AccountStore } from '@skylight/ports';
 
-// read-through kv cache in front of the account store, so d1 doesn't take a read on every request
+// read-through cache in front of the account store, so d1 doesn't take a read on every request
 export interface CacheKv {
 	get(key: string): Promise<string | null>;
 	put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
 	delete(key: string): Promise<void>;
+}
+
+interface CacheOptions {
+	kv?: CacheKv;
 }
 
 const KV_TTL = 60; // kv rejects anything under 60s
@@ -17,24 +21,35 @@ const WRITES = new Set(['updateAuth', 'resetAccount', 'setTier', 'putSettings', 
 
 type Method = (...args: unknown[]) => Promise<unknown>;
 
-export function cachedStore(store: AccountStore, opts: { kv: CacheKv }): AccountStore {
+export function cachedStore(store: AccountStore, opts: CacheOptions = {}): AccountStore {
 	const { kv } = opts;
+	const mem = new Map<string, unknown>();
 
 	async function read<T>(key: string, load: () => Promise<T>): Promise<T> {
-		try {
-			const raw = await kv.get(key);
-			if (raw !== null) return JSON.parse(raw) as T;
-		} catch {
-			/* kv down or a bad entry: read the database instead */
+		const hit = mem.get(key);
+		if (hit !== undefined) return hit as T;
+		let value: T | null = null;
+		if (kv) {
+			try {
+				const raw = await kv.get(key);
+				if (raw !== null) value = JSON.parse(raw) as T;
+			} catch {
+				/* kv down or a bad entry: read the database instead */
+			}
 		}
-		const value = await load();
-		// unknown users stay uncached so probing usernames can't fill it
-		if (value !== null) await kv.put(key, JSON.stringify(value), { expirationTtl: KV_TTL }).catch(() => {});
-		return value;
+		if (value === null) {
+			value = await load();
+			// unknown users stay uncached so probing usernames can't fill it
+			if (value !== null && kv) await kv.put(key, JSON.stringify(value), { expirationTtl: KV_TTL }).catch(() => {});
+		}
+		if (value !== null) mem.set(key, value);
+		return value as T;
 	}
 
 	async function forget(id: string): Promise<void> {
-		await Promise.all(Object.values(KEYS).map((k) => kv.delete(`ac:${k}:${id}`).catch(() => {})));
+		const keys = Object.values(KEYS).map((k) => `ac:${k}:${id}`);
+		for (const k of keys) mem.delete(k);
+		if (kv) await Promise.all(keys.map((k) => kv.delete(k).catch(() => {})));
 	}
 
 	return new Proxy(store, {

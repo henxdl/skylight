@@ -108,6 +108,13 @@ describe('cachedStore', () => {
 		}
 	);
 
+	it('serves repeat reads from memory when kv is gone', async () => {
+		const { store, calls } = fakeStore();
+		const c = cachedStore(store);
+		await c.getUser('u1');
+		await c.getUser('u1');
+		expect(calls).toEqual(['getUser:u1']);
+	});
 
 
 

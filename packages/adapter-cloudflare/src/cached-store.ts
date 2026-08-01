@@ -21,6 +21,7 @@ const MUTATIONS: Record<string, (args: unknown[]) => string> = {
 const READS = ['getUser', 'getKeys'];
 
 export function cachedAccountStore(store: AccountStore, kv: KVCacheLike, now: () => number = Date.now): AccountStore {
+	const mem = new Map<string, { at: number; value: unknown }>();
 
 	async function fill(key: string, load: () => Promise<unknown>): Promise<unknown> {
 		const hit = await kv.get(key).catch(() => null);
@@ -28,16 +29,20 @@ export function cachedAccountStore(store: AccountStore, kv: KVCacheLike, now: ()
 		// a missing user is never cached, signup checks would keep seeing "not found" after they exist
 		if (value === null) return value;
 		if (hit === null) await kv.put(key, JSON.stringify(value), { expirationTtl: KV_TTL }).catch(() => {});
+		mem.set(key, { at: now(), value });
 		return value;
 	}
 
 	function read(key: string, load: () => Promise<unknown>): Promise<unknown> {
+		const hit = mem.get(key);
+		if (hit) return Promise.resolve(hit.value);
 		return fill(key, load);
 	}
 
 	async function forget(id: string): Promise<void> {
 		for (const name of READS) {
 			const key = `acct:${name}:${id}`;
+			mem.delete(key);
 			await kv.delete(key).catch(() => {});
 		}
 	}
