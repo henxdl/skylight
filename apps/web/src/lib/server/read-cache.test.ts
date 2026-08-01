@@ -130,4 +130,14 @@ describe('cachedStore', () => {
 	});
 
 
+	it('does not cache a read that raced a write', async () => {
+		const { store, calls } = fakeStore();
+		const c = cachedStore(store, { kv: fakeKv() });
+		const slow = c.getUser('u1');
+		await c.setTier('u1', 2);
+		await slow;
+		const fresh = await c.getUser('u1');
+		expect(fresh?.tier).toBe(2);
+		expect(calls.filter((x) => x === 'getUser:u1')).toHaveLength(2);
+	});
 });
