@@ -14,6 +14,8 @@ async function call(env, body) {
 	return res.json();
 }
 
+// free plan allows 50 subrequests per run, oldest-synced first so the rest catch up
+const MAX_PER_RUN = 45;
 
 // a slow run can still be going when the next tick or a manual trigger lands, skip instead of double-syncing
 let running = false;
@@ -23,7 +25,8 @@ async function run(env) {
 	if (running) return { skipped: 'already running' };
 	running = true;
 	try {
-		const { users } = await call(env, { list: true });
+		const { users: all } = await call(env, { list: true });
+		const users = all.slice(0, MAX_PER_RUN - 1);
 		const summary = { users: users.length, synced: 0, changed: 0, pushed: 0, failed: 0 };
 		// sequential on purpose, skyward doesn't like being hammered
 		for (const userId of users) {
