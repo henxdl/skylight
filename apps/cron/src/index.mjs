@@ -26,7 +26,7 @@ async function run(env) {
 	running = true;
 	try {
 		const { users: all } = await call(env, { list: true });
-		const users = all.slice(0, MAX_PER_RUN - 1);
+		const users = all.slice(0, MAX_PER_RUN);
 		const summary = { users: users.length, synced: 0, changed: 0, pushed: 0, failed: 0 };
 		// sequential on purpose, skyward doesn't like being hammered
 		for (const userId of users) {
