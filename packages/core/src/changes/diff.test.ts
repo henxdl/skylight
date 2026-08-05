@@ -3,21 +3,57 @@ import type { Snapshot, SnapshotAssignment, SnapshotCourse } from '../snapshot/t
 import { diffSnapshots } from './diff.js';
 
 const WEIGHTS = [{ category: 'Major', weight: 100 }];
-const a = (id: string, earned: number | null, possible: number | null = 100): SnapshotAssignment => ({
-	id, name: `Task ${id}`, category: 'Major', dueDate: '2026-09-01', earned, possible
+const a = (
+	id: string,
+	earned: number | null,
+	possible: number | null = 100
+): SnapshotAssignment => ({
+	id,
+	name: `Task ${id}`,
+	category: 'Major',
+	dueDate: '2026-09-01',
+	earned,
+	possible
 });
 
-function course(id: string, assignments: SnapshotAssignment[], extra: Partial<SnapshotCourse> = {}): SnapshotCourse {
+function course(
+	id: string,
+	assignments: SnapshotAssignment[],
+	extra: Partial<SnapshotCourse> = {}
+): SnapshotCourse {
 	return {
-		id, code: id, name: `COURSE ${id}`, teacher: 'T', schedule: '', missingAssignments: 0, grid: {},
-		periods: { NW1: { period: 'NW1', term: 'NW1', termStart: null, termEnd: null, skywardPercent: null, assignments, weights: WEIGHTS } },
+		id,
+		code: id,
+		name: `COURSE ${id}`,
+		teacher: 'T',
+		schedule: '',
+		missingAssignments: 0,
+		grid: {},
+		periods: {
+			NW1: {
+				period: 'NW1',
+				term: 'NW1',
+				termStart: null,
+				termEnd: null,
+				skywardPercent: null,
+				assignments,
+				weights: WEIGHTS
+			}
+		},
 		...extra
 	};
 }
 
 const snap = (courses: SnapshotCourse[], extra: Partial<Snapshot> = {}): Snapshot => ({
-	version: 3, fetchedAt: '2026-09-18T12:00:00.000Z', districtId: 'x', gridPeriods: ['NW1'], courses,
-	attendance: null, schedule: null, academicHistory: null, ...extra
+	version: 3,
+	fetchedAt: '2026-09-18T12:00:00.000Z',
+	districtId: 'x',
+	gridPeriods: ['NW1'],
+	courses,
+	attendance: null,
+	schedule: null,
+	academicHistory: null,
+	...extra
 });
 
 describe('diffSnapshots', () => {
@@ -31,9 +67,24 @@ describe('diffSnapshots', () => {
 		const next = snap([course('1', [a('a', 95), a('b', 70)])]);
 		const set = diffSnapshots(prev, next)!;
 		const ev = set.events[0]!;
-		expect(ev).toMatchObject({ type: 'grade', period: 'NW1', before: 95, after: 82.5, letterBefore: 'A', letterAfter: 'B' });
+		expect(ev).toMatchObject({
+			type: 'grade',
+			period: 'NW1',
+			before: 95,
+			after: 82.5,
+			letterBefore: 'A',
+			letterAfter: 'B'
+		});
 		if (ev.type !== 'grade') throw new Error('unreachable');
-		expect(ev.items).toEqual([expect.objectContaining({ name: 'Task b', earned: 70, possible: 100, kind: 'new', previous: null })]);
+		expect(ev.items).toEqual([
+			expect.objectContaining({
+				name: 'Task b',
+				earned: 70,
+				possible: 100,
+				kind: 'new',
+				previous: null
+			})
+		]);
 		expect(ev.finalBefore).toBe(95);
 		expect(ev.finalAfter).toBe(82.5);
 		expect(set.gpaBefore).toBeCloseTo(3.8);
@@ -62,10 +113,24 @@ describe('diffSnapshots', () => {
 	it('handles a whole new period appearing (no earlier period grade)', () => {
 		const prev = snap([course('1', [a('a', 90)])]);
 		const c = course('1', [a('a', 90)]);
-		c.periods.NW2 = { period: 'NW2', term: 'NW2', termStart: null, termEnd: null, skywardPercent: null, assignments: [a('z', 70)], weights: WEIGHTS };
+		c.periods.NW2 = {
+			period: 'NW2',
+			term: 'NW2',
+			termStart: null,
+			termEnd: null,
+			skywardPercent: null,
+			assignments: [a('z', 70)],
+			weights: WEIGHTS
+		};
 		const ev = diffSnapshots(prev, snap([c]))!.events[0]!;
 		if (ev.type !== 'grade') throw new Error('unreachable');
-		expect(ev).toMatchObject({ period: 'NW2', before: null, after: 70, finalBefore: 90, finalAfter: 80 });
+		expect(ev).toMatchObject({
+			period: 'NW2',
+			before: null,
+			after: 70,
+			finalBefore: 90,
+			finalAfter: 80
+		});
 	});
 
 	it('flags more missing assignments, new attendance days, and schedule changes', () => {
@@ -75,15 +140,50 @@ describe('diffSnapshots', () => {
 			legend: { types: {}, reasons: {} }
 		});
 		const sched = (course: string) => ({
-			days: ['M'], periods: ['1'],
-			entries: [{ day: 'M', period: '1', course, section: '', teacher: 'T', room: '1', term: 'YR', startDate: null, endDate: null, adjusted: false }]
+			days: ['M'],
+			periods: ['1'],
+			entries: [
+				{
+					day: 'M',
+					period: '1',
+					course,
+					section: '',
+					teacher: 'T',
+					room: '1',
+					term: 'YR',
+					startDate: null,
+					endDate: null,
+					adjusted: false
+				}
+			]
 		});
-		const prev = snap([course('1', [a('a', 90)], { missingAssignments: 0 })], { attendance: att(['1']), schedule: sched('ART') });
-		const next = snap([course('1', [a('a', 90)], { missingAssignments: 2 })], { attendance: att(['1', '2']), schedule: sched('MATH') });
+		const prev = snap([course('1', [a('a', 90)], { missingAssignments: 0 })], {
+			attendance: att(['1']),
+			schedule: sched('ART')
+		});
+		const next = snap([course('1', [a('a', 90)], { missingAssignments: 2 })], {
+			attendance: att(['1', '2']),
+			schedule: sched('MATH')
+		});
 		const types = diffSnapshots(prev, next)!.events.map((e) => e.type);
 		expect(types).toEqual(['missing', 'attendance', 'schedule']);
 	});
 
+	it('catches a teacher correcting an old assignment weeks later', () => {
+		const old = a('a', 70);
+		const prev = snap([course('1', [old, a('b', 90)])], { fetchedAt: '2026-08-20T12:00:00.000Z' });
+		const next = snap([course('1', [{ ...old, earned: 85 }, a('b', 90)])]);
+		const ev = diffSnapshots(prev, next)!.events[0]!;
+		if (ev.type !== 'grade') throw new Error('unreachable');
+		expect(ev.items).toEqual([
+			expect.objectContaining({
+				name: 'Task a',
+				kind: 'updated',
+				earned: 85,
+				previous: { earned: 70, possible: 100 }
+			})
+		]);
+	});
 
 	it('never diffs against an incomplete baseline', () => {
 		const prev = snap([course('1', [a('a', 90)])], { incomplete: true });
