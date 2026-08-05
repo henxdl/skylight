@@ -25,13 +25,20 @@ export async function syncIntoVault(
 	if (!creds) throw new AuthError('skyward-required');
 	const prev = await vault.loadSnapshot().catch(() => null);
 
-	const snapshot = await buildSnapshot(new HttpClient({ jar: new CookieJar() }), district, creds, onProgress, {
-		previous: prev,
-		...(options.budget === undefined ? {} : { budget: options.budget })
-	});
-	const found = prev && prev.version === snapshot.version
-		? diffSnapshots(prev, snapshot)
-		: null;
+	const snapshot = await buildSnapshot(
+		new HttpClient({ jar: new CookieJar() }),
+		district,
+		creds,
+		onProgress,
+		{
+			previous: prev,
+			...(options.budget === undefined ? {} : { budget: options.budget })
+		}
+	);
+	const found =
+		prev && prev.version === snapshot.version && prev.districtId === snapshot.districtId
+			? diffSnapshots(prev, snapshot)
+			: null;
 	// a retried run can rediscover what's already in the feed
 	const changes = found && dropSeen(found, (await vault.loadActivity().catch(() => []))[0]);
 
