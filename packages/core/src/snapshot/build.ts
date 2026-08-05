@@ -16,9 +16,9 @@ const NINE_WEEKS = /^NW\d/;
 // cf workers free plan allows 50 reqs/invocation, a full 8-course sync needs ~56, so a second run finishes the rest
 export const DEFAULT_REQUEST_BUDGET = 46;
 
-const REUSE_MAX_AGE_MS = 24 * 3600 * 1000;
+const REUSE_MAX_AGE_MS = 86_400_000;
 
-// a copy older than a day is read again in full, so a teacher fixing an old grade weeks later still shows up
+// older than a day is refetched so late grade fixes show up
 export function isFresh(fetchedAt: string, nowMs: number): boolean {
 	return nowMs - Date.parse(fetchedAt) < REUSE_MAX_AGE_MS;
 }
