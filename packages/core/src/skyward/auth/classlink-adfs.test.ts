@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ClassLinkAdfsProvider } from './classlink-adfs.js';
+import { ClassLinkAdfsProvider, isLockoutPage } from './classlink-adfs.js';
 import { HttpClient } from '../http/client.js';
 import { CookieJar } from '../http/cookie-jar.js';
 import { PLANO_ISD } from '../districts/plano.js';
@@ -296,5 +296,26 @@ describe('ClassLinkAdfsProvider', () => {
 			http
 		);
 		expect(dead).toBe(false);
+	});
+});
+
+describe('isLockoutPage', () => {
+	it('recognises the adfs lockout message', () => {
+		expect(
+			isLockoutPage(
+				'<span class="error">Your account has been locked out after too many failed sign-in attempts.</span>'
+			)
+		).toBe(true);
+	});
+
+	it('leaves a plain bad-password page alone', () => {
+		expect(isLockoutPage('<span class="error">Incorrect user ID or password.</span>')).toBe(false);
+	});
+
+	it('gives a locked credentials error its own message, and a wrong password the usual one', () => {
+		expect(new SkywardError('credentials', 'locked', { locked: true }).userMessage).toMatch(
+			/locked/
+		);
+		expect(new SkywardError('credentials', 'nope').userMessage).not.toMatch(/locked/);
 	});
 });
