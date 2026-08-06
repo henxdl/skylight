@@ -61,7 +61,7 @@
 				{
 					q: 'Is the GPA official?',
 					a: [
-						"No. Ranked, cumulative and unweighted GPA are estimates worked out from configured rules. Class rank is on the way, and until then this is the closest thing to it."
+						"No. Ranked, cumulative and unweighted GPA are estimates worked out from configured rules. They are not an official transcript or official class rank."
 					]
 				},
 				{
