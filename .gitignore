@@ -35,4 +35,3 @@ apps/web/.data/
 # Production secrets generated for the Cloudflare deploy. Back up somewhere safe, never commit.
 .prod-secrets.local
 **/.prod-secrets.local
-
