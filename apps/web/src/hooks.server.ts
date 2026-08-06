@@ -34,7 +34,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 };
 
 export const handleError: HandleServerError = ({ error, event }) => {
-	const detail = error instanceof Error ? `${error.name}: ${error.message}`.slice(0, 300) : typeof error;
-	console.error('unhandled', event.url.pathname, detail);
+	const kind = error instanceof Error ? error.name : typeof error;
+	console.error('unhandled', event.url.pathname, kind);
 	return { message: 'Internal error.' };
 };

@@ -33,7 +33,7 @@ export const POST = api(async (event) => {
 		});
 	} catch (e) {
 		// the provider's own error never echoes the request back, safe to log
-		console.error('ai failed', (e instanceof Error ? e.message : String(e)).slice(0, 200));
+		console.error('ai failed', e instanceof Error ? e.name : typeof e);
 		throw new HttpFail(502, 'The AI service is unavailable right now. Try again later.');
 	}
 	const text = (out.response ?? '').trim().slice(0, 300);
