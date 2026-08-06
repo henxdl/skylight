@@ -22,5 +22,7 @@ export function applyTheme(theme: Theme): void {
 	try {
 		if (theme === 'light') localStorage.setItem(KEY, 'light');
 		else localStorage.removeItem(KEY);
-	} catch {}
+	} catch {
+		// storage may be blocked; the theme stays in memory
+	}
 }

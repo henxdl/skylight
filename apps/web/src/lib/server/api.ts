@@ -84,7 +84,9 @@ export async function readJson<T extends Record<string, unknown>>(event: Request
 	try {
 		const body = await event.request.json();
 		if (body && typeof body === 'object' && !Array.isArray(body)) return body as Partial<T>;
-	} catch {}
+	} catch {
+		// malformed JSON falls through to the 400 below
+	}
 	throw new HttpFail(400, 'Expected a JSON body.');
 }
 

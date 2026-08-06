@@ -87,7 +87,7 @@ async function build(pe: PlatformEnv): Promise<Services> {
 	// dev reads a local file, nothing worth caching
 	const store = dev ? sqlStore : cachedStore(sqlStore, pe.RATE_LIMIT ? { kv: pe.RATE_LIMIT } : {});
 	const analyticsStore = new SqlAnalyticsStore(db);
-	await store.migrate();
+	await sqlStore.migrate();
 	await analyticsStore.migrate();
 	const admins = new Set(
 		(secret('ADMIN_USERNAMES') ?? '')
@@ -144,7 +144,9 @@ function devSecret(fs: typeof NodeFs, name: string): string {
 	let all: Record<string, string> = {};
 	try {
 		all = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, string>;
-	} catch {}
+	} catch {
+		// missing or unreadable file means no saved secrets yet
+	}
 	if (!all[name]) {
 		const bytes = crypto.getRandomValues(new Uint8Array(32));
 		all[name] = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');

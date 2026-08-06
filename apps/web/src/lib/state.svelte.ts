@@ -52,7 +52,9 @@ function write(where: Store, key: string, val: unknown): void {
 function drop(where: Store, ...keys: string[]): void {
 	try {
 		for (const k of keys) store(where).removeItem(k);
-	} catch {}
+	} catch {
+		// storage may be unavailable (private mode); nothing to clear
+	}
 }
 
 export interface Account {
@@ -443,7 +445,9 @@ class AppState {
 	async signOutAccount() {
 		try {
 			await apiCall('POST', '/app/api/auth/logout', {});
-		} catch {}
+		} catch {
+			// logout is best-effort; local state is cleared either way
+		}
 		this.account = null;
 		this.signOut(true);
 	}

@@ -12,7 +12,9 @@ export const POST = api(async (event) => {
 	try {
 		const p = await event.request.json();
 		if (p && typeof p === 'object') b = p as typeof b;
-	} catch {}
+	} catch {
+		/* missing or malformed body falls back to defaults */
+	}
 	const budget = subrequestBudget === undefined ? {} : { budget: subrequestBudget };
 
 	if (b.list === true) {

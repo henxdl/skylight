@@ -35,7 +35,16 @@ const corePortability = {
 };
 
 export default ts.config(
-	{ ignores: ['**/dist/**', '**/.svelte-kit/**', '**/build/**', '**/node_modules/**', 'fixtures/**'] },
+	{
+		ignores: [
+			'**/dist/**',
+			'**/.svelte-kit/**',
+			'**/build/**',
+			'**/node_modules/**',
+			'**/.wrangler/**',
+			'fixtures/**'
+		]
+	},
 	js.configs.recommended,
 	...ts.configs.recommended,
 	{
