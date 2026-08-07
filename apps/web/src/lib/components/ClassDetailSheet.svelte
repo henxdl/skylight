@@ -28,12 +28,12 @@
 	// closing hands focus back to whatever opened the sheet
 	let opener: HTMLElement | null = null;
 
-	// also used as the close transition, svelte just runs it backwards on outro
-	function rise(_node: Element, { duration = 260 }: { duration?: number } = {}) {
+	// slides up from the bottom on open, and svelte runs it backwards on close so the sheet slides back down out of the screen
+	function slide(_node: Element, { duration = 300 }: { duration?: number } = {}) {
 		return {
 			duration: ms(duration),
 			easing: cubicOut,
-			css: (t: number, u: number) => `transform: translateY(${u * 28}px) scale(${1 - u * 0.03}); opacity: ${t}`
+			css: (_t: number, u: number) => `transform: translateY(${u * 100}%)`
 		};
 	}
 
@@ -80,7 +80,7 @@
 
 {#if courseId}
 	<div class="backdrop" aria-hidden="true" transition:fade={{ duration: ms(200) }}></div>
-	<div class="wrap" transition:rise={{ duration: 300 }}>
+	<div class="wrap" transition:slide={{ duration: 320 }}>
 		<div class="sheet card" role="dialog" aria-modal="true" aria-label="Class detail" bind:this={panel} tabindex="-1">
 			<div class="chrome">
 				<i class="grabber" aria-hidden="true"></i>
