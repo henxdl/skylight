@@ -113,9 +113,11 @@
 				knowing who they were, it makes a new random key every day and every month, turns each student
 				into a code under that key, and stores only the code, so the same student counts once. When
 				the day or month ends, the codes are counted and then deleted along with the key. Codes from
-				different days cannot be matched to each other, because each day's key is different. For people
-				browsing without signing in, the code is made from their network address and browser; the
-				address itself is never stored.
+				different days cannot be matched to each other, because each day's key is different. For people browsing without signing in, the code is made from their network address and their browser's
+				user-agent string. Those two values are used only as the input to the code and are never stored as
+				themselves. The codes for a day or a month are kept only until that period ends, then counted and
+				deleted, and only the counts remain. Because the key changes every period, the same visitor gets a
+				different code the next day or month, so codes cannot be linked across periods.
 			</p>
 			<p>
 				No cookie is set for this and nothing is stored in your browser. If your browser sends Do Not
