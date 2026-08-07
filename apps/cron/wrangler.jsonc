@@ -8,5 +8,5 @@
 	"compatibility_date": "2025-09-01",
 	"triggers": { "crons": ["*/15 * * * *"] },
 	// Where the app lives (no trailing slash). Set CRON_SECRET with `wrangler secret put CRON_SECRET`.
-	"vars": { "TARGET_URL": "https://skylight-app.pages.dev" }
+	"vars": { "TARGET_URL": "https://skylightapp.pages.dev" }
 }
