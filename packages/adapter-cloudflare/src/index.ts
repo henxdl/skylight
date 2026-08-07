@@ -66,7 +66,7 @@ export class KvRateLimiter implements RateLimiter {
 		} catch {
 			// a silent fallback goes unnoticed until the kv quota is gone for the day, leave a log line
 			console.warn('rate limiter: kv unavailable, falling back');
-			return this.fallback ? this.fallback.hit(key, limit, windowSeconds) : { allowed: true, retryAfterSeconds: 1 };
+			return this.fallback ? this.fallback.hit(key, limit, windowSeconds) : { allowed: false, retryAfterSeconds: 60 };
 		}
 	}
 

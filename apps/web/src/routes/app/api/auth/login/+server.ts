@@ -10,7 +10,9 @@ export const POST = api(async (event) => {
 	const b = await readJson<{ username: string; password: string }>(event);
 	const username = str(b.username).trim().toLowerCase();
 	// per-username and per-ip: stops both guessing one account and spraying many
-	await enforce(event, `login:user:${await sha256Hex(username)}`, 8, 900);
+	const userKey = await sha256Hex(username);
+	await enforce(event, `login:user:${userKey}:${clientIp(event)}`, 8, 900);
+	await enforce(event, `login:user-all:${userKey}`, 40, 900);
 	await enforce(event, `login:ip:${clientIp(event)}`, 30, 900);
 
 	const issued = await event.locals.services.accounts.login({ username, password: str(b.password) });

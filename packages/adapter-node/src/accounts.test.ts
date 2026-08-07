@@ -66,7 +66,7 @@ describe('signup verifies the student by their Skyward login', () => {
 	it('allows one account per student, whatever the case of the username', async () => {
 		await svc.signup({ username: 'a@b.co', password: PW, tier: 1, skyward: sky(1) });
 		await rejects(svc.signup({ username: 'other@b.co', password: PW, tier: 1, skyward: { username: ' STUDENT1 ', password: 'x' } }), 'skyward-taken');
-		expect(verifyCalls).toEqual(['student1']);
+		expect(verifyCalls).toEqual(['student1', ' STUDENT1 ']);
 	});
 
 	it('stores only a keyed hash of the Skyward username, never the username', async () => {

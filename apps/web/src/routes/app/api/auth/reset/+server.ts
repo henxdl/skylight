@@ -8,7 +8,8 @@ export const POST = api(async (event) => {
 	const skyward = { username: str(sk.username).trim(), password: str(sk.password) };
 
 	await enforce(event, `reset:ip:${clientIp(event)}`, 6, 900);
-	await enforce(event, `reset:skyward:${skyward.username.toLowerCase()}`, 4, 900);
+	await enforce(event, `reset:skyward:${skyward.username.toLowerCase()}:${clientIp(event)}`, 4, 900);
+	await enforce(event, `reset:skyward-all:${skyward.username.toLowerCase()}`, 20, 900);
 
 	const issued = await event.locals.services.accounts.resetPassword({ skyward, newPassword: str(b.newPassword) });
 	setSessionCookie(event, issued.cookie, issued.maxAge);

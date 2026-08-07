@@ -82,9 +82,9 @@ export class AccountService {
 		if (!input.skyward?.username || !input.skyward.password) throw new AuthError('skyward-required');
 		if (input.tier === 2 && !this.#cfg.masterKek) throw new AuthError('tier-unavailable');
 
+		await this.#verifySkyward(input.skyward);
 		const skywardHash = await this.#skywardHash(input.skyward.username);
 		if (await this.#store.findUserBySkywardHash(skywardHash)) throw new AuthError('skyward-taken');
-		await this.#verifySkyward(input.skyward);
 
 		const id = toB64Url(randomBytes(16));
 		const salt = randomBytes(16);

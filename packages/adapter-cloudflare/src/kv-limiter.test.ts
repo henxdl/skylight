@@ -51,9 +51,9 @@ describe('KvRateLimiter', () => {
 		expect((await l.hit('a', 2, 60)).allowed).toBe(false);
 	});
 
-	it('lets requests through when KV fails and there is no fallback', async () => {
+	it('refuses requests when KV fails and there is no fallback', async () => {
 		const store = kv();
 		store.state.quota = 0;
-		expect((await new KvRateLimiter(store).hit('a', 1, 60)).allowed).toBe(true);
+		expect((await new KvRateLimiter(store).hit('a', 1, 60)).allowed).toBe(false);
 	});
 });

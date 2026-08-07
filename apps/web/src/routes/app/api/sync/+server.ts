@@ -47,7 +47,8 @@ export const POST = api(async (event) => {
 		const password = str(b.password);
 		if (!username || !password) throw new HttpFail(400, 'Username and password are required.');
 		await enforce(event, `sync:ip:${clientIp(event)}`, 8, 600);
-		await enforce(event, `sync:skyward:${username.toLowerCase()}`, 6, 600);
+		await enforce(event, `sync:skyward:${username.toLowerCase()}:${clientIp(event)}`, 6, 600);
+		await enforce(event, `sync:skyward-all:${username.toLowerCase()}`, 30, 600);
 		const prev = b.previous as { version?: unknown; districtId?: unknown } | undefined;
 		const previous = prev && typeof prev === 'object' && prev.version === 3 && prev.districtId === DEFAULT_DISTRICT.id ? (b.previous as Snapshot) : null;
 		run = async (send) => {
