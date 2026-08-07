@@ -311,19 +311,18 @@
 		</div>
 
 		<aside class="side stagger">
-			<div class="card note lift">
-				<h2>Notifications</h2>
-				{#if pushing}
-					<p class="ok"><Icon name="check" size={16} /> Push is on for {app.pushDevices} device{app.pushDevices === 1 ? '' : 's'}.</p>
-					<p class="muted small">Checked in the background every 15 minutes, even when this page is closed.</p>
-				{:else if app.desktopAlerts}
-					<p class="ok"><Icon name="check" size={16} /> Desktop alerts are on.</p>
-					<p class="muted small">You'll be told about changes while this tab is open.</p>
-				{:else}
-					<p class="muted small">Get told the moment a grade posts, including on your phone.</p>
-					<a class="btn" href="/app/settings"><Icon name="bell" size={16} /> Turn on notifications</a>
-				{/if}
-			</div>
+			{#if !pushing}
+				<div class="card note lift">
+					<h2>Notifications</h2>
+					{#if app.desktopAlerts}
+						<p class="ok"><Icon name="check" size={16} /> Desktop alerts are on.</p>
+						<p class="muted small">You'll be told about changes while this tab is open.</p>
+					{:else}
+						<p class="muted small">Get told the moment a grade posts, including on your phone.</p>
+						<a class="btn" href="/app/settings"><Icon name="bell" size={16} /> Turn on notifications</a>
+					{/if}
+				</div>
+			{/if}
 
 			<div class="card lift">
 				<div class="row"><h2>GPA</h2><a class="faint small" href="/app/gpa">Details</a></div>
