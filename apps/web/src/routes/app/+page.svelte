@@ -333,7 +333,7 @@
 				</div>
 			</div>
 
-			<div class="card lift">
+			<div class="card lift att-card">
 				<div class="row"><h2>Attendance</h2><a class="faint small" href="/app/attendance">Details</a></div>
 				{#if att}
 					<div class="gpas">
@@ -461,6 +461,7 @@
 		.table .cascade { overflow-y: visible; }
 	}
 	@media (max-width: 700px) {
+		.att-card { display: none; }
 		header { flex-wrap: wrap; }
 		.avg strong { font-size: 1.9rem; }
 		.nlist li { grid-template-columns: minmax(0, 1fr) auto; }
