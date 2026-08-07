@@ -8,11 +8,16 @@ three modes below are three answers to one question: who else could open that lo
 
 ## Guest mode
 
-Nothing is created on the server. You type your Skyward login, Skylight uses it once to fetch your grades,
-and shows them to you. There's no account and no database row, so there's nothing to delete later.
+No account and no stored login. You type your Skyward login, Skylight uses it once to fetch your grades,
+and shows them to you. The server keeps no guest data afterward, so there is nothing to delete later.
 
-Even a fully compromised server has no guest data to steal. The one caveat applies to any tool that logs in
-for you: your password passes through the server's memory while it signs into Skyward.
+Guest mode is not fully stateless, though. The server keeps short-lived rate-limit counters (about 15 minutes)
+keyed by a SHA-256 hash of the username, not the username itself, and it adds anonymous daily counts for
+usage statistics. Those counts are keyed by a random per-period value that is deleted at rollup.
+
+Your password passes through the server's memory on every sign-in: guest, signup and login alike. The
+guarantees here assume the deployed code matches this repository, since the server is what
+handles the password.
 
 "Remember this device" is a choice about your device, not the server. It caches your grades (never your
 password) in the browser's local storage so the page loads faster. That data stays on the device, and the

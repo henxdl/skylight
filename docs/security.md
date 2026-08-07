@@ -94,7 +94,7 @@ delivery and display all worked.
 Rate limiting goes through the `RateLimiter` port (KV on Cloudflare, in-memory in dev). It covers logins per
 username and per IP, signups per IP, account changes per user, and the credential-taking sync, per IP and
 per Skyward username. The sync limit matters most: without it, the sync endpoint would be an open
-password-guessing proxy aimed at the school's login system.
+password-guessing proxy aimed at the school's login system. Login counters are keyed by a SHA-256 hash of the username, so the raw name is never stored as a key.
 
 Every state-changing `/app/api/*` call requires a same-origin `Origin` header plus `SameSite=Lax` cookies,
 which covers CSRF. The cron endpoint is the exception and authenticates with its own bearer secret.
@@ -149,3 +149,9 @@ layer. Every write path clears both. One instance can still serve a stale row fo
 which is why it's short. Concurrent misses on the same key share one database read, and a read that started
 before a write can't repopulate the cache with stale data afterward. Unknown users are never cached, so
 probing random usernames can't fill it. Local dev skips the cache.
+
+## Optional AI overview
+
+The AI overview is opt-in per request. It sends course names and grades to Cloudflare Workers AI, using the
+Workers AI binding in your own account. It never sends your name, photo, or login. The response is discarded
+if it contains a number that cannot be traced back to the data sent.
