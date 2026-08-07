@@ -24,9 +24,13 @@
 	let panel = $state<HTMLDivElement | null>(null);
 	let openedAt = $state<string | null>(null);
 	// a fast double-click can land on the backdrop right after opening and flash-close the sheet
-	let openedTime = 0;
+	let t0 = 0;
 	// closing hands focus back to whatever opened the sheet
 	let opener: HTMLElement | null = null;
+	// touch-only swipe down from the grabber, the sheet follows the finger
+	let dragY = $state(0);
+	let dragging = $state(false);
+	let dragStart = 0;
 
 	// slides up from the bottom on open, and svelte runs it backwards on close so the sheet slides back down out of the screen
 	function slide(_node: Element, { duration = 300 }: { duration?: number } = {}) {
@@ -40,6 +44,28 @@
 	function close() {
 		if (typeof history !== 'undefined' && history.length > 1) history.back();
 		else goto('/app');
+	}
+
+	function onDragStart(e: PointerEvent) {
+		if (e.pointerType !== 'touch') return;
+		dragging = true;
+		dragStart = e.clientY;
+		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+	}
+
+	function onDragMove(e: PointerEvent) {
+		if (dragging) dragY = Math.max(0, e.clientY - dragStart);
+	}
+
+	function onDragEnd() {
+		if (!dragging) return;
+		dragging = false;
+		if (dragY > 120) {
+			dragY = typeof window !== 'undefined' ? window.innerHeight : 1000;
+			setTimeout(close, 200);
+		} else {
+			dragY = 0;
+		}
 	}
 
 	function onKeydown(e: KeyboardEvent) {
@@ -81,8 +107,8 @@
 {#if courseId}
 	<div class="backdrop" aria-hidden="true" transition:fade={{ duration: ms(200) }}></div>
 	<div class="wrap" transition:slide={{ duration: 320 }}>
-		<div class="sheet card" role="dialog" aria-modal="true" aria-label="Class detail" bind:this={panel} tabindex="-1">
-			<div class="chrome">
+		<div class="sheet card" role="dialog" aria-modal="true" aria-label="Class detail" bind:this={panel} tabindex="-1" style:transform={dragY ? `translateY(${dragY}px)` : null} style:transition={dragging ? 'none' : 'transform 200ms ease'}>
+			<div class="chrome" onpointerdown={onDragStart} onpointermove={onDragMove} onpointerup={onDragEnd} onpointercancel={onDragEnd} role="presentation">
 				<i class="grabber" aria-hidden="true"></i>
 				<button class="close" type="button" onclick={close} aria-label="Close"><Icon name="x" size={18} /></button>
 			</div>
