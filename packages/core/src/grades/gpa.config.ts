@@ -30,7 +30,7 @@ export const RANK_INCLUDE: readonly string[] = [
 	'DIGITAL ELECTRONICS',
 	'AP COMPUTER SCIENCE A'
 ];
-export const RANK_EXCLUDE: readonly string[] = [];
+export const RANK_EXCLUDE: readonly string[] = ['EUROPEAN HIST'];
 
 // forced by hand since the name alone can't tell you the level (both ap-weighted, 5.0 at 100)
 export const LEVEL_OVERRIDES: Readonly<Record<string, string>> = {

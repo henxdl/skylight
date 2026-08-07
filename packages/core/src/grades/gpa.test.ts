@@ -83,6 +83,11 @@ describe('which courses count', () => {
 		const other = ['SPANISH 4 AP', 'CHOIR CONCERT 2', 'ENGINEERING PRINCIPLES', 'COMPUTER SCIENCE PRINCIPLES AP', 'SOCCER 1 B', 'AP CAPSTONE AP SEMINAR'];
 		for (const n of other) expect(CFG.countsForRank(n), n).toBe(false);
 	});
+
+	it('keeps ap european history out of rank but still counts it for gpa', () => {
+		expect(CFG.countsForRank('AP EUROPEAN HISTORY')).toBe(false);
+		expect(CFG.excludedFromGpa('AP EUROPEAN HISTORY')).toBe(false);
+	});
 });
 
 const c = (name: string, percent: number | null, finished?: boolean, credit = 0.5): GpaCourse =>
