@@ -12,6 +12,7 @@ const K = {
 	last: 'skylight:last',
 	activity: 'skylight:activity',
 	seen: 'skylight:seen',
+	lastSync: 'skylight:last-sync',
 	desktop: 'skylight:desktop',
 	tutorial: 'skylight:tutorial'
 } as const;
@@ -131,6 +132,11 @@ class AppState {
 
 	#creds: Credentials | null = null;
 	#timer: ReturnType<typeof setInterval> | null = null;
+	#checkEveryMs = AUTO_CHECK_MS;
+	#backgroundHandled = false;
+	#onVisible = () => {
+		if (typeof document !== 'undefined' && document.visibilityState === 'visible' && this.#due()) void this.#runCheck();
+	};
 	#serverSettings: Record<string, unknown> | null = null;
 	#guestUsernameHash: string | null = null;
 
@@ -161,6 +167,7 @@ class AppState {
 		this.desktopAlerts =
 			getRaw('local', K.desktop) === '1' && typeof Notification !== 'undefined' && Notification.permission === 'granted';
 		this.seenAt = getRaw('local', K.seen) ?? '';
+		this.lastChecked = getRaw('local', K.lastSync) ?? '';
 
 		try {
 			await this.refreshMe();
@@ -258,7 +265,7 @@ class AppState {
 				if (!r.snapshot.incomplete) break;
 				onProgress?.({ stage: 'more', run: run + 1, of: MAX_SYNC_RUNS });
 			}
-			this.lastChecked = new Date().toISOString();
+			this.#markChecked();
 			this.syncError = '';
 		} finally {
 			this.syncing = false;
@@ -316,31 +323,48 @@ class AppState {
 		this.autoCheck = on && this.canRefresh;
 		if (this.#timer) clearInterval(this.#timer);
 		this.#timer = null;
+		if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.#onVisible);
 		this.nextCheckAt = '';
 		if (!this.autoCheck) return;
 		// server already re-reads skyward in this case, tab just looks at the result
-		const backgroundHandled = this.account?.tier === 2 && this.features.backgroundSync;
-		const intervalMs = backgroundHandled ? PULL_MS : AUTO_CHECK_MS;
-		const runCheck = async () => {
-			if (this.syncing) return;
-			try {
-				if (backgroundHandled) await this.pull(true);
-				else await this.sync();
-				this.lastChecked = new Date().toISOString();
-			} catch (e) {
-				this.syncError = e instanceof Error ? e.message : 'Auto-check failed.';
-				// bad password won't fix itself, stop instead of hammering the school's login
-				if (/username or password/i.test(this.syncError)) this.forgetCredentials();
-			} finally {
-				this.nextCheckAt = new Date(Date.now() + intervalMs).toISOString();
-			}
-		};
-		// setInterval alone gets throttled in backgrounded tabs; this heartbeat re-checks "is it
-		// due yet" on a short timer so it self-corrects once the tab is foregrounded again
-		void runCheck();
+		this.#backgroundHandled = this.account?.tier === 2 && this.features.backgroundSync;
+		this.#checkEveryMs = this.#backgroundHandled ? PULL_MS : AUTO_CHECK_MS;
+		this.#scheduleNext();
+		document.addEventListener('visibilitychange', this.#onVisible);
+		if (this.#due()) void this.#runCheck();
+		// setInterval alone gets throttled in backgrounded tabs, so the heartbeat only checks whether a sync is due
 		this.#timer = setInterval(() => {
-			if (!this.nextCheckAt || Date.now() >= Date.parse(this.nextCheckAt)) void runCheck();
+			if (this.#due()) void this.#runCheck();
 		}, AUTO_CHECK_HEARTBEAT_MS);
+	}
+
+	#due(): boolean {
+		return !this.syncing && (!this.lastChecked || Date.now() - Date.parse(this.lastChecked) >= this.#checkEveryMs);
+	}
+
+	#markChecked() {
+		this.lastChecked = new Date().toISOString();
+		write('local', K.lastSync, this.lastChecked);
+		this.#scheduleNext();
+	}
+
+	#scheduleNext() {
+		if (!this.autoCheck) return;
+		const base = this.lastChecked ? Date.parse(this.lastChecked) : Date.now();
+		this.nextCheckAt = new Date(base + this.#checkEveryMs).toISOString();
+	}
+
+	async #runCheck() {
+		if (this.syncing) return;
+		try {
+			if (this.#backgroundHandled) await this.pull(true);
+			else await this.sync();
+			this.#markChecked();
+		} catch (e) {
+			this.syncError = e instanceof Error ? e.message : 'Auto-check failed.';
+			// bad password won't fix itself, stop instead of hammering the school's login
+			if (/username or password/i.test(this.syncError)) this.forgetCredentials();
+		}
 	}
 
 	forgetCredentials() {
