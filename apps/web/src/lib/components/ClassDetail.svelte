@@ -5,7 +5,6 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import PeriodSelect from '$lib/components/PeriodSelect.svelte';
 	import { gradeColor, letter } from '$lib/color';
-	import { courseKey, receiveCourse, sendCourse } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
 	import { trackFeature } from '$lib/analytics';
 	import { coursePeriod, fmtDate, fmtPct, fmtPts, isNineWeeks, periodLabel, periodView, prettyCourse } from '$lib/derive';
@@ -122,7 +121,7 @@
 		<div class="identity">
 			{#if !embedded}<a class="back" href="/app"><Icon name="arrow" size={15} />Classes</a>{/if}
 			<div class="titlerow">
-				<h1 in:receiveCourse={{ key: courseKey('name', course.id) }} out:sendCourse={{ key: courseKey('name', course.id) }}>
+				<h1>
 					{prettyCourse(course.name)}
 				</h1>
 			</div>
@@ -140,7 +139,7 @@
 		<div class="top stagger">
 			<div class="card score">
 				<strong style:color={gradeColor(view.percent)}>{letter(view.percent)}</strong>
-				<span class="num grade" style:color={gradeColor(view.percent)} in:receiveCourse={{ key: courseKey('grade', course.id) }} out:sendCourse={{ key: courseKey('grade', course.id) }}>
+				<span class="num grade" style:color={gradeColor(view.percent)}>
 					<CountUp value={view.percent} decimals={2} suffix="%" />
 				</span>
 				{#if dirty && delta != null && Math.abs(delta) >= 0.005}
