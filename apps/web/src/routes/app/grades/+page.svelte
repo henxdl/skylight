@@ -84,7 +84,7 @@
 </header>
 
 <div class="card">
-	<div class="thead" style:grid-template-columns={rowTemplate} style:min-width="{rowMinWidth}px">
+	<div class="thead" style:grid-template-columns={rowTemplate} style:min-width="{rowMinWidth}px" style:--cols={columns.length}>
 		<span></span><span>Class</span>
 		<!-- keyed on col.id so only columns appearing animate, not the rows below -->
 		{#each columns as col (col.id)}
@@ -99,6 +99,7 @@
 				onclick={(e) => openRow(e, r.c.id)}
 				style:grid-template-columns={rowTemplate}
 				style:min-width="{rowMinWidth}px"
+				style:--cols={columns.length}
 			>
 				<span class="per" title="Class period">{r.period ?? '·'}</span>
 				{#if openId !== r.c.id}
@@ -175,5 +176,10 @@
 		header { flex-wrap: wrap; }
 		.seg { width: 100%; }
 		.seg .btn { flex: 1; }
+		/* phones: columns share the width instead of forcing a sideways scroll */
+		.thead, .trow { grid-template-columns: 26px minmax(0, 1fr) repeat(var(--cols), minmax(0, 1fr)) !important; min-width: 0 !important; gap: 4px; }
+		.thead { padding: 0 6px 10px; }
+		.trow { padding: 10px 6px; }
+		.name { font-size: 0.9rem; }
 	}
 </style>
