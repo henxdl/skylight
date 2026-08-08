@@ -111,16 +111,19 @@
 				{:else}
 					<span class="name" aria-hidden="true"></span>
 				{/if}
-				{#each columns as col (col.id)}
-					{@const v = valueFor(r.c, col.id)}
-					<span
-						class="chip"
-						class:empty={v == null}
-						style:color={gradeColor(v)}
-						aria-label={v == null ? 'No grade' : undefined}
-						in:fade={{ duration: ms(200) }}
-					>{#if v == null}<i class="dash" aria-hidden="true"></i>{:else}{Math.round(v)}{/if}</span>
-				{/each}
+				<div class="vals">
+					{#each columns as col (col.id)}
+						{@const v = valueFor(r.c, col.id)}
+						<span
+							class="chip"
+							class:empty={v == null}
+							style:color={gradeColor(v)}
+							aria-label={v == null ? 'No grade' : undefined}
+							in:fade={{ duration: ms(200) }}
+							data-label={col.label}
+						>{#if v == null}<i class="dash" aria-hidden="true"></i>{:else}{Math.round(v)}{/if}</span>
+					{/each}
+				</div>
 			</a>
 		{/each}
 		{#if rows.length === 0}<p class="muted empty">No classes yet.</p>{/if}
@@ -137,6 +140,7 @@
 	.card { overflow-x: auto; }
 	/* gap between rows, not a border - a border read as a stray line through the row above once rows got taller */
 	.cascade { display: flex; flex-direction: column; gap: 6px; }
+	.vals { display: contents; }
 	.thead, .trow {
 		display: grid; gap: 16px; align-items: center;
 	}
@@ -176,10 +180,14 @@
 		header { flex-wrap: wrap; }
 		.seg { width: 100%; }
 		.seg .btn { flex: 1; }
-		/* phones: columns share the width instead of forcing a sideways scroll */
-		.thead, .trow { grid-template-columns: 26px minmax(0, 1fr) repeat(var(--cols), minmax(0, 1fr)) !important; min-width: 0 !important; gap: 4px; }
-		.thead { padding: 0 6px 10px; }
-		.trow { padding: 10px 6px; }
-		.name { font-size: 0.9rem; }
+		/* phones: each class becomes a card, badge and name on top, its values in a four-wide grid underneath */
+		.thead { display: none; }
+		.cascade { display: flex; flex-direction: column; gap: 10px; }
+		.trow { display: flex; flex-wrap: wrap; align-items: center; column-gap: 10px; row-gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 14px; min-width: 0 !important; grid-template-columns: none !important; }
+		.trow .per { width: 28px; height: 28px; flex: none; }
+		.trow .name { flex: 1; min-width: 0; font-size: 0.95rem; white-space: normal; }
+		.trow .vals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 8px; width: 100%; }
+		.trow .chip { display: flex; flex-direction: column; align-items: flex-start; text-align: left; font-size: 1rem; }
+		.trow .chip::before { content: attr(data-label); font-size: 0.7rem; color: var(--text-3); font-weight: 500; margin-bottom: 2px; }
 	}
 </style>
