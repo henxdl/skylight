@@ -2,8 +2,7 @@
 	// nine-weeks/semester grades are what-if aware, exams and final come straight off skyward's grid instead
 	import type { SnapshotCourse } from '@skylight/core';
 	import { page } from '$app/state';
-	import { cubicOut } from 'svelte/easing';
-	import { fly } from 'svelte/transition';
+	import { fade } from 'svelte/transition';
 	import { openCourseSheet } from '$lib/components/ClassDetailSheet.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { gradeColor } from '$lib/color';
@@ -87,9 +86,9 @@
 <div class="card">
 	<div class="thead" style:grid-template-columns={rowTemplate} style:min-width="{rowMinWidth}px">
 		<span></span><span>Class</span>
-		<!-- keyed on col.id so only columns appearing/leaving animate, not the rows below -->
+		<!-- keyed on col.id so only columns appearing animate, not the rows below -->
 		{#each columns as col (col.id)}
-			<span class="r" in:fly={{ x: 18, duration: ms(260), easing: cubicOut }} out:fly={{ x: 18, duration: ms(180), easing: cubicOut }}>{col.label}</span>
+			<span class="r" in:fade={{ duration: ms(200) }}>{col.label}</span>
 		{/each}
 	</div>
 	<div class="cascade" role="presentation" onkeydown={onKey}>
@@ -118,8 +117,7 @@
 						class:empty={v == null}
 						style:color={gradeColor(v)}
 						aria-label={v == null ? 'No grade' : undefined}
-						in:fly={{ x: 18, duration: ms(260), easing: cubicOut }}
-						out:fly={{ x: 18, duration: ms(180), easing: cubicOut }}
+						in:fade={{ duration: ms(200) }}
 					>{#if v == null}<i class="dash" aria-hidden="true"></i>{:else}{Math.round(v)}{/if}</span>
 				{/each}
 			</a>
