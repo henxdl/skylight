@@ -462,6 +462,11 @@
 	}
 	@media (max-width: 700px) {
 		.att-card { display: none; }
+		/* phones: the table fits the card instead of forcing a minimum width and sideways scroll */
+		.table { min-width: 0; }
+		.thead, .trow { grid-template-columns: 26px minmax(0, 1fr) 48px 48px 48px 58px; gap: 4px; }
+		.thead > span:last-child, .go { display: none; }
+		.name { font-size: 0.9rem; }
 		header { flex-wrap: wrap; }
 		.avg strong { font-size: 1.9rem; }
 		.nlist li { grid-template-columns: minmax(0, 1fr) auto; }
