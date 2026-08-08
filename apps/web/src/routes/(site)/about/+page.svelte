@@ -47,22 +47,17 @@
 			<h2>The problem</h2>
 			<p>
 				Skyward knows every assignment, every weight and every mark. Ask it something simple, like
-				what your grade is right now or what you need on the next test, and you end up doing the work
-				yourself across three screens. Skylight answers both on one screen, and tells you when the
-				answer moves.
-			</p>
-			<p>
-				It is a rebuild. Two earlier attempts got as far as signing in to Skyward and stopped there;
-				neither ever fetched a grade. This one keeps that sign-in work, rewritten and tested, and
-				builds the actual app on top of it.
+				what your grade is right now or what you need on the next test, and you end up doing the
+				work yourself across three screens. Skylight answers both on one screen, and tells you when
+				the answer moves.
 			</p>
 
 			<h2>What it is</h2>
 			<p>
-				A free, open-source web app for students with a Plano ISD Skyward (Qmlativ) login. It signs in
-				to Skyward for you, works your grades out from the assignments behind them, and adds a what-if
-				calculator, GPA estimates, attendance, your schedule and alerts when something changes. How
-				much of that gets stored is your call, and guest mode stores none of it.
+				A free, open-source web app for students with a Plano ISD Skyward (Qmlativ) login. It signs
+				in to Skyward for you, works your grades out from the assignments behind them, and adds a
+				what-if calculator, GPA estimates, attendance, your schedule and alerts when something
+				changes. How much of that gets stored is your call, and guest mode stores none of it.
 			</p>
 
 			<h2>What it isn't</h2>
@@ -71,8 +66,8 @@
 					>Skylight is not affiliated with, endorsed by, or supported by Skyward, Inc., Qmlativ, or
 					Plano ISD.</strong
 				> It isn't an official record either: the grades, GPA and rank here are calculated, so check Skyward
-				for anything that counts. And it can break. It reads Skyward's website, so a change there can stop
-				it working until someone updates it.
+				for anything that counts. And it can break. It reads Skyward's website, so a change there can
+				stop it working until someone updates it.
 			</p>
 		</div>
 	</div>
@@ -116,8 +111,8 @@
 				<div>
 					<h3>Do the math where the data already is.</h3>
 					<p>
-						The what-if calculator and the solver run in your browser. No server needs to see a grade
-						you are only imagining.
+						The what-if calculator and the solver run in your browser. No server needs to see a
+						grade you are only imagining.
 					</p>
 				</div>
 			</li>
@@ -126,8 +121,8 @@
 					<h3>Put the bad parts on the page too.</h3>
 					<p>
 						It's unofficial, it depends on Skyward not changing, the GPA figures are estimates, and
-						background alerts are genuinely weaker than leaving them off. All of that is written down
-						here on purpose.
+						background alerts are genuinely weaker than leaving them off. All of that is written
+						down here on purpose.
 					</p>
 				</div>
 			</li>
