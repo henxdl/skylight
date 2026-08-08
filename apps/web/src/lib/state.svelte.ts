@@ -13,6 +13,7 @@ const K = {
 	activity: 'skylight:activity',
 	seen: 'skylight:seen',
 	lastSync: 'skylight:last-sync',
+	lastAttempt: 'skylight:last-attempt',
 	desktop: 'skylight:desktop',
 	tutorial: 'skylight:tutorial'
 } as const;
@@ -121,6 +122,8 @@ class AppState {
 	syncing = $state(false);
 	syncError = $state('');
 	lastChecked = $state('');
+	// schedules the next auto-check, a failed try still waits the full interval so it can't hammer the rate limit
+	lastAttempt = $state('');
 	nextCheckAt = $state(''); // '' when auto-check is off, drives the countdown in Settings
 
 	signingIn = $state(false);
@@ -168,6 +171,7 @@ class AppState {
 			getRaw('local', K.desktop) === '1' && typeof Notification !== 'undefined' && Notification.permission === 'granted';
 		this.seenAt = getRaw('local', K.seen) ?? '';
 		this.lastChecked = getRaw('local', K.lastSync) ?? '';
+		this.lastAttempt = getRaw('local', K.lastAttempt) ?? this.lastChecked;
 
 		try {
 			await this.refreshMe();
@@ -266,6 +270,8 @@ class AppState {
 				onProgress?.({ stage: 'more', run: run + 1, of: MAX_SYNC_RUNS });
 			}
 			this.#markChecked();
+			this.lastAttempt = this.lastChecked;
+			this.#scheduleNext();
 			this.syncError = '';
 		} finally {
 			this.syncing = false;
@@ -339,23 +345,29 @@ class AppState {
 	}
 
 	#due(): boolean {
-		return !this.syncing && (!this.lastChecked || Date.now() - Date.parse(this.lastChecked) >= this.#checkEveryMs);
+		return !this.syncing && (!this.lastAttempt || Date.now() - Date.parse(this.lastAttempt) >= this.#checkEveryMs);
+	}
+
+	#markAttempt() {
+		this.lastAttempt = new Date().toISOString();
+		write('local', K.lastAttempt, this.lastAttempt);
+		this.#scheduleNext();
 	}
 
 	#markChecked() {
 		this.lastChecked = new Date().toISOString();
 		write('local', K.lastSync, this.lastChecked);
-		this.#scheduleNext();
 	}
 
 	#scheduleNext() {
 		if (!this.autoCheck) return;
-		const base = this.lastChecked ? Date.parse(this.lastChecked) : Date.now();
+		const base = this.lastAttempt ? Date.parse(this.lastAttempt) : Date.now();
 		this.nextCheckAt = new Date(base + this.#checkEveryMs).toISOString();
 	}
 
 	async #runCheck() {
 		if (this.syncing) return;
+		this.#markAttempt();
 		try {
 			if (this.#backgroundHandled) await this.pull(true);
 			else await this.sync();
