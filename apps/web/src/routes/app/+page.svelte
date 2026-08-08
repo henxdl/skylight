@@ -310,8 +310,6 @@
 		</div>
 
 		<aside class="side stagger">
-				</div>
-			{/if}
 
 			<div class="card lift">
 				<div class="row"><h2>GPA</h2><a class="faint small" href="/app/gpa">Details</a></div>
