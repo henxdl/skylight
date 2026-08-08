@@ -11,6 +11,7 @@
 	import { desktopSupported } from '$lib/notify';
 	import { currentSubscription, disablePush, enablePush, pushSupported } from '$lib/push';
 	import { app, apiCall, type Account } from '$lib/state.svelte';
+	import { showToast } from '$lib/toast.svelte';
 
 	let theme = $state<Theme>('dark');
 	let denied = $state(false);
@@ -23,7 +24,7 @@
 	function setTheme(t: Theme) {
 		theme = t;
 		applyTheme(t);
-		flash('Saved.');
+		showToast('Saved.');
 	}
 
 	let deskBusy = $state(false);
@@ -37,7 +38,7 @@
 			deskBusy = false;
 		}
 		denied = desktopSupported() && Notification.permission === 'denied';
-		flash('Saved.');
+		showToast('Saved.');
 	}
 
 	// nextCheckAt only updates when a check runs, so the countdown needs its own tick
@@ -49,7 +50,9 @@
 	const nextSyncLabel = $derived.by(() => {
 		if (!app.autoCheck || !app.nextCheckAt) return null;
 		const minutes = Math.max(0, Math.round((Date.parse(app.nextCheckAt) - now) / 60_000));
-		return minutes <= 0 ? 'Next sync any moment.' : `Next sync in ${minutes} minute${minutes === 1 ? '' : 's'}.`;
+		return minutes <= 0
+			? 'Next sync any moment.'
+			: `Next sync in ${minutes} minute${minutes === 1 ? '' : 's'}.`;
 	});
 
 	let busy = $state('');
@@ -76,21 +79,14 @@
 		}
 	}
 
-	let flashTimer: ReturnType<typeof setTimeout> | undefined;
 	// toggles save the moment they flip, so say so, otherwise nobody can tell it took
-	function flash(text: string) {
-		msg = { kind: 'ok', text };
-		clearTimeout(flashTimer);
-		flashTimer = setTimeout(() => (msg = null), 2500);
-	}
-
 	const toggleRemember = (on: boolean) => {
 		app.setRemember(on);
-		flash('Saved.');
+		showToast('Saved.');
 	};
 	const toggleAutoCheck = (on: boolean) => {
 		app.setAutoCheck(on);
-		flash('Saved.');
+		showToast('Saved.');
 	};
 
 	const saveSkyward = () =>
@@ -230,7 +226,11 @@
 
 <svelte:head><title>Settings · Skylight</title></svelte:head>
 
-<svelte:window onkeydown={(e) => { if (tierModalOpen && e.key === 'Escape') closeTierModal(); }} />
+<svelte:window
+	onkeydown={(e) => {
+		if (tierModalOpen && e.key === 'Escape') closeTierModal();
+	}}
+/>
 
 <div class="wrap">
 	<header class="head">
@@ -265,7 +265,9 @@
 					</button>
 				{/each}
 			</div>
-			<button class="btn replay" type="button" onclick={() => app.replayTutorial()}>Replay the tour</button>
+			<button class="btn replay" type="button" onclick={() => app.replayTutorial()}
+				>Replay the tour</button
+			>
 		</section>
 	{/snippet}
 
@@ -367,15 +369,19 @@
 			</div>
 			{#if pendingTier === 2}
 				<div class="trust-note">
-					<strong>Before you switch:</strong> checking Skyward while you're away means the server has to
-					be able to open your login without you present, so it holds a second key that can do that on
-					its own. If our database and that server key were ever both exposed, a Skyward login could be
-					read from them; with Saved &amp; encrypted alone, your password is the only way in, so that
+					<strong>Before you switch:</strong> checking Skyward while you're away means the server has
+					to be able to open your login without you present, so it holds a second key that can do that
+					on its own. If our database and that server key were ever both exposed, a Skyward login could
+					be read from them; with Saved &amp; encrypted alone, your password is the only way in, so that
 					risk doesn't exist. You can switch back here any time, which deletes the extra key.
 				</div>
 			{/if}
 			{#if pendingTier}
-				<div class="acts" in:slide={{ duration: ms(220), easing: cubicOut }} out:slide={{ duration: ms(160) }}>
+				<div
+					class="acts"
+					in:slide={{ duration: ms(220), easing: cubicOut }}
+					out:slide={{ duration: ms(160) }}
+				>
 					<button class="btn" type="button" onclick={() => (pendingTier = null)}>Cancel</button>
 					<button class="btn primary" type="button" onclick={openTierModal}>Update</button>
 				</div>
@@ -471,9 +477,9 @@
 						onchange={toggleAutoCheck}
 					>
 						{#if app.canRefresh}
-							{#if app.serverMode}Uses the Skyward login saved on your account. Saved to your account,
-								so this follows you to any browser.{:else}Your password
-								is held in this tab's memory and cleared when you close it.{/if}
+							{#if app.serverMode}Uses the Skyward login saved on your account. Saved to your
+								account, so this follows you to any browser.{:else}Your password is held in this
+								tab's memory and cleared when you close it.{/if}
 							{#if nextSyncLabel}
 								<span aria-live="polite">{nextSyncLabel}</span>
 							{:else if app.lastChecked}
@@ -494,9 +500,10 @@
 					<h3>Notifications on your phone (no app to download)</h3>
 					{#if isIos}
 						<p>
-							Open Skylight in your browser, tap <em>Share</em> (or the menu button in Chrome), then <em>Add to Home Screen</em>. Open
-							Skylight from the new icon, come back to this page and turn on push. Apple only allows
-							web notifications for Home Screen web apps. (iOS 16.4 or newer.)
+							Open Skylight in your browser, tap <em>Share</em> (or the menu button in Chrome), then
+							<em>Add to Home Screen</em>. Open Skylight from the new icon, come back to this page
+							and turn on push. Apple only allows web notifications for Home Screen web apps. (iOS
+							16.4 or newer.)
 						</p>
 						<p class="faint">
 							Once it's on, Skylight checks for new grades every 15 minutes and your phone is told
