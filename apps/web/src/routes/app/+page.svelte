@@ -298,9 +298,9 @@
 								{#if app.hasWhatIf(r.c.id)}<em class="tag">what-if</em>{/if}
 								{#if r.c.missingAssignments}<em class="tag miss">{r.c.missingAssignments} missing</em>{/if}
 							</span>
-							{#each r.nw as g, i (i)}<span class="r num sm" style:grid-column={3 + i} style:color={gradeColor(g)}>{#if g == null && filling && r.c.grid[cols.nw[i]!]}<i class="skeleton cell"></i>{:else}{fmtPct(g)}{/if}</span>{/each}
-							<span class="r num sm examcell" style:color={gradeColor(r.exam)}>{fmtPct(r.exam)}</span>
-							<span class="r semcell num" style:color={gradeColor(r.sem)}>
+							{#each r.nw as g, i (cols.nw[i])}<span class="r num sm nwcell" data-label={cols.nw[i]} style:grid-column={3 + i} style:color={gradeColor(g)}>{#if g == null && filling && r.c.grid[cols.nw[i]!]}<i class="skeleton cell"></i>{:else}{fmtPct(g)}{/if}</span>{/each}
+							<span class="r num sm examcell" data-label="Exam" style:color={gradeColor(r.exam)}>{fmtPct(r.exam)}</span>
+							<span class="r semcell num" data-label="Sem" style:color={gradeColor(r.sem)}>
 								{#if r.sem == null && filling && cols.nw.some((p) => r.c.grid[p])}<i class="skeleton cell wide"></i>{:else}<b>{fmtPct(r.sem)}</b><i>{letter(r.sem)}</i>{/if}
 							</span>
 							<span class="go" aria-hidden="true"><Icon name="arrow" size={15} /></span>
@@ -462,11 +462,19 @@
 	}
 	@media (max-width: 700px) {
 		.att-card { display: none; }
-		/* phones: the table fits the card instead of forcing a minimum width and sideways scroll */
+		/* phones: each class becomes a small card, name on top and its grades underneath with a label over each */
 		.table { min-width: 0; }
-		.thead, .trow { grid-template-columns: 26px minmax(0, 1fr) 48px 48px 48px 58px; gap: 4px; }
-		.thead > span:last-child, .go { display: none; }
-		.name { font-size: 0.9rem; }
+		.thead { display: none; }
+		.cascade { display: flex; flex-direction: column; gap: 10px; }
+		.trow { grid-template-columns: 30px repeat(4, minmax(0, 1fr)); row-gap: 10px; column-gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 14px; }
+		.trow .per { grid-column: 1; grid-row: 1; width: 28px; height: 28px; }
+		.trow .name { grid-column: 2 / span 4; grid-row: 1; font-size: 0.95rem; }
+		.trow .nwcell, .trow .examcell, .trow .semcell { grid-column: auto !important; grid-row: 2; display: flex; flex-direction: column; align-items: flex-start; text-align: left; justify-content: flex-start; }
+		.trow .r::before { content: attr(data-label); font-size: 0.7rem; color: var(--text-3); font-weight: 500; margin-bottom: 2px; }
+		.trow .semcell { flex-direction: column; }
+		.trow .semcell b { font-size: 1rem; }
+		.trow .semcell i { display: none; }
+		.trow .go { display: none; }
 		header { flex-wrap: wrap; }
 		.avg strong { font-size: 1.9rem; }
 		.nlist li { grid-template-columns: minmax(0, 1fr) auto; }
