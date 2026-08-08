@@ -170,7 +170,6 @@
 	const now = new Date();
 	const roll = Math.random();
 	const hello = $derived(greeting(profile?.firstName ?? '', now, () => roll));
-	const pushing = $derived(app.account?.tier === 2 && app.pushDevices > 0);
 
 	async function refresh() {
 		try {
@@ -311,16 +310,6 @@
 		</div>
 
 		<aside class="side stagger">
-			{#if !pushing}
-				<div class="card note lift">
-					<h2>Notifications</h2>
-					{#if app.desktopAlerts}
-						<p class="ok"><Icon name="check" size={16} /> Desktop alerts are on.</p>
-						<p class="muted small">You'll be told about changes while this tab is open.</p>
-					{:else}
-						<p class="muted small">Get told the moment a grade posts, including on your phone.</p>
-						<a class="btn" href="/app/settings"><Icon name="bell" size={16} /> Turn on notifications</a>
-					{/if}
 				</div>
 			{/if}
 
