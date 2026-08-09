@@ -1,6 +1,6 @@
 <script lang="ts">
 	// mounted once in +layout.svelte so it survives every nav the tour itself triggers
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { cubicOut } from 'svelte/easing';
@@ -9,6 +9,8 @@
 	import { ms } from '$lib/motion';
 	import { enablePush, pushSupported } from '$lib/push';
 	import { app } from '$lib/state.svelte';
+
+	let { root }: { root?: HTMLElement } = $props();
 
 	interface Step {
 		title: string;
@@ -19,21 +21,31 @@
 	}
 
 	const firstName = $derived(
-		app.snapshot?.profile?.firstName || (app.account?.username ? app.account.username.split(/[.@]/)[0] : '') || 'there'
+		app.snapshot?.profile?.firstName ||
+			(app.account?.username ? app.account.username.split(/[.@]/)[0] : '') ||
+			'there'
 	);
 	const guestMode = $derived(!app.serverMode);
 	const isIos = typeof navigator !== 'undefined' && /iPad|iPhone|iPod/.test(navigator.userAgent);
 	const installedHome =
 		typeof matchMedia !== 'undefined' &&
-		(matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true);
-	const canPush = $derived(!!(app.account?.tier === 2 && app.features.backgroundSync && app.features.pushPublicKey && pushSupported()));
+		(matchMedia('(display-mode: standalone)').matches ||
+			(navigator as Navigator & { standalone?: boolean }).standalone === true);
+	const canPush = $derived(
+		!!(
+			app.account?.tier === 2 &&
+			app.features.backgroundSync &&
+			app.features.pushPublicKey &&
+			pushSupported()
+		)
+	);
 
 	const steps = $derived.by<Step[]>(() => {
 		const acctWord = guestMode ? 'this device' : 'your account';
 		return [
 			{
 				title: `Hi, ${firstName}`,
-				body: "Welcome to Skylight, a cleaner way to see your Skyward grades. This takes about a minute, and you can skip it any time."
+				body: 'Welcome to Skylight, a cleaner way to see your Skyward grades. This takes about a minute, and you can skip it any time.'
 			},
 			{
 				title: 'What this is',
@@ -70,7 +82,7 @@
 				notify: true,
 				body:
 					guestMode || !canPush
-						? "Want a heads-up when something posts? Skylight can show a notification while this tab is open in the background."
+						? 'Want a heads-up when something posts? Skylight can show a notification while this tab is open in the background.'
 						: "Since background alerts are on, Skylight can notify your phone or computer even when it's closed."
 			},
 			{
@@ -90,33 +102,94 @@
 	});
 
 	let index = $state(0);
-	let rect = $state<{ top: number; left: number; width: number; height: number } | null>(null);
+	// last anchor box, kept when a step has none so the spotlight fades out instead of snapping
+	let rect = $state({ top: 0, left: 0, width: 0, height: 0 });
+	let has = $state(false);
 	let navigating = $state(false);
 	let panel = $state<HTMLDivElement | null>(null);
 	let opener: HTMLElement | null = null;
 	let busy = $state(false);
+	let card = $state({ top: 0, left: 0 });
+	let placed = $state(false);
+	let runId = 0;
+	let raf = 0;
 
 	const step = $derived(steps[index] ?? steps[0]!); // steps is never empty, this just satisfies ts
 	const progress = $derived(Math.round(((index + 1) / steps.length) * 100));
 
+	const EDGE = 12;
+	const GAP = 14;
+
+	const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
+	async function findAnchor(selector?: string): Promise<Element | null> {
+		if (!selector) return null;
+		for (let n = 0; n < 30; n++) {
+			const el = document.querySelector(selector);
+			if (el) return el;
+			await frame();
+		}
+		return null;
+	}
+
+	// the entrance transition moves anchors for a few hundred ms, measuring early misses the target
+	async function settle() {
+		const running = document
+			.getAnimations()
+			.filter((a) => a.effect?.getTiming().iterations !== Infinity)
+			.map((a) => a.finished.catch(() => {}));
+		await Promise.race([Promise.all(running), new Promise((resolve) => setTimeout(resolve, 600))]);
+	}
+
 	function measure() {
-		if (!step?.anchor) {
-			rect = null;
-			return;
+		const el = step.anchor ? document.querySelector(step.anchor) : null;
+		has = !!el;
+		if (el) {
+			const r = el.getBoundingClientRect();
+			const pad = 8;
+			rect = {
+				top: r.top - pad,
+				left: r.left - pad,
+				width: r.width + pad * 2,
+				height: r.height + pad * 2
+			};
 		}
-		const el = document.querySelector(step.anchor);
-		if (!el) {
-			rect = null;
-			return;
+		place();
+	}
+
+	// below the anchor when it fits, else above, clamped so the buttons stay on screen
+	function place() {
+		if (!panel) return;
+		const vw = innerWidth;
+		const vh = innerHeight;
+		const pw = panel.offsetWidth;
+		const ph = panel.offsetHeight;
+		let top = vh - ph - 32;
+		let left = (vw - pw) / 2;
+		if (has) {
+			const below = rect.top + rect.height + GAP;
+			const above = rect.top - GAP - ph;
+			top = below + ph <= vh - EDGE || above < EDGE ? below : above;
+			left = rect.left;
 		}
-		const r = el.getBoundingClientRect();
-		const pad = 8;
-		rect = { top: r.top - pad, left: r.left - pad, width: r.width + pad * 2, height: r.height + pad * 2 };
+		const maxTop = Math.max(EDGE, vh - ph - EDGE);
+		const maxLeft = Math.max(EDGE, vw - pw - EDGE);
+		card = {
+			top: Math.max(EDGE, Math.min(top, maxTop)),
+			left: Math.max(EDGE, Math.min(left, maxLeft))
+		};
+		placed = true;
+	}
+
+	function scheduleMeasure() {
+		cancelAnimationFrame(raf);
+		raf = requestAnimationFrame(measure);
 	}
 
 	async function goToStep(i: number) {
 		const target = steps[i];
 		if (!target) return;
+		const id = ++runId;
 		index = i;
 		if (target.path && target.path !== page.url.pathname) {
 			navigating = true;
@@ -127,8 +200,15 @@
 			}
 		}
 		await tick();
-		// give the new page's entrance transition a frame to lay out before measuring
-		requestAnimationFrame(() => requestAnimationFrame(measure));
+		await frame();
+		await settle();
+		const el = await findAnchor(target.anchor);
+		if (id !== runId) return;
+		if (el) {
+			const r = el.getBoundingClientRect();
+			if (r.top < EDGE || r.bottom > innerHeight - EDGE) el.scrollIntoView({ block: 'center' });
+		}
+		measure();
 	}
 
 	function next() {
@@ -140,6 +220,8 @@
 	}
 	async function finish() {
 		await app.markTutorialSeen();
+		// app root is inert until the close effect runs, let it flush before refocusing
+		await tick();
 		opener?.focus();
 		opener = null;
 	}
@@ -161,11 +243,16 @@
 		else if (e.key === 'ArrowLeft') back();
 		else if (e.key === 'Tab' && panel) {
 			// keep focus inside the tour, Escape is the way out
-			const items = [...panel.querySelectorAll<HTMLElement>('button:not(:disabled), [href], input')];
+			const items = [
+				...panel.querySelectorAll<HTMLElement>('button:not(:disabled), [href], input')
+			];
 			const first = items[0];
 			const last = items.at(-1);
 			if (!first || !last) return;
-			if (e.shiftKey && document.activeElement === first) {
+			if (!panel.contains(document.activeElement)) {
+				e.preventDefault();
+				first.focus();
+			} else if (e.shiftKey && document.activeElement === first) {
 				e.preventDefault();
 				last.focus();
 			} else if (!e.shiftKey && document.activeElement === last) {
@@ -177,41 +264,63 @@
 
 	$effect(() => {
 		if (!app.tutorialOpen) return;
-		opener = document.activeElement as HTMLElement | null;
-		index = 0;
-		void goToStep(0);
-		const onResize = () => measure();
-		window.addEventListener('resize', onResize);
-		return () => window.removeEventListener('resize', onResize);
+		// only opening should start the tour; reading steps or page state here would reset it on every sync
+		untrack(() => {
+			opener = document.activeElement as HTMLElement | null;
+			index = 0;
+			placed = false;
+			panel?.focus({ preventScroll: true });
+			void goToStep(0);
+		});
+		window.addEventListener('resize', scheduleMeasure);
+		window.addEventListener('scroll', scheduleMeasure, { passive: true, capture: true });
+		return () => {
+			window.removeEventListener('resize', scheduleMeasure);
+			window.removeEventListener('scroll', scheduleMeasure, { capture: true });
+			cancelAnimationFrame(raf);
+		};
+	});
+
+	// declared after the open effect so the opener is captured before the app goes inert
+	$effect(() => {
+		if (!app.tutorialOpen || !root) return;
+		const appRoot = root;
+		appRoot.inert = true;
+		return () => {
+			appRoot.inert = false;
+		};
 	});
 </script>
 
 <svelte:window onkeydown={onKeydown} />
 
 {#if app.tutorialOpen}
-	{#if rect}
-		<div
-			class="spotlight"
-			aria-hidden="true"
-			style:top="{rect.top}px"
-			style:left="{rect.left}px"
-			style:width="{rect.width}px"
-			style:height="{rect.height}px"
-		></div>
-	{:else}
-		<div class="backdrop" aria-hidden="true" in:fade={{ duration: ms(150) }}></div>
-	{/if}
+	<div
+		class="backdrop"
+		class:off={has}
+		aria-hidden="true"
+		in:fade={{ duration: ms(150) }}
+	></div>
+	<div
+		class="spotlight"
+		class:off={!has}
+		aria-hidden="true"
+		style:top="{rect.top}px"
+		style:left="{rect.left}px"
+		style:width="{rect.width}px"
+		style:height="{rect.height}px"
+	></div>
 
 	<div
 		class="card panel"
-		class:centered={!rect}
+		class:unplaced={!placed}
 		role="dialog"
 		aria-modal="true"
 		aria-label="Skylight tour"
 		bind:this={panel}
 		tabindex="-1"
-		style:top={rect ? `${rect.top + rect.height + 14}px` : undefined}
-		style:left={rect ? `${Math.max(12, Math.min(rect.left, (typeof innerWidth !== 'undefined' ? innerWidth : 1200) - 356))}px` : undefined}
+		style:top="{card.top}px"
+		style:left="{card.left}px"
 		in:fly={{ y: 10, duration: ms(200), easing: cubicOut }}
 		out:fade={{ duration: ms(120) }}
 	>
@@ -225,50 +334,145 @@
 		{#if step.notify}
 			<div class="notify-row">
 				{#if guestMode || !canPush}
-					<Toggle label="Enable notifications" checked={app.desktopAlerts} busy={notifyBusy} onchange={enableNotifications} />
+					<Toggle
+						label="Enable notifications"
+						checked={app.desktopAlerts}
+						busy={notifyBusy}
+						onchange={enableNotifications}
+					/>
 				{:else if isIos && !installedHome}
-					<p class="faint small">Add Skylight to your Home Screen first. Open Settings any time to finish this.</p>
+					<p class="faint small">
+						Add Skylight to your Home Screen first. Open Settings any time to finish this.
+					</p>
 				{:else}
-					<Toggle label="Enable background alerts" checked={app.pushDevices > 0} busy={notifyBusy} onchange={enableNotifications} />
+					<Toggle
+						label="Enable background alerts"
+						checked={app.pushDevices > 0}
+						busy={busy}
+						onchange={enableNotifications}
+					/>
 				{/if}
 			</div>
 		{/if}
 
 		<div class="actions">
-			{#if index > 0}<button class="btn" onclick={back} disabled={navigating}>Back</button>{/if}
 			<button class="btn linkbtn" onclick={finish} disabled={navigating}>Skip</button>
-			<button class="btn primary" onclick={next} disabled={navigating}>{index === steps.length - 1 ? 'Done' : 'Next'}</button>
+			<div class="steps">
+				{#if index > 0}<button class="btn" onclick={back} disabled={navigating}>Back</button>{/if}
+				<button class="btn primary" onclick={next} disabled={navigating}
+					>{index === steps.length - 1 ? 'Done' : 'Next'}</button
+				>
+			</div>
 		</div>
 	</div>
 {/if}
 
 <style>
-	.backdrop { position: fixed; inset: 0; z-index: 44; background: rgb(0 0 0 / 0.45); }
+	.backdrop {
+		position: fixed;
+		inset: 0;
+		z-index: 44;
+		background: var(--scrim);
+		transition: opacity 0.25s ease;
+	}
 	/* huge box-shadow spread paints everywhere outside this box, leaving the box itself
 	   (sitting right over the real anchor) clear */
 	.spotlight {
-		position: fixed; z-index: 44; border-radius: 12px;
+		position: fixed;
+		z-index: 44;
+		border-radius: 12px;
 		box-shadow: 0 0 0 9999px rgb(0 0 0 / 0.5);
-		outline: 2px solid var(--accent); outline-offset: 2px;
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
 		pointer-events: none;
-		transition: top 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), left 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
-			width 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), height 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+		transition:
+			top 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
+			left 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
+			width 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
+			height 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
+			opacity 0.25s ease;
 	}
+	.off { opacity: 0; }
 	.panel {
-		position: fixed; z-index: 45; width: min(340px, calc(100vw - 24px)); padding: 16px 18px 14px;
+		position: fixed;
+		z-index: 45;
+		width: min(340px, calc(100vw - 24px));
+		padding: 16px 18px 14px;
+		transition:
+			top 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
+			left 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
+			opacity 0.2s ease;
 	}
-	.panel.centered { left: 50%; bottom: 32px; top: auto; transform: translateX(-50%); width: min(420px, calc(100vw - 24px)); }
-	.topline { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
-	.pill { display: inline-flex; padding: 4px 8px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); font-size: 0.68rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-2); white-space: nowrap; }
-	.bar { flex: 1; height: 6px; background: var(--surface-2); border-radius: 999px; overflow: hidden; border: 1px solid var(--border); }
-	.bar span { display: block; height: 100%; background: var(--accent); border-radius: inherit; transition: width 0.2s ease; }
+	.unplaced { opacity: 0; }
+	.topline {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		margin-bottom: 10px;
+	}
+	.pill {
+		display: inline-flex;
+		padding: 4px 8px;
+		border-radius: 999px;
+		background: var(--surface-2);
+		border: 1px solid var(--border);
+		font-size: 0.68rem;
+		letter-spacing: 0.05em;
+		text-transform: uppercase;
+		color: var(--text-2);
+		white-space: nowrap;
+	}
+	.bar {
+		flex: 1;
+		height: 6px;
+		background: var(--surface-2);
+		border-radius: 999px;
+		overflow: hidden;
+		border: 1px solid var(--border);
+	}
+	.bar span {
+		display: block;
+		height: 100%;
+		background: var(--accent);
+		border-radius: inherit;
+		transition: width 0.2s ease;
+	}
 	h2 { margin: 0; font-size: 1.05rem; }
-	p { margin: 8px 0 0; color: var(--text-2); font-size: 0.9rem; line-height: 1.45; }
+	p {
+		margin: 8px 0 0;
+		color: var(--text-2);
+		font-size: 0.9rem;
+		line-height: 1.45;
+	}
 	.notify-row { margin-top: 12px; }
-	.small { font-size: 0.8rem; }
-	.actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 14px; }
-	.linkbtn { background: none; border: 0; color: var(--text-2); }
+	.small {
+		font-size: 0.8rem;
+	}
+	.actions {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 8px;
+		margin-top: 14px;
+	}
+	.steps {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+	.linkbtn {
+		background: none;
+		border: 0;
+		color: var(--text-2);
+	}
 	@media (max-width: 700px) {
-		.panel:not(.centered) { position: fixed; left: 12px !important; right: 12px; width: auto; top: auto !important; bottom: 84px; }
+		.panel {
+			position: fixed;
+			left: 12px !important;
+			right: 12px;
+			width: auto;
+			top: auto !important;
+			bottom: 84px;
+		}
 	}
 </style>

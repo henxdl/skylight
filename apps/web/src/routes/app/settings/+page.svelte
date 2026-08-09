@@ -265,9 +265,6 @@
 					</button>
 				{/each}
 			</div>
-			<button class="btn replay" type="button" onclick={() => app.replayTutorial()}
-				>Replay the tour</button
-			>
 		</section>
 	{/snippet}
 
@@ -556,6 +553,18 @@
 		</section>
 	{/snippet}
 
+	{#snippet help()}
+		<section class="card" id="help">
+			<h2>Help</h2>
+			<p class="muted fine">Walk through the main screens again, from grades to notifications.</p>
+			<div class="acts">
+				<button class="btn" type="button" onclick={() => app.replayTutorial()}
+					>Replay the tour</button
+				>
+			</div>
+		</section>
+	{/snippet}
+
 	<div class="cols">
 		<div class="col stagger">
 			<p class="group">{app.account ? 'Account' : 'This device'}</p>
@@ -567,6 +576,7 @@
 				{@render appearance()}
 			{/if}
 			{@render yourData()}
+			{@render help()}
 		</div>
 		<div class="col stagger">
 			<p class="group">Preferences</p>
@@ -710,9 +720,6 @@
 		display: flex;
 		gap: 8px;
 		flex-wrap: wrap;
-	}
-	.replay {
-		margin-top: 14px;
 	}
 	.acts {
 		display: flex;

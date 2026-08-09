@@ -17,6 +17,7 @@
 	import { trackPageview } from '$lib/analytics';
 
 	let { children } = $props();
+	let shell = $state<HTMLElement>();
 
 	// route.id is the pattern (/app/courses/[id]), not the resolved path, so this never leaks which course
 	afterNavigate(({ to }) => trackPageview(to?.route.id));
@@ -75,7 +76,7 @@
 {#if onAuth}
 	{@render children()}
 {:else if app.snapshot || app.serverMode || app.signingIn}
-	<div class="shell" in:fade={{ duration: ms(350) }}>
+	<div class="shell" bind:this={shell} in:fade={{ duration: ms(350) }}>
 		<nav aria-label="Main">
 			<a class="me" href="/app" aria-label="Skylight home" title="Skylight">
 				<svg viewBox="0 0 32 32" width="40" height="40" aria-hidden="true"
@@ -188,7 +189,7 @@
 		<ClassDetailSheet />
 	</div>
 
-	<TutorialOverlay />
+	<TutorialOverlay root={shell} />
 	<Toast />
 {/if}
 
