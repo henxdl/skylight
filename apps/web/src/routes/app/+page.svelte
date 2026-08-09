@@ -15,6 +15,7 @@
 	import { openCourseSheet } from '$lib/components/ClassDetailSheet.svelte';
 	import CountUp from '$lib/components/CountUp.svelte';
 	import Icon from '$lib/components/Icon.svelte';
+	import OverallChart from '$lib/components/OverallChart.svelte';
 	import Progress from '$lib/components/Progress.svelte';
 	import { gradeColor, letter } from '$lib/color';
 	import { greeting } from '$lib/greetings';
@@ -28,6 +29,7 @@
 		currentSemester,
 		daysBetween,
 		fmtPct,
+		isNineWeeks,
 		isoToday,
 		latestPeriod,
 		periodLabel,
@@ -149,6 +151,17 @@
 			currentGpaCourses(snap, today),
 			snap.academicHistory ? priorGpaCourses(snap.academicHistory, schoolYearOf(today)) : []
 		)
+	);
+
+	// one point per nine weeks, averaged over the classes that count toward GPA
+	const trend = $derived(
+		snap.gridPeriods.filter(isNineWeeks).flatMap((p) => {
+			const vals = snap.courses
+				.filter((c) => !CFG.excludedFromGpa(c.name))
+				.map((c) => courseGrade(c, p, app.whatIf[c.id]))
+				.filter((v): v is number => v != null);
+			return vals.length ? [{ label: p, percent: mean(vals)! }] : [];
+		})
 	);
 
 	const digest = $derived(
@@ -311,7 +324,7 @@
 
 		<aside class="side stagger">
 
-			<div class="card lift">
+			<div class="card lift compact">
 				<div class="row"><h2>GPA</h2><a class="faint small" href="/app/gpa">Details</a></div>
 				<div class="gpas">
 					<div><b class="num"><CountUp value={gpa.ranked.finished} decimals={2} /></b><span>Ranked</span></div>
@@ -320,7 +333,7 @@
 				</div>
 			</div>
 
-			<div class="card lift att-card">
+			<div class="card lift att-card compact">
 				<div class="row"><h2>Attendance</h2><a class="faint small" href="/app/attendance">Details</a></div>
 				{#if att}
 					<div class="gpas">
@@ -334,6 +347,11 @@
 					</div>
 					{#if lastAbsence}<p class="muted small">Latest: {lastAbsence.weekday} {lastAbsence.date.slice(5)} · {lastAbsence.marks.map((m) => `P${m.period} ${m.code}`).join(', ') || 'recorded'}</p>{/if}
 				{:else}<p class="muted small">Attendance isn't loaded yet.</p>{/if}
+			</div>
+
+			<div class="card lift trend">
+				<div class="row"><h2>Overall trend</h2>{#if trend.length}<b class="num" style:color={gradeColor(trend.at(-1)?.percent)}>{fmtPct(trend.at(-1)?.percent)}</b>{/if}</div>
+				<div class="chart"><OverallChart points={trend} /></div>
 			</div>
 		</aside>
 	</section>
@@ -431,11 +449,22 @@
 	.tag { font-style: normal; font-size: 0.7rem; margin-left: 8px; padding: 2px 7px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border); }
 	.tag.miss { color: var(--bad); }
 
-	.side { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+	.side { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 	.side > .card { flex: 1; min-height: 0; overflow-y: auto; }
 	.note p { margin: 8px 0 12px; }
 	.ok { color: var(--good); display: flex; gap: 8px; align-items: center; font-weight: 500; }
 	.gpas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
+	.side > .compact { flex: none; }
+	.side > .compact, .side > .trend { padding: 10px 14px; }
+	.compact h2, .trend h2 { font-size: 0.9rem; line-height: 1.2; }
+	.compact .gpas { gap: 6px; margin-top: 6px; }
+	.compact .gpas b { font-size: 0.98rem; line-height: 1.2; }
+	.compact .gpas span { font-size: 0.72rem; line-height: 1.2; }
+	.compact .small { margin: 6px 0 0; line-height: 1.35; }
+	.trend { display: flex; flex-direction: column; }
+	.chart { position: relative; flex: 1; min-height: 96px; margin-top: 6px; }
+	.chart :global(svg) { position: absolute; inset: 0; }
+	@media (max-width: 1100px) { .chart { flex: none; height: 180px; } }
 
 	@media (max-width: 1100px) {
 		.top, .cols { grid-template-columns: 1fr; }

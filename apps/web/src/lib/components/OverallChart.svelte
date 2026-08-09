@@ -1,0 +1,105 @@
+<script lang="ts">
+	import { gradeColor } from '$lib/color';
+
+	let { points }: { points: Array<{ label: string; percent: number }> } = $props();
+
+	const W = 300,
+		H = 120,
+		L = 30,
+		R = 12,
+		T = 10,
+		B = 24;
+
+	const lo = $derived(
+		points.length
+			? Math.max(0, Math.floor((Math.min(...points.map((p) => p.percent)) - 5) / 10) * 10)
+			: 60
+	);
+	const hi = $derived(
+		points.length
+			? Math.max(100, Math.ceil(Math.max(...points.map((p) => p.percent)) / 10) * 10)
+			: 100
+	);
+	const step = $derived(hi - lo <= 20 ? 5 : 10);
+	const yTicks = $derived(
+		Array.from({ length: Math.floor((hi - lo) / step) + 1 }, (_, i) => lo + i * step)
+	);
+
+	const px = (i: number) =>
+		points.length < 2 ? (L + W - R) / 2 : L + (i / (points.length - 1)) * (W - L - R);
+	const py = (v: number) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+	const path = $derived(
+		points.map((p, i) => `${i ? 'L' : 'M'}${px(i).toFixed(1)},${py(p.percent).toFixed(1)}`).join('')
+	);
+	const last = $derived(points.at(-1));
+</script>
+
+<svg
+	viewBox="0 0 {W} {H}"
+	role="img"
+	aria-label="Overall average by nine weeks"
+	style="width:100%;height:100%;display:block"
+>
+	{#each yTicks as v (v)}
+		<line x1={L} x2={W - R} y1={py(v)} y2={py(v)} stroke="var(--border)" stroke-width="1" />
+		<text x={L - 6} y={py(v) + 4} text-anchor="end" font-size="11" fill="var(--text-3)">{v}</text>
+	{/each}
+	{#each points as p, i (p.label)}
+		<text x={px(i)} y={H - 6} text-anchor="middle" font-size="11" fill="var(--text-3)"
+			>{p.label}</text
+		>
+	{/each}
+	{#if points.length}
+		{#if points.length > 1}
+			<path
+				d={path}
+				pathLength="1"
+				class="draw"
+				fill="none"
+				stroke={gradeColor(last?.percent)}
+				stroke-width="2"
+				stroke-linejoin="round"
+			/>
+		{/if}
+		{#each points as p, i (p.label)}
+			<circle
+				class="pt"
+				style:animation-delay="{0.5 + i * 0.06}s"
+				cx={px(i)}
+				cy={py(p.percent)}
+				r="3.5"
+				fill="var(--surface)"
+				stroke={gradeColor(p.percent)}
+				stroke-width="1.5"
+			>
+				<title>{p.label}: {p.percent.toFixed(1)}%</title>
+			</circle>
+		{/each}
+	</svg>
+	{#if hover && hoverPt}
+		<div
+			class="tip"
+			class:right={hoverRight}
+			style:left="{hx}px"
+			style:top="{hy}px"
+			in:scale={{ duration: ms(220), start: 0.75, easing: backOut }}
+			out:fade={{ duration: ms(100) }}
+		>
+			<strong class="num" style:color={gradeColor(hover.percent)}>{hover.percent.toFixed(1)}%</strong>
+			<span>{hover.label}</span>
+		</div>
+	{/if}
+</svg>
+
+<style>
+	.draw {
+		stroke-dasharray: 1;
+		stroke-dashoffset: 1;
+		animation: draw 1.1s 0.15s cubic-bezier(0.5, 0, 0.2, 1) forwards;
+	}
+	.pt {
+		animation: pop 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
+		transform-box: fill-box;
+		transform-origin: center;
+	}
+</style>
