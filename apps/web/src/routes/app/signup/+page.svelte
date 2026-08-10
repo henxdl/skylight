@@ -64,7 +64,7 @@
 		<Field label="Skyward username" bind:value={skyUser} oninput={() => { if (!customName) username = skyUser; }} autocomplete="off" disabled={form.busy} />
 		<Field label="Skyward password" type="password" bind:value={skyPw} autocomplete="off" disabled={form.busy} />
 		<Field label="Skylight username" bind:value={username} autocomplete="off" hint="defaults to your Skyward username" oninput={() => (customName = true)} disabled={form.busy} />
-		<Field label="Skylight password" type="password" bind:value={password} autocomplete="new-password" hint="10+ characters" minlength={10} disabled={form.busy} />
+		<Field label="Skylight password" type="password" bind:value={password} autocomplete="new-password" hint="8+ characters" minlength={8} disabled={form.busy} />
 		<Field label="Confirm password" type="password" bind:value={confirm} autocomplete="new-password" disabled={form.busy} />
 
 		<div class="tiers" role="radiogroup" aria-label="What should Skylight store?">

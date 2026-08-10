@@ -78,7 +78,9 @@ export class AccountService {
 		// `email` field on the store actually holds the skylight username, column predates usernames
 		const email = normalizeUsername(input.username);
 		if (!email) throw new AuthError('bad-username');
-		if (input.password.length < 10 || input.password.length > 256) throw new AuthError('weak-password');
+		if (input.password.length < 8 || input.password.length > 256) {
+			throw new AuthError('weak-password');
+		}
 		if (!input.skyward?.username || !input.skyward.password) throw new AuthError('skyward-required');
 		if (input.tier === 2 && !this.#cfg.masterKek) throw new AuthError('tier-unavailable');
 
@@ -130,7 +132,9 @@ export class AccountService {
 
 	// tier 1 can't recover the old dek and rebuilds from skyward; tier 2 recovers it via the server-wrapped key
 	async resetPassword(input: { skyward: SkywardCredentials; newPassword: string }): Promise<Issued> {
-		if (input.newPassword.length < 10 || input.newPassword.length > 256) throw new AuthError('weak-password');
+		if (input.newPassword.length < 8 || input.newPassword.length > 256) {
+			throw new AuthError('weak-password');
+		}
 		if (!input.skyward?.username || !input.skyward.password) throw new AuthError('skyward-required');
 		await this.#verifySkyward(input.skyward);
 
@@ -180,7 +184,7 @@ export class AccountService {
 	}
 
 	async changePassword(ctx: SessionContext, oldPassword: string, newPassword: string): Promise<Issued> {
-		if (newPassword.length < 10 || newPassword.length > 256) throw new AuthError('weak-password');
+		if (newPassword.length < 8 || newPassword.length > 256) throw new AuthError('weak-password');
 		const oldKeys = await this.#verify(ctx.user, oldPassword);
 
 		const salt = randomBytes(16);

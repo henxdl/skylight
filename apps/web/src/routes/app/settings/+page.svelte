@@ -339,11 +339,11 @@
 					/>
 					<Field
 						label="New password"
-						hint="10+ characters"
+						hint="8+ characters"
 						type="password"
 						bind:value={newPw}
 						autocomplete="new-password"
-						minlength={10}
+						minlength={8}
 						disabled={!!busy}
 					/>
 				</div>

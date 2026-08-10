@@ -16,7 +16,7 @@ const MESSAGES: Record<AuthErrorCode, string> = {
 	'invalid-credentials': 'Incorrect username or password.',
 	'username-taken': 'That username is taken. Pick another.',
 	'bad-username': 'Use 3 to 64 letters, numbers, dots, dashes or underscores for your username.',
-	'weak-password': 'Use a password of at least 10 characters.',
+	'weak-password': 'Use a password of at least 8 characters.',
 	'skyward-required': 'Enter your Skyward username and password.',
 	'skyward-rejected': 'Skyward rejected that username or password.',
 	'skyward-unreachable': "Couldn't reach Skyward to check that login. Please try again in a moment.",
