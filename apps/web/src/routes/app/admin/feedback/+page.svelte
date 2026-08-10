@@ -1,0 +1,209 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import type { FeedbackView } from '@skylight/core';
+	import AdminTabs from '$lib/components/AdminTabs.svelte';
+	import { apiCall, ApiError } from '$lib/state.svelte';
+	import { showToast } from '$lib/toast.svelte';
+
+	type Status = FeedbackView['status'];
+
+	// access is gated server-side via ADMIN_USERNAMES, not in this component
+	let items = $state<FeedbackView[]>([]);
+	let loading = $state(true);
+	let denied = $state(false);
+	let err = $state('');
+	let busy = $state('');
+	let confirmId = $state<string | null>(null);
+
+	async function load() {
+		try {
+			items = (await apiCall<{ items: FeedbackView[] }>('GET', '/app/api/admin/feedback')).items;
+			err = '';
+		} catch (e) {
+			if (e instanceof ApiError && (e.status === 404 || e.status === 401)) denied = true;
+			else err = e instanceof Error ? e.message : 'Could not load feedback.';
+		} finally {
+			loading = false;
+		}
+	}
+
+	onMount(() => {
+		load();
+	});
+
+	async function setStatus(f: FeedbackView, status: Status) {
+		if (busy) return;
+		busy = f.id;
+		err = '';
+		try {
+			await apiCall('POST', `/app/api/admin/feedback/${f.id}/status`, { status });
+			items = items.map((x) => (x.id === f.id ? { ...x, status } : x));
+		} catch (e) {
+			err = e instanceof Error ? e.message : 'Could not update that entry.';
+		} finally {
+			busy = '';
+		}
+	}
+
+	async function remove(f: FeedbackView) {
+		if (busy) return;
+		busy = f.id;
+		err = '';
+		try {
+			await apiCall('POST', `/app/api/admin/feedback/${f.id}/delete`);
+			items = items.filter((x) => x.id !== f.id);
+			confirmId = null;
+			showToast('Feedback deleted.');
+		} catch (e) {
+			err = e instanceof Error ? e.message : 'Could not delete that entry.';
+		} finally {
+			busy = '';
+		}
+	}
+
+	const CATEGORY: Record<FeedbackView['category'], string> = { bug: 'Bug', idea: 'Idea', other: 'Other' };
+	const STATUS: Record<Status, string> = { new: 'New', read: 'Read', resolved: 'Resolved' };
+	const when = (ms: number) => new Date(ms).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' });
+	const sender = (f: FeedbackView) => (f.anonymous ? 'anonymous' : (f.username ?? 'account not found'));
+</script>
+
+<svelte:head>
+	<title>Feedback · Skylight</title>
+	<meta name="robots" content="noindex" />
+</svelte:head>
+
+{#if denied}
+	<p class="muted">Not found.</p>
+{:else}
+	<div class="wrap">
+		{#if !loading}<AdminTabs current="feedback" />{/if}
+
+		<header class="head">
+			<h1>Feedback</h1>
+			<p class="muted sub">Newest first. Anonymous entries have no account attached.</p>
+		</header>
+
+		{#if err}<p class="banner err" role="alert">{err}</p>{/if}
+
+		{#if loading}
+			<p class="muted">Loading…</p>
+		{:else if items.length === 0}
+			<p class="muted">No feedback yet.</p>
+		{:else}
+			<ul class="list">
+				{#each items as f (f.id)}
+					<li class="card item">
+						<div class="top">
+							<span class="pill">{CATEGORY[f.category]}</span>
+							<span class="pill st-{f.status}">{STATUS[f.status]}</span>
+							<time class="faint small" datetime={new Date(f.createdAt).toISOString()}>{when(f.createdAt)}</time>
+						</div>
+						<p class="from small"><span class="faint">From</span> {sender(f)}</p>
+						<p class="msg">{f.message}</p>
+
+						<div class="acts">
+							{#if confirmId === f.id}
+								<span class="small">Delete this entry for good?</span>
+								<button class="btn del" disabled={busy === f.id} onclick={() => remove(f)}>
+									{busy === f.id ? 'Deleting…' : 'Yes, delete'}
+								</button>
+								<button class="btn" disabled={busy === f.id} onclick={() => (confirmId = null)}>Cancel</button>
+							{:else}
+								{#if f.status === 'new'}
+									<button class="btn" disabled={!!busy} onclick={() => setStatus(f, 'read')}>Mark read</button>
+								{/if}
+								{#if f.status === 'resolved'}
+									<button class="btn" disabled={!!busy} onclick={() => setStatus(f, 'read')}>Reopen</button>
+								{:else}
+									<button class="btn" disabled={!!busy} onclick={() => setStatus(f, 'resolved')}>Resolve</button>
+								{/if}
+								<button class="btn del" disabled={!!busy} onclick={() => (confirmId = f.id)}>Delete</button>
+							{/if}
+						</div>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	</div>
+{/if}
+
+<style>
+	.wrap {
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
+	}
+	.head h1 {
+		margin: 0;
+	}
+	.sub {
+		margin: 4px 0 0;
+	}
+	.small {
+		font-size: var(--fs-sm);
+	}
+	.banner.err {
+		color: var(--bad);
+		margin: 0;
+	}
+	.list {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+	}
+	.item {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+	}
+	.top {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+	}
+	.top time {
+		margin-left: auto;
+	}
+	.pill {
+		font-size: var(--fs-xs);
+		padding: 2px 9px;
+		border-radius: 999px;
+		border: 1px solid var(--border);
+		color: var(--text-2);
+	}
+	.pill.st-new {
+		color: var(--accent);
+		border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+	}
+	.pill.st-resolved {
+		color: var(--good);
+		border-color: color-mix(in srgb, var(--good) 45%, var(--border));
+	}
+	.from {
+		margin: 0;
+	}
+	.msg {
+		margin: 0;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+		line-height: 1.5;
+	}
+	.acts {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+	}
+	.btn.del {
+		color: var(--bad);
+	}
+	.btn.del:hover:not(:disabled) {
+		background: var(--bad);
+		color: var(--accent-text);
+		border-color: var(--bad);
+	}
+</style>

@@ -1,6 +1,13 @@
 import { json, type RequestEvent } from '@sveltejs/kit';
 import type { RateLimiter } from '@skylight/ports';
-import { AuthError, type AuthErrorCode, type SessionContext, type Analytics } from '@skylight/core';
+import {
+	AuthError,
+	FeedbackInvalidError,
+	FeedbackNotFoundError,
+	type AuthErrorCode,
+	type SessionContext,
+	type Analytics
+} from '@skylight/core';
 
 // handlers throw HttpFail/AuthError, api() turns them into { error } json
 export class HttpFail extends Error {
@@ -78,6 +85,20 @@ export function requireSession(event: RequestEvent): SessionContext {
 	const s = event.locals.session;
 	if (!s) throw new HttpFail(401, 'Please sign in.');
 	return s;
+}
+
+// 404 not 403, so a non-admin can't tell the admin routes exist
+export function requireAdmin(event: RequestEvent): SessionContext {
+	const ctx = requireSession(event);
+	if (!event.locals.services.isAdmin(ctx.user.email)) throw new HttpFail(404, 'Not found.');
+	return ctx;
+}
+
+// turns the feedback service's typed errors into HTTP statuses, anything else passes through
+export function fromService(e: unknown): unknown {
+	if (e instanceof FeedbackInvalidError) return new HttpFail(400, e.message);
+	if (e instanceof FeedbackNotFoundError) return new HttpFail(404, e.message);
+	return e;
 }
 
 export async function readJson<T extends Record<string, unknown>>(event: RequestEvent): Promise<Partial<T>> {

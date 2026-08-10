@@ -8,4 +8,5 @@ export * from './crypto/index.js';
 export * from './accounts/index.js';
 export * from './push/index.js';
 export * from './analytics/index.js';
+export * from './feedback/index.js';
 export { redact, redactCookieHeader, redactUrl, redactDeep } from './util/redact.js';

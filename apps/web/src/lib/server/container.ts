@@ -2,8 +2,8 @@ import { env } from '$env/dynamic/private';
 import { dev } from '$app/environment';
 import { D1Driver, KvRateLimiter, type D1DatabaseLike, type KVNamespaceLike } from '@skylight/adapter-cloudflare';
 import { MemoryRateLimiter, NodeSqliteDriver } from '@skylight/adapter-node';
-import { SqlAccountStore, SqlAnalyticsStore } from '@skylight/adapter-sql';
-import { AccountService, Analytics, generateVapidKeys, type VapidConfig } from '@skylight/core';
+import { SqlAccountStore, SqlAnalyticsStore, SqlFeedbackStore } from '@skylight/adapter-sql';
+import { AccountService, Analytics, Feedback, generateVapidKeys, type VapidConfig } from '@skylight/core';
 import type { RateLimiter, SqlDriver } from '@skylight/ports';
 import type * as NodeFs from 'node:fs';
 import { cachedStore, type CacheKv } from './read-cache';
@@ -16,6 +16,7 @@ export interface AiLike {
 export interface Services {
 	accounts: AccountService;
 	analytics: Analytics;
+	feedback: Feedback;
 	isAdmin(username: string): boolean; // set via ADMIN_USERNAMES
 	limiter: RateLimiter;
 	localLimiter: RateLimiter; // isolate-memory only, for high-volume low-stakes limits
@@ -89,6 +90,9 @@ async function build(pe: PlatformEnv): Promise<Services> {
 	const analyticsStore = new SqlAnalyticsStore(db);
 	await sqlStore.migrate();
 	await analyticsStore.migrate();
+	// after the accounts migrate: feedback.user_id references users
+	const feedbackStore = new SqlFeedbackStore(db);
+	await feedbackStore.migrate();
 	const admins = new Set(
 		(secret('ADMIN_USERNAMES') ?? '')
 			.split(',')
@@ -104,6 +108,7 @@ async function build(pe: PlatformEnv): Promise<Services> {
 			...(secret('IDENTITY_SECRET') ? { identitySecret: secret('IDENTITY_SECRET')! } : {})
 		}),
 		analytics: new Analytics(analyticsStore),
+		feedback: new Feedback(feedbackStore, { usernameOf: async (id) => (await sqlStore.getUser(id))?.email ?? null }),
 		isAdmin: (username) => dev || admins.has(username.toLowerCase()), // dev: everyone's an admin, no setup needed
 		limiter,
 		localLimiter: new MemoryRateLimiter(),

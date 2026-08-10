@@ -124,3 +124,25 @@ export interface SqlDriver {
 	first<T>(sql: string, params?: readonly (string | number | null)[]): Promise<T | null>;
 	batch(statements: readonly SqlStatement[]): Promise<void>;
 }
+
+export type FeedbackCategory = 'bug' | 'idea' | 'other';
+export type FeedbackStatus = 'new' | 'read' | 'resolved';
+
+export interface FeedbackRecord {
+	id: string;
+	// null when sent anonymously, or when the account that sent it was deleted
+	userId: string | null;
+	category: FeedbackCategory;
+	message: string;
+	status: FeedbackStatus;
+	createdAt: number;
+}
+
+export interface FeedbackStore {
+	migrate(): Promise<void>;
+	insert(rec: FeedbackRecord): Promise<void>;
+	list(limit: number): Promise<FeedbackRecord[]>; // newest first
+	get(id: string): Promise<FeedbackRecord | null>;
+	setStatus(id: string, status: FeedbackStatus): Promise<void>;
+	remove(id: string): Promise<void>;
+}

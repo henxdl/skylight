@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { cubicOut } from 'svelte/easing';
 	import { slide } from 'svelte/transition';
-	import { loginName } from '@skylight/core';
+	import { FEEDBACK_CATEGORIES, FEEDBACK_MAX_LENGTH, loginName } from '@skylight/core';
 	import Field from '$lib/components/Field.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import ThemePicker from '$lib/components/ThemePicker.svelte';
@@ -212,6 +212,44 @@
 			await apiCall('POST', '/app/api/push/test', {});
 			return 'Test notification sent.';
 		});
+
+	type FeedbackCategory = (typeof FEEDBACK_CATEGORIES)[number];
+	const feedbackLabels: Record<FeedbackCategory, string> = { bug: 'Bug', idea: 'Idea', other: 'Other' };
+	let fbCategory = $state<FeedbackCategory>('idea');
+	let fbText = $state('');
+	let fbAnon = $state(false);
+	let fbBusy = $state(false);
+	let fbErr = $state('');
+	const fbCanSend = $derived(fbText.trim().length > 0 && !fbBusy);
+	// the note says exactly what is kept, so it has to track the checkbox
+	const fbNote = $derived(
+		!app.account
+			? 'Guests always send anonymously. Only your message, its category and the time are kept. No account, username or IP address is saved with it.'
+			: fbAnon
+				? 'Kept without any link to you: no account ID, username or IP address. Only the message, its category and the time. Anything you write in the message is kept too.'
+				: 'Kept with your account ID so the admin can see your username and reply to you. Your IP address is not saved. Deleting your account turns this into an anonymous message.'
+	);
+
+	async function sendFeedback() {
+		if (!fbCanSend) return;
+		fbBusy = true;
+		fbErr = '';
+		try {
+			await apiCall('POST', '/app/api/feedback', {
+				message: fbText,
+				category: fbCategory,
+				anonymous: app.account ? fbAnon : true
+			});
+			fbText = '';
+			fbCategory = 'idea';
+			fbAnon = false;
+			showToast('Thanks, your feedback was sent.');
+		} catch (e) {
+			fbErr = e instanceof Error ? e.message : 'Could not send feedback. Try again.';
+		} finally {
+			fbBusy = false;
+		}
+	}
 
 	const tierNames = { 1: 'Saved & encrypted', 2: 'Background alerts' } as const;
 	const tierBlurbs = {
@@ -555,6 +593,51 @@
 		</section>
 	{/snippet}
 
+	{#snippet feedback()}
+		<section class="card" id="feedback">
+			<h2>Send feedback</h2>
+			<p class="muted fine">A bug, an idea, or anything else you want the admin to read.</p>
+			<form
+				class="form"
+				onsubmit={(e) => {
+					e.preventDefault();
+					sendFeedback();
+				}}
+			>
+				<label class="fb-field">
+					<span class="fb-l">Category</span>
+					<select bind:value={fbCategory} disabled={fbBusy}>
+						{#each FEEDBACK_CATEGORIES as c (c)}
+							<option value={c}>{feedbackLabels[c]}</option>
+						{/each}
+					</select>
+				</label>
+				<label class="fb-field">
+					<span class="fb-l">
+						Message <em>{fbText.length}/{FEEDBACK_MAX_LENGTH}</em>
+					</span>
+					<textarea
+						bind:value={fbText}
+						rows="5"
+						maxlength={FEEDBACK_MAX_LENGTH}
+						required
+						disabled={fbBusy}
+						aria-describedby="fb-note"
+					></textarea>
+				</label>
+				{#if app.account}
+					<label class="fb-check">
+						<input type="checkbox" bind:checked={fbAnon} disabled={fbBusy} aria-describedby="fb-note" />
+						<span>Send anonymously</span>
+					</label>
+				{/if}
+				<p id="fb-note" class="faint fine fb-note">{fbNote}</p>
+				{#if fbErr}<p class="fb-err" role="alert">{fbErr}</p>{/if}
+				<button class="btn primary" type="submit" disabled={!fbCanSend}>{fbBusy ? 'Sending…' : 'Send feedback'}</button>
+			</form>
+		</section>
+	{/snippet}
+
 	<div class="cols">
 		<div class="col stagger">
 			<p class="group">{app.account ? 'Account' : 'This device'}</p>
@@ -567,6 +650,7 @@
 			{/if}
 			{@render yourData()}
 			{@render help()}
+			{@render feedback()}
 		</div>
 		<div class="col stagger">
 			<p class="group">Preferences</p>
@@ -840,6 +924,45 @@
 	}
 	.tile .acts {
 		margin-top: 12px;
+	}
+	.fb-field {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		font-size: 0.82rem;
+		color: var(--text-2);
+	}
+	.fb-field em {
+		font-style: normal;
+		color: var(--text-3);
+		margin-left: 6px;
+	}
+	.fb-field textarea {
+		width: 100%;
+		padding: 10px 12px;
+		border-radius: 10px;
+		border: 1px solid var(--border);
+		background: var(--surface);
+		color: inherit;
+		font: inherit;
+		font-size: 1rem;
+		resize: vertical;
+	}
+	.fb-check {
+		display: flex;
+		align-items: center;
+		gap: 9px;
+		font-size: 0.92rem;
+		color: var(--text);
+		cursor: pointer;
+	}
+	.fb-note {
+		margin: -4px 0 0;
+	}
+	.fb-err {
+		margin: 0;
+		color: var(--bad);
+		font-size: 0.85rem;
 	}
 	.flat {
 		margin: 0;
