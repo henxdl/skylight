@@ -14,6 +14,8 @@ const K = {
 	last: 'skylight:last',
 	activity: 'skylight:activity',
 	seen: 'skylight:seen',
+	whatsNew: 'skylight:whats-new',
+	session: 'skylight:session',
 	lastSync: 'skylight:last-sync',
 	lastAttempt: 'skylight:last-attempt',
 	desktop: 'skylight:desktop',
@@ -116,10 +118,14 @@ class AppState {
 	activity = $state<ChangeSet[]>([]);
 	seenAt = $state('');
 	toast = $state<ChangeSet | null>(null); // shown as a banner till dismissed
+	// changes since the previous open, captured once so later syncs don't reshuffle the popup
+	arrivals = $state<ChangeSet[]>([]);
+	whatsNewOpen = $state(false);
 
 	remember = $state(false);
 	desktopAlerts = $state(false);
 	autoCheck = $state(false);
+	whatsNew = $state(true);
 	hasCredentials = $state(false);
 	syncing = $state(false);
 	syncError = $state('');
@@ -180,6 +186,7 @@ class AppState {
 		} catch {
 			this.account = null;
 		}
+		this.#applyWhatsNew();
 
 		if (this.serverMode) {
 			this.#applyAutoCheck(this.#serverSettings?.autoCheck === true);
@@ -194,7 +201,22 @@ class AppState {
 			}
 		}
 		await this.#refreshTutorialOpen();
+		this.#openSession();
 		this.ready = true;
+	}
+
+	// only a load with data counts as a visit, the previous one is the "since last visit" cutoff
+	#openSession() {
+		if (!this.serverMode && !this.snapshot) return;
+		const prev = Date.parse(getRaw('local', K.session) ?? '');
+		write('local', K.session, new Date().toISOString());
+		if (!Number.isFinite(prev)) return;
+		this.arrivals = this.activity.filter((c) => Date.parse(c.at) > prev);
+		this.whatsNewOpen = this.whatsNew && this.arrivals.length > 0;
+	}
+
+	closeWhatsNew() {
+		this.whatsNewOpen = false;
 	}
 
 	async refreshMe(): Promise<void> {
@@ -209,6 +231,10 @@ class AppState {
 		this.pushDevices = me.pushDevices;
 		// not applied here, would race a settings write still in flight, callers reapply it themselves
 		this.#serverSettings = me.settings;
+	}
+
+	#applyWhatsNew() {
+		this.whatsNew = this.serverMode ? this.#serverSettings?.whatsNew !== false : getRaw('local', K.whatsNew) !== '0';
 	}
 
 	async pull(announce = true): Promise<void> {
@@ -339,6 +365,16 @@ class AppState {
 		if (this.serverMode) {
 			this.#serverSettings = { ...(this.#serverSettings ?? {}), autoCheck: this.autoCheck };
 			apiCall('POST', '/app/api/account/settings', { autoCheck: this.autoCheck }).catch(() => {});
+		}
+	}
+
+	setWhatsNew(on: boolean) {
+		this.whatsNew = on;
+		if (this.serverMode) {
+			this.#serverSettings = { ...(this.#serverSettings ?? {}), whatsNew: on };
+			apiCall('POST', '/app/api/account/settings', { whatsNew: on }).catch(() => {});
+		} else {
+			write('local', K.whatsNew, on ? '1' : '0');
 		}
 	}
 
@@ -488,12 +524,14 @@ class AppState {
 		this.activity = [];
 		drop('session', K.snap);
 		await this.refreshMe().catch(() => {});
+		this.#applyWhatsNew();
 		await this.#refreshTutorialOpen();
 		if (this.serverMode) {
 			this.#applyAutoCheck(this.#serverSettings?.autoCheck === true);
 			this.#applyAccountTheme();
 			await this.pull(false);
 		}
+		this.#openSession();
 	}
 
 	async signOutAccount() {
@@ -515,7 +553,7 @@ class AppState {
 		if (forgetDevice) {
 			this.activity = [];
 			this.remember = false;
-			drop('local', K.remember, K.last, K.activity, K.seen);
+			drop('local', K.remember, K.last, K.activity, K.seen, K.session);
 		}
 	}
 

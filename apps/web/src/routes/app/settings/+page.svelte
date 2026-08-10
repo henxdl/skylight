@@ -80,6 +80,10 @@
 		app.setAutoCheck(on);
 		showToast('Saved.');
 	};
+	const toggleWhatsNew = (on: boolean) => {
+		app.setWhatsNew(on);
+		showToast('Saved.');
+	};
 
 	const saveSkyward = () =>
 		act('sky', async () => {
@@ -468,6 +472,12 @@
 								>sign in again</a
 							> and turn it on there, or create an account that saves your login.
 						{/if}
+					</Toggle>
+				</div>
+
+				<div class="tile">
+					<Toggle label="Show what's new when I open Skylight" checked={app.whatsNew} onchange={toggleWhatsNew}>
+						A short popup of the changes since your last visit. Turn it off to skip it.
 					</Toggle>
 				</div>
 			</div>

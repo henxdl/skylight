@@ -11,6 +11,7 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import Toast from '$lib/components/Toast.svelte';
 	import TutorialOverlay from '$lib/components/TutorialOverlay.svelte';
+	import WhatsNewPopup from '$lib/components/WhatsNewPopup.svelte';
 	import { rotateStatus } from '$lib/messages';
 	import { ms } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
@@ -195,6 +196,7 @@
 
 	<TutorialOverlay root={shell} />
 	<Toast />
+	<WhatsNewPopup />
 {/if}
 
 <style>

@@ -20,6 +20,7 @@
 		path?: string;
 		notify?: boolean;
 		theme?: boolean;
+		whatsNew?: boolean;
 	}
 
 	const firstName = $derived(
@@ -87,6 +88,12 @@
 					guestMode || !canPush
 						? 'Want a heads-up when something posts? Skylight can show a notification while this tab is open in the background.'
 						: "Since background alerts are on, Skylight can notify your phone or computer even when it's closed."
+			},
+			{
+				title: "What's new",
+				path: '/app/settings',
+				whatsNew: true,
+				body: 'When you open Skylight, a short popup can list what changed since your last visit. Turn it off here, or any time in Settings.'
 			},
 			{
 				title: 'Settings',
@@ -359,6 +366,12 @@
 						onchange={enableNotifications}
 					/>
 				{/if}
+			</div>
+		{/if}
+
+		{#if step.whatsNew}
+			<div class="notify-row">
+				<Toggle label="Show what's new" checked={app.whatsNew} onchange={(on) => app.setWhatsNew(on)} />
 			</div>
 		{/if}
 
