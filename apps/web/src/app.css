@@ -14,6 +14,7 @@
 	--radius: 14px;
 	--shadow: none;
 	--shadow-popup: 0 16px 40px rgb(0 0 0 / 0.5), 0 2px 10px rgb(0 0 0 / 0.4);
+	--scrim: rgb(0 0 0 / 0.55);
 	color-scheme: dark;
 
 	--fs-xs: 0.75rem;
@@ -50,6 +51,75 @@
 	--bad: #c0392b;
 	--shadow: 0 1px 2px rgb(0 0 0 / 0.04);
 	--shadow-popup: 0 16px 40px rgb(0 0 0 / 0.16), 0 2px 8px rgb(0 0 0 / 0.08);
+	--scrim: rgb(0 0 0 / 0.3);
+	color-scheme: light;
+}
+:root[data-theme='contrast'] {
+	--bg: #000000;
+	--surface: #0b0b0b;
+	--surface-2: #1c1c1c;
+	--border: #7a7a7a;
+	--text: #ffffff;
+	--text-2: #e0e0e0;
+	--text-3: #bdbdbd;
+	--accent: #ffffff;
+	--accent-text: #000000;
+	--good: #5cf08c;
+	--warn: #ffd24d;
+	--bad: #ff8c80;
+	--shadow: none;
+	--shadow-popup: 0 16px 40px rgb(0 0 0 / 0.8), 0 0 0 1px #7a7a7a;
+	--scrim: rgb(0 0 0 / 0.7);
+	color-scheme: dark;
+}
+:root[data-theme='night'] {
+	--bg: #0b1426;
+	--surface: #111d35;
+	--surface-2: #19284a;
+	--border: #2a3c60;
+	--text: #e6eefb;
+	--text-2: #a9b9d6;
+	--text-3: #8496b8;
+	--accent: #a8cdff;
+	--accent-text: #0b1426;
+	--good: #63d6a0;
+	--warn: #f2bd62;
+	--bad: #ff8e8e;
+	--scrim: rgb(0 0 0 / 0.55);
+	color-scheme: dark;
+}
+:root[data-theme='forest'] {
+	--bg: #0c1812;
+	--surface: #122218;
+	--surface-2: #1a3023;
+	--border: #2b4a37;
+	--text: #e7f1e8;
+	--text-2: #a9c2ae;
+	--text-3: #8aa592;
+	--accent: #bfe6b6;
+	--accent-text: #0c1812;
+	--good: #7fdb9c;
+	--warn: #e9bd62;
+	--bad: #f19583;
+	--scrim: rgb(0 0 0 / 0.55);
+	color-scheme: dark;
+}
+:root[data-theme='paper'] {
+	--bg: #f1ebdd;
+	--surface: #faf7f0;
+	--surface-2: #e8e0cd;
+	--border: #c9bda4;
+	--text: #231e15;
+	--text-2: #554c3c;
+	--text-3: #6b6251;
+	--accent: #3b3225;
+	--accent-text: #faf7f0;
+	--good: #287040;
+	--warn: #8a5a0f;
+	--bad: #a8372b;
+	--shadow: 0 1px 2px rgb(60 40 10 / 0.06);
+	--shadow-popup: 0 16px 40px rgb(60 40 10 / 0.18), 0 2px 8px rgb(60 40 10 / 0.08);
+	--scrim: rgb(40 30 15 / 0.3);
 	color-scheme: light;
 }
 
@@ -116,7 +186,7 @@ th { text-align: left; font-weight: 600; color: var(--text-3); font-size: var(--
 td { padding: 9px 10px; border-top: 1px solid var(--border); }
 th.r, td.r { text-align: right; }
 :root { --grade-s: 62%; --grade-l: 58%; }
-:root[data-theme='light'] { --grade-l: 38%; }
+:root[data-theme='light'], :root[data-theme='paper'] { --grade-l: 38%; }
 
 .auth-form { display: flex; flex-direction: column; gap: 16px; }
 .auth-title { font-size: var(--fs-2xl); line-height: 1.15; letter-spacing: var(--ls-2xl); margin: 0; }

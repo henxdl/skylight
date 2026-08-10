@@ -4,11 +4,14 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import Logo from '$lib/marketing/Logo.svelte';
 	import { PRIMARY } from '$lib/marketing/nav';
-	import { applyTheme, readTheme, type Theme } from '$lib/theme';
+	import { readTheme } from '$lib/theme';
+	import { themeInfo, type Theme } from '$lib/themes';
+	import { app } from '$lib/state.svelte';
 
 	let open = $state(false);
 	let stuck = $state(false);
 	let theme = $state<Theme>('dark');
+	const scheme = $derived(themeInfo(theme).scheme);
 
 	const current = (href: string) => (page.url.pathname === href ? 'page' : undefined);
 
@@ -26,14 +29,14 @@
 		return () => window.removeEventListener('scroll', onScroll);
 	});
 
-	const LABEL: Record<Theme, string> = {
+	const LABEL = {
 		dark: 'Dark theme. Switch to light.',
 		light: 'Light theme. Switch to dark.'
 	};
 
 	function cycleTheme() {
-		theme = theme === 'dark' ? 'light' : 'dark';
-		applyTheme(theme);
+		theme = scheme === 'dark' ? 'light' : 'dark';
+		app.setTheme(theme);
 	}
 </script>
 
@@ -51,8 +54,8 @@
 		</nav>
 
 		<div class="right">
-			<button class="iconbtn" type="button" onclick={cycleTheme} aria-label={LABEL[theme]} title={LABEL[theme]}>
-				<Icon name={theme === 'light' ? 'sun' : 'moon'} size={17} />
+			<button class="iconbtn" type="button" onclick={cycleTheme} aria-label={LABEL[scheme]} title={LABEL[scheme]}>
+				<Icon name={scheme === 'light' ? 'sun' : 'moon'} size={17} />
 			</button>
 
 			<a class="btn primary cta-desktop" href="/app/login">Open Skylight</a>

@@ -15,9 +15,12 @@
 		<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 		<script nonce="%sveltekit.nonce%">
 			try {
-				if (localStorage.getItem('skylight:theme') === 'light') {
-					document.documentElement.dataset.theme = 'light';
-					document.querySelector('meta[name="theme-color"]').setAttribute('content', '#e6e6e8');
+				// same ids and bar colors as lib/themes.ts, so the first paint has the right theme
+				var bars = { light: '#e6e6e8', contrast: '#000000', paper: '#f1ebdd', night: '#0b1426', forest: '#0c1812' };
+				var t = localStorage.getItem('skylight:theme');
+				if (bars.hasOwnProperty(t)) {
+					document.documentElement.dataset.theme = t;
+					document.querySelector('meta[name="theme-color"]').setAttribute('content', bars[t]);
 				}
 			} catch (e) {}
 		</script>

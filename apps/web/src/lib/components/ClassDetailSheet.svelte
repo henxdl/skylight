@@ -124,10 +124,9 @@
 <style>
 	.backdrop {
 		position: fixed; inset: 0; z-index: 40;
-		background: color-mix(in srgb, black 55%, transparent);
+		background: var(--scrim);
 		backdrop-filter: blur(2px);
 	}
-	:global(:root[data-theme='light']) .backdrop { background: color-mix(in srgb, black 30%, transparent); }
 
 	.wrap { position: fixed; inset: 0; z-index: 41; display: flex; align-items: center; justify-content: center; padding: 32px; pointer-events: none; }
 	.sheet { pointer-events: auto; width: min(1040px, 100%); max-height: min(88vh, 900px); display: flex; flex-direction: column; box-shadow: 0 30px 80px rgb(0 0 0 / 0.35); overflow: hidden; }

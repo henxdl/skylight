@@ -5,6 +5,7 @@
 	import { page } from '$app/state';
 	import { cubicOut } from 'svelte/easing';
 	import { fade, fly } from 'svelte/transition';
+	import ThemePicker from '$lib/components/ThemePicker.svelte';
 	import Toggle from '$lib/components/Toggle.svelte';
 	import { ms } from '$lib/motion';
 	import { enablePush, pushSupported } from '$lib/push';
@@ -18,6 +19,7 @@
 		anchor?: string;
 		path?: string;
 		notify?: boolean;
+		theme?: boolean;
 	}
 
 	const firstName = $derived(
@@ -45,7 +47,8 @@
 		return [
 			{
 				title: `Hi, ${firstName}`,
-				body: 'Welcome to Skylight, a cleaner way to see your Skyward grades. This takes about a minute, and you can skip it any time.'
+				body: 'Welcome to Skylight, a cleaner way to see your Skyward grades. This takes about a minute, and you can skip it any time.',
+				theme: true
 			},
 			{
 				title: 'What this is',
@@ -331,6 +334,10 @@
 		<h2>{step.title}</h2>
 		<p>{step.body}</p>
 
+		{#if step.theme}
+			<div class="theme-row"><ThemePicker /></div>
+		{/if}
+
 		{#if step.notify}
 			<div class="notify-row">
 				{#if guestMode || !canPush}
@@ -455,16 +462,9 @@
 		gap: 8px;
 		margin-top: 14px;
 	}
-	.steps {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-	}
-	.linkbtn {
-		background: none;
-		border: 0;
-		color: var(--text-2);
-	}
+	.steps { display: flex; align-items: center; gap: 8px; }
+	.linkbtn { background: none; border: 0; color: var(--text-2); }
+	.theme-row { margin-top: 12px; }
 	@media (max-width: 700px) {
 		.panel {
 			position: fixed;

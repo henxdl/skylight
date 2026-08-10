@@ -3,6 +3,8 @@ import { latestPeriod, selectablePeriods, type CourseWhatIf } from './derive';
 import { trackFeature } from './analytics';
 import { showDesktop } from './notify';
 import { describeProgress, progressFraction, runSync, type Credentials } from './sync';
+import { applyTheme, paintTheme } from './theme';
+import { isTheme, type Theme } from './themes';
 
 // signed in: state lives server-side. guest: sessionStorage, localStorage only if "remember" is on
 const K = {
@@ -181,6 +183,7 @@ class AppState {
 
 		if (this.serverMode) {
 			this.#applyAutoCheck(this.#serverSettings?.autoCheck === true);
+			this.#applyAccountTheme();
 			await this.pull(false);
 		} else {
 			if (this.remember) this.activity = read<ChangeSet[]>('local', K.activity) ?? [];
@@ -314,6 +317,20 @@ class AppState {
 		this.#creds = creds;
 		this.hasCredentials = true;
 		this.setAutoCheck(autoCheck);
+	}
+
+	// accounts keep the theme server-side so it follows them, guests keep it on this device
+	setTheme(theme: Theme) {
+		applyTheme(theme);
+		if (this.serverMode) {
+			this.#serverSettings = { ...(this.#serverSettings ?? {}), theme };
+			apiCall('POST', '/app/api/account/settings', { theme }).catch(() => {});
+		}
+	}
+
+	#applyAccountTheme() {
+		const saved = this.#serverSettings?.theme;
+		if (isTheme(saved)) paintTheme(saved);
 	}
 
 	// accounts write this back as a pref so it follows to other sessions; guests stay this-tab-only
@@ -474,6 +491,7 @@ class AppState {
 		await this.#refreshTutorialOpen();
 		if (this.serverMode) {
 			this.#applyAutoCheck(this.#serverSettings?.autoCheck === true);
+			this.#applyAccountTheme();
 			await this.pull(false);
 		}
 	}

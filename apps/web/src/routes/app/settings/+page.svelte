@@ -5,27 +5,19 @@
 	import { loginName } from '@skylight/core';
 	import Field from '$lib/components/Field.svelte';
 	import Icon from '$lib/components/Icon.svelte';
+	import ThemePicker from '$lib/components/ThemePicker.svelte';
 	import Toggle from '$lib/components/Toggle.svelte';
 	import { ms } from '$lib/motion';
-	import { applyTheme, readTheme, type Theme } from '$lib/theme';
 	import { desktopSupported } from '$lib/notify';
 	import { currentSubscription, disablePush, enablePush, pushSupported } from '$lib/push';
 	import { app, apiCall, type Account } from '$lib/state.svelte';
 	import { showToast } from '$lib/toast.svelte';
 
-	let theme = $state<Theme>('dark');
 	let denied = $state(false);
 
 	$effect(() => {
-		theme = readTheme();
 		denied = desktopSupported() && Notification.permission === 'denied';
 	});
-
-	function setTheme(t: Theme) {
-		theme = t;
-		applyTheme(t);
-		showToast('Saved.');
-	}
 
 	let deskBusy = $state(false);
 
@@ -252,19 +244,7 @@
 	{#snippet appearance()}
 		<section class="card" id="appearance">
 			<h2>Appearance</h2>
-			<div class="seg" role="radiogroup" aria-label="Theme">
-				{#each [['dark', 'Dark'], ['light', 'Light']] as [v, label] (v)}
-					<button
-						class="btn"
-						class:primary={theme === v}
-						role="radio"
-						aria-checked={theme === v}
-						onclick={() => setTheme(v as Theme)}
-					>
-						<Icon name={v === 'light' ? 'sun' : 'moon'} size={16} />{label}
-					</button>
-				{/each}
-			</div>
+			<ThemePicker onpick={() => showToast('Saved.')} />
 		</section>
 	{/snippet}
 
@@ -716,11 +696,6 @@
 		line-height: 1.5;
 	}
 
-	.seg {
-		display: flex;
-		gap: 8px;
-		flex-wrap: wrap;
-	}
 	.acts {
 		display: flex;
 		gap: 10px;
