@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { appHref } from '$lib/site';
 
 	const is404 = $derived(page.status === 404);
 	const title = $derived(is404 ? 'That page does not exist' : 'Something went wrong');
@@ -15,10 +16,34 @@
 		<a class="brand" href="/" aria-label="Skylight home">
 			<svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
 				<rect width="32" height="32" rx="9" fill="var(--accent)" />
-				<path d="M11 7.4L23.2 9.8L23.8 24.6L6.2 21.6Z" fill="none" stroke="var(--accent-text)" stroke-width="2.8" stroke-linejoin="round" />
-				<path d="M16.9 8.6L14.6 23" fill="none" stroke="var(--accent-text)" stroke-width="2.4" stroke-linecap="round" />
-				<path d="M8.9 13.6L23.5 16.3" fill="none" stroke="var(--accent-text)" stroke-width="2.4" stroke-linecap="round" />
-				<path d="M17.4 9.3L22.6 10.3L22.7 15.5L16.7 14.4Z" fill="var(--accent-text)" stroke="var(--accent-text)" stroke-width="1" stroke-linejoin="round" />
+				<path
+					d="M11 7.4L23.2 9.8L23.8 24.6L6.2 21.6Z"
+					fill="none"
+					stroke="var(--accent-text)"
+					stroke-width="2.8"
+					stroke-linejoin="round"
+				/>
+				<path
+					d="M16.9 8.6L14.6 23"
+					fill="none"
+					stroke="var(--accent-text)"
+					stroke-width="2.4"
+					stroke-linecap="round"
+				/>
+				<path
+					d="M8.9 13.6L23.5 16.3"
+					fill="none"
+					stroke="var(--accent-text)"
+					stroke-width="2.4"
+					stroke-linecap="round"
+				/>
+				<path
+					d="M17.4 9.3L22.6 10.3L22.7 15.5L16.7 14.4Z"
+					fill="var(--accent-text)"
+					stroke="var(--accent-text)"
+					stroke-width="1"
+					stroke-linejoin="round"
+				/>
 			</svg>
 			<span>Skylight</span>
 		</a>
@@ -35,7 +60,7 @@
 
 		<div class="acts">
 			<a class="btn primary" href="/">Back to the home page</a>
-			<a class="btn" href="/app/login">Open Skylight</a>
+			<a class="btn" href={appHref(page.url.host, '/app/login')}>Open Skylight</a>
 		</div>
 
 		<p class="links">
@@ -52,7 +77,11 @@
 		place-items: center;
 		padding: 32px 16px;
 		background:
-			radial-gradient(60% 40% at 50% 0%, color-mix(in srgb, var(--text) 7%, transparent), transparent 70%),
+			radial-gradient(
+				60% 40% at 50% 0%,
+				color-mix(in srgb, var(--text) 7%, transparent),
+				transparent 70%
+			),
 			var(--bg);
 	}
 	.inner {

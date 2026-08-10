@@ -2,6 +2,7 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import { rise } from '$lib/marketing/anim';
 	import CtaBand from '$lib/marketing/CtaBand.svelte';
+	import { REPO_URL } from '$lib/marketing/nav';
 	import PageHero from '$lib/marketing/PageHero.svelte';
 	import Seo from '$lib/marketing/Seo.svelte';
 
@@ -88,6 +89,11 @@
 				</div>
 			{/each}
 		</div>
+		<p class="foot">
+			The source is on <a class="u" href={REPO_URL} target="_blank" rel="noopener noreferrer"
+				>GitHub</a
+			>, so you can check every claim on this page against the code.
+		</p>
 	</div>
 </section>
 
@@ -131,3 +137,11 @@
 </section>
 
 <CtaBand />
+
+<style>
+	.foot {
+		margin-top: 18px;
+		font-size: 0.9rem;
+		color: var(--text-2);
+	}
+</style>

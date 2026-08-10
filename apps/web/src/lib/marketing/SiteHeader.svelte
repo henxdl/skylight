@@ -3,12 +3,14 @@
 	import { afterNavigate } from '$app/navigation';
 	import Icon from '$lib/components/Icon.svelte';
 	import Logo from '$lib/marketing/Logo.svelte';
-	import { PRIMARY } from '$lib/marketing/nav';
+	import { PRIMARY, REPO_URL } from '$lib/marketing/nav';
 	import { readTheme } from '$lib/theme';
 	import { themeInfo, type Theme } from '$lib/themes';
+	import { appHref } from '$lib/site';
 	import { app } from '$lib/state.svelte';
 
 	let open = $state(false);
+	const appLink = (path: string) => appHref(page.url.host, path);
 	let stuck = $state(false);
 	let theme = $state<Theme>('dark');
 	const scheme = $derived(themeInfo(theme).scheme);
@@ -58,7 +60,18 @@
 				<Icon name={scheme === 'light' ? 'sun' : 'moon'} size={17} />
 			</button>
 
-			<a class="btn primary cta-desktop" href="/app/login">Open Skylight</a>
+			<a
+				class="iconbtn"
+				href={REPO_URL}
+				target="_blank"
+				rel="noopener noreferrer"
+				aria-label="Skylight on GitHub, opens in a new tab"
+				title="Skylight on GitHub"
+			>
+				<Icon name="github" size={16} />
+			</a>
+
+			<a class="btn primary cta-desktop" href={appLink('/app/login')}>Open Skylight</a>
 
 			<button
 				class="iconbtn menubtn"
@@ -71,7 +84,16 @@
 				{#if open}
 					<Icon name="x" size={18} />
 				{:else}
-					<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+					<svg
+						width="18"
+						height="18"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.8"
+						stroke-linecap="round"
+						aria-hidden="true"
+					>
 						<path d="M4 7h16M4 12h16M4 17h16" />
 					</svg>
 				{/if}
@@ -86,10 +108,11 @@
 					<li><a href={l.href} aria-current={current(l.href)}>{l.label}</a></li>
 				{/each}
 				<li><a href="/privacy" aria-current={current('/privacy')}>Privacy</a></li>
+				<li><a href={REPO_URL} target="_blank" rel="noopener noreferrer">GitHub</a></li>
 			</ul>
 			<div class="drawer-cta">
-				<a class="btn primary block" href="/app/login">Open Skylight</a>
-				<a class="btn block" href="/app/guest">Continue as guest</a>
+				<a class="btn primary block" href={appLink('/app/login')}>Open Skylight</a>
+				<a class="btn block" href={appLink('/app/guest')}>Continue as guest</a>
 			</div>
 		</div>
 	{/if}

@@ -73,6 +73,10 @@
 	});
 </script>
 
+<svelte:head>
+	<meta name="robots" content="noindex, nofollow" />
+</svelte:head>
+
 {#if onAuth}
 	{@render children()}
 {:else if app.snapshot || app.serverMode || app.signingIn}

@@ -8,6 +8,11 @@
 	import MockDashboard from '$lib/marketing/MockDashboard.svelte';
 	import PhonePush from '$lib/marketing/PhonePush.svelte';
 	import Seo from '$lib/marketing/Seo.svelte';
+	import { REPO_URL } from '$lib/marketing/nav';
+	import { page } from '$app/state';
+	import { appHref } from '$lib/site';
+
+	const appLink = (path: string) => appHref(page.url.host, path);
 
 	const STEPS = [
 		{
@@ -141,15 +146,15 @@
 			</p>
 
 			<div class="actions">
-				<a class="btn primary lg" href="/app/login" use:magnetic={{ strength: 0.2 }}>
+				<a class="btn primary lg" href={appLink('/app/login')} use:magnetic={{ strength: 0.2 }}>
 					Open Skylight <Icon name="arrow" size={18} />
 				</a>
-				<a class="btn lg ghost" href="/app/guest">Continue as guest</a>
+				<a class="btn lg ghost" href={appLink('/app/guest')}>Continue as guest</a>
 			</div>
 
 			<p class="under">
 				Your Skyward login is the account. No email, nothing to verify.
-				<a class="u" href="/app/signup">Create an account</a>
+				<a class="u" href={appLink('/app/signup')}>Create an account</a>
 			</p>
 		</div>
 
@@ -257,6 +262,14 @@
 				</div>
 			{/each}
 		</div>
+		<p class="after" use:rise={{ y: 14 }}>
+			The code is open source on <a
+				class="u"
+				href={REPO_URL}
+				target="_blank"
+				rel="noopener noreferrer">GitHub</a
+			>.
+		</p>
 	</div>
 </section>
 
@@ -268,10 +281,10 @@
 				Sign in with your Skyward login, or stay in guest mode and store nothing at all.
 			</p>
 			<div class="actions">
-				<a class="btn primary lg" href="/app/login" use:magnetic={{ strength: 0.2 }}>
+				<a class="btn primary lg" href={appLink('/app/login')} use:magnetic={{ strength: 0.2 }}>
 					Open Skylight <Icon name="arrow" size={18} />
 				</a>
-				<a class="btn lg ghost" href="/app/guest">Continue as guest</a>
+				<a class="btn lg ghost" href={appLink('/app/guest')}>Continue as guest</a>
 			</div>
 		</div>
 	</div>

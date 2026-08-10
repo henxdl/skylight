@@ -1,11 +1,15 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import Icon from '$lib/components/Icon.svelte';
 	import { magnetic, rise } from '$lib/marketing/anim';
+	import { appHref } from '$lib/site';
 
 	let {
 		title = 'Try it on your own grades',
 		body = 'Sign in with your Skyward login, or use guest mode, which saves nothing.'
 	}: { title?: string; body?: string } = $props();
+
+	const appLink = (path: string) => appHref(page.url.host, path);
 </script>
 
 <section class="band">
@@ -14,11 +18,11 @@
 			<h2>{title}</h2>
 			<p class="lede">{body}</p>
 			<div class="actions">
-				<a class="btn primary lg" href="/app/login" use:magnetic={{ strength: 0.22 }}>
+				<a class="btn primary lg" href={appLink('/app/login')} use:magnetic={{ strength: 0.22 }}>
 					Open Skylight <Icon name="arrow" size={18} />
 				</a>
-				<a class="btn lg" href="/app/signup">Create an account</a>
-				<a class="btn lg ghost" href="/app/guest">Continue as guest</a>
+				<a class="btn lg" href={appLink('/app/signup')}>Create an account</a>
+				<a class="btn lg ghost" href={appLink('/app/guest')}>Continue as guest</a>
 			</div>
 		</div>
 	</div>
