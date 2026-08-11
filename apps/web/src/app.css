@@ -125,6 +125,8 @@
 
 * { box-sizing: border-box; }
 html, body { height: 100%; background: var(--bg); }
+/* no elastic bounce, so the page never shows the browser's own white canvas past the content */
+html { background-color: var(--bg); overscroll-behavior: none; }
 body {
 	margin: 0;
 	background: var(--bg);

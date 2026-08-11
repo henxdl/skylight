@@ -680,6 +680,7 @@
 		</section>
 	{/snippet}
 
+	<div class="split">
 	<nav class="menus" aria-label="Settings sections">
 		{#each menus as m (m.id)}
 			<button
@@ -694,6 +695,7 @@
 		{/each}
 	</nav>
 
+	<div class="pane">
 	{#key current}
 		<div class="col stagger">
 			{#if current === 'account'}
@@ -747,6 +749,8 @@
 			</form>
 		</section>
 	{/if}
+	</div>
+	</div>
 
 	{#if tierModalOpen && pendingTier}
 		<div class="popup-backdrop" aria-hidden="true"></div>
@@ -805,18 +809,48 @@
 		font-size: 0.9rem;
 	}
 
+	.split {
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
+		margin-top: 16px;
+	}
 	.menus {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 8px;
-		margin-top: 16px;
+	}
+	.pane {
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
+		min-width: 0;
 	}
 	.col {
 		display: flex;
 		flex-direction: column;
 		gap: 16px;
-		margin-top: 16px;
 		min-width: 0;
+	}
+	@media (min-width: 780px) {
+		.split {
+			flex-direction: row;
+			align-items: flex-start;
+		}
+		.menus {
+			flex: none;
+			flex-direction: column;
+			flex-wrap: nowrap;
+			width: 190px;
+			position: sticky;
+			top: 16px;
+		}
+		.menus .btn {
+			justify-content: flex-start;
+		}
+		.pane {
+			flex: 1;
+		}
 	}
 
 	.group {
