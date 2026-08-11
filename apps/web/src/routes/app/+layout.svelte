@@ -31,6 +31,10 @@
 		{ href: '/app/activity', label: 'Activity', icon: 'bell' }
 	] as const;
 
+	// admin flag comes from /app/api/auth/me, the page is still gated on the server
+	const adminTab = { href: '/app/admin', label: 'Admin', icon: 'spark' } as const;
+	const nav = $derived(app.features.admin ? [...main, adminTab] : main);
+
 	const AUTH = ['/app/login', '/app/signup', '/app/guest', '/app/reset'];
 	const onAuth = $derived(AUTH.some((p) => page.url.pathname.startsWith(p)));
 	const active = (href: string) =>
@@ -38,7 +42,7 @@
 	const onSettings = $derived(page.url.pathname.startsWith('/app/settings'));
 	const onAdmin = $derived(page.url.pathname.startsWith('/app/admin'));
 
-	const activeIdx = $derived(main.findIndex((n) => active(n.href)));
+	const activeIdx = $derived(nav.findIndex((n) => active(n.href)));
 
 	const banner = $derived.by(() => {
 		const set = app.toast;
@@ -115,7 +119,7 @@
 
 			<div class="links" style:--idx={Math.max(activeIdx, 0)}>
 				<i class="ind" class:hidden={activeIdx < 0} aria-hidden="true"></i>
-				{#each main as n (n.href)}
+				{#each nav as n (n.href)}
 					<a
 						href={n.href}
 						class:active={active(n.href)}
