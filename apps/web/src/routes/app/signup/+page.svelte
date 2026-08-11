@@ -40,8 +40,8 @@
 			form.message = 'Checking your Skyward login…';
 			form.progress = 0.1;
 			const body = { username: username.trim() || skyUser.trim(), password, tier, skyward: { username: skyUser, password: skyPw } };
-			skyPw = password = confirm = '';
 			const r = await apiCall<{ user: Account }>('POST', '/app/api/auth/signup', body);
+			skyPw = password = confirm = '';
 			await app.adoptAccount(r.user);
 			await app.suppressTutorialIfAlreadySeen(skyUser);
 			void app.beginSync();
