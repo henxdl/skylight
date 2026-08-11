@@ -125,8 +125,19 @@
 
 * { box-sizing: border-box; }
 html, body { height: 100%; background: var(--bg); }
-/* no elastic bounce, so the page never shows the browser's own white canvas past the content */
-html { background-color: var(--bg); overscroll-behavior: none; }
+html { background-color: var(--bg); }
+/* overscroll bounce on mobile paints past the page, so show the theme colour not white */
+body::before {
+	content: '';
+	position: fixed;
+	left: 0;
+	right: 0;
+	top: -60vh;
+	bottom: -60vh;
+	background: var(--bg);
+	z-index: -1;
+	pointer-events: none;
+}
 body {
 	margin: 0;
 	background: var(--bg);
