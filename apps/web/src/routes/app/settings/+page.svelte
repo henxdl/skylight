@@ -48,6 +48,48 @@
 	});
 
 	let busy = $state('');
+	type MenuId = 'account' | 'appearance' | 'alerts' | 'data' | 'help';
+	const menus = $derived<{ id: MenuId; label: string }[]>(
+		app.account
+			? [
+					{ id: 'account', label: 'Account' },
+					{ id: 'appearance', label: 'Appearance' },
+					{ id: 'alerts', label: 'Alerts' },
+					{ id: 'help', label: 'Help' }
+				]
+			: [
+					{ id: 'appearance', label: 'Appearance' },
+					{ id: 'alerts', label: 'Alerts' },
+					{ id: 'data', label: 'Your data' },
+					{ id: 'help', label: 'Help' }
+				]
+	);
+	// which menu holds each section, so links like /app/settings#password open the right one
+	const SECTION_MENU: Record<string, MenuId> = {
+		skyward: 'account',
+		password: 'account',
+		tier: 'account',
+		delete: 'account',
+		appearance: 'appearance',
+		notifications: 'alerts',
+		data: 'data',
+		help: 'help',
+		feedback: 'help'
+	};
+	let picked = $state<MenuId | null>(null);
+	const current = $derived(
+		menus.find((m) => m.id === picked)?.id ?? menus[0]?.id ?? 'appearance'
+	);
+	function openFromHash() {
+		const target = SECTION_MENU[location.hash.slice(1)];
+		if (target && menus.some((m) => m.id === target)) picked = target;
+	}
+	$effect(() => {
+		openFromHash();
+		window.addEventListener('hashchange', openFromHash);
+		return () => window.removeEventListener('hashchange', openFromHash);
+	});
+
 	let msg = $state<{ kind: 'ok' | 'err'; text: string } | null>(null);
 	let curPw = $state('');
 	let oldPw = $state('');
@@ -638,28 +680,46 @@
 		</section>
 	{/snippet}
 
-	<div class="cols">
+	<nav class="menus" aria-label="Settings sections">
+		{#each menus as m (m.id)}
+			<button
+				type="button"
+				class="btn"
+				class:primary={current === m.id}
+				aria-current={current === m.id ? 'page' : undefined}
+				onclick={() => (picked = m.id)}
+			>
+				{m.label}
+			</button>
+		{/each}
+	</nav>
+
+	{#key current}
 		<div class="col stagger">
-			<p class="group">{app.account ? 'Account' : 'This device'}</p>
-			{#if app.account}
+			{#if current === 'account'}
+				<p class="group">Account</p>
 				{#if app.serverMode}{@render skyward()}{/if}
 				{@render password()}
 				{@render tier()}
-			{:else}
+				{@render yourData()}
+			{:else if current === 'appearance'}
+				<p class="group">Appearance</p>
 				{@render appearance()}
+			{:else if current === 'alerts'}
+				<p class="group">Alerts</p>
+				{@render notifications()}
+			{:else if current === 'data'}
+				<p class="group">Your data</p>
+				{@render yourData()}
+			{:else}
+				<p class="group">Help</p>
+				{@render help()}
+				{@render feedback()}
 			{/if}
-			{@render yourData()}
-			{@render help()}
-			{@render feedback()}
 		</div>
-		<div class="col stagger">
-			<p class="group">Preferences</p>
-			{#if app.account}{@render appearance()}{/if}
-			{@render notifications()}
-		</div>
-	</div>
+	{/key}
 
-	{#if app.account}
+	{#if app.account && current === 'account'}
 		<section class="card danger" id="delete">
 			<div class="dtext">
 				<h2>Delete everything</h2>
@@ -745,23 +805,18 @@
 		font-size: 0.9rem;
 	}
 
-	.cols {
-		display: grid;
-		grid-template-columns: 1fr;
-		gap: 16px;
+	.menus {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
 		margin-top: 16px;
-		align-items: start;
 	}
 	.col {
 		display: flex;
 		flex-direction: column;
 		gap: 16px;
+		margin-top: 16px;
 		min-width: 0;
-	}
-	@media (min-width: 1040px) {
-		.cols {
-			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-		}
 	}
 
 	.group {
