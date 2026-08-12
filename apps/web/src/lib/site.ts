@@ -26,3 +26,10 @@ export function appHref(host: string, path: string): string {
 	const rest = path.replace(/^\/app/, '');
 	return base + (rest === '' ? '/' : rest);
 }
+
+// the path the app routes on: on app.<domain> the root maps onto /app, the same mapping reroute uses in hooks.ts
+export function appPath(url: URL): string {
+	if (!url.hostname.toLowerCase().startsWith('app.')) return url.pathname;
+	if (url.pathname === '/app' || url.pathname.startsWith('/app/')) return url.pathname;
+	return url.pathname === '/' ? '/app' : `/app${url.pathname}`;
+}

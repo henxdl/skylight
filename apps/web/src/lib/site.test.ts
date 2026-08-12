@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appHref, appLocation } from './site';
+import { appHref, appLocation, appPath } from './site';
 
 describe('appLocation', () => {
 	it('keeps the app under /app on pages.dev, previews included', () => {
@@ -52,5 +52,19 @@ describe('appHref', () => {
 	it('leaves site paths alone', () => {
 		expect(appHref('skylight.example', '/features')).toBe('/features');
 		expect(appHref('skylight.example', '/application')).toBe('/application');
+	});
+});
+
+describe('appPath', () => {
+	it('maps the subdomain root onto the app and its paths onto /app', () => {
+		expect(appPath(new URL('https://app.getskylight.one/'))).toBe('/app');
+		expect(appPath(new URL('https://app.getskylight.one/grades'))).toBe('/app/grades');
+		expect(appPath(new URL('https://app.getskylight.one/login'))).toBe('/app/login');
+	});
+
+	it('leaves /app paths and the rest of the site alone', () => {
+		expect(appPath(new URL('https://app.getskylight.one/app/grades'))).toBe('/app/grades');
+		expect(appPath(new URL('https://getskylight.one/faq'))).toBe('/faq');
+		expect(appPath(new URL('https://skylightapp.pages.dev/app'))).toBe('/app');
 	});
 });

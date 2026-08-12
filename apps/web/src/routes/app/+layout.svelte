@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { appPath } from '$lib/site';
 	import { onMount } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
 	import { fade, fly } from 'svelte/transition';
@@ -36,11 +37,11 @@
 	const nav = $derived(app.features.admin ? [...main, adminTab] : main);
 
 	const AUTH = ['/app/login', '/app/signup', '/app/guest', '/app/reset'];
-	const onAuth = $derived(AUTH.some((p) => page.url.pathname.startsWith(p)));
+	const onAuth = $derived(AUTH.some((p) => appPath(page.url).startsWith(p)));
 	const active = (href: string) =>
-		href === '/app' ? page.url.pathname === '/app' : page.url.pathname.startsWith(href);
-	const onSettings = $derived(page.url.pathname.startsWith('/app/settings'));
-	const onAdmin = $derived(page.url.pathname.startsWith('/app/admin'));
+		href === '/app' ? appPath(page.url) === '/app' : appPath(page.url).startsWith(href);
+	const onSettings = $derived(appPath(page.url).startsWith('/app/settings'));
+	const onAdmin = $derived(appPath(page.url).startsWith('/app/admin'));
 
 	const activeIdx = $derived(nav.findIndex((n) => active(n.href)));
 
@@ -168,7 +169,7 @@
 				</div>
 			{/if}
 
-			{#key page.url.pathname}
+			{#key appPath(page.url)}
 				<div class="page" in:fly={{ y: 16, duration: ms(340), easing: cubicOut }}>
 					{#if app.snapshot || onSettings || onAdmin}
 						{@render children()}
