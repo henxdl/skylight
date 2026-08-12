@@ -268,6 +268,11 @@
 			<div class="summary-ai"><AiOverview {digest} /></div>
 		</div>
 
+		<div class="card lift trend">
+			<div class="row"><h2>Overall trend</h2>{#if trend.length}<b class="num" style:color={gradeColor(trend.at(-1)?.percent)}>{fmtPct(trend.at(-1)?.percent)}</b>{/if}</div>
+			<div class="chart"><OverallChart points={trend} /></div>
+		</div>
+
 		<div class="card news lift">
 			<div class="row">
 				<h2>Recent activity</h2>
@@ -349,10 +354,6 @@
 				{:else}<p class="muted small">Attendance isn't loaded yet.</p>{/if}
 			</div>
 
-			<div class="card lift trend">
-				<div class="row"><h2>Overall trend</h2>{#if trend.length}<b class="num" style:color={gradeColor(trend.at(-1)?.percent)}>{fmtPct(trend.at(-1)?.percent)}</b>{/if}</div>
-				<div class="chart"><OverallChart points={trend} /></div>
-			</div>
 		</aside>
 	</section>
 
@@ -401,7 +402,7 @@
 	.summary-ai :global(.ai) { margin-top: 0; }
 
 	.row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-	.news { padding: 14px 18px 0; display: flex; flex-direction: column; }
+	.news { padding: 14px 18px 0; display: flex; flex-direction: column; grid-column: 1 / -1; }
 	.news ul { list-style: none; margin: 0; padding: 0; }
 	.news li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid var(--border); }
 	.news li:first-child { border-top: 0; }
@@ -455,13 +456,13 @@
 	.ok { color: var(--good); display: flex; gap: 8px; align-items: center; font-weight: 500; }
 	.gpas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
 	.side > .compact { flex: none; }
-	.side > .compact, .side > .trend { padding: 10px 14px; }
+	.side > .compact { padding: 10px 14px; }
 	.compact h2, .trend h2 { font-size: 0.9rem; line-height: 1.2; }
 	.compact .gpas { gap: 6px; margin-top: 6px; }
 	.compact .gpas b { font-size: 0.98rem; line-height: 1.2; }
 	.compact .gpas span { font-size: 0.72rem; line-height: 1.2; }
 	.compact .small { margin: 6px 0 0; line-height: 1.35; }
-	.trend { display: flex; flex-direction: column; }
+	.trend { display: flex; flex-direction: column; padding: 14px 18px; }
 	.chart { position: relative; flex: 1; min-height: 96px; margin-top: 6px; }
 	.chart :global(svg) { position: absolute; inset: 0; }
 	@media (max-width: 1100px) { .chart { flex: none; height: 180px; } }
