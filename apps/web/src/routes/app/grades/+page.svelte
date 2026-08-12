@@ -1,7 +1,7 @@
 <script lang="ts">
 	// nine-weeks/semester grades are what-if aware, exams and final come straight off skyward's grid instead
 	import type { SnapshotCourse } from '@skylight/core';
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { backOut, cubicOut } from 'svelte/easing';
 	import { fade } from 'svelte/transition';
 	import { openCourseSheet } from '$lib/components/ClassDetailSheet.svelte';
@@ -34,9 +34,10 @@
 
 	type View = 's1' | 's2' | 'both';
 	let view = $state<View>(currentSemester(app.snapshot!) === 'S2' ? 's2' : 's1');
-	const columns = $derived(
-		view === 's1' ? S1_COLS : view === 's2' ? S2_COLS : [...S1_COLS, ...S2_COLS]
-	);
+	const colsFor = (v: View) => (v === 's1' ? S1_COLS : v === 's2' ? S2_COLS : [...S1_COLS, ...S2_COLS]);
+	// what the grid shows, on a sem 1 / sem 2 switch these trail `view` while old columns slide out
+	let shown = $state<Col[]>(untrack(() => colsFor(view)));
+	let tracks = $state(untrack(() => shown.length));
 
 	const snap = $derived(app.snapshot!);
 
@@ -56,8 +57,8 @@
 	);
 
 	// fixed template, not a fluid 1fr name column, so "both" view's 9 columns scroll instead of squeezing the name away
-	const rowTemplate = $derived(`38px minmax(150px,1fr) repeat(${columns.length}, 58px)`);
-	const rowMinWidth = $derived(38 + 150 + columns.length * 74 + 40);
+	const rowTemplate = $derived(`38px minmax(150px,1fr) repeat(${tracks}, 58px)`);
+	const rowMinWidth = $derived(38 + 150 + tracks * 74 + 40);
 
 	// sem 1 columns enter and leave from the left, sem 2 from the right, so a column never changes sides
 	const SLIDE = 28;
@@ -103,15 +104,29 @@
 		return Array.from(card?.querySelectorAll<HTMLElement>('[data-cell]') ?? []);
 	}
 	// cells that survive a switch keep their DOM node, so record where they sit now and glide them from there
+	let swapTimer: ReturnType<typeof setTimeout> | undefined;
 	function setView(next: View) {
 		if (next === view) return;
+		clearTimeout(swapTimer);
+		// sem 1 and sem 2 share no columns, so the old set slides out first and the grid resizes once it is empty
+		if (!reducedMotion() && view !== 'both' && next !== 'both') {
+			view = next;
+			shown = [];
+			swapTimer = setTimeout(() => {
+				shown = colsFor(view);
+				tracks = shown.length;
+			}, ms(170) + 20);
+			return;
+		}
 		const before = reducedMotion()
 			? null
 			: new Map(cells().map((el) => [el.dataset.cell!, el.getBoundingClientRect()]));
 		view = next;
+		shown = colsFor(next);
+		tracks = shown.length;
 		if (!before) return;
 		void tick().then(() => {
-			const live = new Set<string>(columns.map((c) => c.id));
+			const live = new Set<string>(shown.map((c) => c.id));
 			for (const el of cells()) {
 				const prev = before.get(el.dataset.cell!);
 				if (!prev || !live.has(el.dataset.col as ColId)) continue;
@@ -175,11 +190,11 @@
 		class="thead"
 		style:grid-template-columns={rowTemplate}
 		style:min-width="{rowMinWidth}px"
-		style:--cols={columns.length}
+		style:--cols={tracks}
 	>
 		<span></span><span>Class</span>
 		<!-- keyed on col.id so only columns appearing animate, not the rows below -->
-		{#each columns as col, ci (col.id)}
+		{#each shown as col, ci (col.id)}
 			<span
 				class="r"
 				data-cell="h|{col.id}"
@@ -197,7 +212,7 @@
 				onclick={(e) => openRow(e, r.c.id)}
 				style:grid-template-columns={rowTemplate}
 				style:min-width="{rowMinWidth}px"
-				style:--cols={columns.length}
+				style:--cols={tracks}
 			>
 				<span class="per" title="Class period">{r.period ?? '·'}</span>
 				<span class="name">
@@ -207,7 +222,7 @@
 						>{/if}
 				</span>
 				<div class="vals">
-					{#each columns as col, ci (col.id)}
+					{#each shown as col, ci (col.id)}
 						{@const v = valueFor(r.c, col.id)}
 						<span
 							class="chip"
