@@ -103,27 +103,42 @@
 	function cells(): HTMLElement[] {
 		return Array.from(card?.querySelectorAll<HTMLElement>('[data-cell]') ?? []);
 	}
-	// cells that survive a switch keep their DOM node, so record where they sit now and glide them from there
-	let swapTimer: ReturnType<typeof setTimeout> | undefined;
+	// surviving cells keep their DOM node, record where they sit now and glide from there
+	// removing columns holds the old grid width until they leave, or they'd wrap and push rows down
+	let pendingOuts = 0;
+	let pendingCols: Col[] | null = null;
+	let releaseTimer: ReturnType<typeof setTimeout> | undefined;
+	function release() {
+		clearTimeout(releaseTimer);
+		if (!pendingCols) return;
+		shown = pendingCols;
+		tracks = pendingCols.length;
+		pendingCols = null;
+	}
+	function outroEnded() {
+		if (pendingCols && --pendingOuts <= 0) release();
+	}
 	function setView(next: View) {
 		if (next === view) return;
-		clearTimeout(swapTimer);
-		// sem 1 and sem 2 share no columns, so the old set slides out first and the grid resizes once it is empty
-		if (!reducedMotion() && view !== 'both' && next !== 'both') {
+		release();
+		const target = colsFor(next);
+		const removing = shown.filter((c) => !target.some((t) => t.id === c.id));
+		if (removing.length && !reducedMotion()) {
 			view = next;
-			shown = [];
-			swapTimer = setTimeout(() => {
-				shown = colsFor(view);
-				tracks = shown.length;
-			}, ms(170) + 20);
+			// staying columns keep their place, removed ones slide out first
+			pendingOuts = cells().filter((el) => removing.some((c) => c.id === el.dataset.col)).length;
+			pendingCols = target;
+			shown = shown.filter((c) => target.some((t) => t.id === c.id));
+			releaseTimer = setTimeout(release, ms(600));
+			if (pendingOuts === 0) release();
 			return;
 		}
 		const before = reducedMotion()
 			? null
 			: new Map(cells().map((el) => [el.dataset.cell!, el.getBoundingClientRect()]));
 		view = next;
-		shown = colsFor(next);
-		tracks = shown.length;
+		shown = target;
+		tracks = target.length;
 		if (!before) return;
 		void tick().then(() => {
 			const live = new Set<string>(shown.map((c) => c.id));
@@ -200,7 +215,7 @@
 				data-cell="h|{col.id}"
 				data-col={col.id}
 				in:colIn={{ sem: col.sem, delay: Math.min(ci * 24, 180) }}
-				out:colOut={{ sem: col.sem }}>{col.label}</span
+				onoutroend={outroEnded} out:colOut={{ sem: col.sem }}>{col.label}</span
 			>
 		{/each}
 	</div>
@@ -230,7 +245,7 @@
 							style:color={gradeColor(v)}
 							aria-label={v == null ? 'No grade' : undefined}
 							in:colIn={{ sem: col.sem, delay: Math.min(ri * 7 + ci * 24, 180), pop: true }}
-							out:colOut={{ sem: col.sem }}
+							onoutroend={outroEnded} out:colOut={{ sem: col.sem }}
 							data-label={col.label}
 							data-cell="{r.c.id}|{col.id}"
 							data-col={col.id}
