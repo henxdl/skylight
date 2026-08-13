@@ -123,6 +123,11 @@ export function coursePeriod(snap: Snapshot, course: SnapshotCourse): string | n
 	return periods.length ? periods.join('/') : null;
 }
 
+export function untilLabel(iso: string, now = Date.now()): string {
+	const m = Math.round((Date.parse(iso) - now) / 60_000);
+	return m <= 0 ? 'any moment' : m === 1 ? 'in 1 min' : `in ${m} min`;
+}
+
 export function timeAgo(iso: string, now = Date.now()): string {
 	const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
 	if (s < 60) return 'just now';

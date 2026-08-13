@@ -145,6 +145,10 @@ class AppState {
 	#timer: ReturnType<typeof setInterval> | null = null;
 	#checkEveryMs = AUTO_CHECK_MS;
 	#backgroundHandled = false;
+	// the user's wish for auto-check; `autoCheck` is that wish once a login is actually available
+	#wantAutoCheck = false;
+	// consecutive failed checks, each one doubles the wait before the next
+	#failures = 0;
 	#onVisible = () => {
 		if (typeof document !== 'undefined' && document.visibilityState === 'visible' && this.#due()) void this.#runCheck();
 	};
@@ -364,7 +368,9 @@ class AppState {
 		this.#applyAutoCheck(on);
 		if (this.serverMode) {
 			this.#serverSettings = { ...(this.#serverSettings ?? {}), autoCheck: this.autoCheck };
-			apiCall('POST', '/app/api/account/settings', { autoCheck: this.autoCheck }).catch(() => {});
+			apiCall('POST', '/app/api/account/settings', { autoCheck: this.autoCheck }).catch(() => {
+				this.syncError = 'Could not save your auto-check setting. Try again.';
+			});
 		}
 	}
 
@@ -379,7 +385,13 @@ class AppState {
 	}
 
 	#applyAutoCheck(on: boolean) {
-		this.autoCheck = on && this.canRefresh;
+		this.#wantAutoCheck = on;
+		this.#schedule();
+	}
+
+	// the one place that decides whether checks run
+	#schedule() {
+		this.autoCheck = this.#wantAutoCheck && this.canRefresh;
 		if (this.#timer) clearInterval(this.#timer);
 		this.#timer = null;
 		if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.#onVisible);
@@ -388,17 +400,27 @@ class AppState {
 		// server already re-reads skyward in this case, tab just looks at the result
 		this.#backgroundHandled = this.account?.tier === 2 && this.features.backgroundSync;
 		this.#checkEveryMs = this.#backgroundHandled ? PULL_MS : AUTO_CHECK_MS;
-		this.#scheduleNext();
 		document.addEventListener('visibilitychange', this.#onVisible);
-		if (this.#due()) void this.#runCheck();
-		// setInterval alone gets throttled in backgrounded tabs, so the heartbeat only checks whether a sync is due
-		this.#timer = setInterval(() => {
-			if (this.#due()) void this.#runCheck();
-		}, AUTO_CHECK_HEARTBEAT_MS);
+		// setInterval is throttled in background tabs, so the heartbeat only asks whether a check is due
+		this.#timer = setInterval(() => this.#tick(), AUTO_CHECK_HEARTBEAT_MS);
+		this.#scheduleNext();
+		// a reload or sign-in runs a check straight away if the last one is older than the interval
+		this.#tick();
+	}
+
+	#tick() {
+		if (this.autoCheck && this.#due()) void this.#runCheck();
+	}
+
+	// 15, 30, then 60 minutes between tries after failures
+	#interval(): number {
+		return this.#checkEveryMs * 2 ** Math.min(this.#failures, 2);
 	}
 
 	#due(): boolean {
-		return !this.syncing && (!this.lastAttempt || Date.now() - Date.parse(this.lastAttempt) >= this.#checkEveryMs);
+		if (this.syncing) return false;
+		if (!this.lastAttempt) return true;
+		return Date.now() - Date.parse(this.lastAttempt) >= this.#interval();
 	}
 
 	#markAttempt() {
@@ -415,7 +437,7 @@ class AppState {
 	#scheduleNext() {
 		if (!this.autoCheck) return;
 		const base = this.lastAttempt ? Date.parse(this.lastAttempt) : Date.now();
-		this.nextCheckAt = new Date(base + this.#checkEveryMs).toISOString();
+		this.nextCheckAt = new Date(base + this.#interval()).toISOString();
 	}
 
 	async #runCheck() {
@@ -425,10 +447,13 @@ class AppState {
 			if (this.#backgroundHandled) await this.pull(true);
 			else await this.sync();
 			this.#markChecked();
+			this.#failures = 0;
 		} catch (e) {
+			this.#failures++;
 			this.syncError = e instanceof Error ? e.message : 'Auto-check failed.';
 			// bad password won't fix itself, stop instead of hammering the school's login
 			if (/username or password/i.test(this.syncError)) this.forgetCredentials();
+			this.#scheduleNext();
 		}
 	}
 

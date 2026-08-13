@@ -35,6 +35,7 @@
 		periodLabel,
 		prettyCourse,
 		timeAgo,
+		untilLabel,
 		type Semester
 	} from '$lib/derive';
 
@@ -181,6 +182,13 @@
 
 	// rolled once per visit, not reactive, so the greeting doesn't change while you look at it
 	const now = new Date();
+	// ticks every 30s so the next-sync countdown stays current
+	let clock = $state(Date.now());
+	$effect(() => {
+		const t = setInterval(() => (clock = Date.now()), 30_000);
+		return () => clearInterval(t);
+	});
+	const nextSync = $derived(app.autoCheck && app.nextCheckAt ? untilLabel(app.nextCheckAt, clock) : '');
 	const roll = Math.random();
 	const hello = $derived(greeting(profile?.firstName ?? '', now, () => roll));
 
@@ -201,7 +209,7 @@
 		<div class="who">
 			<h1>{hello}</h1>
 			<p class="muted sub">
-				{cols.label} · synced {timeAgo(snap.fetchedAt)} ·
+				{cols.label} · synced {timeAgo(app.lastChecked || snap.fetchedAt)}{#if nextSync} · next sync {nextSync}{/if} ·
 				{#if app.canRefresh}
 					<button class="link" onclick={refresh} disabled={app.syncing}>{#if app.syncing}<span class="spinner"></span> refreshing{:else}refresh{/if}</button>
 				{:else}<a class="link" href="/app/guest">refresh</a>{/if}
@@ -272,31 +280,6 @@
 			<div class="row"><h2>Overall trend</h2>{#if trend.length}<b class="num" style:color={gradeColor(trend.at(-1)?.percent)}>{fmtPct(trend.at(-1)?.percent)}</b>{/if}</div>
 			<div class="chart"><OverallChart points={trend} /></div>
 		</div>
-
-		<div class="card news lift">
-			<div class="row">
-				<h2>Recent activity</h2>
-				{#if app.unread > 0}<a class="unread" href="/app/activity">{app.unread} unread</a>{/if}
-			</div>
-			{#if recent.length === 0}
-				<p class="muted empty">Nothing yet. New grades, missing work and attendance changes show up here.</p>
-			{:else}
-				<div class="feed">
-					<ul class="cascade">
-						{#each recent as n, i (n.at + n.title + i)}
-							<li>
-								<span class="dot" class:up={(n.delta ?? 0) > 0.004} class:down={(n.delta ?? 0) < -0.004}></span>
-								<span class="t"><strong>{n.title}</strong><span class="line">{n.line}</span></span>
-								<span class="chipcell">{#if moved(n)}<em class="chip" class:up={(n.delta ?? 0) > 0.004} class:down={(n.delta ?? 0) < -0.004}>{signed(n.delta)}</em>{/if}</span>
-								<span class="when faint">{timeAgo(n.at)}</span>
-							</li>
-						{/each}
-					</ul>
-					<div class="veil" aria-hidden="true"></div>
-					<a class="btn all" href="/app/activity">All activity <Icon name="arrow" size={15} /></a>
-				</div>
-			{/if}
-		</div>
 	</section>
 
 	<section class="cols stagger">
@@ -354,6 +337,31 @@
 				{:else}<p class="muted small">Attendance isn't loaded yet.</p>{/if}
 			</div>
 
+
+			<div class="card news lift">
+				<div class="row">
+					<h2>Recent activity</h2>
+					{#if app.unread > 0}<a class="unread" href="/app/activity">{app.unread} unread</a>{/if}
+				</div>
+				{#if recent.length === 0}
+					<p class="muted empty">Nothing yet. New grades, missing work and attendance changes show up here.</p>
+				{:else}
+					<div class="feed">
+						<ul class="cascade">
+							{#each recent as n, i (n.at + n.title + i)}
+								<li>
+									<span class="dot" class:up={(n.delta ?? 0) > 0.004} class:down={(n.delta ?? 0) < -0.004}></span>
+									<span class="t"><strong>{n.title}</strong><span class="line">{n.line}</span></span>
+									<span class="chipcell">{#if moved(n)}<em class="chip" class:up={(n.delta ?? 0) > 0.004} class:down={(n.delta ?? 0) < -0.004}>{signed(n.delta)}</em>{/if}</span>
+									<span class="when faint">{timeAgo(n.at)}</span>
+								</li>
+							{/each}
+						</ul>
+						<div class="veil" aria-hidden="true"></div>
+						<a class="btn all" href="/app/activity">All activity <Icon name="arrow" size={15} /></a>
+					</div>
+				{/if}
+			</div>
 		</aside>
 	</section>
 
@@ -402,7 +410,7 @@
 	.summary-ai :global(.ai) { margin-top: 0; }
 
 	.row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-	.news { padding: 14px 18px 0; display: flex; flex-direction: column; grid-column: 1 / -1; }
+	.news { padding: 14px 18px 0; display: flex; flex-direction: column; }
 	.news ul { list-style: none; margin: 0; padding: 0; }
 	.news li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid var(--border); }
 	.news li:first-child { border-top: 0; }
@@ -464,6 +472,8 @@
 	.compact .small { margin: 6px 0 0; line-height: 1.35; }
 	.trend { display: flex; flex-direction: column; padding: 14px 18px; }
 	.chart { position: relative; flex: 1; min-height: 96px; margin-top: 6px; }
+	/* the overall trend sits in the top row as a small sparkline */
+	.top .trend .chart { flex: none; height: 84px; min-height: 0; }
 	.chart :global(svg) { position: absolute; inset: 0; }
 	@media (max-width: 1100px) { .chart { flex: none; height: 180px; } }
 
