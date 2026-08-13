@@ -240,19 +240,22 @@
 				await enablePush(app.features.pushPublicKey!);
 				pushOn = true;
 				await app.refreshMe();
-				return 'Push notifications are on for this browser.';
+				showToast('Push notifications are on for this browser.');
+				return;
 			}
 			await disablePush();
 			pushOn = false;
 			await app.refreshMe();
-			return 'Push notifications are off for this browser.';
+			showToast('Push notifications are off for this browser.');
+			return;
 		});
 	}
 
 	const testPush = () =>
 		act('pushtest', async () => {
 			await apiCall('POST', '/app/api/push/test', {});
-			return 'Test notification sent.';
+			showToast('Test notification sent.');
+			return;
 		});
 
 	type FeedbackCategory = (typeof FEEDBACK_CATEGORIES)[number];
@@ -685,8 +688,7 @@
 		{#each menus as m (m.id)}
 			<button
 				type="button"
-				class="btn"
-				class:primary={current === m.id}
+				class="menu-item"
 				aria-current={current === m.id ? 'page' : undefined}
 				onclick={() => (picked = m.id)}
 			>
@@ -818,7 +820,52 @@
 	.menus {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 8px;
+		gap: 4px 18px;
+		border-bottom: 1px solid var(--border);
+	}
+	/* plain labels with an underline that draws in on hover and a bar for the open section */
+	.menu-item {
+		position: relative;
+		padding: 8px 0 10px;
+		background: none;
+		border: 0;
+		font: inherit;
+		font-size: 0.95rem;
+		color: var(--text-2);
+		cursor: pointer;
+		transition: color 0.2s ease, transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+	}
+	.menu-item::after {
+		content: '';
+		position: absolute;
+		left: 0;
+		right: 0;
+		bottom: -1px;
+		height: 2px;
+		border-radius: 2px;
+		background: var(--accent);
+		transform: scaleX(0);
+		transform-origin: left center;
+		transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+	}
+	.menu-item:hover {
+		color: var(--text);
+		transform: translateY(-2px);
+	}
+	.menu-item:hover::after {
+		transform: scaleX(0.35);
+	}
+	.menu-item[aria-current='page'] {
+		color: var(--text);
+		font-weight: 600;
+	}
+	.menu-item[aria-current='page']::after {
+		transform: scaleX(1);
+	}
+	.menu-item:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 4px;
+		border-radius: 4px;
 	}
 	.pane {
 		display: flex;
@@ -841,12 +888,32 @@
 			flex: none;
 			flex-direction: column;
 			flex-wrap: nowrap;
+			gap: 2px;
 			width: 190px;
+			border-bottom: 0;
 			position: sticky;
 			top: 16px;
 		}
-		.menus .btn {
-			justify-content: flex-start;
+		.menu-item {
+			padding: 9px 0 9px 14px;
+		}
+		.menu-item::after {
+			left: 0;
+			right: auto;
+			top: 50%;
+			bottom: auto;
+			height: 60%;
+			width: 2px;
+			transform: translateY(-50%) scaleY(0);
+		}
+		.menu-item:hover::after {
+			transform: translateY(-50%) scaleY(0.5);
+		}
+		.menu-item[aria-current='page']::after {
+			transform: translateY(-50%) scaleY(1);
+		}
+		.menu-item:hover {
+			transform: translateX(4px);
 		}
 		.pane {
 			flex: 1;
