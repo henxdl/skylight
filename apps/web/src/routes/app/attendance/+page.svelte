@@ -187,6 +187,11 @@
 	.class-card {
 		margin-bottom: 16px;
 	}
+	/* default cell spacing left gaps in the row hover */
+	.class-card table,
+	.entries table {
+		border-collapse: collapse;
+	}
 	th.c,
 	td.c {
 		text-align: center;
