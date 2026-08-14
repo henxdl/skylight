@@ -125,7 +125,13 @@
 
 * { box-sizing: border-box; }
 html, body { height: 100%; background: var(--bg); }
-html { background-color: var(--bg); }
+html { background-color: var(--bg); overscroll-behavior: none; }
+/* controls aren't text: a stray double-click or drag shouldn't highlight a button label or an icon.
+   grade values and other actual data stay selectable, so this only targets chrome, not content. */
+button, a.btn, .btn, nav, .seg, .tabs, .menus, .menu-item, .toggle, svg {
+	user-select: none;
+	-webkit-user-select: none;
+}
 /* scrollbars: thin, rounded, themed */
 * { scrollbar-width: thin; scrollbar-color: var(--border-strong, var(--text-3)) transparent; }
 *::-webkit-scrollbar { width: 8px; height: 8px; }
