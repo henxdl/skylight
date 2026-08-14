@@ -11,12 +11,6 @@
 			"database_id": "d1582dd4-494f-4f13-b3c4-02de1aee8656"
 		}
 	],
-	"kv_namespaces": [
-		{
-			"binding": "RATE_LIMIT",
-			"id": "4ae4750fbb4745f392d3fe0f387c6ed4"
-		}
-	],
 	// optional AI overview, opt-in per click, remove to turn off
 	"ai": { "binding": "AI" }
 }

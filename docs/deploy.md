@@ -1,19 +1,18 @@
 # Deploying your own instance
 
-Skylight runs on Cloudflare: a Pages project (SvelteKit app + Pages Functions), a D1 database, a KV
-namespace, Workers AI, and a small second Worker for the scheduled background sync. This guide assumes your
+Skylight runs on Cloudflare: a Pages project (SvelteKit app + Pages Functions), a D1 database,
+Workers AI, and a small second Worker for the scheduled background sync. You need your
 own Cloudflare account. There's no shared infrastructure, so you set all of it up yourself.
 
 ## What you're creating
 
-| Resource             | Binding      | Purpose                                                                                                                                       |
-| -------------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| Pages project        | -            | The SvelteKit app and its API routes                                                                                                          |
-| Worker (`apps/cron`) | -            | Runs on a schedule; lists users due for a background check and calls the app once per user                                                    |
-| D1 database          | `DB`         | Accounts, keys, encrypted blobs, push subscriptions. Tables are created on first start, no migration step needed                              |
-| KV namespace         | `RATE_LIMIT` | Rate-limit counters                                                                                                                           |
-| Workers AI           | `AI`         | Powers the optional, opt-in AI grade overview                                                                                                 |
-| Secrets              | -            | `SESSION_SECRET`, `IDENTITY_SECRET`, `MASTER_KEK`, `CRON_SECRET`, `VAPID_*`. See [`docs/security.md`](./security.md) for what each one does |
+| Resource             | Binding | Purpose                                                                                                                                     |
+| -------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pages project        | -       | The SvelteKit app and its API routes                                                                                                        |
+| Worker (`apps/cron`) | -       | Runs on a schedule; lists users due for a background check and calls the app once per user                                                  |
+| D1 database          | `DB`    | Accounts, keys, encrypted blobs, push subscriptions. Tables are created on first start, no migration step needed                            |
+| Workers AI           | `AI`    | Powers the optional, opt-in AI grade overview                                                                                               |
+| Secrets              | -       | `SESSION_SECRET`, `IDENTITY_SECRET`, `MASTER_KEK`, `CRON_SECRET`, `VAPID_*`. See [`docs/security.md`](./security.md) for what each one does |
 
 ## First-time setup
 
@@ -22,7 +21,6 @@ pnpm install
 
 cd apps/web
 pnpm exec wrangler d1 create skylight               # copy the returned id into wrangler.jsonc
-pnpm exec wrangler kv namespace create RATE_LIMIT   # same, into wrangler.jsonc
 pnpm exec wrangler pages project create skylight    # pick your own project name; it must be globally unique
 
 pnpm secrets                                         # generates fresh secrets, prints them, writes nothing to disk
@@ -86,7 +84,7 @@ Local dev never touches Cloudflare. It uses a SQLite file at `apps/web/.data/`, 
 `apps/web/.data/dev-secrets.json` on first run, and leaves the AI binding off, since calling it would hit
 Cloudflare's real service. Set `SKYLIGHT_DEV_AI=1` to use it locally anyway.
 
-## Gotchas
+## Limits
 
 - **PBKDF2 is capped at 100,000 iterations per call on Workers** (`NotSupportedError` above that). The app
   needs 600,000 total, so it runs six chained rounds. See `packages/core/src/crypto/kdf.ts` if you change
@@ -119,5 +117,5 @@ subscriptions.
 Only three places know about Cloudflare: `apps/web/src/lib/server/container.ts`, `svelte.config.js` and the
 `wrangler.jsonc` files. To move off it, swap the SvelteKit adapter, write a new backend for the
 `AccountStore` and `RateLimiter` ports (both small interfaces, see `packages/ports`), set up your own
-database and cache in place of D1/KV, and point your scheduler at `POST /app/api/cron`. The separate cron
+database in place of D1, and point your scheduler at `POST /app/api/cron`. The separate cron
 worker exists only because Pages has no native cron triggers.

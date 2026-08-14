@@ -91,7 +91,7 @@ delivery and display all worked.
 
 ## Abuse controls
 
-Rate limiting goes through the `RateLimiter` port (KV on Cloudflare, in-memory in dev). It covers logins per
+Rate limiting goes through the `RateLimiter` port (a D1 table on Cloudflare, in-memory in dev). It covers logins per
 username and per IP, signups per IP, account changes per user, and the credential-taking sync, per IP and
 per Skyward username. The sync limit matters most: without it, the sync endpoint would be an open
 password-guessing proxy aimed at the school's login system. Login counters are keyed by a SHA-256 hash of the username, so the raw name is never stored as a key.
@@ -112,7 +112,6 @@ runs) and returns one generic error either way.
 | Name                                    | Where               | Purpose                                                                                                                                                                          |
 | --------------------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `DB`                                    | D1 binding          | Accounts, keys, encrypted blobs. `store.migrate()` creates the tables on first start.                                                                                            |
-| `RATE_LIMIT`                            | KV binding          | Rate-limit counters. Without it, a weaker per-instance in-memory limiter is used.                                                                                                |
 | `SESSION_SECRET`                        | secret, required    | Seals session cookies. Use at least 32 random characters. Rotating it signs everyone out.                                                                                        |
 | `IDENTITY_SECRET`                       | secret, recommended | Keys the Skyward-username hash (falls back to `SESSION_SECRET` if unset). Rotating it breaks password reset for every existing account, so keep it separate and stable once set. |
 | `MASTER_KEK`                            | secret, optional    | Enables tier 2. Losing it makes tier-2 background data unreadable until each user signs in again.                                                                                |
@@ -137,16 +136,15 @@ as a desktop notification if a tab happens to be open.
 
 ## Caching
 
-Account lookups go through a small read-through cache so D1 isn't read on every request. It caches three
+Account lookups go through a small per-instance cache so D1 isn't read on every request. It caches three
 things per user: the user row, the key wraps and the settings blob. All three hold only hashes and
-ciphertext (verifier, salt, `wrapUser`, `wrapSrv`), so a cached copy in KV is no more sensitive than the
+ciphertext (verifier, salt, `wrapUser`, `wrapSrv`), so a cached copy is no more sensitive than the
 database.
 
 It never caches sessions, encrypted blobs, Skyward credentials or push subscriptions, so revoking a session
-or opening a vault always reads the source of truth. There are two layers: KV with a 60-second TTL (shared
-across instances, in the `RATE_LIMIT` namespace under an `ac:` prefix) and a 5-second per-instance memory
-layer. Every write path clears both. One instance can still serve a stale row for up to the memory TTL,
-which is why it's short. Concurrent misses on the same key share one database read, and a read that started
+or opening a vault always reads the source of truth. The cache lives in instance memory with a 5-second TTL
+and every write path clears it. Another instance can still serve a stale row for up to that TTL, which is
+why it's short. Concurrent misses on the same key share one database read, and a read that started
 before a write can't repopulate the cache with stale data afterward. Unknown users are never cached, so
 probing random usernames can't fill it. Local dev skips the cache.
 

@@ -1,12 +1,12 @@
 import { env } from '$env/dynamic/private';
 import { dev } from '$app/environment';
-import { D1Driver, KvRateLimiter, type D1DatabaseLike, type KVNamespaceLike } from '@skylight/adapter-cloudflare';
+import { D1Driver, type D1DatabaseLike } from '@skylight/adapter-cloudflare';
 import { MemoryRateLimiter, NodeSqliteDriver } from '@skylight/adapter-node';
-import { SqlAccountStore, SqlAnalyticsStore, SqlFeedbackStore } from '@skylight/adapter-sql';
+import { SqlAccountStore, SqlAnalyticsStore, SqlFeedbackStore, SqlRateLimiter } from '@skylight/adapter-sql';
 import { AccountService, Analytics, Feedback, generateVapidKeys, type VapidConfig } from '@skylight/core';
 import type { RateLimiter, SqlDriver } from '@skylight/ports';
 import type * as NodeFs from 'node:fs';
-import { cachedStore, type CacheKv } from './read-cache';
+import { cachedStore } from './read-cache';
 
 // only file that knows which platform is underneath; new host = new branch here + adapter package
 export interface AiLike {
@@ -28,7 +28,6 @@ export interface Services {
 
 interface PlatformEnv {
 	DB?: D1DatabaseLike;
-	RATE_LIMIT?: KVNamespaceLike & CacheKv;
 	AI?: AiLike;
 	[key: string]: unknown;
 }
@@ -77,8 +76,7 @@ async function build(pe: PlatformEnv): Promise<Services> {
 		}
 	} else if (pe.DB) {
 		db = new D1Driver(pe.DB);
-		// no KV binding -> fall back to per-isolate counter, weaker but never "no limit"
-		limiter = pe.RATE_LIMIT ? new KvRateLimiter(pe.RATE_LIMIT, new MemoryRateLimiter()) : new MemoryRateLimiter();
+		limiter = new SqlRateLimiter(db);
 	} else {
 		throw new Error('No database configured: bind a D1 database as `DB`.');
 	}
@@ -86,9 +84,10 @@ async function build(pe: PlatformEnv): Promise<Services> {
 	if (!sessionSecret) throw new Error('SESSION_SECRET is not set.');
 	const sqlStore = new SqlAccountStore(db);
 	// dev reads a local file, nothing worth caching
-	const store = dev ? sqlStore : cachedStore(sqlStore, pe.RATE_LIMIT ? { kv: pe.RATE_LIMIT } : {});
+	const store = dev ? sqlStore : cachedStore(sqlStore);
 	const analyticsStore = new SqlAnalyticsStore(db);
 	await sqlStore.migrate();
+	if (limiter instanceof SqlRateLimiter) await limiter.migrate();
 	await analyticsStore.migrate();
 	// after the accounts migrate: feedback.user_id references users
 	const feedbackStore = new SqlFeedbackStore(db);
