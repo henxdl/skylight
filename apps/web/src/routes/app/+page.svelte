@@ -140,8 +140,10 @@
 			}
 		}
 		items.push(...news);
-		return items.sort((x, y) => Date.parse(y.at) - Date.parse(x.at)).slice(0, 8);
+		return items.sort((x, y) => Date.parse(y.at) - Date.parse(x.at));
 	});
+	// the dashboard card only previews a couple, the rest is one click away on the activity page
+	const recentPreview = $derived(recent.slice(0, 2));
 
 	const att = $derived(snap.attendance);
 	const lastAbsence = $derived(att?.days[0] ?? null);
@@ -261,12 +263,18 @@
 
 	<section class="top stagger">
 		<div class="card stats">
-			<div class="avg">
-				{#if filling}<i class="skeleton avgsk"></i>{:else}<strong class="num" style:color={gradeColor(headline)}><CountUp value={headline} suffix="%" /></strong>{/if}
-				<span class="avgtext">
-					<span class="cap">{headlineLabel}</span>
-					{#if ranked != null && cumulative != null}<span class="second num">Cumulative {fmtPct(cumulative)}</span>{/if}
-				</span>
+			<div class="avgrow">
+				<div class="avg">
+					{#if filling}<i class="skeleton avgsk"></i>{:else}<strong class="num" style:color={gradeColor(headline)}><CountUp value={headline} suffix="%" /></strong>{/if}
+					<span class="avgtext">
+						<span class="cap">{headlineLabel}</span>
+						{#if ranked != null && cumulative != null}<span class="second num">Cumulative {fmtPct(cumulative)}</span>{/if}
+					</span>
+				</div>
+				<div class="trendmini">
+					<div class="row"><span class="cap">Trend</span>{#if trend.length}<b class="num" style:color={gradeColor(trend.at(-1)?.percent)}>{fmtPct(trend.at(-1)?.percent)}</b>{/if}</div>
+					<div class="chart"><OverallChart points={trend} /></div>
+				</div>
 			</div>
 			<div class="mini">
 				<div>{#if filling}<i class="skeleton minisk"></i>{:else}<b class="num" style:color={gradeColor(weekAvg)}><CountUp value={weekAvg} suffix="%" /></b>{/if}<span>This week</span></div>
@@ -274,11 +282,6 @@
 				<div><b class="num"><CountUp value={daysLeft} decimals={0} fallback="–" /></b><span>Days left</span></div>
 			</div>
 			<div class="summary-ai"><AiOverview {digest} /></div>
-		</div>
-
-		<div class="card lift trend">
-			<div class="row"><h2>Overall trend</h2>{#if trend.length}<b class="num" style:color={gradeColor(trend.at(-1)?.percent)}>{fmtPct(trend.at(-1)?.percent)}</b>{/if}</div>
-			<div class="chart"><OverallChart points={trend} /></div>
 		</div>
 	</section>
 
@@ -346,20 +349,20 @@
 				{#if recent.length === 0}
 					<p class="muted empty">Nothing yet. New grades, missing work and attendance changes show up here.</p>
 				{:else}
-					<div class="feed">
-						<ul class="cascade">
-							{#each recent as n, i (n.at + n.title + i)}
-								<li>
-									<span class="dot" class:up={(n.delta ?? 0) > 0.004} class:down={(n.delta ?? 0) < -0.004}></span>
-									<span class="t"><strong>{n.title}</strong><span class="line">{n.line}</span></span>
-									<span class="chipcell">{#if moved(n)}<em class="chip" class:up={(n.delta ?? 0) > 0.004} class:down={(n.delta ?? 0) < -0.004}>{signed(n.delta)}</em>{/if}</span>
-									<span class="when faint">{timeAgo(n.at)}</span>
-								</li>
-							{/each}
-						</ul>
-						<div class="veil" aria-hidden="true"></div>
-						<a class="btn all" href="/app/activity">All activity <Icon name="arrow" size={15} /></a>
-					</div>
+					<ul class="preview">
+						{#each recentPreview as n, i (n.at + n.title + i)}
+							<li>
+								<span class="dot" class:up={(n.delta ?? 0) > 0.004} class:down={(n.delta ?? 0) < -0.004}></span>
+								<span class="t"><strong>{n.title}</strong><span class="line">{n.line}</span></span>
+								<span class="chipcell">{#if moved(n)}<em class="chip" class:up={(n.delta ?? 0) > 0.004} class:down={(n.delta ?? 0) < -0.004}>{signed(n.delta)}</em>{/if}</span>
+								<span class="when faint">{timeAgo(n.at)}</span>
+							</li>
+						{/each}
+					</ul>
+					<a class="btn all" href="/app/activity"
+						>{recent.length > recentPreview.length ? `${recent.length - recentPreview.length} more` : 'All activity'}
+						<Icon name="arrow" size={15} /></a
+					>
 				{/if}
 			</div>
 		</aside>
@@ -397,14 +400,19 @@
 	.chip.up { color: var(--good); background: color-mix(in srgb, var(--good) 15%, transparent); }
 	.chip.down { color: var(--bad); background: color-mix(in srgb, var(--bad) 15%, transparent); }
 
-	.top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
-	.stats { padding: 14px 18px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; }
+	.top { display: grid; gap: 14px; }
+	.stats { padding: 12px 18px; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; }
+	.avgrow { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
 	.avg { display: flex; align-items: center; gap: 12px; }
 	.avg strong { font-size: 2.1rem; font-weight: 700; letter-spacing: -0.03em; line-height: 1; }
 	.avgtext { display: flex; flex-direction: column; min-width: 0; }
 	.cap { color: var(--text-2); font-size: 0.85rem; }
 	.second { color: var(--text-3); font-size: 0.78rem; }
-	.mini { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; border-top: 1px solid var(--border); padding-top: 10px; }
+	/* a small sparkline beside the headline number, not a whole card of its own anymore */
+	.trendmini { flex: 1; min-width: 0; max-width: 280px; display: flex; flex-direction: column; }
+	.trendmini .row { margin-bottom: 0; }
+	.trendmini .chart { flex: none; height: 42px; min-height: 0; margin-top: 2px; }
+	.mini { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; border-top: 1px solid var(--border); padding-top: 6px; }
 	.mini b, .gpas b { font-size: 1.15rem; font-weight: 650; display: block; }
 	.mini span, .gpas span { color: var(--text-3); font-size: 0.76rem; }
 	.summary-ai :global(.ai) { margin-top: 0; }
@@ -424,22 +432,20 @@
 	.unread { font-size: 0.78rem; padding: 3px 10px; border-radius: 999px; background: var(--accent); color: var(--accent-text); animation: pop 0.4s ease both; }
 	.empty { margin: 12px 0 18px; }
 
-	.feed { position: relative; margin-top: 8px; max-height: 196px; overflow: hidden; padding-bottom: 46px; }
-	.veil { position: absolute; inset: auto 0 0 0; height: 86px; background: linear-gradient(to bottom, transparent, var(--surface) 62%); pointer-events: none; }
-	.all { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); padding: 7px 14px; font-size: 0.85rem; background: var(--surface-2); }
+	/* only a couple of items show here now, so the list is short enough to need no scroll or fade */
+	.preview { list-style: none; margin: 8px 0 0; padding: 0; }
+	.all { margin-top: 10px; width: 100%; justify-content: center; padding: 7px 14px; font-size: 0.85rem; background: var(--surface-2); }
 	.all:hover { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
-	/* motion.css's .btn:active scale() would stomp this translateX, so redo both here */
-	.all:active:not(:disabled) { transform: translateX(-50%) scale(0.97); }
 
 	/* default stretch (no align-items: start) is what matches grades and side card heights */
 	.cols { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 14px; flex: 1; min-height: 0; }
-	.grades { display: flex; flex-direction: column; min-height: 0; }
-	.table { min-width: 600px; margin-top: 8px; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-x: auto; }
+	.grades { display: flex; flex-direction: column; min-height: 0; padding-top: 16px; padding-bottom: 12px; }
+	.table { min-width: 600px; margin-top: 4px; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-x: auto; }
 	.table .thead { flex: none; }
 	.table .cascade { flex: 1; min-height: 0; overflow-y: auto; }
 	.thead, .trow { display: grid; grid-template-columns: 34px minmax(0, 1fr) 76px 76px 76px 92px 22px; gap: 8px; align-items: center; }
 	.thead { font-size: 0.75rem; color: var(--text-3); padding: 0 8px 8px; }
-	.trow { padding: 10px 8px; border-top: 1px solid var(--border); border-radius: 10px; transition: background-color 0.2s ease, transform 0.2s ease; }
+	.trow { padding: 6px 8px; border-top: 1px solid var(--border); border-radius: 10px; transition: background-color 0.2s ease, transform 0.2s ease; }
 	.trow:hover { background: var(--surface-2); transform: translateX(3px); }
 	.per { grid-column: 1; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: var(--surface-2); color: var(--text-2); font-size: 0.8rem; font-weight: 650; font-variant-numeric: tabular-nums; }
 	.name { grid-column: 2; min-width: 0; }
@@ -465,20 +471,16 @@
 	.gpas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
 	.side > .compact { flex: none; }
 	.side > .compact { padding: 10px 14px; }
-	.compact h2, .trend h2 { font-size: 0.9rem; line-height: 1.2; }
+	.compact h2 { font-size: 0.9rem; line-height: 1.2; }
 	.compact .gpas { gap: 6px; margin-top: 6px; }
 	.compact .gpas b { font-size: 0.98rem; line-height: 1.2; }
 	.compact .gpas span { font-size: 0.72rem; line-height: 1.2; }
 	.compact .small { margin: 6px 0 0; line-height: 1.35; }
-	.trend { display: flex; flex-direction: column; padding: 14px 18px; }
-	.chart { position: relative; flex: 1; min-height: 96px; margin-top: 6px; }
-	/* the overall trend sits in the top row as a small sparkline */
-	.top .trend .chart { flex: none; height: 84px; min-height: 0; }
+	.chart { position: relative; }
 	.chart :global(svg) { position: absolute; inset: 0; }
-	@media (max-width: 1100px) { .chart { flex: none; height: 180px; } }
 
 	@media (max-width: 1100px) {
-		.top, .cols { grid-template-columns: 1fr; }
+		.cols { grid-template-columns: 1fr; }
 		.home { height: auto; min-height: 0; overflow: visible; }
 		.table { overflow-x: visible; }
 		.table .cascade { overflow-y: visible; }
@@ -489,6 +491,8 @@
 	}
 	@media (max-width: 700px) {
 		.att-card { display: none; }
+		.avgrow { flex-direction: column; gap: 10px; }
+		.trendmini { max-width: none; width: 100%; }
 		/* phones: each class becomes a small card, name on top and its grades underneath with a label over each */
 		.table { min-width: 0; }
 		.thead { display: none; }
