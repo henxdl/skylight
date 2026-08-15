@@ -33,7 +33,7 @@
 	] as const;
 
 	// admin flag comes from /app/api/auth/me, the page is still gated on the server
-	const adminTab = { href: '/app/admin', label: 'Admin', icon: 'spark' } as const;
+	const adminTab = { href: '/app/admin', label: 'Admin', icon: 'shield' } as const;
 	const nav = $derived(app.features.admin ? [...main, adminTab] : main);
 
 	const AUTH = ['/app/login', '/app/signup', '/app/guest', '/app/reset'];
