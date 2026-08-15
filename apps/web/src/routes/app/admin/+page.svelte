@@ -309,7 +309,19 @@
 				</p>
 			</div>
 		{:else if loading}
-			<p class="muted">Loading…</p>
+			<div class="kpis" role="status" aria-label="Loading usage">
+				<div class="card hero">
+					<i class="skeleton line small"></i>
+					<i class="skeleton big-num"></i>
+					<i class="skeleton line small"></i>
+				</div>
+				{#each [0, 1, 2, 3] as i (i)}
+					<div class="card tile">
+						<i class="skeleton line small"></i>
+						<i class="skeleton line med"></i>
+					</div>
+				{/each}
+			</div>
 		{/if}
 	</div>
 {/if}
@@ -329,6 +341,10 @@
 
 	.kpis { display: grid; grid-template-columns: 1.6fr repeat(4, 1fr); gap: 14px; }
 	.kpis .card { display: flex; flex-direction: column; gap: 4px; }
+	.kpis i.line { display: block; height: 12px; }
+	.kpis i.line.small { width: 110px; }
+	.kpis i.line.med { width: 140px; height: 14px; }
+	.kpis i.big-num { display: block; height: 34px; width: 140px; border-radius: 10px; margin: 2px 0; }
 	.label { font-size: var(--fs-sm); color: var(--text-2); }
 	.value { font-weight: 600; font-variant-numeric: proportional-nums lining-nums; font-size: var(--fs-2xl); line-height: 1.1; letter-spacing: var(--ls-2xl); }
 	.hero .value { font-size: 3rem; letter-spacing: var(--ls-3xl); }
