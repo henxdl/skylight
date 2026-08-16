@@ -45,7 +45,12 @@ async function run(env) {
 
 export default {
 	async scheduled(_event, env, ctx) {
-		ctx.waitUntil(run(env).then((s) => console.log('cron', JSON.stringify(s))));
+		// log failures, otherwise a bad run just vanishes
+		ctx.waitUntil(
+			run(env)
+				.then((s) => console.log('cron', JSON.stringify(s)))
+				.catch((e) => console.error('cron failed', `${e?.name}: ${e?.message}`.slice(0, 300)))
+		);
 	},
 
 	async fetch(request, env) {
