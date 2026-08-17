@@ -18,7 +18,10 @@ export const THEMES = [
 		bar: '#0b1426',
 		swatch: ['#0b1426', '#a8cdff']
 	},
-	{ id: 'forest', label: 'Forest', scheme: 'dark', bar: '#0c1812', swatch: ['#0c1812', '#bfe6b6'] }
+	{ id: 'forest', label: 'Forest', scheme: 'dark', bar: '#0c1812', swatch: ['#0c1812', '#bfe6b6'] },
+	{ id: 'sunset', label: 'Sunset', scheme: 'dark', bar: '#1a1210', swatch: ['#1a1210', '#ff9d6c'] },
+	{ id: 'rose', label: 'Rose', scheme: 'light', bar: '#fbeef0', swatch: ['#fbeef0', '#b4455f'] },
+	{ id: 'slate', label: 'Slate', scheme: 'dark', bar: '#13161a', swatch: ['#13161a', '#c7d3de'] }
 ] as const;
 
 export type Theme = (typeof THEMES)[number]['id'];
