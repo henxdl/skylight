@@ -76,8 +76,20 @@ export function courseGrade(course: SnapshotCourse, period: string, wi?: CourseW
 // plano is on central time, so "today" has to be the district's date, not wherever the browser is
 const DISTRICT_TZ = 'America/Chicago';
 export const isoToday = () => new Date().toLocaleDateString('en-CA', { timeZone: DISTRICT_TZ });
+export const districtDate = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: DISTRICT_TZ });
 export const daysBetween = (a: string, b: string) =>
 	Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
+
+// day headers for the activity feed: Today, Yesterday, then weekday and date
+export function dayLabel(dateIso: string): string {
+	const diff = daysBetween(dateIso, isoToday());
+	if (diff === 0) return 'Today';
+	if (diff === 1) return 'Yesterday';
+	const d = new Date(`${dateIso}T00:00:00`);
+	const opts: Intl.DateTimeFormatOptions = { weekday: 'long', month: 'long', day: 'numeric' };
+	if (d.getFullYear() !== new Date().getFullYear()) opts.year = 'numeric';
+	return d.toLocaleDateString(undefined, opts);
+}
 
 export function fmtDate(iso: string | null): string {
 	if (!iso) return '–';

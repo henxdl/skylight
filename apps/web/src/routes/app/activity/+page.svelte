@@ -4,11 +4,23 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import { gradeColor } from '$lib/color';
 	import { app } from '$lib/state.svelte';
-	import { fmtPct, fmtPts, periodLabel } from '$lib/derive';
+	import { dayLabel, districtDate, fmtPct, fmtPts, periodLabel } from '$lib/derive';
 
 	// captured once at mount so "new" tags stay up for this visit even after markSeen runs
 	const seenBefore = app.seenAt;
 	onMount(() => app.markSeen());
+
+	// activity is already newest-first; this just slots in a day header whenever the date changes
+	const groups = $derived.by(() => {
+		const out: { key: string; label: string; sets: typeof app.activity }[] = [];
+		for (const set of app.activity) {
+			const key = districtDate(set.at);
+			const last = out.at(-1);
+			if (last?.key === key) last.sets.push(set);
+			else out.push({ key, label: dayLabel(key), sets: [set] });
+		}
+		return out;
+	});
 
 	const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 	const isNew = (at: string) => at > seenBefore;
@@ -40,7 +52,9 @@
 	</div>
 {:else}
 	<div class="feed stagger">
-		{#each app.activity as set (set.at)}
+		{#each groups as g (g.key)}
+			<p class="daygroup">{g.label}</p>
+			{#each g.sets as set (set.at)}
 			<section class="card" class:new={isNew(set.at)}>
 				<header>
 					<h2>{when(set.at)}{#if isNew(set.at)}<em class="tag">new</em>{/if}</h2>
@@ -99,6 +113,7 @@
 					{/each}
 				</ul>
 			</section>
+			{/each}
 		{/each}
 	</div>
 {/if}
@@ -109,6 +124,19 @@
 	.empty { max-width: 560px; display: flex; flex-direction: column; gap: 8px; }
 	.empty p { margin: 0; }
 	.feed { display: flex; flex-direction: column; gap: 14px; max-width: 760px; }
+	.daygroup {
+		position: sticky;
+		top: 0;
+		z-index: 1;
+		margin: 0;
+		padding: 4px 0;
+		background: var(--bg);
+		color: var(--text-3);
+		font-size: 0.75rem;
+		font-weight: 600;
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+	}
 	section.new { border-color: var(--text-3); }
 	header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
 	h2 { font-size: 0.95rem; }
