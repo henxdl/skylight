@@ -32,7 +32,7 @@
 			form.done = true;
 			if (!app.snapshot) void app.beginSync();
 			await shell.playSuccess(submitBtn);
-			await goto('/app');
+			await goto(app.landingTab);
 		});
 	};
 </script>

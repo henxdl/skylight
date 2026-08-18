@@ -47,7 +47,7 @@
 			void app.beginSync();
 			form.done = true;
 			await shell.playSuccess(submitBtn);
-			await goto('/app');
+			await goto(app.landingTab);
 		});
 	};
 </script>

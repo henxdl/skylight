@@ -7,6 +7,7 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import ThemePicker from '$lib/components/ThemePicker.svelte';
 	import Toggle from '$lib/components/Toggle.svelte';
+	import { LANDING_TABS, type LandingTab } from '$lib/landing';
 	import { ms } from '$lib/motion';
 	import { desktopSupported } from '$lib/notify';
 	import { currentSubscription, disablePush, enablePush, pushSupported } from '$lib/push';
@@ -71,6 +72,7 @@
 		tier: 'account',
 		delete: 'account',
 		appearance: 'appearance',
+		landing: 'appearance',
 		notifications: 'alerts',
 		data: 'data',
 		help: 'help',
@@ -332,6 +334,24 @@
 		<section class="card" id="appearance">
 			<h2>Appearance</h2>
 			<ThemePicker onpick={() => showToast('Saved.')} />
+		</section>
+		<section class="card" id="landing">
+			<h2>Default tab</h2>
+			<p class="muted fine">Which tab opens right after you sign in.</p>
+			<label class="fb-field landing-field">
+				<span class="fb-l">Open to</span>
+				<select
+					value={app.landingTab}
+					onchange={(e) => {
+						app.setLandingTab(e.currentTarget.value as LandingTab);
+						showToast('Saved.');
+					}}
+				>
+					{#each LANDING_TABS as t (t.href)}
+						<option value={t.href}>{t.label}</option>
+					{/each}
+				</select>
+			</label>
 		</section>
 	{/snippet}
 
@@ -1092,6 +1112,9 @@
 		font-style: normal;
 		color: var(--text-3);
 		margin-left: 6px;
+	}
+	.landing-field select {
+		max-width: 260px;
 	}
 	.fb-field textarea {
 		width: 100%;

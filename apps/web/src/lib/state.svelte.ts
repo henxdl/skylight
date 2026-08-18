@@ -1,6 +1,7 @@
 import { diffSnapshots, type ChangeSet, type Snapshot, type SnapshotAssignment, type SyncProgress, type WhatIf } from '@skylight/core';
 import { latestPeriod, selectablePeriods, type CourseWhatIf } from './derive';
 import { trackFeature } from './analytics';
+import { isLandingTab, readLandingTab, writeLandingTab, type LandingTab } from './landing';
 import { showDesktop } from './notify';
 import { describeProgress, progressFraction, runSync, type Credentials } from './sync';
 import { applyTheme, paintTheme } from './theme';
@@ -126,6 +127,7 @@ class AppState {
 	desktopAlerts = $state(false);
 	autoCheck = $state(false);
 	whatsNew = $state(true);
+	landingTab = $state<LandingTab>('/app');
 	hasCredentials = $state(false);
 	syncing = $state(false);
 	syncError = $state('');
@@ -191,6 +193,7 @@ class AppState {
 			this.account = null;
 		}
 		this.#applyWhatsNew();
+		this.#applyLandingTab();
 
 		if (this.serverMode) {
 			this.#applyAutoCheck(this.#serverSettings?.autoCheck === true);
@@ -239,6 +242,11 @@ class AppState {
 
 	#applyWhatsNew() {
 		this.whatsNew = this.serverMode ? this.#serverSettings?.whatsNew !== false : getRaw('local', K.whatsNew) !== '0';
+	}
+
+	#applyLandingTab() {
+		const fromServer = this.#serverSettings?.landingTab;
+		this.landingTab = this.serverMode && isLandingTab(fromServer) ? fromServer : readLandingTab();
 	}
 
 	async pull(announce = true): Promise<void> {
@@ -381,6 +389,16 @@ class AppState {
 			apiCall('POST', '/app/api/account/settings', { whatsNew: on }).catch(() => {});
 		} else {
 			write('local', K.whatsNew, on ? '1' : '0');
+		}
+	}
+
+	// kept on this device like theme is, and also on the account so it follows to other browsers
+	setLandingTab(tab: LandingTab) {
+		this.landingTab = tab;
+		writeLandingTab(tab);
+		if (this.serverMode) {
+			this.#serverSettings = { ...(this.#serverSettings ?? {}), landingTab: tab };
+			apiCall('POST', '/app/api/account/settings', { landingTab: tab }).catch(() => {});
 		}
 	}
 
@@ -550,6 +568,7 @@ class AppState {
 		drop('session', K.snap);
 		await this.refreshMe().catch(() => {});
 		this.#applyWhatsNew();
+		this.#applyLandingTab();
 		await this.#refreshTutorialOpen();
 		if (this.serverMode) {
 			this.#applyAutoCheck(this.#serverSettings?.autoCheck === true);
