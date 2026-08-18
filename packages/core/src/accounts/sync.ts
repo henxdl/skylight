@@ -85,6 +85,10 @@ export async function runBackgroundSync(
 			// event names only, never raw messages, those can carry response text
 			const kind = err instanceof SkywardError ? err.kind : 'error';
 			await accounts.audit(user.id, `bg-sync-failed:${kind}`).catch(() => {});
+			// message is a fixed template with the url redacted, safe to log
+			if (err instanceof SkywardError) {
+				console.error('bg-sync-failed', kind, `${err.name}: ${err.message}`.slice(0, 300));
+			}
 		}
 	}
 	return summary;
