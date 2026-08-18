@@ -22,6 +22,7 @@
 	const courseId = $derived(page.state?.courseId ?? null);
 
 	let panel = $state<HTMLDivElement | null>(null);
+	let body = $state<HTMLDivElement | null>(null);
 	let openedAt = $state<string | null>(null);
 	// a fast double-click can land on the backdrop right after opening and flash-close the sheet
 	let t0 = 0;
@@ -31,6 +32,10 @@
 	let dragY = $state(0);
 	let dragging = $state(false);
 	let dragStart = 0;
+	// pulling down from the body itself only counts as a close when it starts at the very top of the
+	// scrolled content; otherwise it's a normal scroll and the gesture is left alone
+	let bodyStartY = 0;
+	let bodyArmed = false;
 
 	// slides up from the bottom on open, and svelte runs it backwards on close so the sheet slides back down out of the screen
 	function slide(_node: Element, { duration = 300 }: { duration?: number } = {}) {
@@ -66,6 +71,40 @@
 		} else {
 			dragY = 0;
 		}
+	}
+
+	function onBodyDragStart(e: PointerEvent) {
+		if (e.pointerType !== 'touch') return;
+		bodyStartY = e.clientY;
+		bodyArmed = false;
+	}
+
+	function onBodyDragMove(e: PointerEvent) {
+		if (dragging) {
+			dragY = Math.max(0, e.clientY - dragStart);
+			e.preventDefault();
+			return;
+		}
+		if (bodyArmed || e.pointerType !== 'touch') return;
+		if ((body?.scrollTop ?? 0) > 0) {
+			bodyArmed = true; // already scrolled down: this is a normal scroll, stay out of its way
+			return;
+		}
+		const delta = e.clientY - bodyStartY;
+		if (delta > 10) {
+			dragging = true;
+			dragStart = bodyStartY;
+			dragY = Math.max(0, e.clientY - dragStart);
+			(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+			e.preventDefault();
+		} else if (delta < -4) {
+			bodyArmed = true; // moving up at the top: trying to scroll into content, not close
+		}
+	}
+
+	function onBodyDragEnd() {
+		bodyArmed = false;
+		onDragEnd();
 	}
 
 	function onKeydown(e: KeyboardEvent) {
@@ -112,7 +151,15 @@
 				<i class="grabber" aria-hidden="true"></i>
 				<button class="close" type="button" onclick={close} aria-label="Close"><Icon name="x" size={18} /></button>
 			</div>
-			<div class="body">
+			<div
+				class="body"
+				role="presentation"
+				bind:this={body}
+				onpointerdown={onBodyDragStart}
+				onpointermove={onBodyDragMove}
+				onpointerup={onBodyDragEnd}
+				onpointercancel={onBodyDragEnd}
+			>
 				{#key courseId}
 					<ClassDetail {courseId} embedded />
 				{/key}
@@ -141,7 +188,7 @@
 	}
 	.close:hover { color: var(--text); transform: scale(1.06); }
 
-	.body { min-height: 0; overflow-y: auto; padding: 4px 28px 28px; }
+	.body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 28px 28px; }
 
 	@media (max-width: 760px) {
 		.wrap { padding: 0; align-items: flex-end; }
