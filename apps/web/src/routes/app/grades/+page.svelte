@@ -111,9 +111,26 @@
 	function release() {
 		clearTimeout(releaseTimer);
 		if (!pendingCols) return;
+		// dropping tracks also shrinks the grid's overall width, which lets the name column's 1fr
+		// claim the newly-freed space - the surviving cells don't move in the array, but they do
+		// jump on screen the instant that happens, so flip them from where they actually were
+		const before = reducedMotion() ? null : new Map(cells().map((el) => [el.dataset.cell!, el.getBoundingClientRect()]));
 		shown = pendingCols;
 		tracks = pendingCols.length;
 		pendingCols = null;
+		if (!before) return;
+		void tick().then(() => {
+			for (const el of cells()) {
+				const prev = before.get(el.dataset.cell!);
+				if (!prev) continue;
+				const dx = prev.left - el.getBoundingClientRect().left;
+				if (Math.abs(dx) < 0.5) continue;
+				el.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], {
+					duration: 340,
+					easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)'
+				});
+			}
+		});
 	}
 	function outroEnded() {
 		if (pendingCols && --pendingOuts <= 0) release();
