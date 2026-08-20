@@ -17,13 +17,16 @@ async function call(env, body) {
 // free plan allows 50 subrequests per run, oldest-synced first so the rest catch up
 const MAX_PER_RUN = 45;
 
-// a slow run can still be going when the next tick or a manual trigger lands, skip instead of double-syncing
-let running = false;
+// stamp not a boolean so a killed run (finally never runs) can't leave the lock stuck
+let runningSince = 0;
+const STALE_LOCK_MS = 300_000;
 
 async function run(env) {
 	if (!env.CRON_SECRET || !env.TARGET_URL) return { skipped: 'not configured' };
-	if (running) return { skipped: 'already running' };
-	running = true;
+	if (runningSince && Date.now() - runningSince < STALE_LOCK_MS) {
+		return { skipped: 'already running' };
+	}
+	runningSince = Date.now();
 	try {
 		const { users: all } = await call(env, { list: true });
 		const users = all.slice(0, MAX_PER_RUN);
@@ -39,7 +42,7 @@ async function run(env) {
 		}
 		return summary;
 	} finally {
-		running = false;
+		runningSince = 0;
 	}
 }
 
