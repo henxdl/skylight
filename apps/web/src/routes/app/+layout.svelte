@@ -42,6 +42,8 @@
 		href === '/app' ? appPath(page.url) === '/app' : appPath(page.url).startsWith(href);
 	const onSettings = $derived(appPath(page.url).startsWith('/app/settings'));
 	const onAdmin = $derived(appPath(page.url).startsWith('/app/admin'));
+	// usage/feedback share one key so switching them doesn't replay this transition
+	const pageKey = $derived(onAdmin ? '/app/admin' : appPath(page.url));
 
 	const activeIdx = $derived(nav.findIndex((n) => active(n.href)));
 
@@ -76,6 +78,114 @@
 	$effect(() => {
 		if (app.ready && !app.snapshot && !app.serverMode && !app.signingIn && !onAuth)
 			goto('/app/login', { replaceState: true });
+	});
+
+	// html has overscroll-behavior:none, so pull-to-refresh is tracked by hand (needs a non-passive touchmove)
+	let pullY = $state(0);
+	let pullActive = $state(false);
+	let pullRefreshing = $state(false);
+	const PULL_TRIGGER = 64;
+	const PULL_MAX = 100;
+
+	let swipeX = $state(0);
+	let swiping = $state(false);
+	const SWIPE_DEADZONE = 10;
+	const SWIPE_TRIGGER = 70;
+
+	let gestureStartX = 0;
+	let gestureStartY = 0;
+	let gestureAxis: 'h' | 'v' | 'none' | null = null;
+	let gestureInHScroll = false;
+
+	// sideways scrollers (grades table in both view) keep their own touches
+	function startedInHScroll(el: Element | null): boolean {
+		while (el && el !== document.body) {
+			const style = getComputedStyle(el);
+			if (
+				(style.overflowX === 'auto' || style.overflowX === 'scroll') &&
+				el.scrollWidth > el.clientWidth + 1
+			)
+				return true;
+			el = el.parentElement;
+		}
+		return false;
+	}
+
+	function onGestureStart(e: TouchEvent) {
+		const t = e.touches[0];
+		if (!t || pullRefreshing || page.state?.courseId) return;
+		gestureAxis = null;
+		gestureStartX = t.clientX;
+		gestureStartY = t.clientY;
+		gestureInHScroll = startedInHScroll(e.target as Element | null);
+	}
+	function onGestureMove(e: TouchEvent) {
+		const t = e.touches[0];
+		if (!t || gestureAxis === 'none') return;
+		const dx = t.clientX - gestureStartX;
+		const dy = t.clientY - gestureStartY;
+
+		if (gestureAxis === null) {
+			if (Math.abs(dx) < SWIPE_DEADZONE && Math.abs(dy) < SWIPE_DEADZONE) return;
+			gestureAxis =
+				Math.abs(dx) > Math.abs(dy)
+					? !gestureInHScroll && window.innerWidth <= 760
+						? 'h'
+						: 'none'
+					: (document.scrollingElement?.scrollTop ?? 0) === 0
+						? 'v'
+						: 'none';
+		}
+
+		if (gestureAxis === 'h') {
+			const atFirst = dx > 0 && activeIdx <= 0;
+			const atLast = dx < 0 && activeIdx >= nav.length - 1;
+			swiping = true;
+			const resisted = (atFirst || atLast ? dx * 0.2 : dx * 0.55);
+			swipeX = Math.max(-140, Math.min(140, resisted));
+			e.preventDefault();
+		} else if (gestureAxis === 'v') {
+			if (dy <= 0) {
+				pullActive = false;
+				pullY = 0;
+				return;
+			}
+			pullActive = true;
+			pullY = Math.min(PULL_MAX, dy * 0.5);
+			e.preventDefault();
+		}
+	}
+	async function onGestureEnd() {
+		if (gestureAxis === 'h') {
+			swiping = false;
+			const target =
+				swipeX <= -SWIPE_TRIGGER ? nav[activeIdx + 1] : swipeX >= SWIPE_TRIGGER ? nav[activeIdx - 1] : null;
+			if (target) void goto(target.href);
+			swipeX = 0;
+		} else if (gestureAxis === 'v') {
+			pullActive = false;
+			if (pullY >= PULL_TRIGGER) {
+				pullRefreshing = true;
+				pullY = 44;
+				await syncNow();
+				pullRefreshing = false;
+			}
+			pullY = 0;
+		}
+		gestureAxis = null;
+	}
+	onMount(() => {
+		const opts = { passive: false };
+		window.addEventListener('touchstart', onGestureStart, opts);
+		window.addEventListener('touchmove', onGestureMove, opts);
+		window.addEventListener('touchend', onGestureEnd);
+		window.addEventListener('touchcancel', onGestureEnd);
+		return () => {
+			window.removeEventListener('touchstart', onGestureStart);
+			window.removeEventListener('touchmove', onGestureMove);
+			window.removeEventListener('touchend', onGestureEnd);
+			window.removeEventListener('touchcancel', onGestureEnd);
+		};
 	});
 </script>
 
@@ -150,7 +260,28 @@
 			</div>
 		</nav>
 
-		<main>
+		{#if pullY > 0}
+			<div
+				class="pull-indicator"
+				style:opacity={Math.min(1, pullY / PULL_TRIGGER)}
+				style:transform="translate(-50%, {pullY - 32}px)"
+			>
+				{#if pullRefreshing}
+					<span class="spinner"></span>
+				{:else}
+					<span
+						class="arrow"
+						style:transform="rotate({90 + Math.min(1, pullY / PULL_TRIGGER) * 180}deg)"
+						><Icon name="arrow" size={16} /></span
+					>
+				{/if}
+			</div>
+		{/if}
+
+		<main
+			style:transform={pullY ? `translateY(${pullY}px)` : undefined}
+			style:transition={pullActive ? 'none' : 'transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1)'}
+		>
 			{#if banner}
 				<div
 					class="banner popup-surface"
@@ -169,8 +300,13 @@
 				</div>
 			{/if}
 
-			{#key appPath(page.url)}
-				<div class="page" in:fly={{ y: 16, duration: ms(340), easing: cubicOut }}>
+			{#key pageKey}
+				<div
+					class="page"
+					in:fly={{ y: 16, duration: ms(340), easing: cubicOut }}
+					style:transform={swipeX ? `translateX(${swipeX}px)` : undefined}
+					style:transition={swiping ? 'none' : 'transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1)'}
+				>
 					{#if app.snapshot || onSettings || onAdmin}
 						{@render children()}
 					{:else if app.signingIn || app.syncing}
@@ -314,6 +450,27 @@
 		min-width: 0;
 		padding: 6px 4px 40px;
 		max-width: 1400px;
+	}
+	.pull-indicator {
+		position: fixed;
+		left: 50%;
+		top: 14px;
+		z-index: 5;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 34px;
+		height: 34px;
+		border-radius: 50%;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		box-shadow: var(--shadow);
+		color: var(--text-2);
+		pointer-events: none;
+	}
+	.arrow {
+		display: inline-flex;
+		transition: transform 0.1s linear;
 	}
 	.first {
 		max-width: 520px;
