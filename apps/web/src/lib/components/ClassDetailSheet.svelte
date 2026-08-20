@@ -73,6 +73,9 @@
 		}
 	}
 
+	// deliberately never calls setPointerCapture/preventDefault here: grabbing the pointer mid-gesture
+	// fights Chromium's native-scroll handling and gets the touch cancelled outright, so this only
+	// ever watches the gesture and decides once it ends, instead of trying to take it over live
 	function onBodyDragStart(e: PointerEvent) {
 		if (e.pointerType !== 'touch') return;
 		bodyStartY = e.clientY;
@@ -80,31 +83,22 @@
 	}
 
 	function onBodyDragMove(e: PointerEvent) {
-		if (dragging) {
-			dragY = Math.max(0, e.clientY - dragStart);
-			e.preventDefault();
-			return;
-		}
-		if (bodyArmed || e.pointerType !== 'touch') return;
+		if (e.pointerType !== 'touch' || bodyArmed) return;
 		if ((body?.scrollTop ?? 0) > 0) {
 			bodyArmed = true; // already scrolled down: this is a normal scroll, stay out of its way
 			return;
 		}
-		const delta = e.clientY - bodyStartY;
-		if (delta > 10) {
-			dragging = true;
-			dragStart = bodyStartY;
-			dragY = Math.max(0, e.clientY - dragStart);
-			(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-			e.preventDefault();
-		} else if (delta < -4) {
-			bodyArmed = true; // moving up at the top: trying to scroll into content, not close
-		}
+		if (e.clientY - bodyStartY < -4) bodyArmed = true; // moving up at the top: scrolling into content, not closing
 	}
 
-	function onBodyDragEnd() {
+	function onBodyDragEnd(e: PointerEvent) {
+		if (e.pointerType !== 'touch') return;
+		const pulled = !bodyArmed && (body?.scrollTop ?? 0) === 0 && e.clientY - bodyStartY > 120;
 		bodyArmed = false;
-		onDragEnd();
+		if (pulled) {
+			dragY = typeof window !== 'undefined' ? window.innerHeight : 1000;
+			setTimeout(close, 200);
+		}
 	}
 
 	function onKeydown(e: KeyboardEvent) {
