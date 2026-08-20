@@ -142,8 +142,8 @@
 		items.push(...news);
 		return items.sort((x, y) => Date.parse(y.at) - Date.parse(x.at));
 	});
-	// the dashboard card only previews a couple, the rest is one click away on the activity page
-	const recentPreview = $derived(recent.slice(0, 2));
+	// the dashboard card only previews the latest one, the rest is one click away on the activity page
+	const recentPreview = $derived(recent.slice(0, 1));
 
 	const att = $derived(snap.attendance);
 	const lastAbsence = $derived(att?.days[0] ?? null);
@@ -207,7 +207,7 @@
 
 <div class="home">
 	<header class="rise">
-		<Avatar photo={profile?.photo ?? null} name={fname} size={72} />
+		<Avatar photo={profile?.photo ?? null} name={fname} size={56} />
 		<div class="who">
 			<h1>{hello}</h1>
 			<p class="muted sub">
@@ -372,7 +372,7 @@
 
 <style>
 	/* 78px = shell + page padding from +layout.svelte .shell/main */
-	.home { display: flex; flex-direction: column; gap: 14px; height: calc(100dvh - 78px); min-height: 0; overflow: hidden; }
+	.home { display: flex; flex-direction: column; gap: 10px; height: calc(100dvh - 78px); min-height: 0; overflow: hidden; }
 	header { display: flex; align-items: center; gap: 14px; }
 	.who { flex: 1; min-width: 0; }
 	h1 { font-size: 1.4rem; }
@@ -401,26 +401,27 @@
 	.chip.down { color: var(--bad); background: color-mix(in srgb, var(--bad) 15%, transparent); }
 
 	.top { display: grid; gap: 14px; }
-	.stats { padding: 12px 18px; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; }
-	.avgrow { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
-	.avg { display: flex; align-items: center; gap: 12px; }
-	.avg strong { font-size: 2.1rem; font-weight: 700; letter-spacing: -0.03em; line-height: 1; }
+	.stats { padding: 10px 18px; display: flex; flex-direction: column; justify-content: space-between; gap: 4px; }
+	.avgrow { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; }
+	.avg { display: flex; align-items: center; gap: 10px; }
+	.avg strong { font-size: 1.7rem; font-weight: 700; letter-spacing: -0.03em; line-height: 1; }
 	.avgtext { display: flex; flex-direction: column; min-width: 0; }
 	.cap { color: var(--text-2); font-size: 0.85rem; }
 	.second { color: var(--text-3); font-size: 0.78rem; }
 	/* a small sparkline beside the headline number, not a whole card of its own anymore */
 	.trendmini { flex: 1; min-width: 0; max-width: 280px; display: flex; flex-direction: column; }
 	.trendmini .row { margin-bottom: 0; }
-	.trendmini .chart { flex: none; height: 42px; min-height: 0; margin-top: 2px; }
-	.mini { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; border-top: 1px solid var(--border); padding-top: 6px; }
-	.mini b, .gpas b { font-size: 1.15rem; font-weight: 650; display: block; }
-	.mini span, .gpas span { color: var(--text-3); font-size: 0.76rem; }
-	.summary-ai :global(.ai) { margin-top: 0; }
+	.trendmini .chart { flex: none; height: 26px; min-height: 0; margin-top: 2px; }
+	.mini { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; border-top: 1px solid var(--border); padding-top: 4px; }
+	.mini b, .gpas b { font-size: 1.05rem; font-weight: 650; display: block; }
+	.mini span, .gpas span { color: var(--text-3); font-size: 0.74rem; }
+	.summary-ai :global(.ai) { margin-top: 0; padding-top: 6px; }
+	.summary-ai :global(.out span) { -webkit-line-clamp: 1; line-clamp: 1; }
 
 	.row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-	.news { padding: 14px 18px 0; display: flex; flex-direction: column; }
+	.news { padding: 12px 18px 0; display: flex; flex-direction: column; }
 	.news ul { list-style: none; margin: 0; padding: 0; }
-	.news li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid var(--border); }
+	.news li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 5px 0; border-top: 1px solid var(--border); }
 	.news li:first-child { border-top: 0; }
 	.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); }
 	.dot.up { background: var(--good); box-shadow: 0 0 0 4px color-mix(in srgb, var(--good) 18%, transparent); }
@@ -432,20 +433,20 @@
 	.unread { font-size: 0.78rem; padding: 3px 10px; border-radius: 999px; background: var(--accent); color: var(--accent-text); animation: pop 0.4s ease both; }
 	.empty { margin: 12px 0 18px; }
 
-	/* only a couple of items show here now, so the list is short enough to need no scroll or fade */
-	.preview { list-style: none; margin: 8px 0 0; padding: 0; }
-	.all { margin-top: 10px; width: 100%; justify-content: center; padding: 7px 14px; font-size: 0.85rem; background: var(--surface-2); }
+	/* just one item shows here now, so the list is short enough to need no scroll or fade */
+	.preview { list-style: none; margin: 6px 0 0; padding: 0; }
+	.all { margin-top: 8px; width: 100%; justify-content: center; padding: 6px 12px; font-size: 0.83rem; background: var(--surface-2); }
 	.all:hover { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
 
 	/* default stretch (no align-items: start) is what matches grades and side card heights */
 	.cols { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 14px; flex: 1; min-height: 0; }
-	.grades { display: flex; flex-direction: column; min-height: 0; padding-top: 16px; padding-bottom: 12px; }
+	.grades { display: flex; flex-direction: column; min-height: 0; padding-top: 16px; padding-bottom: 18px; }
 	.table { min-width: 600px; margin-top: 4px; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-x: auto; }
 	.table .thead { flex: none; }
 	.table .cascade { flex: 1; min-height: 0; overflow-y: auto; }
 	.thead, .trow { display: grid; grid-template-columns: 34px minmax(0, 1fr) 76px 76px 76px 92px 22px; gap: 8px; align-items: center; }
-	.thead { font-size: 0.75rem; color: var(--text-3); padding: 0 8px 8px; }
-	.trow { padding: 6px 8px; border-top: 1px solid var(--border); border-radius: 10px; transition: background-color 0.2s ease, transform 0.2s ease; }
+	.thead { font-size: 0.75rem; color: var(--text-3); padding: 0 8px 6px; }
+	.trow { padding: 5px 8px; border-top: 1px solid var(--border); border-radius: 10px; transition: background-color 0.2s ease, transform 0.2s ease; }
 	.trow:hover { background: var(--surface-2); transform: translateX(3px); }
 	.per { grid-column: 1; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: var(--surface-2); color: var(--text-2); font-size: 0.8rem; font-weight: 650; font-variant-numeric: tabular-nums; }
 	.name { grid-column: 2; min-width: 0; }
@@ -464,8 +465,11 @@
 	.tag { font-style: normal; font-size: 0.7rem; margin-left: 8px; padding: 2px 7px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border); }
 	.tag.miss { color: var(--bad); }
 
-	.side { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
-	.side > .card { flex: 1; min-height: 0; overflow-y: auto; }
+	/* activity used to stretch to match the grades column's height, which just meant a lot of
+	   dead space around one short item; it's sized to its own content now like the other cards,
+	   and any leftover room in the column spreads out between them instead of inflating one card */
+	.side { display: flex; flex-direction: column; gap: 10px; min-height: 0; justify-content: space-between; }
+	.side > .card { flex: none; min-height: 0; overflow-y: auto; }
 	.note p { margin: 8px 0 12px; }
 	.ok { color: var(--good); display: flex; gap: 8px; align-items: center; font-weight: 500; }
 	.gpas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
