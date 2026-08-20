@@ -22,7 +22,6 @@
 	const courseId = $derived(page.state?.courseId ?? null);
 
 	let panel = $state<HTMLDivElement | null>(null);
-	let body = $state<HTMLDivElement | null>(null);
 	let openedAt = $state<string | null>(null);
 	// a fast double-click can land on the backdrop right after opening and flash-close the sheet
 	let t0 = 0;
@@ -32,10 +31,6 @@
 	let dragY = $state(0);
 	let dragging = $state(false);
 	let dragStart = 0;
-	// pulling down from the body itself only counts as a close when it starts at the very top of the
-	// scrolled content; otherwise it's a normal scroll and the gesture is left alone
-	let bodyStartY = 0;
-	let bodyArmed = false;
 
 	// slides up from the bottom on open, and svelte runs it backwards on close so the sheet slides back down out of the screen
 	function slide(_node: Element, { duration = 300 }: { duration?: number } = {}) {
@@ -70,34 +65,6 @@
 			setTimeout(close, 200);
 		} else {
 			dragY = 0;
-		}
-	}
-
-	// deliberately never calls setPointerCapture/preventDefault here: grabbing the pointer mid-gesture
-	// fights Chromium's native-scroll handling and gets the touch cancelled outright, so this only
-	// ever watches the gesture and decides once it ends, instead of trying to take it over live
-	function onBodyDragStart(e: PointerEvent) {
-		if (e.pointerType !== 'touch') return;
-		bodyStartY = e.clientY;
-		bodyArmed = false;
-	}
-
-	function onBodyDragMove(e: PointerEvent) {
-		if (e.pointerType !== 'touch' || bodyArmed) return;
-		if ((body?.scrollTop ?? 0) > 0) {
-			bodyArmed = true; // already scrolled down: this is a normal scroll, stay out of its way
-			return;
-		}
-		if (e.clientY - bodyStartY < -4) bodyArmed = true; // moving up at the top: scrolling into content, not closing
-	}
-
-	function onBodyDragEnd(e: PointerEvent) {
-		if (e.pointerType !== 'touch') return;
-		const pulled = !bodyArmed && (body?.scrollTop ?? 0) === 0 && e.clientY - bodyStartY > 120;
-		bodyArmed = false;
-		if (pulled) {
-			dragY = typeof window !== 'undefined' ? window.innerHeight : 1000;
-			setTimeout(close, 200);
 		}
 	}
 
@@ -145,15 +112,7 @@
 				<i class="grabber" aria-hidden="true"></i>
 				<button class="close" type="button" onclick={close} aria-label="Close"><Icon name="x" size={18} /></button>
 			</div>
-			<div
-				class="body"
-				role="presentation"
-				bind:this={body}
-				onpointerdown={onBodyDragStart}
-				onpointermove={onBodyDragMove}
-				onpointerup={onBodyDragEnd}
-				onpointercancel={onBodyDragEnd}
-			>
+			<div class="body">
 				{#key courseId}
 					<ClassDetail {courseId} embedded />
 				{/key}
@@ -173,7 +132,8 @@
 	.sheet { pointer-events: auto; width: min(1040px, 100%); max-height: min(88vh, 900px); display: flex; flex-direction: column; box-shadow: 0 30px 80px rgb(0 0 0 / 0.35); overflow: hidden; }
 	.sheet:focus-visible { outline: 2px solid var(--text-3); outline-offset: -2px; }
 
-	.chrome { display: flex; align-items: center; justify-content: center; position: relative; flex: none; min-height: 48px; padding: 8px 8px 0; }
+	/* without touch-action none the browser claims the touch after a few pixels, setPointerCapture or not */
+	.chrome { display: flex; align-items: center; justify-content: center; position: relative; flex: none; min-height: 48px; padding: 8px 8px 0; touch-action: none; }
 	.grabber { width: 36px; height: 4px; border-radius: 999px; background: var(--border); }
 	.close {
 		position: absolute; top: 8px; right: 8px; display: grid; place-items: center; width: 32px; height: 32px;
@@ -182,12 +142,16 @@
 	}
 	.close:hover { color: var(--text); transform: scale(1.06); }
 
-	.body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 28px 28px; }
+	.body { min-height: 0; overflow-y: auto; padding: 4px 28px 28px; }
 
 	@media (max-width: 760px) {
 		.wrap { padding: 0; align-items: flex-end; }
 		.sheet { width: 100%; max-height: 94vh; height: 94vh; border-radius: var(--radius) var(--radius) 0 0; border-bottom: 0; }
-		.chrome { padding: 10px 8px 4px; }
+		/* taller on touch, so "pull down on the class when it's at the top" has a generous target
+		   instead of just the thin grabber bar; the body itself can't take this gesture, see the
+		   commit that reverted it: a scrollable element hands touch ownership to native scroll the
+		   instant it moves, so pointer events never reach js past the first few pixels */
+		.chrome { min-height: 64px; padding: 10px 8px 4px; }
 		.body { padding: 4px 16px 24px; }
 	}
 </style>
