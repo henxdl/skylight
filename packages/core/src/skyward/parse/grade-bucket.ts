@@ -98,9 +98,8 @@ export interface BucketCategory {
 export function parseBucketAssignments(html: string): BucketCategory[] {
 	const doc = parseHtml(html);
 	const rows = queryAll(doc, 'tr[id*="_unlockedRow"]');
-	if (rows.length === 0) {
-		throw new SkywardError('parse', 'Assignments grid has no rows.', { step: 'parse:assignments' });
-	}
+	// aide/pass-fail periods render a header and no rows, not a parse failure
+	if (rows.length === 0) return [];
 
 	const categories: BucketCategory[] = [];
 	for (const row of rows) {

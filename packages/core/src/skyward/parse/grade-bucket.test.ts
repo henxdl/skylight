@@ -78,6 +78,15 @@ describe('parseBucketAssignments', () => {
 		expect(cats[1]).toMatchObject({ percent: null, earned: null, possible: null });
 		expect(cats[1]!.assignments[0]).toMatchObject({ name: 'Quiz | Cells', percent: null, earned: null, possible: null, attempts: null });
 	});
+
+	// aide periods have no rows, this crashed a real guest sync
+	it('returns no categories for a grid with no assignment rows at all, instead of throwing', () => {
+		expect(
+			parseBucketAssignments(
+				'<table><thead><tr><th>Description</th></tr></thead><tbody></tbody></table>'
+			)
+		).toEqual([]);
+	});
 });
 
 describe('flagged assignments', () => {
