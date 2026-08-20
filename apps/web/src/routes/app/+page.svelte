@@ -169,8 +169,8 @@
 		items.push(...news);
 		return items.sort((x, y) => Date.parse(y.at) - Date.parse(x.at));
 	});
-	// the dashboard card only previews the latest one, the rest is one click away on the activity page
-	const recentPreview = $derived(recent.slice(0, 1));
+	// generous slice, the card scrolls internally and fills whatever height it gets
+	const recentPreview = $derived(recent.slice(0, 6));
 
 	const att = $derived(snap.attendance);
 	const lastAbsence = $derived(att?.days[0] ?? null);
@@ -445,20 +445,20 @@
 	.chip.down { color: var(--bad); background: color-mix(in srgb, var(--bad) 15%, transparent); }
 
 	.top { display: grid; gap: 14px; }
-	.stats { padding: 10px 18px; display: flex; flex-direction: column; justify-content: space-between; gap: 4px; }
-	.avgrow { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; }
-	.avg { display: flex; align-items: center; gap: 10px; }
-	.avg strong { font-size: 1.7rem; font-weight: 700; letter-spacing: -0.03em; line-height: 1; }
+	.stats { padding: 13px 20px; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
+	.avgrow { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+	.avg { display: flex; align-items: center; gap: 12px; }
+	.avg strong { font-size: 2.1rem; font-weight: 700; letter-spacing: -0.03em; line-height: 1; }
 	.avgtext { display: flex; flex-direction: column; min-width: 0; }
 	.cap { color: var(--text-2); font-size: 0.85rem; }
 	.second { color: var(--text-3); font-size: 0.78rem; }
-	/* a small sparkline beside the headline number, not a whole card of its own anymore */
-	.trendmini { flex: 1; min-width: 0; max-width: 280px; display: flex; flex-direction: column; }
-	.trendmini .row { margin-bottom: 0; }
-	.trendmini .chart { flex: none; height: 26px; min-height: 0; margin-top: 2px; }
-	.mini { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; border-top: 1px solid var(--border); padding-top: 4px; }
-	.mini b, .gpas b { font-size: 1.05rem; font-weight: 650; display: block; }
-	.mini span, .gpas span { color: var(--text-3); font-size: 0.74rem; }
+	/* a sparkline beside the headline number, big enough to actually read the shape of the trend */
+	.trendmini { flex: 1; min-width: 0; max-width: 380px; display: flex; flex-direction: column; }
+	.trendmini .row { margin-bottom: 4px; }
+	.trendmini .chart { flex: none; height: 52px; min-height: 0; margin-top: 2px; }
+	.mini { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; border-top: 1px solid var(--border); padding-top: 8px; }
+	.mini b, .gpas b { font-size: 1.15rem; font-weight: 650; display: block; }
+	.mini span, .gpas span { color: var(--text-3); font-size: 0.76rem; }
 	.summary-ai :global(.ai) { margin-top: 0; padding-top: 6px; }
 	.summary-ai :global(.out span) { -webkit-line-clamp: 1; line-clamp: 1; }
 
@@ -489,8 +489,8 @@
 	.table .thead { flex: none; }
 	.table .cascade { flex: 1; min-height: 0; overflow-y: auto; }
 	.thead, .trow { display: grid; grid-template-columns: 34px minmax(0, 1fr) 76px 76px 76px 92px 22px; gap: 8px; align-items: center; }
-	.thead { font-size: 0.75rem; color: var(--text-3); padding: 0 8px 6px; }
-	.trow { padding: 5px 8px; border-top: 1px solid var(--border); border-radius: 10px; transition: background-color 0.2s ease, transform 0.2s ease; }
+	.thead { font-size: 0.75rem; color: var(--text-3); padding: 0 8px 7px; }
+	.trow { padding: 7px 8px; border-top: 1px solid var(--border); border-radius: 10px; transition: background-color 0.2s ease, transform 0.2s ease; }
 	.trow:hover { background: var(--surface-2); transform: translateX(3px); }
 	.per { grid-column: 1; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: var(--surface-2); color: var(--text-2); font-size: 0.8rem; font-weight: 650; font-variant-numeric: tabular-nums; }
 	.name { grid-column: 2; min-width: 0; }
@@ -509,11 +509,9 @@
 	.tag { font-style: normal; font-size: 0.7rem; margin-left: 8px; padding: 2px 7px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border); }
 	.tag.miss { color: var(--bad); }
 
-	/* activity used to stretch to match the grades column's height, which just meant a lot of
-	   dead space around one short item; it's sized to its own content now like the other cards,
-	   and any leftover room in the column spreads out between them instead of inflating one card */
-	.side { display: flex; flex-direction: column; gap: 10px; min-height: 0; justify-content: space-between; }
-	.side > .card { flex: none; min-height: 0; overflow-y: auto; }
+	/* recent activity stretches to fill the column, matching the grades table height */
+	.side { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+	.side > .card { flex: 1; min-height: 0; overflow-y: auto; }
 	.note p { margin: 8px 0 12px; }
 	.ok { color: var(--good); display: flex; gap: 8px; align-items: center; font-weight: 500; }
 	.gpas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
