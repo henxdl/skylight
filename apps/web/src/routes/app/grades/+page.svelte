@@ -124,7 +124,11 @@
 				const prev = before.get(el.dataset.cell!);
 				if (!prev) continue;
 				const dx = prev.left - el.getBoundingClientRect().left;
-				if (Math.abs(dx) < 0.5) continue;
+				// a shift this big isn't the 1fr name column settling, it's a whole semester's worth of
+				// columns having just vanished ahead of this one (e.g. both -> sem 2) - sliding the survivors
+				// across that gap only reads as the sem 1 exit slide bleeding onto sem 2's columns, so just
+				// let them land instead of compounding into a second slide in the same direction
+				if (Math.abs(dx) < 0.5 || Math.abs(dx) > 80) continue;
 				el.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], {
 					duration: 340,
 					easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)'
