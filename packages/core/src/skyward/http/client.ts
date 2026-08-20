@@ -8,7 +8,8 @@ import { SkywardError } from '../errors.js';
 const DEFAULT_USER_AGENT =
 	'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Safari/537.36';
 
-const DEFAULT_TIMEOUT_MS = 20_000;
+// adfs hop has taken over 20s even on success, so keep margin
+const DEFAULT_TIMEOUT_MS = 35_000;
 const DEFAULT_MAX_REDIRECTS = 10;
 
 // workers caps subrequests per invocation (50 free tier), so a runaway redirect loop fails loudly instead

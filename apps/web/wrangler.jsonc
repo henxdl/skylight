@@ -12,5 +12,8 @@
 		}
 	],
 	// optional AI overview, opt-in per click, remove to turn off
-	"ai": { "binding": "AI" }
+	"ai": { "binding": "AI" },
+	// background sync's adfs calls were landing on far colos (singapore for a texas login server),
+	// so pin execution near the fixed on-prem hostname the chain ends at
+	"placement": { "mode": "targeted", "hostname": "dirsync.pisd.edu" }
 }
