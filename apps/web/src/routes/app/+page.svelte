@@ -10,6 +10,8 @@
 		type ChangeSet
 	} from '@skylight/core';
 	import { goto } from '$app/navigation';
+	import { cubicOut } from 'svelte/easing';
+	import { slide } from 'svelte/transition';
 	import AiOverview from '$lib/components/AiOverview.svelte';
 	import Avatar from '$lib/components/Avatar.svelte';
 	import { openCourseSheet } from '$lib/components/ClassDetailSheet.svelte';
@@ -20,6 +22,7 @@
 	import { gradeColor, letter } from '$lib/color';
 	import { greeting } from '$lib/greetings';
 	import { rotateStatus } from '$lib/messages';
+	import { ms } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
 	import {
 		SEMESTER_COLUMNS,
@@ -257,7 +260,7 @@
 	{/if}
 
 	{#if showNew}
-		<section class="card whatsnew rise" aria-labelledby="whatsnew-title">
+		<section class="card whatsnew rise" aria-labelledby="whatsnew-title" out:slide={{ duration: ms(260), easing: cubicOut }}>
 			<div class="row">
 				<div>
 					<h2 id="whatsnew-title">What's new</h2>
