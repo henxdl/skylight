@@ -2,8 +2,19 @@ import { describe, expect, it } from 'vitest';
 import type { ChangeEvent, ChangeSet, ItemChange } from './diff.js';
 import { dropSeen } from './dedupe.js';
 
-const item = (name: string, earned: number, previous: ItemChange['previous'] = null): ItemChange => ({
-	name, category: 'Major', dueDate: '2026-09-01', earned, possible: 100, previous, kind: previous ? 'updated' : 'new'
+const item = (
+	name: string,
+	earned: number,
+	previous: ItemChange['previous'] = null
+): ItemChange => ({
+	id: name,
+	name,
+	category: 'Major',
+	dueDate: '2026-09-01',
+	earned,
+	possible: 100,
+	previous,
+	kind: previous ? 'updated' : 'new'
 });
 
 const grade = (...items: ItemChange[]): ChangeEvent => ({

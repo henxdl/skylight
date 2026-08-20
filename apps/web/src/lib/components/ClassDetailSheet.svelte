@@ -3,11 +3,20 @@
 	// when swapping between classes so hopping around doesn't take two backs to close
 	import { goto, pushState, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
+	import { app } from '$lib/state.svelte';
 
-	export function openCourseSheet(id: string): void {
+	export interface CourseHighlight {
+		period: string;
+		assignmentIds: readonly string[];
+	}
+
+	// from an activity entry: switch to the period it happened in and mark the changed rows
+	export function openCourseSheet(id: string, highlight?: CourseHighlight): void {
 		const href = `/app/courses/${id}`;
-		if (page.state?.courseId) replaceState(href, { courseId: id });
-		else pushState(href, { courseId: id });
+		if (highlight) app.period = highlight.period;
+		const state = { courseId: id, highlightPeriod: highlight?.period, highlightIds: highlight ? [...highlight.assignmentIds] : undefined };
+		if (page.state?.courseId) replaceState(href, state);
+		else pushState(href, state);
 	}
 </script>
 
@@ -20,6 +29,7 @@
 	import { ms } from '$lib/motion';
 
 	const courseId = $derived(page.state?.courseId ?? null);
+	const highlightIds = $derived(page.state?.highlightIds ?? null);
 
 	let panel = $state<HTMLDivElement | null>(null);
 	let openedAt = $state<string | null>(null);
@@ -114,7 +124,7 @@
 			</div>
 			<div class="body">
 				{#key courseId}
-					<ClassDetail {courseId} embedded />
+					<ClassDetail {courseId} {highlightIds} embedded />
 				{/key}
 			</div>
 		</div>

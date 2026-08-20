@@ -10,7 +10,16 @@
 	import { coursePeriod, fmtDate, fmtPct, fmtPts, isNineWeeks, periodLabel, periodView, prettyCourse } from '$lib/derive';
 	import { neededScore, round, type SnapshotAssignment } from '@skylight/core';
 
-	let { courseId, embedded = false }: { courseId: string; embedded?: boolean } = $props();
+	let {
+		courseId,
+		highlightIds = null,
+		embedded = false
+	}: {
+		courseId: string;
+		highlightIds?: readonly string[] | null;
+		embedded?: boolean;
+	} = $props();
+	const highlightSet = $derived(highlightIds?.length ? new Set(highlightIds) : null);
 
 	const course = $derived(app.snapshot?.courses.find((c) => c.id === courseId));
 	const period = $derived(app.period);
@@ -203,7 +212,7 @@
 							<td></td>
 						</tr>
 						{#each g.items as r (r.item.id)}
-							<tr class:deleted={r.deleted} class:edited={r.edited} class:nocount={r.item.noCount}>
+							<tr class:deleted={r.deleted} class:edited={r.edited} class:nocount={r.item.noCount} class:highlight={!!r.original && highlightSet?.has(r.original.id)}>
 								<td>{r.item.name}{#if !r.original}<em class="tag">added</em>{/if}{#if r.item.noCount}<em class="tag" title="Your teacher marked this No Count, so it is not part of your grade.">no count</em>{/if}</td>
 								<td class="muted num">{fmtDate(r.item.dueDate)}</td>
 								<td class="r score-cell">
@@ -245,7 +254,7 @@
 							<td class="r num gpct" style:color={gradeColor(g.percent)}>{fmtPct(g.percent)}</td>
 						</tr>
 						{#each g.items as a (a.id)}
-							<tr class:nocount={a.noCount}>
+							<tr class:nocount={a.noCount} class:highlight={highlightSet?.has(a.id)}>
 								<td>{a.name}{#if a.noCount}<em class="tag" title="Your teacher marked this No Count, so it is not part of your grade.">no count</em>{/if}</td><td class="muted num">{fmtDate(a.dueDate)}</td>
 								<td class="r num">{fmtPts(a.earned)} / {fmtPts(a.possible)}</td>
 								<td class="r num" style:color={gradeColor(pctOf(a))}>{fmtPct(pctOf(a))}</td>
@@ -347,6 +356,13 @@
 	tr.nocount td:not(:first-child) { opacity: 0.5; }
 	tr.deleted td { opacity: 0.45; text-decoration: line-through; }
 	tr.deleted td.acts { text-decoration: none; opacity: 1; }
+	/* quick flash settling into a quiet tint, so the row an activity click arrived at is easy to spot */
+	tr.highlight td { background: color-mix(in srgb, var(--accent) 10%, transparent); animation: highlight-flash 1.1s ease-out; }
+	tr.highlight td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
+	@keyframes highlight-flash {
+		0% { background: color-mix(in srgb, var(--accent) 32%, transparent); }
+		100% { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+	}
 	.acts { white-space: nowrap; }
 	.ico { background: none; border: 0; color: var(--text-3); cursor: pointer; padding: 4px; border-radius: 6px; }
 	.ico:hover { color: var(--text); background: var(--surface-2); }

@@ -9,6 +9,9 @@ declare global {
 		}
 		interface PageState {
 			courseId?: string;
+			// set when a course is opened from an activity entry, to land on the changed rows
+			highlightPeriod?: string;
+			highlightIds?: string[];
 		}
 	}
 }

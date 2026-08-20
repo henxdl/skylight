@@ -95,12 +95,36 @@
 	);
 	const daysLeft = $derived(termEnd ? Math.max(0, daysBetween(today, termEnd)) : null);
 
-	type Row = Brief & { at: string };
+	type Row = Brief & { at: string; courseId: string | null; period: string | null; assignmentIds: string[] };
 
-	const rowsOf = (set: ChangeSet): Row[] => set.events.map((e) => ({ at: set.at, ...briefEvent(e) }));
+	const rowsOf = (set: ChangeSet): Row[] =>
+		set.events.map((e) => ({
+			at: set.at,
+			...briefEvent(e),
+			courseId: e.type === 'grade' || e.type === 'missing' ? e.courseId : null,
+			period: e.type === 'grade' ? e.period : null,
+			assignmentIds: e.type === 'grade' ? e.items.map((it) => it.id) : []
+		}));
 
 	const signed = (d: number | null) => (d == null ? '' : `${d > 0.004 ? '+' : d < -0.004 ? '−' : '±'}${Math.abs(d).toFixed(1)}`);
 	const moved = (r: Row) => r.before != null && r.after != null;
+
+	// rows tied to a course open the grades tab on the right period, highlighting what changed
+	async function goToCourse(row: Row) {
+		if (!row.courseId) return;
+		await goto('/app/grades');
+		openCourseSheet(row.courseId, row.period ? { period: row.period, assignmentIds: row.assignmentIds } : undefined);
+	}
+	function onRowClick(ev: MouseEvent, row: Row) {
+		if (!row.courseId || ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+		ev.preventDefault();
+		void goToCourse(row);
+	}
+	function onRowKeydown(ev: KeyboardEvent, row: Row) {
+		if (!row.courseId || (ev.key !== 'Enter' && ev.key !== ' ')) return;
+		ev.preventDefault();
+		void goToCourse(row);
+	}
 
 	const unseen = $derived(app.unseen.flatMap(rowsOf).sort((a, b) => Date.parse(b.at) - Date.parse(a.at)));
 	const fresh = $derived(unseen.slice(0, 5));
@@ -134,7 +158,10 @@
 						line: `${a.name} · ${fmtPct((a.earned / a.possible) * 100)} (${a.earned}/${a.possible})`,
 						before: null,
 						after: null,
-						delta: null
+						delta: null,
+						courseId: c.id,
+						period: p.period,
+						assignmentIds: [a.id]
 					});
 				}
 			}
@@ -243,7 +270,14 @@
 			</div>
 			<ul class="cascade nlist">
 				{#each fresh as n, i (n.at + n.title + i)}
-					<li>
+					<!-- svelte-ignore a11y_no_noninteractive_tabindex -- role/tabindex/keydown all toggle together with courseId -->
+					<li
+						class:clickable={!!n.courseId}
+						role={n.courseId ? 'link' : undefined}
+						tabindex={n.courseId ? 0 : undefined}
+						onclick={(ev) => onRowClick(ev, n)}
+						onkeydown={(ev) => onRowKeydown(ev, n)}
+					>
 						<span class="t"><strong>{n.title}</strong><span class="line">{n.line}</span></span>
 						<span class="move num">
 							{#if moved(n)}
@@ -351,7 +385,14 @@
 				{:else}
 					<ul class="preview">
 						{#each recentPreview as n, i (n.at + n.title + i)}
-							<li>
+							<!-- svelte-ignore a11y_no_noninteractive_tabindex -- role/tabindex/keydown all toggle together with courseId -->
+							<li
+								class:clickable={!!n.courseId}
+								role={n.courseId ? 'link' : undefined}
+								tabindex={n.courseId ? 0 : undefined}
+								onclick={(ev) => onRowClick(ev, n)}
+								onkeydown={(ev) => onRowKeydown(ev, n)}
+							>
 								<span class="dot" class:up={(n.delta ?? 0) > 0.004} class:down={(n.delta ?? 0) < -0.004}></span>
 								<span class="t"><strong>{n.title}</strong><span class="line">{n.line}</span></span>
 								<span class="chipcell">{#if moved(n)}<em class="chip" class:up={(n.delta ?? 0) > 0.004} class:down={(n.delta ?? 0) < -0.004}>{signed(n.delta)}</em>{/if}</span>
@@ -392,6 +433,9 @@
 	.btn.icon { padding: 7px 9px; }
 	.nlist { list-style: none; margin: 12px 0 0; padding: 0; }
 	.nlist li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 14px; align-items: center; padding: 9px 0; border-top: 1px solid var(--border); }
+	.nlist li.clickable, .news li.clickable { margin: 0 -10px; padding-left: 10px; padding-right: 10px; border-radius: 10px; cursor: pointer; transition: background-color 0.2s ease; }
+	.nlist li.clickable:hover, .nlist li.clickable:focus-visible, .news li.clickable:hover, .news li.clickable:focus-visible { background: var(--surface-2); }
+	.nlist li.clickable:focus-visible, .news li.clickable:focus-visible { outline: 2px solid var(--text-3); outline-offset: -2px; }
 	.move { display: inline-flex; align-items: center; gap: 6px; font-size: 0.9rem; white-space: nowrap; }
 	.move b { font-weight: 650; }
 	.more { margin: 10px 0 0; }

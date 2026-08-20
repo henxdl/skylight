@@ -3,7 +3,15 @@ import { briefEvent, describeEvent, summarize } from './describe.js';
 import type { ChangeEvent, ChangeSet, ItemChange } from './diff.js';
 
 const item = (over: Partial<ItemChange> = {}): ItemChange => ({
-	name: 'Unit 2 Exam', category: 'Major', dueDate: null, earned: 100, possible: 100, previous: null, kind: 'new', ...over
+	id: 'a1',
+	name: 'Unit 2 Exam',
+	category: 'Major',
+	dueDate: null,
+	earned: 100,
+	possible: 100,
+	previous: null,
+	kind: 'new',
+	...over
 });
 
 const grade = (over: Partial<Extract<ChangeEvent, { type: 'grade' }>> = {}): ChangeEvent => ({

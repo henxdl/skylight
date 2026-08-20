@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { briefEvent } from '@skylight/core';
+	import { briefEvent, type ChangeEvent } from '@skylight/core';
+	import { goto } from '$app/navigation';
+	import { openCourseSheet } from '$lib/components/ClassDetailSheet.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { gradeColor } from '$lib/color';
 	import { app } from '$lib/state.svelte';
@@ -32,6 +34,26 @@
 	};
 
 	const moved = (b: { before: number | null; after: number | null }) => b.before != null && b.after != null;
+
+	// course changes open the grades tab on the period they happened in, highlighting the changed rows
+	const opensCourse = (e: ChangeEvent): e is Extract<ChangeEvent, { type: 'grade' | 'missing' }> =>
+		e.type === 'grade' || e.type === 'missing';
+
+	async function goToCourse(e: ChangeEvent) {
+		if (!opensCourse(e)) return;
+		await goto('/app/grades');
+		openCourseSheet(e.courseId, e.type === 'grade' ? { period: e.period, assignmentIds: e.items.map((it) => it.id) } : undefined);
+	}
+	function onEventClick(ev: MouseEvent, e: ChangeEvent) {
+		if (!opensCourse(e) || ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+		ev.preventDefault();
+		void goToCourse(e);
+	}
+	function onEventKeydown(ev: KeyboardEvent, e: ChangeEvent) {
+		if (!opensCourse(e) || (ev.key !== 'Enter' && ev.key !== ' ')) return;
+		ev.preventDefault();
+		void goToCourse(e);
+	}
 </script>
 
 <svelte:head><title>Activity · Skylight</title></svelte:head>
@@ -66,7 +88,15 @@
 				<ul>
 					{#each set.events as e, i (i)}
 						{@const b = briefEvent(e)}
-						<li>
+						{@const clickable = opensCourse(e)}
+						<!-- svelte-ignore a11y_no_noninteractive_tabindex -- role/tabindex/keydown all toggle together, the linter just can't see that from a dynamic role -->
+						<li
+							class:clickable
+							role={clickable ? 'link' : undefined}
+							tabindex={clickable ? 0 : undefined}
+							onclick={clickable ? (ev: MouseEvent) => onEventClick(ev, e) : undefined}
+							onkeydown={clickable ? (ev: KeyboardEvent) => onEventKeydown(ev, e) : undefined}
+						>
 							<div class="head">
 								<div class="t">
 									<strong>{b.title}</strong>
@@ -143,6 +173,9 @@
 	.small { font-size: 0.85rem; }
 	ul { list-style: none; margin: 0; padding: 0; }
 	section > ul > li { padding: 12px 0; border-top: 1px solid var(--border); }
+	section > ul > li.clickable { margin: 0 -10px; padding: 12px 10px; border-radius: 10px; cursor: pointer; transition: background-color 0.2s ease; }
+	section > ul > li.clickable:hover, section > ul > li.clickable:focus-visible { background: var(--surface-2); }
+	section > ul > li.clickable:focus-visible { outline: 2px solid var(--text-3); outline-offset: -2px; }
 
 	.head { display: flex; justify-content: space-between; align-items: center; gap: 14px; }
 	.t { display: flex; flex-direction: column; min-width: 0; }

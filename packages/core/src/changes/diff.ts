@@ -7,6 +7,7 @@ import type { AttendanceDay } from '../skyward/parse/attendance.js';
 import type { Snapshot, SnapshotAssignment } from '../snapshot/types.js';
 
 export interface ItemChange {
+	id: string;
 	name: string;
 	category: string;
 	dueDate: string | null;
@@ -81,11 +82,26 @@ export function diffSnapshots(prev: Snapshot, next: Snapshot): ChangeSet | null 
 				const was = oldById.get(a.id);
 				const wasGraded = was && isGraded(was) ? was : null;
 				if (!wasGraded) {
-					items.push({ name: a.name, category: a.category, dueDate: a.dueDate, earned: a.earned, possible: a.possible, previous: null, kind: 'new' });
+					items.push({
+						id: a.id,
+						name: a.name,
+						category: a.category,
+						dueDate: a.dueDate,
+						earned: a.earned,
+						possible: a.possible,
+						previous: null,
+						kind: 'new'
+					});
 				} else if (wasGraded.earned !== a.earned || wasGraded.possible !== a.possible) {
 					items.push({
-						name: a.name, category: a.category, dueDate: a.dueDate, earned: a.earned, possible: a.possible,
-						previous: { earned: wasGraded.earned, possible: wasGraded.possible }, kind: 'updated'
+						id: a.id,
+						name: a.name,
+						category: a.category,
+						dueDate: a.dueDate,
+						earned: a.earned,
+						possible: a.possible,
+						previous: { earned: wasGraded.earned, possible: wasGraded.possible },
+						kind: 'updated'
 					});
 				}
 			}
