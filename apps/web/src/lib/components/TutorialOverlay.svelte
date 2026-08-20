@@ -9,7 +9,7 @@
 	import ThemePicker from '$lib/components/ThemePicker.svelte';
 	import Toggle from '$lib/components/Toggle.svelte';
 	import { ms } from '$lib/motion';
-	import { enablePush, pushSupported } from '$lib/push';
+	import { disablePush, enablePush, pushSupported } from '$lib/push';
 	import { app } from '$lib/state.svelte';
 
 	let { root }: { root?: HTMLElement } = $props();
@@ -237,11 +237,27 @@
 		opener = null;
 	}
 
-	async function enableNotifications() {
-		notifyBusy = true;
+	let err = $state('');
+	async function toggleNotifications(on: boolean) {
+		busy = true;
+		err = '';
 		try {
-			if (canPush && app.features.pushPublicKey) await enablePush(app.features.pushPublicKey);
-			else await app.setDesktopAlerts(true);
+			if (canPush && app.features.pushPublicKey) {
+				if (on) await enablePush(app.features.pushPublicKey);
+				else await disablePush();
+				await app.refreshMe();
+			} else {
+				// a refused permission ask doesn't throw, it just leaves alerts off, so say why here
+				await app.setDesktopAlerts(on);
+				if (on && !app.desktopAlerts) {
+					err =
+						typeof Notification !== 'undefined' && Notification.permission === 'denied'
+							? 'Notifications are blocked. Allow them for this site in your browser settings.'
+							: 'Notifications were not enabled.';
+				}
+			}
+		} catch (e) {
+			err = e instanceof Error ? e.message : 'Could not turn on notifications.';
 		} finally {
 			busy = false;
 		}
@@ -311,6 +327,7 @@
 		class:off={has}
 		aria-hidden="true"
 		in:fade={{ duration: ms(150) }}
+		out:fade={{ duration: ms(300) }}
 	></div>
 	<div
 		class="spotlight"
@@ -320,6 +337,7 @@
 		style:left="{rect.left}px"
 		style:width="{rect.width}px"
 		style:height="{rect.height}px"
+		out:fade={{ duration: ms(300) }}
 	></div>
 
 	<div
@@ -352,8 +370,8 @@
 					<Toggle
 						label="Enable notifications"
 						checked={app.desktopAlerts}
-						busy={notifyBusy}
-						onchange={enableNotifications}
+						busy={busy}
+						onchange={toggleNotifications}
 					/>
 				{:else if isIos && !installedHome}
 					<p class="faint small">
@@ -364,9 +382,10 @@
 						label="Enable background alerts"
 						checked={app.pushDevices > 0}
 						busy={busy}
-						onchange={enableNotifications}
+						onchange={toggleNotifications}
 					/>
 				{/if}
+				{#if err}<p class="faint small err">{err}</p>{/if}
 			</div>
 		{/if}
 
@@ -466,9 +485,8 @@
 		line-height: 1.45;
 	}
 	.notify-row { margin-top: 12px; }
-	.small {
-		font-size: 0.8rem;
-	}
+	.small { font-size: 0.8rem; }
+	.small.err { color: var(--bad); margin-top: 6px; }
 	.actions {
 		display: flex;
 		justify-content: space-between;
