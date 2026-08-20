@@ -228,8 +228,20 @@
 	.entries tbody tr:hover .faint {
 		color: var(--text);
 	}
-	.class-card tbody tr:hover td:first-child,
-	.entries tbody tr:hover td:first-child {
+	.class-card tbody tr:hover td:first-child {
+		box-shadow: inset 3px 0 0 var(--accent);
+		border-top-left-radius: 10px;
+		border-bottom-left-radius: 10px;
+	}
+	/* a continuation row's own date cell is left empty (the date is only printed on the first mark of
+	   each day), so anchoring the accent bar there floated it over blank space; anchor it to the
+	   period cell instead - the first cell that actually has something in it on those rows */
+	.entries tbody tr.first:hover td:first-child {
+		box-shadow: inset 3px 0 0 var(--accent);
+		border-top-left-radius: 10px;
+		border-bottom-left-radius: 10px;
+	}
+	.entries tbody tr:not(.first):hover td:nth-child(2) {
 		box-shadow: inset 3px 0 0 var(--accent);
 		border-top-left-radius: 10px;
 		border-bottom-left-radius: 10px;
