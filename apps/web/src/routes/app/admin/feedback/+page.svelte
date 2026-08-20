@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import type { FeedbackView } from '@skylight/core';
-	import AdminTabs from '$lib/components/AdminTabs.svelte';
 	import { apiCall, ApiError } from '$lib/state.svelte';
 	import { showToast } from '$lib/toast.svelte';
 
@@ -75,9 +74,7 @@
 {#if denied}
 	<p class="muted">Not found.</p>
 {:else}
-	<div class="wrap">
-		{#if !loading}<AdminTabs current="feedback" />{/if}
-
+	<div class="page">
 		<header class="head">
 			<h1>Feedback</h1>
 			<p class="muted sub">Newest first. Anonymous entries have no account attached.</p>
@@ -128,7 +125,7 @@
 {/if}
 
 <style>
-	.wrap {
+	.page {
 		display: flex;
 		flex-direction: column;
 		gap: 16px;

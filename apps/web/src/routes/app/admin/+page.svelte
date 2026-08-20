@@ -1,6 +1,5 @@
 <script lang="ts">
 	import type { AnalyticsReport } from '@skylight/core';
-	import AdminTabs from '$lib/components/AdminTabs.svelte';
 	import { apiCall, ApiError } from '$lib/state.svelte';
 
 	// access is gated server-side via ADMIN_USERNAMES, not in this component
@@ -143,8 +142,7 @@
 {#if denied}
 	<p class="muted">Not found.</p>
 {:else}
-	<div class="wrap">
-		{#if report}<AdminTabs current="usage" />{/if}
+	<div class="page">
 		<header class="head">
 			<div>
 				<h1>Usage</h1>
@@ -327,7 +325,7 @@
 {/if}
 
 <style>
-	.wrap { display: flex; flex-direction: column; gap: 16px; }
+	.page { display: flex; flex-direction: column; gap: 16px; }
 	.head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
 	.sub { margin: 4px 0 0; }
 	.seg { display: flex; gap: 6px; }
