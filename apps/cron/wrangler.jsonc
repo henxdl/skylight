@@ -8,5 +8,7 @@
 	"compatibility_date": "2025-09-01",
 	"triggers": { "crons": ["*/15 * * * *"] },
 	// Where the app lives (no trailing slash). Set CRON_SECRET with `wrangler secret put CRON_SECRET`.
-	"vars": { "TARGET_URL": "https://skylightapp.pages.dev" }
+	"vars": { "TARGET_URL": "https://skylightapp.pages.dev" },
+	// cron triggers carry no caller location, so pin this near texas, the pages call inherits it
+	"placement": { "mode": "targeted", "hostname": "dirsync.pisd.edu" }
 }
