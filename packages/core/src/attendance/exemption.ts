@@ -7,12 +7,17 @@ import { entriesOn, weekdayRotationCode, type Schedule } from '../skyward/parse/
 export interface AttendanceExemptionConfig {
 	absenceThreshold: number;
 	covered(courseName: string): boolean;
+	// skyward logs these as marks but they do not count toward exemption
+	excludedTypes: Set<string>;
 }
 
 export const ATTENDANCE_EXEMPTION_CONFIG: AttendanceExemptionConfig = {
 	absenceThreshold: 7,
 	covered: (name) =>
-		PLANO_GPA_CONFIG.classify(name) === 'ap' || MATH_SUBJECT.test(name.toUpperCase()) || ENGLISH_SUBJECT.test(name.toUpperCase())
+		PLANO_GPA_CONFIG.classify(name) === 'ap' ||
+		MATH_SUBJECT.test(name.toUpperCase()) ||
+		ENGLISH_SUBJECT.test(name.toUpperCase()),
+	excludedTypes: new Set(['BC', 'OC', 'ADN', 'AID'])
 };
 
 export interface ClassAttendanceSummary {
@@ -85,6 +90,7 @@ export function classAttendanceSummaries(
 					bucket.tardies++;
 					continue;
 				}
+				if (config.excludedTypes.has(mark.type.toUpperCase())) continue;
 				bucket.absences++;
 				const kind = excusalOf(mark, attendance.legend);
 				if (kind === 'excused') bucket.excused++;

@@ -19,14 +19,14 @@ function day(id: string, date: string, weekday: string, marks: AttendanceDay['ma
 
 const ATTENDANCE: AttendanceData = {
 	days: [
-		day('900', '2026-09-17', 'Thursday', [{ period: '2', code: 'ADN - DR', type: 'ADN', reason: 'DR' }]),
+		day('900', '2026-09-17', 'Thursday', [{ period: '2', code: 'O', type: 'O', reason: null }]),
 		day('901', '2026-09-24', 'Thursday', [{ period: '2', code: 'TU', type: 'TU', reason: null }]),
 		day('902', '2026-08-18', 'Tuesday', [{ period: '0', code: 'AID - DR', type: 'AID', reason: 'DR' }]),
 		day('903', '2026-09-01', 'Tuesday', [{ period: '5', code: 'OC', type: 'OC', reason: null }])
 	],
 	totals: { daysAbsent: null, daysExcused: null, daysUnexcused: null, daysOther: null, tardies: null },
 	legend: {
-		types: { ADN: 'Dr Note-late arrive', TU: 'Tardy Unexcused', AID: 'Aide absence', OC: 'Other class' },
+		types: { O: 'Other', TU: 'Tardy Unexcused', AID: 'Aide absence', OC: 'Other class' },
 		reasons: { DR: 'Doctor' }
 	}
 };
@@ -80,7 +80,10 @@ describe('classAttendanceSummaries', () => {
 	it('leaves out marks from an earlier school year once one is given', () => {
 		const spanning: AttendanceData = {
 			...ATTENDANCE,
-			days: [...ATTENDANCE.days, day('800', '2026-05-14', 'Thursday', [{ period: '2', code: 'ADN - DR', type: 'ADN', reason: 'DR' }])]
+			days: [
+				...ATTENDANCE.days,
+				day('800', '2026-05-14', 'Thursday', [{ period: '2', code: 'O', type: 'O', reason: null }])
+			]
 		};
 		const mathOf = (all: ReturnType<typeof classAttendanceSummaries>) => all.find((r) => r.course === 'MATH')!;
 		expect(mathOf(classAttendanceSummaries(spanning, SCHEDULE)).absences).toBe(2);
@@ -89,5 +92,32 @@ describe('classAttendanceSummaries', () => {
 
 	it('returns nothing when there is no schedule to match periods against', () => {
 		expect(classAttendanceSummaries(ATTENDANCE, null)).toEqual([]);
+	});
+
+	it("doesn't count board-approved competitions, on-campus business, or a doctor's note against exemption", () => {
+		// BC and ADN land on MATH on top of its one real (type 'O') absence
+		const marked: AttendanceData = {
+			...ATTENDANCE,
+			days: [
+				...ATTENDANCE.days,
+				day('904', '2026-10-01', 'Thursday', [
+					{ period: '2', code: 'BC', type: 'BC', reason: null }
+				]),
+				day('905', '2026-10-08', 'Thursday', [
+					{ period: '2', code: 'ADN - DR', type: 'ADN', reason: 'DR' }
+				])
+			],
+			legend: {
+				...ATTENDANCE.legend,
+				types: {
+					...ATTENDANCE.legend.types,
+					BC: 'Board Approved Competition',
+					ADN: 'Dr Note-late arrive'
+				}
+			}
+		};
+		const rows = classAttendanceSummaries(marked, SCHEDULE);
+		expect(rows.find((r) => r.course === 'MATH')!.absences).toBe(1);
+		expect(rows.find((r) => r.course === 'OFFICE AIDE - L')!.absences).toBe(0);
 	});
 });
