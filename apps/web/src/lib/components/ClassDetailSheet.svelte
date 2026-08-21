@@ -153,6 +153,17 @@
 	.close:hover { color: var(--text); transform: scale(1.06); }
 
 	.body { min-height: 0; overflow-y: auto; padding: 4px 28px 28px; }
+	/* sticks to the bottom of the scrollport, only shown while there's more below */
+	.body::after {
+		content: '';
+		position: sticky;
+		bottom: 0;
+		display: block;
+		height: 28px;
+		margin-top: -28px;
+		background: linear-gradient(to bottom, transparent, var(--surface));
+		pointer-events: none;
+	}
 
 	@media (max-width: 760px) {
 		.wrap { padding: 0; align-items: flex-end; }
@@ -163,5 +174,6 @@
 		   instant it moves, so pointer events never reach js past the first few pixels */
 		.chrome { min-height: 64px; padding: 10px 8px 4px; }
 		.body { padding: 4px 16px 24px; }
+		.body::after { height: 24px; margin-top: -24px; }
 	}
 </style>
