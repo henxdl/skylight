@@ -10,8 +10,6 @@
 		type ChangeSet
 	} from '@skylight/core';
 	import { goto } from '$app/navigation';
-	import { cubicOut } from 'svelte/easing';
-	import { slide } from 'svelte/transition';
 	import AiOverview from '$lib/components/AiOverview.svelte';
 	import Avatar from '$lib/components/Avatar.svelte';
 	import { openCourseSheet } from '$lib/components/ClassDetailSheet.svelte';
@@ -22,7 +20,6 @@
 	import { gradeColor, letter } from '$lib/color';
 	import { greeting } from '$lib/greetings';
 	import { rotateStatus } from '$lib/messages';
-	import { ms } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
 	import {
 		SEMESTER_COLUMNS,
@@ -32,10 +29,10 @@
 		currentSemester,
 		daysBetween,
 		fmtPct,
-		isNineWeeks,
 		isoToday,
 		latestPeriod,
 		periodLabel,
+		periodView,
 		prettyCourse,
 		timeAgo,
 		untilLabel,
@@ -129,23 +126,6 @@
 		void goToCourse(row);
 	}
 
-	const unseen = $derived(app.unseen.flatMap(rowsOf).sort((a, b) => Date.parse(b.at) - Date.parse(a.at)));
-	const fresh = $derived(unseen.slice(0, 5));
-	const moreFresh = $derived(Math.max(0, unseen.length - fresh.length));
-	let dismissedAt = $state('');
-	const showNew = $derived(unseen.length > 0 && (unseen[0]?.at ?? '') > dismissedAt);
-
-	function dismissNew() {
-		dismissedAt = unseen[0]?.at ?? new Date().toISOString();
-		app.markSeen();
-		app.dismissToast();
-	}
-
-	// this card already shows what the layout's toast would, so dismiss that
-	$effect(() => {
-		if (showNew) app.dismissToast();
-	});
-
 	const news = $derived(app.activity.flatMap(rowsOf).slice(0, 6));
 
 	const recent = $derived.by(() => {
@@ -186,16 +166,26 @@
 		)
 	);
 
-	// one point per nine weeks, averaged over the classes that count toward GPA
-	const trend = $derived(
-		snap.gridPeriods.filter(isNineWeeks).flatMap((p) => {
-			const vals = snap.courses
-				.filter((c) => !CFG.excludedFromGpa(c.name))
-				.map((c) => courseGrade(c, p, app.whatIf[c.id]))
+	const fmtShortDate = (iso: string) => {
+		const [, m, d] = iso.split('-');
+		return `${Number(m)}/${Number(d)}`;
+	};
+
+	// one point per date any graded assignment changed, so the line shows the semester's shape instead of 1-2 dots
+	const trend = $derived.by(() => {
+		const timelines = snap.courses
+			.filter((c) => !CFG.excludedFromGpa(c.name))
+			.map((c) => cols.nw.flatMap((p) => periodView(c, p, app.whatIf[c.id]).history).sort((a, b) => (a.date < b.date ? -1 : 1)));
+		const dates = [...new Set(timelines.flatMap((h) => h.map((pt) => pt.date)))].sort();
+		const points: { label: string; percent: number }[] = [];
+		for (const date of dates) {
+			const vals = timelines
+				.map((h) => h.filter((pt) => pt.date <= date).at(-1)?.percent)
 				.filter((v): v is number => v != null);
-			return vals.length ? [{ label: p, percent: mean(vals)! }] : [];
-		})
-	);
+			if (vals.length) points.push({ label: fmtShortDate(date), percent: mean(vals)! });
+		}
+		return points;
+	});
 
 	const digest = $derived(
 		buildDigest(cols.label, rows.map((r) => ({ name: r.c.name, sem: r.sem })), news.slice(0, 5).map((n) => `${n.title}: ${n.line}`), cumulative)
@@ -259,48 +249,9 @@
 		<p class="notice rise">New semester data is loading. Grades show up here as your teachers enter them.</p>
 	{/if}
 
-	{#if showNew}
-		<section class="card whatsnew rise" aria-labelledby="whatsnew-title" out:slide={{ duration: ms(260), easing: cubicOut }}>
-			<div class="row">
-				<div>
-					<h2 id="whatsnew-title">What's new</h2>
-					<p class="muted small nsub">{unseen.length} change{unseen.length === 1 ? '' : 's'} since you last looked, and what each one did to that class.</p>
-				</div>
-				<div class="nact">
-					<a class="btn" href="/app/activity">All activity <Icon name="arrow" size={15} /></a>
-					<button class="btn icon" aria-label="Dismiss what's new" onclick={dismissNew}><Icon name="x" size={16} /></button>
-				</div>
-			</div>
-			<ul class="cascade nlist">
-				{#each fresh as n, i (n.at + n.title + i)}
-					<!-- svelte-ignore a11y_no_noninteractive_tabindex -- role/tabindex/keydown all toggle together with courseId -->
-					<li
-						class:clickable={!!n.courseId}
-						role={n.courseId ? 'link' : undefined}
-						tabindex={n.courseId ? 0 : undefined}
-						onclick={(ev) => onRowClick(ev, n)}
-						onkeydown={(ev) => onRowKeydown(ev, n)}
-					>
-						<span class="t"><strong>{n.title}</strong><span class="line">{n.line}</span></span>
-						<span class="move num">
-							{#if moved(n)}
-								<span class="faint">{fmtPct(n.before)}</span>
-								<Icon name="arrow" size={13} />
-								<b style:color={gradeColor(n.after)}>{fmtPct(n.after)}</b>
-								<em class="chip" class:up={(n.delta ?? 0) > 0.004} class:down={(n.delta ?? 0) < -0.004}>{signed(n.delta)}</em>
-							{/if}
-						</span>
-						<span class="when faint">{timeAgo(n.at)}</span>
-					</li>
-				{/each}
-			</ul>
-			{#if moreFresh > 0}<p class="faint small more">and {moreFresh} more on the activity page</p>{/if}
-		</section>
-	{/if}
-
 	<section class="top stagger">
 		<div class="card stats">
-			<div class="avgrow">
+			<div class="statcol">
 				<div class="avg">
 					{#if filling}<i class="skeleton avgsk"></i>{:else}<strong class="num" style:color={gradeColor(headline)}><CountUp value={headline} suffix="%" /></strong>{/if}
 					<span class="avgtext">
@@ -308,17 +259,17 @@
 						{#if ranked != null && cumulative != null}<span class="second num">Cumulative {fmtPct(cumulative)}</span>{/if}
 					</span>
 				</div>
-				<div class="trendmini">
-					<div class="row"><span class="cap">Trend</span>{#if trend.length}<b class="num" style:color={gradeColor(trend.at(-1)?.percent)}>{fmtPct(trend.at(-1)?.percent)}</b>{/if}</div>
-					<div class="chart"><OverallChart points={trend} /></div>
+				<div class="mini">
+					<div>{#if filling}<i class="skeleton minisk"></i>{:else}<b class="num" style:color={gradeColor(weekAvg)}><CountUp value={weekAvg} suffix="%" /></b>{/if}<span>This week</span></div>
+					<div>{#if filling}<i class="skeleton minisk"></i>{:else}<b class="num"><CountUp value={week.length} decimals={0} /></b>{/if}<span>Graded</span></div>
+					<div><b class="num"><CountUp value={daysLeft} decimals={0} fallback="–" /></b><span>Days left</span></div>
 				</div>
+				<div class="summary-ai"><AiOverview {digest} /></div>
 			</div>
-			<div class="mini">
-				<div>{#if filling}<i class="skeleton minisk"></i>{:else}<b class="num" style:color={gradeColor(weekAvg)}><CountUp value={weekAvg} suffix="%" /></b>{/if}<span>This week</span></div>
-				<div>{#if filling}<i class="skeleton minisk"></i>{:else}<b class="num"><CountUp value={week.length} decimals={0} /></b>{/if}<span>Graded</span></div>
-				<div><b class="num"><CountUp value={daysLeft} decimals={0} fallback="–" /></b><span>Days left</span></div>
+			<div class="trendfull">
+				<div class="row"><span class="cap">Trend</span>{#if trend.length}<b class="num" style:color={gradeColor(trend.at(-1)?.percent)}>{fmtPct(trend.at(-1)?.percent)}</b>{/if}</div>
+				<div class="chart"><OverallChart points={trend} /></div>
 			</div>
-			<div class="summary-ai"><AiOverview {digest} /></div>
 		</div>
 	</section>
 
@@ -427,46 +378,35 @@
 	.err { color: var(--bad); margin: 6px 0 0; }
 	.notice { margin: 0; padding: 10px 14px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); font-size: 0.9rem; }
 
-	.whatsnew { padding: 16px 18px; border-color: var(--text-3); box-shadow: 0 10px 30px rgb(0 0 0 / 0.08); }
-	.whatsnew h2 { font-size: 1.15rem; }
-	.whatsnew .row { align-items: flex-start; }
-	.nsub { margin: 3px 0 0; }
-	.nact { display: flex; gap: 8px; align-items: center; flex: none; }
-	.nact .btn { padding: 7px 12px; font-size: 0.85rem; }
-	.btn.icon { padding: 7px 9px; }
-	.nlist { list-style: none; margin: 12px 0 0; padding: 0; }
-	.nlist li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 14px; align-items: center; padding: 9px 0; border-top: 1px solid var(--border); }
-	.nlist li.clickable, .news li.clickable { margin: 0 -10px; padding-left: 10px; padding-right: 10px; border-radius: 10px; cursor: pointer; transition: background-color 0.2s ease; }
-	.nlist li.clickable:hover, .nlist li.clickable:focus-visible, .news li.clickable:hover, .news li.clickable:focus-visible { background: var(--surface-2); }
-	.nlist li.clickable:focus-visible, .news li.clickable:focus-visible { outline: 2px solid var(--text-3); outline-offset: -2px; }
-	.move { display: inline-flex; align-items: center; gap: 6px; font-size: 0.9rem; white-space: nowrap; }
-	.move b { font-weight: 650; }
-	.more { margin: 10px 0 0; }
+	.news li.clickable { margin: 0 -10px; padding-left: 10px; padding-right: 10px; border-radius: 10px; cursor: pointer; transition: background-color 0.2s ease; }
+	.news li.clickable:hover, .news li.clickable:focus-visible { background: var(--surface-2); }
+	.news li.clickable:focus-visible { outline: 2px solid var(--text-3); outline-offset: -2px; }
 
 	.chip { font-style: normal; font-size: 0.78rem; font-weight: 650; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); font-variant-numeric: tabular-nums; }
 	.chip.up { color: var(--good); background: color-mix(in srgb, var(--good) 15%, transparent); }
 	.chip.down { color: var(--bad); background: color-mix(in srgb, var(--bad) 15%, transparent); }
 
 	.top { display: grid; gap: 14px; }
-	.stats { padding: 13px 20px; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
-	.avgrow { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+	/* trend gets its own full-height column beside the stats */
+	.stats { padding: 13px 20px; display: flex; align-items: stretch; gap: 22px; }
+	.statcol { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
 	.avg { display: flex; align-items: center; gap: 12px; }
 	.avg strong { font-size: 2.1rem; font-weight: 700; letter-spacing: -0.03em; line-height: 1; }
 	.avgtext { display: flex; flex-direction: column; min-width: 0; }
 	.cap { color: var(--text-2); font-size: 0.85rem; }
 	.second { color: var(--text-3); font-size: 0.78rem; }
-	/* a sparkline beside the headline number, big enough to actually read the shape of the trend */
-	.trendmini { flex: 1; min-width: 0; max-width: 380px; display: flex; flex-direction: column; }
-	.trendmini .row { margin-bottom: 4px; }
-	.trendmini .chart { flex: none; height: 52px; min-height: 0; margin-top: 2px; }
 	.mini { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; border-top: 1px solid var(--border); padding-top: 8px; }
 	.mini b, .gpas b { font-size: 1.15rem; font-weight: 650; display: block; }
 	.mini span, .gpas span { color: var(--text-3); font-size: 0.76rem; }
 	.summary-ai :global(.ai) { margin-top: 0; padding-top: 6px; }
 	.summary-ai :global(.out span) { -webkit-line-clamp: 1; line-clamp: 1; }
+	.trendfull { flex: 1; min-width: 0; max-width: 420px; display: flex; flex-direction: column; border-left: 1px solid var(--border); padding-left: 22px; }
+	.trendfull .row { margin-bottom: 4px; }
+	.trendfull .chart { flex: 1; min-height: 0; }
 
 	.row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-	.news { padding: 12px 18px 0; display: flex; flex-direction: column; }
+	/* only the list scrolls, so the "all activity" link stays at the bottom */
+	.news { padding: 12px 18px 12px; display: flex; flex-direction: column; overflow-y: hidden; }
 	.news ul { list-style: none; margin: 0; padding: 0; }
 	.news li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 5px 0; border-top: 1px solid var(--border); }
 	.news li:first-child { border-top: 0; }
@@ -480,8 +420,18 @@
 	.unread { font-size: 0.78rem; padding: 3px 10px; border-radius: 999px; background: var(--accent); color: var(--accent-text); animation: pop 0.4s ease both; }
 	.empty { margin: 12px 0 18px; }
 
-	/* just one item shows here now, so the list is short enough to need no scroll or fade */
-	.preview { list-style: none; margin: 6px 0 0; padding: 0; }
+	.preview { list-style: none; margin: 6px 0 0; padding: 0; flex: 1; min-height: 0; overflow-y: auto; }
+	/* sticks to the bottom of .news' scrollport, hints at more below */
+	.preview::after {
+		content: '';
+		position: sticky;
+		bottom: 0;
+		display: block;
+		height: 24px;
+		margin-top: -24px;
+		background: linear-gradient(to bottom, transparent, var(--surface));
+		pointer-events: none;
+	}
 	.all { margin-top: 8px; width: 100%; justify-content: center; padding: 6px 12px; font-size: 0.83rem; background: var(--surface-2); }
 	.all:hover { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
 
@@ -490,21 +440,22 @@
 	.grades { display: flex; flex-direction: column; min-height: 0; padding-top: 16px; padding-bottom: 18px; }
 	.table { min-width: 600px; margin-top: 4px; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-x: auto; }
 	.table .thead { flex: none; }
-	.table .cascade { flex: 1; min-height: 0; overflow-y: auto; }
+	/* rows grow into leftover room when there are few courses, shrink back when there isn't any */
+	.table .cascade { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
 	.thead, .trow { display: grid; grid-template-columns: 34px minmax(0, 1fr) 76px 76px 76px 92px 22px; gap: 8px; align-items: center; }
-	.thead { font-size: 0.75rem; color: var(--text-3); padding: 0 8px 7px; }
-	.trow { padding: 7px 8px; border-top: 1px solid var(--border); border-radius: 10px; transition: background-color 0.2s ease, transform 0.2s ease; }
+	.thead { font-size: 0.75rem; color: var(--text-3); padding: 0 8px 8px; }
+	.trow { flex: 1 1 auto; padding: 8px 8px; border-top: 1px solid var(--border); border-radius: 10px; transition: background-color 0.2s ease, transform 0.2s ease; }
 	.trow:hover { background: var(--surface-2); transform: translateX(3px); }
-	.per { grid-column: 1; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: var(--surface-2); color: var(--text-2); font-size: 0.8rem; font-weight: 650; font-variant-numeric: tabular-nums; }
-	.name { grid-column: 2; min-width: 0; }
+	.per { grid-column: 1; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--surface-2); color: var(--text-2); font-size: 0.82rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+	.name { grid-column: 2; min-width: 0; font-size: 1rem; font-weight: 500; }
 	.examcell { grid-column: 5; }
 	.go { grid-column: 7; display: grid; place-items: center; color: var(--text-3); transition: color 0.2s ease, transform 0.2s ease; }
 	.trow:hover .go { color: var(--text); transform: translateX(2px); }
 	.r { text-align: right; }
-	.sm { font-size: 0.9rem; }
+	.sm { font-size: 0.92rem; }
 	.semcell { grid-column: 6; display: flex; align-items: baseline; justify-content: flex-end; gap: 8px; }
-	.semcell b { font-size: 1.05rem; }
-	.semcell i { font-style: normal; font-weight: 700; font-size: 0.8rem; width: 1ch; }
+	.semcell b { font-size: 1.2rem; }
+	.semcell i { font-style: normal; font-weight: 700; font-size: 0.84rem; width: 1ch; }
 	.avgsk { display: block; width: 140px; height: 34px; border-radius: 10px; }
 	.minisk { display: block; width: 54px; height: 20px; margin-bottom: 4px; }
 	.skeleton.cell { display: inline-block; width: 48px; height: 13px; vertical-align: middle; }
@@ -540,8 +491,9 @@
 	}
 	@media (max-width: 700px) {
 		.att-card { display: none; }
-		.avgrow { flex-direction: column; gap: 10px; }
-		.trendmini { max-width: none; width: 100%; }
+		.stats { flex-direction: column; gap: 14px; }
+		.trendfull { max-width: none; width: 100%; border-left: 0; padding-left: 0; border-top: 1px solid var(--border); padding-top: 12px; }
+		.trendfull .chart { flex: none; height: 80px; }
 		/* phones: each class becomes a small card, name on top and its grades underneath with a label over each */
 		.table { min-width: 0; }
 		.thead { display: none; }
@@ -557,8 +509,6 @@
 		.trow .go { display: none; }
 		header { flex-wrap: wrap; }
 		.avg strong { font-size: 1.9rem; }
-		.nlist li { grid-template-columns: minmax(0, 1fr) auto; }
-		.nlist .when { display: none; }
 		.news li { grid-template-columns: 10px minmax(0, 1fr) auto; }
 		.news .when { display: none; }
 	}

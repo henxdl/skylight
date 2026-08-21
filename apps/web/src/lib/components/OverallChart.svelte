@@ -32,12 +32,20 @@
 		points.map((p, i) => `${i ? 'L' : 'M'}${px(i).toFixed(1)},${py(p.percent).toFixed(1)}`).join('')
 	);
 	const last = $derived(points.at(-1));
+
+	// one point per assignment would pack dozens of overlapping labels, so only a few stay
+	const MAX_LABELS = 5;
+	const labelStep = $derived(Math.max(1, Math.ceil(points.length / MAX_LABELS)));
+	const showLabel = (i: number) => i === 0 || i === points.length - 1 || i % labelStep === 0;
+	const MAX_MARKERS = 24;
+	const markerStep = $derived(Math.max(1, Math.ceil(points.length / MAX_MARKERS)));
+	const showMarker = (i: number) => i === points.length - 1 || i % markerStep === 0;
 </script>
 
 <svg
 	viewBox="0 0 {W} {H}"
 	role="img"
-	aria-label="Overall average by nine weeks"
+	aria-label="Overall average over time"
 	style="width:100%;height:100%;display:block"
 >
 	{#each yTicks as v (v)}
@@ -45,9 +53,11 @@
 		<text x={L - 6} y={py(v) + 4} text-anchor="end" font-size="11" fill="var(--text-3)">{v}</text>
 	{/each}
 	{#each points as p, i (p.label)}
-		<text x={px(i)} y={H - 6} text-anchor="middle" font-size="11" fill="var(--text-3)"
-			>{p.label}</text
-		>
+		{#if showLabel(i)}
+			<text x={px(i)} y={H - 6} text-anchor="middle" font-size="11" fill="var(--text-3)"
+				>{p.label}</text
+			>
+		{/if}
 	{/each}
 	{#if points.length}
 		{#if points.length > 1}
@@ -62,18 +72,20 @@
 			/>
 		{/if}
 		{#each points as p, i (p.label)}
-			<circle
-				class="pt"
-				style:animation-delay="{0.5 + i * 0.06}s"
-				cx={px(i)}
-				cy={py(p.percent)}
-				r="3.5"
-				fill="var(--surface)"
-				stroke={gradeColor(p.percent)}
-				stroke-width="1.5"
-			>
-				<title>{p.label}: {p.percent.toFixed(1)}%</title>
-			</circle>
+			{#if showMarker(i)}
+				<circle
+					class="pt"
+					style:animation-delay="{0.5 + i * 0.06}s"
+					cx={px(i)}
+					cy={py(p.percent)}
+					r="3.5"
+					fill="var(--surface)"
+					stroke={gradeColor(p.percent)}
+					stroke-width="1.5"
+				>
+					<title>{p.label}: {p.percent.toFixed(1)}%</title>
+				</circle>
+			{/if}
 		{/each}
 	</svg>
 	{#if hover && hoverPt}

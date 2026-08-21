@@ -24,6 +24,8 @@
 
 	function close() {
 		app.closeWhatsNew();
+		// closing this is the one place guests who never visit the activity page mark things seen
+		app.markSeen();
 		opener?.focus();
 		opener = null;
 	}
