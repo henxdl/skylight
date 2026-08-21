@@ -14,6 +14,9 @@
 	import { app, apiCall, type Account } from '$lib/state.svelte';
 	import { showToast } from '$lib/toast.svelte';
 
+	// syncError can be a raw browser message with no trailing period
+	const sentence = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`);
+
 	let denied = $state(false);
 
 	$effect(() => {
@@ -326,7 +329,7 @@
 	{#if msg}<p class="banner" class:err={msg.kind === 'err'} role="status">{msg.text}</p>{/if}
 	{#if app.syncError && app.serverMode}
 		<p class="banner err" role="alert">
-			{app.syncError} If your Skyward password changed, update it under Skyward login.
+			{sentence(app.syncError)} If your Skyward password changed, update it under Skyward login.
 		</p>
 	{/if}
 
