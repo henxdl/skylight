@@ -198,7 +198,15 @@ class AppState {
 		if (this.serverMode) {
 			this.#applyAutoCheck(this.#serverSettings?.autoCheck === true);
 			this.#applyAccountTheme();
-			await this.pull(false);
+			// pull() doesn't touch signingIn, so set it here to show the skeleton instead of the empty card
+			this.signingIn = true;
+			try {
+				await this.pull(false);
+			} catch (e) {
+				this.syncError = e instanceof Error ? e.message : 'Load failed.';
+			} finally {
+				this.signingIn = false;
+			}
 		} else {
 			if (this.remember) this.activity = read<ChangeSet[]>('local', K.activity) ?? [];
 			const s = read<Snapshot>('session', K.snap);
