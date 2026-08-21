@@ -21,6 +21,22 @@
 	} = $props();
 	const highlightSet = $derived(highlightIds?.length ? new Set(highlightIds) : null);
 
+	// scroll to the row too, it can be well below the fold; delayed so it doesn't fight the sheet's slide-in
+	$effect(() => {
+		const ids = highlightSet;
+		if (!ids?.size) return;
+		const t = setTimeout(() => {
+			for (const id of ids) {
+				const row = document.querySelector(`tr[data-assignment-id="${CSS.escape(id)}"]`);
+				if (row) {
+					row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+					break;
+				}
+			}
+		}, 350);
+		return () => clearTimeout(t);
+	});
+
 	const course = $derived(app.snapshot?.courses.find((c) => c.id === courseId));
 	const period = $derived(app.period);
 	const editable = $derived(isNineWeeks(period));
@@ -212,7 +228,7 @@
 							<td></td>
 						</tr>
 						{#each g.items as r (r.item.id)}
-							<tr class:deleted={r.deleted} class:edited={r.edited} class:nocount={r.item.noCount} class:highlight={!!r.original && highlightSet?.has(r.original.id)}>
+							<tr data-assignment-id={r.original?.id} class:deleted={r.deleted} class:edited={r.edited} class:nocount={r.item.noCount} class:highlight={!!r.original && highlightSet?.has(r.original.id)}>
 								<td>{r.item.name}{#if !r.original}<em class="tag">added</em>{/if}{#if r.item.noCount}<em class="tag" title="Your teacher marked this No Count, so it is not part of your grade.">no count</em>{/if}</td>
 								<td class="muted num">{fmtDate(r.item.dueDate)}</td>
 								<td class="r score-cell">
@@ -254,7 +270,7 @@
 							<td class="r num gpct" style:color={gradeColor(g.percent)}>{fmtPct(g.percent)}</td>
 						</tr>
 						{#each g.items as a (a.id)}
-							<tr class:nocount={a.noCount} class:highlight={highlightSet?.has(a.id)}>
+							<tr data-assignment-id={a.id} class:nocount={a.noCount} class:highlight={highlightSet?.has(a.id)}>
 								<td>{a.name}{#if a.noCount}<em class="tag" title="Your teacher marked this No Count, so it is not part of your grade.">no count</em>{/if}</td><td class="muted num">{fmtDate(a.dueDate)}</td>
 								<td class="r num">{fmtPts(a.earned)} / {fmtPts(a.possible)}</td>
 								<td class="r num" style:color={gradeColor(pctOf(a))}>{fmtPct(pctOf(a))}</td>
