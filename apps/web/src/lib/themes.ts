@@ -2,7 +2,7 @@
 
 export const THEMES = [
 	{ id: 'dark', label: 'Dark', scheme: 'dark', bar: '#0a0a0c', swatch: ['#0a0a0c', '#ececee'] },
-	{ id: 'light', label: 'Light', scheme: 'light', bar: '#e6e6e8', swatch: ['#e6e6e8', '#2b2b30'] },
+	{ id: 'light', label: 'Light', scheme: 'light', bar: '#e4e7ec', swatch: ['#e4e7ec', '#2b2b30'] },
 	{
 		id: 'contrast',
 		label: 'High contrast',
