@@ -153,7 +153,10 @@
 	.link { text-decoration: underline; }
 	.empty { max-width: 560px; display: flex; flex-direction: column; gap: 8px; }
 	.empty p { margin: 0; }
-	.feed { display: flex; flex-direction: column; gap: 14px; max-width: 760px; }
+	/* rows here are structured data (date/GPA, title/value), not prose, so unlike .sub they don't
+	   need a narrow reading width - every other page in the app (gpa, attendance) already fills
+	   main's available width instead of leaving a big blank gap on the right at desktop sizes */
+	.feed { display: flex; flex-direction: column; gap: 14px; }
 	.daygroup {
 		position: sticky;
 		top: 0;
