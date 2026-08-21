@@ -211,45 +211,29 @@
 		color: var(--bad);
 		background: color-mix(in srgb, var(--bad) 15%, transparent);
 	}
-	/* inset shadow, not a border, for the left accent bar so the hover can transition without a layout shift */
-	.class-card tbody td,
-	.entries tbody td {
+	/* the accent bar lives on the row itself, not a cell, so it spans the whole row in one flat
+	   stripe instead of snapping corners cell-by-cell - and a continuation row's own date cell
+	   being empty (the date only prints on the first mark of each day) no longer matters, since
+	   there's nothing cell-specific left to anchor to */
+	.class-card tbody tr,
+	.entries tbody tr {
 		transition:
 			background-color 0.18s ease,
-			box-shadow 0.18s ease,
-			color 0.18s ease;
+			box-shadow 0.18s ease;
 	}
-	.class-card tbody tr:hover td,
-	.entries tbody tr:hover td {
+	.class-card tbody td,
+	.entries tbody td {
+		transition: color 0.18s ease;
+	}
+	.class-card tbody tr:hover,
+	.entries tbody tr:hover {
 		background: var(--surface-2);
+		box-shadow: inset 3px 0 0 var(--accent);
 	}
 	.class-card tbody tr:hover .muted,
 	.entries tbody tr:hover .muted,
 	.entries tbody tr:hover .faint {
 		color: var(--text);
-	}
-	.class-card tbody tr:hover td:first-child {
-		box-shadow: inset 3px 0 0 var(--accent);
-		border-top-left-radius: 10px;
-		border-bottom-left-radius: 10px;
-	}
-	/* a continuation row's own date cell is left empty (the date is only printed on the first mark of
-	   each day), so anchoring the accent bar there floated it over blank space; anchor it to the
-	   period cell instead - the first cell that actually has something in it on those rows */
-	.entries tbody tr.first:hover td:first-child {
-		box-shadow: inset 3px 0 0 var(--accent);
-		border-top-left-radius: 10px;
-		border-bottom-left-radius: 10px;
-	}
-	.entries tbody tr:not(.first):hover td:nth-child(2) {
-		box-shadow: inset 3px 0 0 var(--accent);
-		border-top-left-radius: 10px;
-		border-bottom-left-radius: 10px;
-	}
-	.class-card tbody tr:hover td:last-child,
-	.entries tbody tr:hover td:last-child {
-		border-top-right-radius: 10px;
-		border-bottom-right-radius: 10px;
 	}
 	@media (max-width: 700px) {
 		.tiles {
@@ -305,18 +289,12 @@
 		.entries tr:not(.first) td:first-child {
 			display: none;
 		}
-		.class-card tbody tr:hover td,
-		.entries tbody tr:hover td {
+		/* each row is already its own bordered card on phones, and touch leaves hover stuck
+		   after a tap, so the accent stripe would just sit there permanently - skip it */
+		.class-card tbody tr:hover,
+		.entries tbody tr:hover {
 			background: none;
-		}
-		.class-card tbody tr:hover td:first-child,
-		.entries tbody tr:hover td:first-child {
 			box-shadow: none;
-			border-radius: 0;
-		}
-		.class-card tbody tr:hover td:last-child,
-		.entries tbody tr:hover td:last-child {
-			border-radius: 0;
 		}
 	}
 </style>
