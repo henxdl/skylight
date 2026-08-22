@@ -52,6 +52,25 @@
 		};
 	}
 
+	// the original popup feel: a gentle fade-in while it rises a little and settles from 97% scale,
+	// centered on screen. slide() above (a full off-screen drop) is right for the mobile bottom
+	// sheet, where it's a drawer, but using it on desktop too made even the centered dialog drop in
+	// like a drawer and lose the "popup" read entirely - so pick per viewport, same width check the
+	// gesture code elsewhere in the app already uses for "is this effectively a phone layout"
+	function rise(_node: Element, { duration = 260 }: { duration?: number } = {}) {
+		return {
+			duration: ms(duration),
+			easing: cubicOut,
+			css: (t: number, u: number) =>
+				`transform: translateY(${u * 28}px) scale(${1 - u * 0.03}); opacity: ${t}`
+		};
+	}
+	function sheetTransition(node: Element, params: { duration?: number }) {
+		return typeof window !== 'undefined' && window.innerWidth <= 760
+			? slide(node, params)
+			: rise(node, params);
+	}
+
 	function close() {
 		if (typeof history !== 'undefined' && history.length > 1) history.back();
 		else goto(appHref(location.hostname, '/app'));
@@ -117,7 +136,7 @@
 
 {#if courseId}
 	<div class="backdrop" aria-hidden="true" transition:fade={{ duration: ms(200) }}></div>
-	<div class="wrap" transition:slide={{ duration: 320 }}>
+	<div class="wrap" transition:sheetTransition={{ duration: 320 }}>
 		<div class="sheet card" role="dialog" aria-modal="true" aria-label="Class detail" bind:this={panel} tabindex="-1" style:transform={dragY ? `translateY(${dragY}px)` : null} style:transition={dragging ? 'none' : 'transform 200ms ease'}>
 			<div class="chrome" onpointerdown={onDragStart} onpointermove={onDragMove} onpointerup={onDragEnd} onpointercancel={onDragEnd} role="presentation">
 				<i class="grabber" aria-hidden="true"></i>
