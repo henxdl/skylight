@@ -9,8 +9,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
-    "cf:deploy": "vite build && wrangler pages deploy --project-name skylight-app --branch main --commit-dirty=true",
-    "cf:down": "wrangler pages deploy takedown --project-name skylight-app --branch main --commit-dirty=true"
+    "cf:deploy": "vite build && wrangler pages deploy --project-name skylightapp --branch main --commit-dirty=true",
+    "cf:down": "wrangler pages deploy takedown --project-name skylightapp --branch main --commit-dirty=true"
   },
   "dependencies": {
     "@skylight/adapter-cloudflare": "workspace:*",
@@ -22,11 +22,11 @@
   },
   "devDependencies": {
     "@sveltejs/adapter-cloudflare": "^7.2.9",
-    "@sveltejs/kit": "^2.70.2",
+    "@sveltejs/kit": "^2.70.3",
     "@sveltejs/vite-plugin-svelte": "^5.1.1",
-    "svelte": "^5.56.8",
-    "svelte-check": "^4.7.4",
+    "svelte": "^5.56.10",
+    "svelte-check": "^4.7.6",
     "vite": "^6.4.3",
-    "wrangler": "^4.119.0"
+    "wrangler": "^4.125.0"
   }
 }
