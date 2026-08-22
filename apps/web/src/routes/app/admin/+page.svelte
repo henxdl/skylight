@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { AnalyticsReport } from '@skylight/core';
+	import { analyticsCache } from '$lib/adminCache';
 	import { apiCall, ApiError } from '$lib/state.svelte';
 
 	// access is gated server-side via ADMIN_USERNAMES, not in this component
@@ -12,17 +13,29 @@
 
 	$effect(() => {
 		const want = days;
-		loading = true;
+		// show the cached range right away, refetch quietly underneath
+		const cached = analyticsCache.get(want);
+		if (cached) {
+			report = cached;
+			loading = false;
+		} else {
+			report = null;
+			loading = true;
+		}
 		apiCall<AnalyticsReport>('GET', `/app/api/admin/analytics?days=${want}`)
 			.then((r) => {
-				if (want === days) report = r;
+				if (want !== days) return;
+				report = r;
+				analyticsCache.set(want, r);
 				err = '';
 			})
 			.catch((e) => {
 				if (e instanceof ApiError && (e.status === 404 || e.status === 401)) denied = true;
-				else err = e instanceof Error ? e.message : 'Could not load usage.';
+				else if (!cached) err = e instanceof Error ? e.message : 'Could not load usage.';
 			})
-			.finally(() => (loading = false));
+			.finally(() => {
+				if (want === days) loading = false;
+			});
 	});
 
 	type Day = {
@@ -352,8 +365,8 @@
 	.peakline { position: absolute; inset: 18px 0 auto 0; border-top: 1px solid var(--border); }
 	.peakline span { position: absolute; right: 0; top: -16px; font-size: var(--fs-xs); color: var(--text-3); }
 	.cols { display: flex; align-items: flex-end; justify-content: center; gap: 2px; height: 100%; border-bottom: 1px solid var(--border); }
-	/* hit area is the full slot height, not just the bar, so short bars stay easy to click */
-	.slot { flex: 1 1 0; max-width: 24px; height: 100%; display: flex; align-items: flex-end; padding: 0; border: 0; background: none; cursor: default; }
+	/* hit area is the full slot height so short bars stay clickable, no max-width since flex:1 1 0 splits the row for any bar count */
+	.slot { flex: 1 1 0; height: 100%; display: flex; align-items: flex-end; padding: 0; border: 0; background: none; cursor: default; }
 	.slot i { display: block; width: 100%; min-height: 0; background: var(--text-3); border-radius: 4px 4px 0 0; transition: background-color 0.15s ease; }
 	.slot.today i { background: var(--text); }
 	.slot:hover i, .slot:focus-visible i { background: var(--text-2); }

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import type { FeedbackView } from '@skylight/core';
+	import { feedbackCache } from '$lib/adminCache';
 	import { apiCall, ApiError } from '$lib/state.svelte';
 	import { showToast } from '$lib/toast.svelte';
 
@@ -14,13 +15,20 @@
 	let busy = $state('');
 	let confirmId = $state<string | null>(null);
 
+	// show cached items right away on switching back from usage, refetch quietly underneath
 	async function load() {
+		const cached = feedbackCache.items;
+		if (cached) {
+			items = cached;
+			loading = false;
+		}
 		try {
 			items = (await apiCall<{ items: FeedbackView[] }>('GET', '/app/api/admin/feedback')).items;
+			feedbackCache.items = items;
 			err = '';
 		} catch (e) {
 			if (e instanceof ApiError && (e.status === 404 || e.status === 401)) denied = true;
-			else err = e instanceof Error ? e.message : 'Could not load feedback.';
+			else if (!cached) err = e instanceof Error ? e.message : 'Could not load feedback.';
 		} finally {
 			loading = false;
 		}
@@ -37,6 +45,7 @@
 		try {
 			await apiCall('POST', `/app/api/admin/feedback/${f.id}/status`, { status });
 			items = items.map((x) => (x.id === f.id ? { ...x, status } : x));
+			feedbackCache.items = items;
 		} catch (e) {
 			err = e instanceof Error ? e.message : 'Could not update that entry.';
 		} finally {
@@ -51,6 +60,7 @@
 		try {
 			await apiCall('POST', `/app/api/admin/feedback/${f.id}/delete`);
 			items = items.filter((x) => x.id !== f.id);
+			feedbackCache.items = items;
 			confirmId = null;
 			showToast('Feedback deleted.');
 		} catch (e) {
