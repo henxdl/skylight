@@ -211,10 +211,6 @@
 		color: var(--bad);
 		background: color-mix(in srgb, var(--bad) 15%, transparent);
 	}
-	/* the accent bar lives on the row itself, not a cell, so it spans the whole row in one flat
-	   stripe instead of snapping corners cell-by-cell - and a continuation row's own date cell
-	   being empty (the date only prints on the first mark of each day) no longer matters, since
-	   there's nothing cell-specific left to anchor to */
 	.class-card tbody tr,
 	.entries tbody tr {
 		transition:
@@ -225,10 +221,37 @@
 	.entries tbody td {
 		transition: color 0.18s ease;
 	}
+	/* accent bar on the first cell, a bare <tr> can't reliably host a positioned ::before */
+	.class-card tbody td:first-child,
+	.entries tbody td:first-child {
+		position: relative;
+	}
+	.class-card tbody td:first-child::before,
+	.entries tbody td:first-child::before {
+		content: '';
+		position: absolute;
+		left: 0;
+		top: 4px;
+		bottom: 4px;
+		width: 3px;
+		border-radius: 3px;
+		background: var(--accent);
+		opacity: 0;
+		transform: scaleY(0.35);
+		transform-origin: center;
+		transition:
+			opacity 0.2s ease,
+			transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1);
+	}
 	.class-card tbody tr:hover,
 	.entries tbody tr:hover {
 		background: var(--surface-2);
-		box-shadow: inset 3px 0 0 var(--accent);
+		box-shadow: var(--shadow);
+	}
+	.class-card tbody tr:hover td:first-child::before,
+	.entries tbody tr:hover td:first-child::before {
+		opacity: 1;
+		transform: scaleY(1);
 	}
 	.class-card tbody tr:hover .muted,
 	.entries tbody tr:hover .muted,
@@ -295,6 +318,10 @@
 		.entries tbody tr:hover {
 			background: none;
 			box-shadow: none;
+		}
+		.class-card tbody tr:hover td:first-child::before,
+		.entries tbody tr:hover td:first-child::before {
+			opacity: 0;
 		}
 	}
 </style>
