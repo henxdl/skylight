@@ -4,4 +4,4 @@ User-agent: *
 Allow: /
 Disallow: /app/api/
 
-Sitemap: https://skylight-app.pages.dev/sitemap.xml
+Sitemap: https://skylightapp.pages.dev/sitemap.xml
