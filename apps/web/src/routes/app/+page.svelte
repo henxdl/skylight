@@ -409,7 +409,7 @@
 	/* only the list scrolls, so the "all activity" link stays at the bottom */
 	.news { padding: 12px 18px 12px; display: flex; flex-direction: column; overflow-y: hidden; }
 	.news ul { list-style: none; margin: 0; padding: 0; }
-	.news li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 5px 0; border-top: 1px solid var(--border); }
+	.news li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 3px 0; border-top: 1px solid var(--border); }
 	.news li:first-child { border-top: 0; }
 	.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); }
 	.dot.up { background: var(--good); box-shadow: 0 0 0 4px color-mix(in srgb, var(--good) 18%, transparent); }
@@ -421,7 +421,7 @@
 	.unread { font-size: 0.78rem; padding: 3px 10px; border-radius: 999px; background: var(--accent); color: var(--accent-text); animation: pop 0.4s ease both; }
 	.empty { margin: 12px 0 18px; }
 
-	.preview { list-style: none; margin: 6px 0 0; padding: 0; flex: 1; min-height: 0; overflow-y: auto; }
+	.preview { list-style: none; margin: 6px 0 0; padding: 0; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
 	/* sticks to the bottom of .news' scrollport, hints at more below */
 	.preview::after {
 		content: '';
@@ -445,8 +445,24 @@
 	.table .cascade { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
 	.thead, .trow { display: grid; grid-template-columns: 34px minmax(0, 1fr) 76px 76px 76px 92px 22px; gap: 8px; align-items: center; }
 	.thead { font-size: 0.75rem; color: var(--text-3); padding: 0 8px 8px; }
-	.trow { flex: 1 1 auto; padding: 8px 8px; border-top: 1px solid var(--border); border-radius: 10px; transition: background-color 0.2s ease, transform 0.2s ease; }
-	.trow:hover { background: var(--surface-2); transform: translateX(3px); }
+	.trow { position: relative; flex: 1 1 auto; padding: 8px 8px; border-top: 1px solid var(--border); border-radius: 10px; transition: background-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease; }
+	/* same accent bar + lift as the grades row hover */
+	.trow::before {
+		content: '';
+		position: absolute;
+		left: 1px;
+		top: 6px;
+		bottom: 6px;
+		width: 3px;
+		border-radius: 3px;
+		background: var(--accent);
+		opacity: 0;
+		transform: scaleY(0.35);
+		transform-origin: center;
+		transition: opacity 0.2s ease, transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1);
+	}
+	.trow:hover { background: var(--surface-2); transform: translateX(4px); box-shadow: var(--shadow); }
+	.trow:hover::before { opacity: 1; transform: scaleY(1); }
 	.per { grid-column: 1; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--surface-2); color: var(--text-2); font-size: 0.82rem; font-weight: 650; font-variant-numeric: tabular-nums; }
 	.name { grid-column: 2; min-width: 0; font-size: 1rem; font-weight: 500; }
 	.examcell { grid-column: 5; }
@@ -466,7 +482,8 @@
 
 	/* recent activity stretches to fill the column, matching the grades table height */
 	.side { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
-	.side > .card { flex: 1; min-height: 0; overflow-y: auto; }
+	/* overflow-y alone makes overflow-x compute to auto, so sub-pixel overflow would draw a scrollbar */
+	.side > .card { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
 	.note p { margin: 8px 0 12px; }
 	.ok { color: var(--good); display: flex; gap: 8px; align-items: center; font-weight: 500; }
 	.gpas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
@@ -485,10 +502,17 @@
 		.home { height: auto; min-height: 0; overflow: visible; }
 		.table { overflow-x: visible; }
 		.table .cascade { overflow-y: visible; }
+		/* no fixed .home height here, so let the list take what it needs */
+		.side > .card { overflow-y: visible; }
+		.preview { overflow-y: visible; }
+		.preview::after { content: none; }
 	}
 	@media (max-height: 760px) and (min-width: 1101px) {
 		.home { height: auto; overflow: visible; }
 		.table .cascade { overflow-y: visible; }
+		.side > .card { overflow-y: visible; }
+		.preview { overflow-y: visible; }
+		.preview::after { content: none; }
 	}
 	@media (max-width: 700px) {
 		.att-card { display: none; }
