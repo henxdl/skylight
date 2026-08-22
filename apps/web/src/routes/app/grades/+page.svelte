@@ -245,6 +245,7 @@
 			<a
 				class="trow"
 				href="/app/courses/{r.c.id}"
+				data-sheet-link
 				onclick={(e) => openRow(e, r.c.id)}
 				style:grid-template-columns={rowTemplate}
 				style:min-width="{rowMinWidth}px"

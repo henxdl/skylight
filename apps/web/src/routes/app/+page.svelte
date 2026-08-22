@@ -283,7 +283,7 @@
 				</div>
 				<div class="cascade">
 					{#each rows as r (r.c.id)}
-						<a class="trow" href="/app/courses/{r.c.id}" role="row" onclick={(e) => openInGrades(e, r.c.id)}>
+						<a class="trow" href="/app/courses/{r.c.id}" role="row" data-sheet-link onclick={(e) => openInGrades(e, r.c.id)}>
 							<span class="per" title="Class period">{r.period ?? '·'}</span>
 							<span class="name">
 								{prettyCourse(r.c.name)}

@@ -76,17 +76,20 @@
 
 	onMount(() => app.load());
 
-	// every link in the app is written as a plain /app/... path, which is correct on the main site
-	// but reads as a redundant app.getskylight.one/app/grades once you're already on the subdomain -
-	// reroute() only changes how a url is matched to a route, never what's shown in the bar, so the
-	// only way to get the short app.getskylight.one/grades form is to rewrite the href before the
-	// click lands, here, once, instead of writing appHref() into every one of those links by hand
+	// subdomain urls drop the /app prefix, reroute() can't change the bar so rewrite the href first
 	function onDocClick(e: MouseEvent) {
 		if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
 			return;
 		if (!appLocation(location.hostname).subdomain) return;
 		const a = (e.target as Element).closest('a');
-		if (!a || a.target || a.hasAttribute('download') || !/^\/app(\/|$)/.test(a.getAttribute('href') ?? ''))
+		if (
+			!a ||
+			a.target ||
+			a.hasAttribute('download') ||
+			// course rows open an overlay from their own onclick
+			a.hasAttribute('data-sheet-link') ||
+			!/^\/app(\/|$)/.test(a.getAttribute('href') ?? '')
+		)
 			return;
 		e.preventDefault();
 		void goto(appHref(location.hostname, a.getAttribute('href')!));
