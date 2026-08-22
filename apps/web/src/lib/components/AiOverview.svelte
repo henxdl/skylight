@@ -18,15 +18,6 @@
 	};
 
 	async function generate(d: string) {
-		const mem = remembered();
-		const hit = cache.get(d) ?? (mem?.digest === d ? mem.text : null);
-		if (hit) {
-			text = hit;
-			err = '';
-			return;
-		}
-		busy = true;
-		err = '';
 		try {
 			const r = await apiCall<{ text: string }>('POST', '/app/api/overview', { digest: d });
 			cache.set(d, r.text);
@@ -44,13 +35,26 @@
 						? "You've hit the hourly limit for this. It'll be back in a bit."
 						: "Couldn't put together a summary right now.";
 		} finally {
-			busy = false;
+			// a stale call must not clear the newer request's skeleton
+			if (d === digest) busy = false;
 		}
 	}
 
 	$effect(() => {
 		const d = digest;
 		if (!app.features.ai || app.syncing || app.signingIn) return;
+		const mem = remembered();
+		const hit = cache.get(d) ?? (mem?.digest === d ? mem.text : null);
+		if (hit) {
+			text = hit;
+			err = '';
+			busy = false;
+			return;
+		}
+		// skeleton shows right away, not only once the debounced call starts
+		text = '';
+		err = '';
+		busy = true;
 		const t = setTimeout(() => void generate(d), 400);
 		return () => clearTimeout(t);
 	});
