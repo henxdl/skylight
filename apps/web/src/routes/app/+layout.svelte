@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import { appHref, appLocation, appPath } from '$lib/site';
 	import { onMount } from 'svelte';
-	import { cubicOut } from 'svelte/easing';
+	import { backOut, cubicOut } from 'svelte/easing';
 	import { fade, fly } from 'svelte/transition';
 	import { briefEvent } from '@skylight/core';
 	import AccountMenu from '$lib/components/AccountMenu.svelte';
@@ -107,15 +107,46 @@
 	const PULL_TRIGGER = 64;
 	const PULL_MAX = 100;
 
+	// drag tracks the finger 1:1, release commits on distance or flick velocity, motion is driven in js so momentum carries through
 	let swipeX = $state(0);
-	let swiping = $state(false);
+	let enterDir = $state(0); // set just before a swipe-triggered goto() so the new page starts off-canvas and slides in, instead of fighting that motion with the normal vertical fly-in
 	const SWIPE_DEADZONE = 10;
-	const SWIPE_TRIGGER = 70;
+	const COMMIT_FRACTION = 0.25; // of viewport width
+	const FLICK_VELOCITY = 0.5; // px/ms - a quick flick commits regardless of distance
+	const VELOCITY_IDLE_MS = 80; // pausing before lifting kills stale velocity
 
 	let gestureStartX = 0;
 	let gestureStartY = 0;
 	let gestureAxis: 'h' | 'v' | 'none' | null = null;
 	let gestureInHScroll = false;
+	let navigating = false;
+	let lastMoveX = 0;
+	let lastMoveAt = 0;
+	let velocity = 0; // px/ms
+
+	function tween(
+		from: number,
+		to: number,
+		duration: number,
+		easing: (t: number) => number,
+		set: (v: number) => void
+	): Promise<void> {
+		return new Promise((resolve) => {
+			if (duration <= 0 || from === to) {
+				set(to);
+				resolve();
+				return;
+			}
+			const start = performance.now();
+			function frame(now: number) {
+				const t = Math.min(1, (now - start) / duration);
+				set(from + (to - from) * easing(t));
+				if (t < 1) requestAnimationFrame(frame);
+				else resolve();
+			}
+			requestAnimationFrame(frame);
+		});
+	}
 
 	// sideways scrollers (grades table in both view) keep their own touches
 	function startedInHScroll(el: Element | null): boolean {
@@ -133,11 +164,14 @@
 
 	function onGestureStart(e: TouchEvent) {
 		const t = e.touches[0];
-		if (!t || pullRefreshing || page.state?.courseId) return;
+		if (!t || pullRefreshing || navigating || page.state?.courseId) return;
 		gestureAxis = null;
 		gestureStartX = t.clientX;
 		gestureStartY = t.clientY;
 		gestureInHScroll = startedInHScroll(e.target as Element | null);
+		lastMoveX = t.clientX;
+		lastMoveAt = performance.now();
+		velocity = 0;
 	}
 	function onGestureMove(e: TouchEvent) {
 		const t = e.touches[0];
@@ -160,9 +194,15 @@
 		if (gestureAxis === 'h') {
 			const atFirst = dx > 0 && activeIdx <= 0;
 			const atLast = dx < 0 && activeIdx >= nav.length - 1;
-			swiping = true;
-			const resisted = (atFirst || atLast ? dx * 0.2 : dx * 0.55);
-			swipeX = Math.max(-140, Math.min(140, resisted));
+			const resisted = atFirst || atLast ? dx * 0.3 : dx;
+			swipeX = Math.max(-window.innerWidth, Math.min(window.innerWidth, resisted));
+			const now = performance.now();
+			const dt = now - lastMoveAt;
+			if (dt > 4) {
+				velocity = (t.clientX - lastMoveX) / dt;
+				lastMoveX = t.clientX;
+				lastMoveAt = now;
+			}
 			e.preventDefault();
 		} else if (gestureAxis === 'v') {
 			if (dy <= 0) {
@@ -171,18 +211,42 @@
 				return;
 			}
 			pullActive = true;
-			pullY = Math.min(PULL_MAX, dy * 0.5);
+			// soft resistance past PULL_MAX instead of a hard clamp
+			pullY = PULL_MAX * (1 - Math.exp((-dy * 0.5) / PULL_MAX));
 			e.preventDefault();
 		}
 	}
 	async function onGestureEnd() {
-		if (gestureAxis === 'h') {
-			swiping = false;
-			const target =
-				swipeX <= -SWIPE_TRIGGER ? nav[activeIdx + 1] : swipeX >= SWIPE_TRIGGER ? nav[activeIdx - 1] : null;
-			if (target) void goto(target.href);
-			swipeX = 0;
-		} else if (gestureAxis === 'v') {
+		const axis = gestureAxis;
+		gestureAxis = null;
+		if (axis === 'h') {
+			if (performance.now() - lastMoveAt > VELOCITY_IDLE_MS) velocity = 0;
+			const atFirst = activeIdx <= 0;
+			const atLast = activeIdx >= nav.length - 1;
+			const dir = swipeX < 0 ? -1 : swipeX > 0 ? 1 : velocity < 0 ? -1 : velocity > 0 ? 1 : 0;
+			const blocked = (dir === -1 && atLast) || (dir === 1 && atFirst);
+			const committed =
+				!blocked &&
+				dir !== 0 &&
+				(Math.abs(swipeX) > window.innerWidth * COMMIT_FRACTION || Math.abs(velocity) > FLICK_VELOCITY);
+
+			const target = committed ? (dir === -1 ? nav[activeIdx + 1] : nav[activeIdx - 1]) : undefined;
+			if (target) {
+				navigating = true;
+				const width = window.innerWidth;
+				const remaining = width - Math.abs(swipeX);
+				const exitDuration = Math.max(120, Math.min(220, remaining / Math.max(Math.abs(velocity), 0.5)));
+				await tween(swipeX, dir * width, exitDuration, cubicOut, (v) => (swipeX = v));
+				enterDir = dir;
+				swipeX = -dir * width;
+				await goto(target.href);
+				await tween(swipeX, 0, 220, cubicOut, (v) => (swipeX = v));
+				enterDir = 0;
+				navigating = false;
+			} else {
+				await tween(swipeX, 0, 220, backOut, (v) => (swipeX = v));
+			}
+		} else if (axis === 'v') {
 			pullActive = false;
 			if (pullY >= PULL_TRIGGER) {
 				pullRefreshing = true;
@@ -192,7 +256,6 @@
 			}
 			pullY = 0;
 		}
-		gestureAxis = null;
 	}
 	onMount(() => {
 		const opts = { passive: false };
@@ -323,9 +386,8 @@
 			{#key pageKey}
 				<div
 					class="page"
-					in:fly={{ y: 16, duration: ms(340), easing: cubicOut }}
+					in:fly={enterDir === 0 ? { y: 16, duration: ms(340), easing: cubicOut } : { duration: 0 }}
 					style:transform={swipeX ? `translateX(${swipeX}px)` : undefined}
-					style:transition={swiping ? 'none' : 'transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1)'}
 				>
 					{#if app.snapshot || onSettings || onAdmin}
 						{@render children()}
