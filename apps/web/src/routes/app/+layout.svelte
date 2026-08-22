@@ -46,6 +46,11 @@
 	const pageKey = $derived(onAdmin ? '/app/admin' : appPath(page.url));
 
 	const activeIdx = $derived(nav.findIndex((n) => active(n.href)));
+	// icon and name stand-in for the tab being dragged toward, mounting the real page would refetch
+	const peekPrev = $derived(activeIdx > 0 ? nav[activeIdx - 1] : null);
+	const peekNext = $derived(
+		activeIdx >= 0 && activeIdx < nav.length - 1 ? nav[activeIdx + 1] : null
+	);
 
 	const banner = $derived.by(() => {
 		const set = app.toast;
@@ -112,10 +117,13 @@
 
 	// drag tracks the finger 1:1, release commits on distance or flick velocity, motion is driven in js so momentum carries through
 	let swipeX = $state(0);
-	let enterDir = $state(0); // set just before a swipe-triggered goto() so the new page starts off-canvas and slides in, instead of fighting that motion with the normal vertical fly-in
-	const SWIPE_DEADZONE = 10;
-	const COMMIT_FRACTION = 0.25; // of viewport width
-	const FLICK_VELOCITY = 0.5; // px/ms - a quick flick commits regardless of distance
+	// set before a swipe goto() so the new page slides in instead of the vertical fly-in
+	let enterDir = $state(0);
+	// only during the raw drag, so peek panels never fight the settle tween
+	let peeking = $state(false);
+	const SWIPE_DEADZONE = 8;
+	const COMMIT_FRACTION = 0.16; // of viewport width
+	const FLICK_VELOCITY = 0.35; // px/ms - a quick flick commits regardless of distance
 	const VELOCITY_IDLE_MS = 80; // pausing before lifting kills stale velocity
 
 	let gestureStartX = 0;
@@ -195,6 +203,7 @@
 		}
 
 		if (gestureAxis === 'h') {
+			peeking = true;
 			const atFirst = dx > 0 && activeIdx <= 0;
 			const atLast = dx < 0 && activeIdx >= nav.length - 1;
 			const resisted = atFirst || atLast ? dx * 0.3 : dx;
@@ -222,6 +231,7 @@
 	async function onGestureEnd() {
 		const axis = gestureAxis;
 		gestureAxis = null;
+		peeking = false;
 		if (axis === 'h') {
 			if (performance.now() - lastMoveAt > VELOCITY_IDLE_MS) velocity = 0;
 			const atFirst = activeIdx <= 0;
@@ -231,14 +241,18 @@
 			const committed =
 				!blocked &&
 				dir !== 0 &&
-				(Math.abs(swipeX) > window.innerWidth * COMMIT_FRACTION || Math.abs(velocity) > FLICK_VELOCITY);
+				(Math.abs(swipeX) > window.innerWidth * COMMIT_FRACTION ||
+					Math.abs(velocity) > FLICK_VELOCITY);
 
 			const target = committed ? (dir === -1 ? nav[activeIdx + 1] : nav[activeIdx - 1]) : undefined;
 			if (target) {
 				navigating = true;
 				const width = window.innerWidth;
 				const remaining = width - Math.abs(swipeX);
-				const exitDuration = Math.max(120, Math.min(220, remaining / Math.max(Math.abs(velocity), 0.5)));
+				const exitDuration = Math.max(
+					120,
+					Math.min(220, remaining / Math.max(Math.abs(velocity), 0.5))
+				);
 				await tween(swipeX, dir * width, exitDuration, cubicOut, (v) => (swipeX = v));
 				enterDir = dir;
 				swipeX = -dir * width;
@@ -386,35 +400,59 @@
 				</div>
 			{/if}
 
-			{#key pageKey}
-				<div
-					class="page"
-					in:fly={enterDir === 0 ? { y: 16, duration: ms(340), easing: cubicOut } : { duration: 0 }}
-					style:transform={swipeX ? `translateX(${swipeX}px)` : undefined}
-				>
-					{#if app.snapshot || onSettings || onAdmin}
-						{@render children()}
-					{:else if app.signingIn || app.syncing}
-						<DashboardSkeleton />
-					{:else}
-						<div class="card first">
-							<h1>Load your grades</h1>
-							<p class="muted">
-								Nothing has been synced to your account yet. Skylight will sign in to Skyward with
-								the login you saved.
-							</p>
-							{#if app.syncError}<p class="err">
-									{app.syncError}
-									<a class="underline" href="/app/settings">Update your Skyward login</a>
-								</p>{/if}
-							<button class="btn primary" onclick={syncNow} disabled={app.syncing}
-								>{#if app.syncing}<span class="spinner"></span> {syncLine || 'Syncing'}…{:else}Sync
-									now{/if}</button
-							>
-						</div>
-					{/if}
-				</div>
-			{/key}
+			<div class="swipe-area">
+				{#if peeking && peekPrev}
+					<div
+						class="peek prev"
+						style:transform="translateX(calc(-100% + {swipeX}px))"
+						aria-hidden="true"
+					>
+						<Icon name={peekPrev.icon} size={26} />
+						<span>{peekPrev.label}</span>
+					</div>
+				{/if}
+				{#if peeking && peekNext}
+					<div
+						class="peek next"
+						style:transform="translateX(calc(100% + {swipeX}px))"
+						aria-hidden="true"
+					>
+						<Icon name={peekNext.icon} size={26} />
+						<span>{peekNext.label}</span>
+					</div>
+				{/if}
+				{#key pageKey}
+					<div
+						class="page"
+						in:fly={enterDir === 0
+							? { y: 16, duration: ms(340), easing: cubicOut }
+							: { duration: 0 }}
+						style:transform={swipeX ? `translateX(${swipeX}px)` : undefined}
+					>
+						{#if app.snapshot || onSettings || onAdmin}
+							{@render children()}
+						{:else if app.signingIn || app.syncing}
+							<DashboardSkeleton />
+						{:else}
+							<div class="card first">
+								<h1>Load your grades</h1>
+								<p class="muted">
+									Nothing has been synced to your account yet. Skylight will sign in to Skyward with
+									the login you saved.
+								</p>
+								{#if app.syncError}<p class="err">
+										{app.syncError}
+										<a class="underline" href="/app/settings">Update your Skyward login</a>
+									</p>{/if}
+								<button class="btn primary" onclick={syncNow} disabled={app.syncing}
+									>{#if app.syncing}<span class="spinner"></span>
+										{syncLine || 'Syncing'}…{:else}Sync now{/if}</button
+								>
+							</div>
+						{/if}
+					</div>
+				{/key}
+			</div>
 		</main>
 
 		<ClassDetailSheet />
@@ -535,6 +573,38 @@
 		min-width: 0;
 		padding: 6px 4px 40px;
 		max-width: 1400px;
+	}
+	.swipe-area {
+		position: relative;
+		overflow-x: hidden;
+		overflow-y: visible;
+	}
+	/* pinned to the edge sliding into view, a centered box would leave the visible sliver empty */
+	.peek {
+		position: absolute;
+		inset: 0;
+		z-index: 0;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 8px;
+		padding: 0 28px;
+		color: var(--text-3);
+		background: var(--surface);
+		border-radius: var(--radius);
+		pointer-events: none;
+	}
+	.peek.prev {
+		justify-content: center;
+		align-items: flex-end;
+	}
+	.peek.next {
+		justify-content: center;
+		align-items: flex-start;
+	}
+	.peek span {
+		font-size: 0.85rem;
+		font-weight: 600;
 	}
 	.pull-indicator {
 		position: fixed;
