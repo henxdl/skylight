@@ -1,11 +1,12 @@
 <script lang="ts">
 	import Icon from '$lib/components/Icon.svelte';
-	import { app, apiCall } from '$lib/state.svelte';
+	import { app, apiCall, ApiError } from '$lib/state.svelte';
 
 	let { digest }: { digest: string } = $props();
 
 	let text = $state('');
 	let busy = $state(false);
+	let err = $state('');
 	const cache = new Map<string, string>();
 	const KEY = 'skylight:overview';
 	const remembered = (): { digest: string; text: string } | null => {
@@ -21,9 +22,11 @@
 		const hit = cache.get(d) ?? (mem?.digest === d ? mem.text : null);
 		if (hit) {
 			text = hit;
+			err = '';
 			return;
 		}
 		busy = true;
+		err = '';
 		try {
 			const r = await apiCall<{ text: string }>('POST', '/app/api/overview', { digest: d });
 			cache.set(d, r.text);
@@ -33,8 +36,13 @@
 				// safari private mode throws on sessionStorage writes
 			}
 			if (d === digest) text = r.text;
-		} catch {
-			// best-effort, just show nothing if the model call fails
+		} catch (e) {
+			// best-effort, a transient failure shouldn't kill the feature
+			if (d === digest)
+				err =
+					e instanceof ApiError && e.status === 429
+						? "You've hit the hourly limit for this. It'll be back in a bit."
+						: "Couldn't put together a summary right now.";
 		} finally {
 			busy = false;
 		}
@@ -48,10 +56,12 @@
 	});
 </script>
 
-{#if app.features.ai && (text || busy)}
+{#if app.features.ai && (text || busy || err)}
 	<div class="ai">
 		{#if text}
 			<p class="out fade"><Icon name="spark" size={15} /> <span>{text}</span></p>
+		{:else if err}
+			<p class="out faint"><Icon name="spark" size={15} /> <span>{err}</span></p>
 		{:else}
 			<p class="out"><Icon name="spark" size={15} /> <i class="skeleton line"></i></p>
 		{/if}
