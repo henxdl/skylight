@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { appPath } from '$lib/site';
+	import { appHref, appLocation, appPath } from '$lib/site';
 	import { onMount } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
 	import { fade, fly } from 'svelte/transition';
@@ -75,9 +75,29 @@
 	}
 
 	onMount(() => app.load());
+
+	// every link in the app is written as a plain /app/... path, which is correct on the main site
+	// but reads as a redundant app.getskylight.one/app/grades once you're already on the subdomain -
+	// reroute() only changes how a url is matched to a route, never what's shown in the bar, so the
+	// only way to get the short app.getskylight.one/grades form is to rewrite the href before the
+	// click lands, here, once, instead of writing appHref() into every one of those links by hand
+	function onDocClick(e: MouseEvent) {
+		if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
+			return;
+		if (!appLocation(location.hostname).subdomain) return;
+		const a = (e.target as Element).closest('a');
+		if (!a || a.target || a.hasAttribute('download') || !/^\/app(\/|$)/.test(a.getAttribute('href') ?? ''))
+			return;
+		e.preventDefault();
+		void goto(appHref(location.hostname, a.getAttribute('href')!));
+	}
+	onMount(() => {
+		document.addEventListener('click', onDocClick, true);
+		return () => document.removeEventListener('click', onDocClick, true);
+	});
 	$effect(() => {
 		if (app.ready && !app.snapshot && !app.serverMode && !app.signingIn && !onAuth)
-			goto('/app/login', { replaceState: true });
+			goto(appHref(location.hostname, '/app/login'), { replaceState: true });
 	});
 
 	// html has overscroll-behavior:none, so pull-to-refresh is tracked by hand (needs a non-passive touchmove)

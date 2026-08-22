@@ -3,6 +3,7 @@
 	import { onMount, type Snippet } from 'svelte';
 	import CountUp from '$lib/components/CountUp.svelte';
 	import { ms } from '$lib/motion';
+	import { appHref } from '$lib/site';
 	import { app } from '$lib/state.svelte';
 
 	let { children }: { children: Snippet } = $props();
@@ -24,7 +25,8 @@
 
 	onMount(async () => {
 		await app.load();
-		if (app.serverMode && app.snapshot) await goto('/app', { replaceState: true });
+		if (app.serverMode && app.snapshot)
+			await goto(appHref(location.hostname, '/app'), { replaceState: true });
 	});
 
 	const CURVE = 'M8 112 C 38 104, 58 92, 88 98 S 138 72, 168 64 S 228 42, 258 32 S 298 22, 312 16';

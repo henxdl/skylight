@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { briefEvent, type ChangeEvent } from '@skylight/core';
 	import { goto } from '$app/navigation';
+	import { appHref } from '$lib/site';
 	import { openCourseSheet } from '$lib/components/ClassDetailSheet.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { gradeColor } from '$lib/color';
@@ -41,7 +42,7 @@
 
 	async function goToCourse(e: ChangeEvent) {
 		if (!opensCourse(e)) return;
-		await goto('/app/grades');
+		await goto(appHref(location.hostname, '/app/grades'));
 		openCourseSheet(e.courseId, e.type === 'grade' ? { period: e.period, assignmentIds: e.items.map((it) => it.id) } : undefined);
 	}
 	function onEventClick(ev: MouseEvent, e: ChangeEvent) {

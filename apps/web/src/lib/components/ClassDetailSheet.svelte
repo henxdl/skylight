@@ -3,6 +3,7 @@
 	// when swapping between classes so hopping around doesn't take two backs to close
 	import { goto, pushState, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
+	import { appHref } from '$lib/site';
 	import { app } from '$lib/state.svelte';
 
 	export interface CourseHighlight {
@@ -12,7 +13,7 @@
 
 	// from an activity entry: switch to the period it happened in and mark the changed rows
 	export function openCourseSheet(id: string, highlight?: CourseHighlight): void {
-		const href = `/app/courses/${id}`;
+		const href = appHref(location.hostname, `/app/courses/${id}`);
 		if (highlight) app.period = highlight.period;
 		const state = { courseId: id, highlightPeriod: highlight?.period, highlightIds: highlight ? [...highlight.assignmentIds] : undefined };
 		if (page.state?.courseId) replaceState(href, state);
@@ -53,7 +54,7 @@
 
 	function close() {
 		if (typeof history !== 'undefined' && history.length > 1) history.back();
-		else goto('/app');
+		else goto(appHref(location.hostname, '/app'));
 	}
 
 	function onDragStart(e: PointerEvent) {

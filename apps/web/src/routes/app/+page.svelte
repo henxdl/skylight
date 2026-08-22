@@ -10,6 +10,7 @@
 		type ChangeSet
 	} from '@skylight/core';
 	import { goto } from '$app/navigation';
+	import { appHref } from '$lib/site';
 	import AiOverview from '$lib/components/AiOverview.svelte';
 	import Avatar from '$lib/components/Avatar.svelte';
 	import { openCourseSheet } from '$lib/components/ClassDetailSheet.svelte';
@@ -63,7 +64,7 @@
 	async function openInGrades(e: MouseEvent, id: string) {
 		if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
 		e.preventDefault();
-		await goto('/app/grades');
+		await goto(appHref(location.hostname, '/app/grades'));
 		openCourseSheet(id);
 	}
 
@@ -112,7 +113,7 @@
 	// rows tied to a course open the grades tab on the right period, highlighting what changed
 	async function goToCourse(row: Row) {
 		if (!row.courseId) return;
-		await goto('/app/grades');
+		await goto(appHref(location.hostname, '/app/grades'));
 		openCourseSheet(row.courseId, row.period ? { period: row.period, assignmentIds: row.assignmentIds } : undefined);
 	}
 	function onRowClick(ev: MouseEvent, row: Row) {

@@ -6,6 +6,7 @@
 	import Avatar from '$lib/components/Avatar.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { ms } from '$lib/motion';
+	import { appHref } from '$lib/site';
 	import { app } from '$lib/state.svelte';
 
 	let open = $state(false);
@@ -60,7 +61,7 @@
 			if (app.account) await app.signOutAccount();
 			else app.signOut(true);
 			open = false;
-			await goto('/app/login');
+			await goto(appHref(location.hostname, '/app/login'));
 		} finally {
 			busy = false;
 		}

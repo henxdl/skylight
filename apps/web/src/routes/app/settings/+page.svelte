@@ -11,6 +11,7 @@
 	import { ms } from '$lib/motion';
 	import { desktopSupported } from '$lib/notify';
 	import { currentSubscription, disablePush, enablePush, pushSupported } from '$lib/push';
+	import { appHref } from '$lib/site';
 	import { app, apiCall, type Account } from '$lib/state.svelte';
 	import { showToast } from '$lib/toast.svelte';
 
@@ -215,13 +216,13 @@
 			await apiCall('POST', '/app/api/account/delete', { password: delPw });
 			app.account = null;
 			app.signOut(true);
-			await goto('/app/login');
+			await goto(appHref(location.hostname, '/app/login'));
 		});
 
 	async function signOut() {
 		if (app.account) await app.signOutAccount();
 		else app.signOut(true);
-		await goto('/app/login');
+		await goto(appHref(location.hostname, '/app/login'));
 	}
 
 	let pushOn = $state(false);

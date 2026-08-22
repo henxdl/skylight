@@ -3,7 +3,7 @@
 	import { tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { appPath } from '$lib/site';
+	import { appHref, appPath } from '$lib/site';
 	import { cubicOut } from 'svelte/easing';
 	import { fade, fly } from 'svelte/transition';
 	import ThemePicker from '$lib/components/ThemePicker.svelte';
@@ -205,7 +205,7 @@
 		if (target.path && target.path !== appPath(page.url)) {
 			navigating = true;
 			try {
-				await goto(target.path);
+				await goto(appHref(location.hostname, target.path));
 			} finally {
 				navigating = false;
 			}
