@@ -281,4 +281,17 @@ th.r, td.r { text-align: right; }
 .alt-links { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .alt-links .btn { padding: 11px 10px; font-size: var(--fs-base); }
 .right { text-align: right; }
+
+/* firefox takes the standard properties, webkit needs the pseudo-elements */
+* { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+	background-color: var(--border);
+	border-radius: 999px;
+	border: 2px solid transparent;
+	background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover { background-color: var(--text-3); }
+::-webkit-scrollbar-corner { background: transparent; }
 @media (max-width: 420px) { .alt-links { grid-template-columns: 1fr; } }
