@@ -124,11 +124,15 @@
 				const prev = before.get(el.dataset.cell!);
 				if (!prev) continue;
 				const dx = prev.left - el.getBoundingClientRect().left;
-				// a shift this big isn't the 1fr name column settling, it's a whole semester's worth of
-				// columns having just vanished ahead of this one (e.g. both -> sem 2) - sliding the survivors
-				// across that gap only reads as the sem 1 exit slide bleeding onto sem 2's columns, so just
-				// let them land instead of compounding into a second slide in the same direction
-				if (Math.abs(dx) < 0.5 || Math.abs(dx) > 80) continue;
+				// a large leftward shift isn't the 1fr name column settling, it's a whole semester's
+				// worth of columns having just vanished ahead of this one (both -> sem 2) - sliding the
+				// survivors across that gap only reads as the sem 1 exit slide (also leftward) bleeding
+				// onto sem 2's columns, so just let them land instead of compounding into a second
+				// slide in the same direction - the mirror case (both -> sem 1) doesn't have that problem:
+				// sem 2's columns exit to the right, and freed space pushes the sem 1 survivors right
+				// too, but nothing else is already sliding right to compound with, so letting that one
+				// glide normally is what reads as "gently" moving over instead of snapping into place
+				if (Math.abs(dx) < 0.5 || dx < -80) continue;
 				el.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], {
 					duration: 340,
 					easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)'
