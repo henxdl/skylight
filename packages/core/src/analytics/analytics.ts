@@ -7,7 +7,12 @@ export type UniqueKind = 'student' | 'visitor';
 
 // plano's timezone, so a school day doesn't split at 7pm the way UTC midnight would
 const TIME_ZONE = 'America/Chicago';
-const DAY_FORMAT = new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' });
+const DAY_FORMAT = new Intl.DateTimeFormat('en-CA', {
+	timeZone: TIME_ZONE,
+	year: 'numeric',
+	month: '2-digit',
+	day: '2-digit'
+});
 
 export function periodsAt(ms: number): { day: string; month: string } {
 	const day = DAY_FORMAT.format(new Date(ms));
@@ -25,7 +30,13 @@ export interface AnalyticsReport {
 	from: string;
 	to: string;
 	rows: AnalyticsRow[];
-	live: { day: string; month: string; today: Record<UniqueKind, number>; thisMonth: Record<UniqueKind, number> };
+	live: {
+		day: string;
+		month: string;
+		today: Record<UniqueKind, number>;
+		thisMonth: Record<UniqueKind, number>;
+		allTime: Record<UniqueKind, number>;
+	};
 }
 
 const utf8 = new TextEncoder();
@@ -35,8 +46,16 @@ function randomKey(): string {
 }
 
 async function codeFor(key: string, kind: UniqueKind, who: string): Promise<string> {
-	const hmac = await crypto.subtle.importKey('raw', utf8.encode(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-	const mac = new Uint8Array(await crypto.subtle.sign('HMAC', hmac, utf8.encode(`${kind}\u0000${who}`)));
+	const hmac = await crypto.subtle.importKey(
+		'raw',
+		utf8.encode(key),
+		{ name: 'HMAC', hash: 'SHA-256' },
+		false,
+		['sign']
+	);
+	const mac = new Uint8Array(
+		await crypto.subtle.sign('HMAC', hmac, utf8.encode(`${kind}\u0000${who}`))
+	);
 	return toB64Url(mac.slice(0, 16));
 }
 
@@ -53,7 +72,12 @@ export class Analytics {
 	async seen(kind: UniqueKind, who: string): Promise<void> {
 		if (!who) return;
 		const { day, month } = periodsAt(this.now());
-		for (const [scope, period] of [['day', day], ['month', month]] as const) {
+		// alltime keeps one salt forever to dedupe across time, so rollup() must never close it
+		for (const [scope, period] of [
+			['day', day],
+			['month', month],
+			['alltime', 'all']
+		] as const) {
 			const key = await this.store.salt(scope, period, randomKey());
 			await this.store.see(scope, period, kind, await codeFor(key, kind, who));
 		}
@@ -62,6 +86,7 @@ export class Analytics {
 	async rollup(): Promise<void> {
 		const { day, month } = periodsAt(this.now());
 		for (const { scope, period } of await this.store.openPeriods()) {
+			if (scope === 'alltime') continue;
 			if (period === (scope === 'day' ? day : month)) continue;
 			await this.store.close(scope, period, scope === 'day' ? period : `${period}-01`);
 		}
@@ -74,14 +99,21 @@ export class Analytics {
 		const from = periodsAt(now - (days - 1) * 86_400_000).day;
 		const live = async (scope: AnalyticsScope, period: string) => {
 			const out: Record<UniqueKind, number> = { student: 0, visitor: 0 };
-			for (const { kind, n } of await this.store.countSeen(scope, period)) if (kind === 'student' || kind === 'visitor') out[kind] = n;
+			for (const { kind, n } of await this.store.countSeen(scope, period))
+				if (kind === 'student' || kind === 'visitor') out[kind] = n;
 			return out;
 		};
 		return {
 			from,
 			to: day,
 			rows: await this.store.counts(`${from.slice(0, 7)}-01`, day),
-			live: { day, month, today: await live('day', day), thisMonth: await live('month', month) }
+			live: {
+				day,
+				month,
+				today: await live('day', day),
+				thisMonth: await live('month', month),
+				allTime: await live('alltime', 'all')
+			}
 		};
 	}
 }

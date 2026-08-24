@@ -17,7 +17,9 @@ beforeEach(async () => {
 });
 
 const uniques = async (detail: string) =>
-	(await a.report(60)).rows.filter((r) => r.event === 'unique' && r.detail === detail).map((r) => [r.day, r.n]);
+	(await a.report(60)).rows
+		.filter((r) => r.event === 'unique' && r.detail === detail)
+		.map((r) => [r.day, r.n]);
 
 describe('periodsAt', () => {
 	it("uses Plano's clock, so late evening still counts as that day", () => {
@@ -41,7 +43,9 @@ describe('Analytics', () => {
 	it('adds a whole batch in one call, the way the client flushes them', async () => {
 		await a.count('pageview', '/app', 4);
 		await a.count('pageview', '/app');
-		expect((await a.report()).rows).toEqual([{ day: '2026-09-21', event: 'pageview', detail: '/app', n: 5 }]);
+		expect((await a.report()).rows).toEqual([
+			{ day: '2026-09-21', event: 'pageview', detail: '/app', n: 5 }
+		]);
 	});
 
 	it('counts a person once a day and once a month', async () => {
@@ -49,11 +53,29 @@ describe('Analytics', () => {
 		await a.seen('student', 'alice');
 		await a.seen('student', 'bob');
 		await a.seen('visitor', 'alice');
-		expect((await a.report()).live).toMatchObject({ today: { student: 2, visitor: 1 }, thisMonth: { student: 2, visitor: 1 } });
+		expect((await a.report()).live).toMatchObject({
+			today: { student: 2, visitor: 1 },
+			thisMonth: { student: 2, visitor: 1 }
+		});
 
 		now = at('2026-09-22T15:00:00Z');
 		await a.seen('student', 'alice');
-		expect((await a.report()).live).toMatchObject({ today: { student: 1 }, thisMonth: { student: 2 } });
+		expect((await a.report()).live).toMatchObject({
+			today: { student: 1 },
+			thisMonth: { student: 2 }
+		});
+	});
+
+	it('counts a person once ever, even across days, months and rollups', async () => {
+		await a.seen('student', 'alice');
+		await a.seen('student', 'bob');
+		expect((await a.report()).live.allTime).toEqual({ student: 2, visitor: 0 });
+
+		// a month later alice is still only counted once
+		now = at('2026-11-05T15:00:00Z');
+		await a.seen('student', 'alice');
+		await a.seen('student', 'carol');
+		expect((await a.report()).live.allTime).toEqual({ student: 3, visitor: 0 });
 	});
 
 	it('rolls a finished day up to a number, then forgets its codes and its key', async () => {
@@ -62,10 +84,13 @@ describe('Analytics', () => {
 		now = at('2026-09-22T15:00:00Z');
 		expect(await uniques('student:day')).toEqual([['2026-09-21', 2]]);
 
-		const left = await db.all<{ n: number }>("SELECT COUNT(*) AS n FROM analytics_seen WHERE scope = 'day' AND period = '2026-09-21'");
+		const left = await db.all<{ n: number }>(
+			"SELECT COUNT(*) AS n FROM analytics_seen WHERE scope = 'day' AND period = '2026-09-21'"
+		);
 		const keys = await db.all<{ period: string }>('SELECT period FROM analytics_salts');
 		expect(left[0]!.n).toBe(0);
-		expect(keys.map((k) => k.period)).toEqual(['month:2026-09']);
+		// alltime is never rolled up, so its salt outlives the closed day
+		expect(keys.map((k) => k.period).sort()).toEqual(['alltime:all', 'month:2026-09']);
 	});
 
 	it('rolls a finished month up under its first day', async () => {
@@ -88,11 +113,15 @@ describe('Analytics', () => {
 		await a.seen('student', 'alice-student-key');
 		now = at('2026-09-22T15:00:00Z');
 		await a.seen('student', 'alice-student-key');
-		const rows = await db.all<{ period: string; code: string }>("SELECT period, code FROM analytics_seen WHERE scope = 'day' ORDER BY period");
+		const rows = await db.all<{ period: string; code: string }>(
+			"SELECT period, code FROM analytics_seen WHERE scope = 'day' ORDER BY period"
+		);
 
 		expect(rows).toHaveLength(2);
 		expect(rows[0]!.code).not.toBe(rows[1]!.code);
-		const everything = JSON.stringify(await db.all('SELECT * FROM analytics_seen')) + JSON.stringify(await db.all('SELECT * FROM analytics_counts'));
+		const everything =
+			JSON.stringify(await db.all('SELECT * FROM analytics_seen')) +
+			JSON.stringify(await db.all('SELECT * FROM analytics_counts'));
 		expect(everything).not.toContain('alice');
 	});
 

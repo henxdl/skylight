@@ -58,7 +58,11 @@ export interface AccountStore {
 	findUserBySkywardHash(hash: string): Promise<UserRecord | null>;
 	getUser(id: string): Promise<UserRecord | null>;
 	getKeys(userId: string): Promise<KeyRecord | null>;
-	updateAuth(userId: string, auth: Pick<UserRecord, 'salt' | 'verifier' | 'iterations'>, wrapUser: string): Promise<void>;
+	updateAuth(
+		userId: string,
+		auth: Pick<UserRecord, 'salt' | 'verifier' | 'iterations'>,
+		wrapUser: string
+	): Promise<void>;
 	resetAccount(
 		userId: string,
 		auth: Pick<UserRecord, 'salt' | 'verifier' | 'iterations'>,
@@ -99,7 +103,8 @@ export interface RateLimiter {
 	hit(key: string, limit: number, windowSeconds: number): Promise<RateLimitResult>;
 }
 
-export type AnalyticsScope = 'day' | 'month';
+// alltime has one fixed period and is never rolled up
+export type AnalyticsScope = 'day' | 'month' | 'alltime';
 
 export interface AnalyticsStore {
 	migrate(): Promise<void>;
@@ -109,7 +114,10 @@ export interface AnalyticsStore {
 	countSeen(scope: AnalyticsScope, period: string): Promise<Array<{ kind: string; n: number }>>;
 	openPeriods(): Promise<Array<{ scope: AnalyticsScope; period: string }>>;
 	close(scope: AnalyticsScope, period: string, day: string): Promise<void>;
-	counts(fromDay: string, toDay: string): Promise<Array<{ day: string; event: string; detail: string; n: number }>>;
+	counts(
+		fromDay: string,
+		toDay: string
+	): Promise<Array<{ day: string; event: string; detail: string; n: number }>>;
 }
 
 export interface SqlStatement {
