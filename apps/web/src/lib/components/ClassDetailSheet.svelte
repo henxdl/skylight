@@ -51,6 +51,25 @@
 	let bodyEl = $state<HTMLDivElement | null>(null);
 	let bodyGestureStartY = 0;
 	let bodyGestureAxis: 'close' | 'none' | null = null;
+	// the bottom fade is a "more below" cue, so it has no business showing when there's nothing
+	// below to scroll to - a ResizeObserver catches every reason the content's height could change
+	// (switching nine-weeks period, what-if edits adding/removing rows, the window resizing) without
+	// needing to hook each of those individually
+	let bodyOverflowing = $state(false);
+	$effect(() => {
+		const el = bodyEl;
+		if (!el) return;
+		const check = () => (bodyOverflowing = el.scrollHeight > el.clientHeight + 1);
+		check();
+		const ro = new ResizeObserver(check);
+		ro.observe(el);
+		const mo = new MutationObserver(check);
+		mo.observe(el, { childList: true, subtree: true, characterData: true });
+		return () => {
+			ro.disconnect();
+			mo.disconnect();
+		};
+	});
 
 	// slides up on open, svelte plays it backwards on close
 	function slide(_node: Element, { duration = 300 }: { duration?: number } = {}) {
@@ -193,7 +212,7 @@
 					><Icon name="x" size={18} /></button
 				>
 			</div>
-			<div class="body" bind:this={bodyEl}>
+			<div class="body" class:overflowing={over} bind:this={bodyEl}>
 				{#key courseId}
 					<ClassDetail {courseId} {highlightIds} embedded />
 				{/key}
@@ -276,14 +295,15 @@
 	/* sticks to the bottom of the scrollport, only shown while there's more below */
 	.body::after {
 		content: '';
+		display: none;
 		position: sticky;
 		bottom: 0;
-		display: block;
 		height: 28px;
 		margin-top: -28px;
 		background: linear-gradient(to bottom, transparent, var(--surface));
 		pointer-events: none;
 	}
+	.body.overflowing::after { display: block; }
 
 	@media (max-width: 760px) {
 		.wrap { padding: 0; align-items: flex-end; }
