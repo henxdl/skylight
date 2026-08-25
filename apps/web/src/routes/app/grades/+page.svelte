@@ -34,7 +34,8 @@
 
 	type View = 's1' | 's2' | 'both';
 	let view = $state<View>(currentSemester(app.snapshot!) === 'S2' ? 's2' : 's1');
-	const colsFor = (v: View) => (v === 's1' ? S1_COLS : v === 's2' ? S2_COLS : [...S1_COLS, ...S2_COLS]);
+	const colsFor = (v: View) =>
+		v === 's1' ? S1_COLS : v === 's2' ? S2_COLS : [...S1_COLS, ...S2_COLS];
 	// what the grid shows, on a sem 1 / sem 2 switch these trail `view` while old columns slide out
 	let shown = $state<Col[]>(untrack(() => colsFor(view)));
 	let tracks = $state(untrack(() => shown.length));
@@ -107,32 +108,30 @@
 	// removing columns holds the old grid width until they leave, or they'd wrap and push rows down
 	let pendingOuts = 0;
 	let pendingCols: Col[] | null = null;
+	// remembered up front, view already holds the new value by the time release() runs
+	let pendingFrom: View | null = null;
+	let pendingTo: View | null = null;
 	let releaseTimer: ReturnType<typeof setTimeout> | undefined;
 	function release() {
 		clearTimeout(releaseTimer);
 		if (!pendingCols) return;
-		// dropping tracks also shrinks the grid's overall width, which lets the name column's 1fr
-		// claim the newly-freed space - the surviving cells don't move in the array, but they do
-		// jump on screen the instant that happens, so flip them from where they actually were
-		const before = reducedMotion() ? null : new Map(cells().map((el) => [el.dataset.cell!, el.getBoundingClientRect()]));
+		// flip survivors since the 1fr name column grows, except both -> sem 2 where sem 1's exit slide covers it
+		const suppress = pendingFrom === 'both' && pendingTo === 's2';
+		const before = reducedMotion()
+			? null
+			: new Map(cells().map((el) => [el.dataset.cell!, el.getBoundingClientRect()]));
 		shown = pendingCols;
 		tracks = pendingCols.length;
 		pendingCols = null;
+		pendingFrom = null;
+		pendingTo = null;
 		if (!before) return;
 		void tick().then(() => {
 			for (const el of cells()) {
 				const prev = before.get(el.dataset.cell!);
 				if (!prev) continue;
 				const dx = prev.left - el.getBoundingClientRect().left;
-				// a large leftward shift isn't the 1fr name column settling, it's a whole semester's
-				// worth of columns having just vanished ahead of this one (both -> sem 2) - sliding the
-				// survivors across that gap only reads as the sem 1 exit slide (also leftward) bleeding
-				// onto sem 2's columns, so just let them land instead of compounding into a second
-				// slide in the same direction - the mirror case (both -> sem 1) doesn't have that problem:
-				// sem 2's columns exit to the right, and freed space pushes the sem 1 survivors right
-				// too, but nothing else is already sliding right to compound with, so letting that one
-				// glide normally is what reads as "gently" moving over instead of snapping into place
-				if (Math.abs(dx) < 0.5 || dx < -80) continue;
+				if (Math.abs(dx) < 0.5 || (suppress && dx < -80)) continue;
 				el.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], {
 					duration: 340,
 					easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)'
@@ -145,6 +144,7 @@
 	}
 	function setView(next: View) {
 		if (next === view) return;
+		const from = view;
 		release();
 		const target = colsFor(next);
 		const removing = shown.filter((c) => !target.some((t) => t.id === c.id));
@@ -153,6 +153,8 @@
 			// staying columns keep their place, removed ones slide out first
 			pendingOuts = cells().filter((el) => removing.some((c) => c.id === el.dataset.col)).length;
 			pendingCols = target;
+			pendingFrom = from;
+			pendingTo = next;
 			shown = shown.filter((c) => target.some((t) => t.id === c.id));
 			releaseTimer = setTimeout(release, ms(600));
 			if (pendingOuts === 0) release();
@@ -240,7 +242,8 @@
 				data-cell="h|{col.id}"
 				data-col={col.id}
 				in:colIn={{ sem: col.sem, delay: Math.min(ci * 24, 180) }}
-				onoutroend={outroEnded} out:colOut={{ sem: col.sem }}>{col.label}</span
+				onoutroend={outroEnded}
+				out:colOut={{ sem: col.sem }}>{col.label}</span
 			>
 		{/each}
 	</div>
@@ -271,7 +274,8 @@
 							style:color={gradeColor(v)}
 							aria-label={v == null ? 'No grade' : undefined}
 							in:colIn={{ sem: col.sem, delay: Math.min(ri * 7 + ci * 24, 180), pop: true }}
-							onoutroend={outroEnded} out:colOut={{ sem: col.sem }}
+							onoutroend={outroEnded}
+							out:colOut={{ sem: col.sem }}
 							data-label={col.label}
 							data-cell="{r.c.id}|{col.id}"
 							data-col={col.id}
