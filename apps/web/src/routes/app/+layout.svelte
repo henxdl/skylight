@@ -186,7 +186,8 @@
 	}
 	function onGestureMove(e: TouchEvent) {
 		const t = e.touches[0];
-		if (!t || gestureAxis === 'none') return;
+		// onGestureStart skips setting gesture state while a sheet is open, so bail here too or stale coords lock a bogus axis
+		if (!t || gestureAxis === 'none' || page.state?.courseId) return;
 		const dx = t.clientX - gestureStartX;
 		const dy = t.clientY - gestureStartY;
 
@@ -232,6 +233,8 @@
 		const axis = gestureAxis;
 		gestureAxis = null;
 		peeking = false;
+		// sheet opened mid-gesture, don't fire a swipe or refresh underneath it
+		if (page.state?.courseId) return;
 		if (axis === 'h') {
 			if (performance.now() - lastMoveAt > VELOCITY_IDLE_MS) velocity = 0;
 			const atFirst = activeIdx <= 0;
