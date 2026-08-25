@@ -1,11 +1,14 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { cubicOut } from 'svelte/easing';
+	import { fly } from 'svelte/transition';
 	import { briefEvent, type ChangeEvent } from '@skylight/core';
 	import { goto } from '$app/navigation';
 	import { appHref } from '$lib/site';
 	import { openCourseSheet } from '$lib/components/ClassDetailSheet.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { gradeColor } from '$lib/color';
+	import { ms } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
 	import { dayLabel, districtDate, fmtPct, fmtPts, periodLabel } from '$lib/derive';
 
@@ -13,7 +16,7 @@
 	const seenBefore = app.seenAt;
 	onMount(() => app.markSeen());
 
-	// activity is already newest-first; this just slots in a day header whenever the date changes
+	// activity is newest-first already, this just slots sync-sets into their day
 	const groups = $derived.by(() => {
 		const out: { key: string; label: string; sets: typeof app.activity }[] = [];
 		for (const set of app.activity) {
@@ -25,9 +28,16 @@
 		return out;
 	});
 
+	// browsing by date is its own interaction (the strip below), not just scrolling past sticky
+	// date labels in one long list - falls back to the most recent day whenever the pick is unset
+	// or no longer in the list (first load, or today's own activity just arrived)
+	let pickedKey = $state<string | null>(null);
+	const activeGroup = $derived(groups.find((g) => g.key === pickedKey) ?? groups[0] ?? null);
+
 	const when = (iso: string) =>
 		new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 	const isNew = (at: string) => at > seenBefore;
+	const hasNew = (g: (typeof groups)[number]) => g.sets.some((s) => isNew(s.at));
 	const tone = (b: number | null, a: number | null) =>
 		b == null || a == null || Math.abs(a - b) < 0.005
 			? 'var(--text-2)'
@@ -101,11 +111,25 @@
 					Auto-check is on. Skylight looks again every 15 minutes while this tab is open.
 				</p>{/if}
 		</div>
-	{:else}
-		<div class="feed stagger">
-			{#each groups as g (g.key)}
-				<p class="daygroup">{g.label}</p>
-				{#each g.sets as set (set.at)}
+	{:else if activeGroup}
+		{#if groups.length > 1}
+			<nav class="datestrip" aria-label="Day">
+				{#each groups as g (g.key)}
+					<button
+						type="button"
+						class="daychip"
+						class:on={activeGroup.key === g.key}
+						onclick={() => (pickedKey = g.key)}
+					>
+						{g.label}
+						{#if hasNew(g)}<i class="dot" aria-hidden="true"></i>{/if}
+					</button>
+				{/each}
+			</nav>
+		{/if}
+		{#key activeGroup.key}
+			<div class="feed stagger" in:fly={{ x: 14, duration: ms(220), easing: cubicOut }}>
+				{#each activeGroup.sets as set (set.at)}
 					<section class="card" class:new={isNew(set.at)}>
 						<header>
 							<h2>
@@ -205,8 +229,8 @@
 						</ul>
 					</section>
 				{/each}
-			{/each}
-		</div>
+			</div>
+		{/key}
 	{/if}
 </div>
 
@@ -238,12 +262,57 @@
 	}
 	h1,
 	.sub,
-	.empty {
+	.empty,
+	.datestrip {
 		flex: none;
+	}
+	/* browsing by date is its own control, not a decoration on the feed - a horizontally-scrolling
+	   row of day chips, picked independently of whatever the feed itself is doing */
+	.datestrip {
+		display: flex;
+		gap: 8px;
+		overflow-x: auto;
+		padding-bottom: 10px;
+		margin-bottom: 4px;
+	}
+	.daychip {
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		padding: 8px 14px;
+		border-radius: 999px;
+		border: 1px solid var(--border);
+		background: var(--surface);
+		color: var(--text-2);
+		font: inherit;
+		font-size: 0.85rem;
+		font-weight: 550;
+		white-space: nowrap;
+		cursor: pointer;
+		transition:
+			color 0.2s ease,
+			background-color 0.2s ease,
+			border-color 0.2s ease;
+	}
+	.daychip:hover {
+		color: var(--text);
+		border-color: var(--text-3);
+	}
+	.daychip.on {
+		color: var(--accent-text);
+		background: var(--accent);
+		border-color: var(--accent);
+	}
+	.daychip .dot {
+		width: 6px;
+		height: 6px;
+		border-radius: 50%;
+		background: currentColor;
+		opacity: 0.8;
 	}
 	/* structured rows don't need a narrow reading width, overflow-x:hidden pins it since overflow-y alone makes x compute to auto */
 	.feed {
-		position: relative;
 		display: flex;
 		flex-direction: column;
 		gap: 14px;
@@ -251,46 +320,7 @@
 		min-height: 0;
 		overflow-y: auto;
 		overflow-x: hidden;
-		padding-left: 22px;
 		padding-right: 4px;
-	}
-	/* the rail: a line down the gutter .feed's own padding-left reserves, with a dot per day group
-	   (see .daygroup::before) - plain CSS, no extra markup, so it can't drift out of sync with the
-	   groups it's marking */
-	.feed::before {
-		content: '';
-		position: absolute;
-		left: 6px;
-		top: 6px;
-		bottom: 6px;
-		width: 2px;
-		border-radius: 2px;
-		background: var(--border);
-	}
-	.daygroup {
-		position: sticky;
-		top: 0;
-		z-index: 1;
-		margin: 0;
-		padding: 4px 0;
-		background: var(--bg);
-		color: var(--text-3);
-		font-size: 0.75rem;
-		font-weight: 600;
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-	}
-	.daygroup::before {
-		content: '';
-		position: absolute;
-		left: -18px;
-		top: 50%;
-		translate: 0 -50%;
-		width: 8px;
-		height: 8px;
-		border-radius: 50%;
-		background: var(--text-3);
-		border: 3px solid var(--bg);
 	}
 	section.new {
 		border-color: var(--text-3);
@@ -418,18 +448,9 @@
 			align-items: flex-start;
 			gap: 6px;
 		}
-		/* thinner rail, smaller dot - an already-narrow phone layout shouldn't give up much width to it */
-		.feed {
-			padding-left: 16px;
-		}
-		.feed::before {
-			left: 4px;
-		}
-		.daygroup::before {
-			left: -13px;
-			width: 6px;
-			height: 6px;
-			border-width: 2px;
+		.daychip {
+			padding: 7px 12px;
+			font-size: 0.8rem;
 		}
 	}
 	@media (max-width: 1100px) {
