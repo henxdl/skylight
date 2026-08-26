@@ -2,21 +2,49 @@ import { apiCall } from './state.svelte';
 
 const SW_URL = '/app/sw.js';
 const SW_SCOPE = '/app/';
+// a hung step (permission prompt, stalled worker, dead fetch) would leave the settings busy-guard stuck
+const STEP_TIMEOUT = 15_000;
 
 export const pushSupported = (): boolean =>
-	typeof navigator !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+	typeof navigator !== 'undefined' &&
+	'serviceWorker' in navigator &&
+	'PushManager' in window &&
+	'Notification' in window;
 
 function keyBytes(b64url: string): Uint8Array<ArrayBuffer> {
-	const s = b64url.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (b64url.length % 4)) % 4);
+	const s =
+		b64url.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (b64url.length % 4)) % 4);
 	const bin = atob(s);
 	const out = new Uint8Array(bin.length);
 	for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
 	return out;
 }
 
+function withTimeout<T>(p: Promise<T>, label: string): Promise<T> {
+	return new Promise<T>((resolve, reject) => {
+		const t = setTimeout(
+			() => reject(new Error(`${label} took too long. Check your connection and try again.`)),
+			STEP_TIMEOUT
+		);
+		p.then(
+			(v) => {
+				clearTimeout(t);
+				resolve(v);
+			},
+			(e) => {
+				clearTimeout(t);
+				reject(e);
+			}
+		);
+	});
+}
+
 async function registration(): Promise<ServiceWorkerRegistration> {
-	await navigator.serviceWorker.register(SW_URL, { scope: SW_SCOPE });
-	return navigator.serviceWorker.ready;
+	await withTimeout(
+		navigator.serviceWorker.register(SW_URL, { scope: SW_SCOPE }),
+		'Setting up notifications'
+	);
+	return withTimeout(navigator.serviceWorker.ready, 'Setting up notifications');
 }
 
 export async function currentSubscription(): Promise<PushSubscription | null> {
@@ -27,19 +55,37 @@ export async function currentSubscription(): Promise<PushSubscription | null> {
 
 export async function enablePush(publicKey: string): Promise<void> {
 	if (!pushSupported()) throw new Error('This browser does not support push notifications.');
-	const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
-	if (perm !== 'granted') throw new Error('Notifications are blocked. Allow them for this site in your browser settings.');
+	const perm =
+		Notification.permission === 'granted'
+			? 'granted'
+			: await withTimeout(Notification.requestPermission(), 'Waiting for the notification prompt');
+	if (perm !== 'granted')
+		throw new Error(
+			'Notifications are blocked. Allow them for this site in your browser settings.'
+		);
 
 	const reg = await registration();
 	const sub =
-		(await reg.pushManager.getSubscription()) ??
-		(await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) }));
-	await apiCall('POST', '/app/api/push/subscribe', sub.toJSON());
+		(await withTimeout(reg.pushManager.getSubscription(), 'Setting up notifications')) ??
+		(await withTimeout(
+			reg.pushManager.subscribe({
+				userVisibleOnly: true,
+				applicationServerKey: keyBytes(publicKey)
+			}),
+			'Setting up notifications'
+		));
+	await withTimeout(
+		apiCall('POST', '/app/api/push/subscribe', sub.toJSON()),
+		'Saving your subscription'
+	);
 }
 
 export async function disablePush(): Promise<void> {
 	const sub = await currentSubscription();
 	if (!sub) return;
-	await apiCall('POST', '/app/api/push/unsubscribe', { endpoint: sub.endpoint }).catch(() => undefined);
+	await withTimeout(
+		apiCall('POST', '/app/api/push/unsubscribe', { endpoint: sub.endpoint }),
+		'Turning off notifications'
+	).catch(() => undefined);
 	await sub.unsubscribe().catch(() => undefined);
 }

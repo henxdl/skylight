@@ -83,9 +83,7 @@
 		feedback: 'help'
 	};
 	let picked = $state<MenuId | null>(null);
-	const current = $derived(
-		menus.find((m) => m.id === picked)?.id ?? menus[0]?.id ?? 'appearance'
-	);
+	const current = $derived(menus.find((m) => m.id === picked)?.id ?? menus[0]?.id ?? 'appearance');
 	function openFromHash() {
 		const target = SECTION_MENU[location.hash.slice(1)];
 		if (target && menus.some((m) => m.id === target)) picked = target;
@@ -104,12 +102,21 @@
 	let skyPw = $state('');
 	let delPw = $state('');
 
+	// ceiling on every action, a hung step would leave busy set and make act() ignore later clicks
 	async function act(name: string, fn: () => Promise<string | void>) {
 		if (busy) return;
 		busy = name;
 		msg = null;
 		try {
-			const text = await fn();
+			const text = await Promise.race([
+				fn(),
+				new Promise<never>((_, reject) =>
+					setTimeout(
+						() => reject(new Error('That took too long. Check your connection and try again.')),
+						20_000
+					)
+				)
+			]);
 			if (text) msg = { kind: 'ok', text };
 		} catch (e) {
 			msg = { kind: 'err', text: e instanceof Error ? e.message : 'Something went wrong.' };
@@ -265,7 +272,11 @@
 		});
 
 	type FeedbackCategory = (typeof FEEDBACK_CATEGORIES)[number];
-	const feedbackLabels: Record<FeedbackCategory, string> = { bug: 'Bug', idea: 'Idea', other: 'Other' };
+	const feedbackLabels: Record<FeedbackCategory, string> = {
+		bug: 'Bug',
+		idea: 'Idea',
+		other: 'Other'
+	};
 	let fbCategory = $state<FeedbackCategory>('idea');
 	let fbText = $state('');
 	let fbAnon = $state(false);
@@ -583,7 +594,11 @@
 				</div>
 
 				<div class="tile">
-					<Toggle label="Show what's new when I open Skylight" checked={app.whatsNew} onchange={toggleWhatsNew}>
+					<Toggle
+						label="Show what's new when I open Skylight"
+						checked={app.whatsNew}
+						onchange={toggleWhatsNew}
+					>
 						A short popup of the changes since your last visit. Turn it off to skip it.
 					</Toggle>
 				</div>
@@ -691,91 +706,98 @@
 						maxlength={FEEDBACK_MAX_LENGTH}
 						required
 						disabled={fbBusy}
-						aria-describedby="fb-note"
-					></textarea>
+						aria-describedby="fb-note"></textarea>
 				</label>
 				{#if app.account}
 					<label class="fb-check">
-						<input type="checkbox" bind:checked={fbAnon} disabled={fbBusy} aria-describedby="fb-note" />
+						<input
+							type="checkbox"
+							bind:checked={fbAnon}
+							disabled={fbBusy}
+							aria-describedby="fb-note"
+						/>
 						<span>Send anonymously</span>
 					</label>
 				{/if}
 				<p id="fb-note" class="faint fine fb-note">{fbNote}</p>
 				{#if fbErr}<p class="fb-err" role="alert">{fbErr}</p>{/if}
-				<button class="btn primary" type="submit" disabled={!fbCanSend}>{fbBusy ? 'Sending…' : 'Send feedback'}</button>
+				<button class="btn primary" type="submit" disabled={!fbCanSend}
+					>{fbBusy ? 'Sending…' : 'Send feedback'}</button
+				>
 			</form>
 		</section>
 	{/snippet}
 
 	<div class="split">
-	<nav class="menus" aria-label="Settings sections">
-		{#each menus as m (m.id)}
-			<button
-				type="button"
-				class="menu-item"
-				aria-current={current === m.id ? 'page' : undefined}
-				onclick={() => (picked = m.id)}
-			>
-				{m.label}
-			</button>
-		{/each}
-	</nav>
+		<nav class="menus" aria-label="Settings sections">
+			{#each menus as m (m.id)}
+				<button
+					type="button"
+					class="menu-item"
+					aria-current={current === m.id ? 'page' : undefined}
+					onclick={() => (picked = m.id)}
+				>
+					{m.label}
+				</button>
+			{/each}
+		</nav>
 
-	<div class="pane">
-	{#key current}
-		<div class="col stagger">
-			{#if current === 'account'}
-				<p class="group">Account</p>
-				{#if app.serverMode}{@render skyward()}{/if}
-				{@render password()}
-				{@render tier()}
-				{@render yourData()}
-			{:else if current === 'appearance'}
-				<p class="group">Appearance</p>
-				{@render appearance()}
-			{:else if current === 'alerts'}
-				<p class="group">Alerts</p>
-				{@render notifications()}
-			{:else if current === 'data'}
-				<p class="group">Your data</p>
-				{@render yourData()}
-			{:else}
-				<p class="group">Help</p>
-				{@render help()}
-				{@render feedback()}
+		<div class="pane">
+			{#key current}
+				<div class="col stagger">
+					{#if current === 'account'}
+						<p class="group">Account</p>
+						{#if app.serverMode}{@render skyward()}{/if}
+						{@render password()}
+						{@render tier()}
+						{@render yourData()}
+					{:else if current === 'appearance'}
+						<p class="group">Appearance</p>
+						{@render appearance()}
+					{:else if current === 'alerts'}
+						<p class="group">Alerts</p>
+						{@render notifications()}
+					{:else if current === 'data'}
+						<p class="group">Your data</p>
+						{@render yourData()}
+					{:else}
+						<p class="group">Help</p>
+						{@render help()}
+						{@render feedback()}
+					{/if}
+				</div>
+			{/key}
+
+			{#if app.account && current === 'account'}
+				<section class="card danger" id="delete">
+					<div class="dtext">
+						<h2>Delete everything</h2>
+						<p class="fine">
+							This permanently deletes your account and everything stored for it. It can't be
+							undone.
+						</p>
+					</div>
+					<form
+						class="dform"
+						onsubmit={(e) => {
+							e.preventDefault();
+							deleteAccount();
+						}}
+					>
+						<Field
+							label="Confirm with your Skylight password"
+							type="password"
+							bind:value={delPw}
+							autocomplete="current-password"
+							disabled={!!busy}
+						/>
+						<button class="btn del" type="submit" disabled={!!busy}
+							>{busy === 'del' ? 'Deleting…' : 'Delete everything'}</button
+						>
+					</form>
+				</section>
 			{/if}
 		</div>
-	{/key}
-
-	{#if app.account && current === 'account'}
-		<section class="card danger" id="delete">
-			<div class="dtext">
-				<h2>Delete everything</h2>
-				<p class="fine">
-					This permanently deletes your account and everything stored for it. It can't be undone.
-				</p>
-			</div>
-			<form
-				class="dform"
-				onsubmit={(e) => {
-					e.preventDefault();
-					deleteAccount();
-				}}
-			>
-				<Field
-					label="Confirm with your Skylight password"
-					type="password"
-					bind:value={delPw}
-					autocomplete="current-password"
-					disabled={!!busy}
-				/>
-				<button class="btn del" type="submit" disabled={!!busy}
-					>{busy === 'del' ? 'Deleting…' : 'Delete everything'}</button
-				>
-			</form>
-		</section>
-	{/if}
-	</div>
 	</div>
 
 	{#if tierModalOpen && pendingTier}
@@ -857,7 +879,9 @@
 		font-size: 0.95rem;
 		color: var(--text-2);
 		cursor: pointer;
-		transition: color 0.2s ease, transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+		transition:
+			color 0.2s ease,
+			transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
 	}
 	.menu-item::after {
 		content: '';
