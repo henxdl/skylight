@@ -1,42 +1,42 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 	<url>
-		<loc>https://skylightapp.pages.dev/</loc>
+		<loc>https://getskylight.one/</loc>
 		<changefreq>monthly</changefreq>
 		<priority>1.0</priority>
 	</url>
 	<url>
-		<loc>https://skylightapp.pages.dev/features</loc>
+		<loc>https://getskylight.one/features</loc>
 		<changefreq>monthly</changefreq>
 		<priority>0.8</priority>
 	</url>
 	<url>
-		<loc>https://skylightapp.pages.dev/how-it-works</loc>
+		<loc>https://getskylight.one/how-it-works</loc>
 		<changefreq>monthly</changefreq>
 		<priority>0.8</priority>
 	</url>
 	<url>
-		<loc>https://skylightapp.pages.dev/security</loc>
+		<loc>https://getskylight.one/security</loc>
 		<changefreq>monthly</changefreq>
 		<priority>0.7</priority>
 	</url>
 	<url>
-		<loc>https://skylightapp.pages.dev/privacy</loc>
+		<loc>https://getskylight.one/privacy</loc>
 		<changefreq>monthly</changefreq>
 		<priority>0.7</priority>
 	</url>
 	<url>
-		<loc>https://skylightapp.pages.dev/faq</loc>
+		<loc>https://getskylight.one/faq</loc>
 		<changefreq>monthly</changefreq>
 		<priority>0.6</priority>
 	</url>
 	<url>
-		<loc>https://skylightapp.pages.dev/about</loc>
+		<loc>https://getskylight.one/about</loc>
 		<changefreq>monthly</changefreq>
 		<priority>0.5</priority>
 	</url>
 	<url>
-		<loc>https://skylightapp.pages.dev/terms</loc>
+		<loc>https://getskylight.one/terms</loc>
 		<changefreq>yearly</changefreq>
 		<priority>0.3</priority>
 	</url>

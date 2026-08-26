@@ -1,6 +1,6 @@
 export type Link = { href: string; label: string };
 
-export const SITE_URL = 'https://skylightapp.pages.dev';
+export const SITE_URL = 'https://getskylight.one';
 export const REPO_URL = 'https://github.com/henxdl/skylight';
 
 export const PRIMARY: Link[] = [
