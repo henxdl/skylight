@@ -11,6 +11,7 @@
 	} from '@skylight/core';
 	import { goto } from '$app/navigation';
 	import { appHref } from '$lib/site';
+	import AccountMenu from '$lib/components/AccountMenu.svelte';
 	import AiOverview from '$lib/components/AiOverview.svelte';
 	import Avatar from '$lib/components/Avatar.svelte';
 	import { openCourseSheet } from '$lib/components/ClassDetailSheet.svelte';
@@ -80,6 +81,14 @@
 	const cumulative = $derived(mean(graded.map((r) => r.sem!)));
 	const headline = $derived(ranked ?? cumulative);
 	const headlineLabel = $derived(ranked == null ? 'Cumulative average' : `Ranked classes · ${cols.label}`);
+
+	// latest nine-weeks column, shown beside the semester figure on phones
+	const nwLatest = (r: (typeof rows)[number]) => r.nw.at(-1) ?? null;
+	const nwGraded = $derived(rows.filter((r) => nwLatest(r) != null && !CFG.excludedFromGpa(r.c.name)));
+	const nwRanked = $derived(mean(nwGraded.filter((r) => CFG.countsForRank(r.c.name)).map((r) => nwLatest(r)!)));
+	const nwCumulative = $derived(mean(nwGraded.map((r) => nwLatest(r)!)));
+	const nwHeadline = $derived(nwRanked ?? nwCumulative);
+	const nwLabel = $derived(cols.nw.at(-1) ?? 'NW');
 
 	const weekAgo = $derived(new Date(Date.parse(today) - 7 * 86_400_000).toISOString().slice(0, 10));
 	const week = $derived(
@@ -240,6 +249,14 @@
 			{#if app.syncing}<div class="bar"><Progress value={0.6} label={status} /></div>{/if}
 			{#if app.syncError}<p class="err small">{app.syncError}</p>{/if}
 		</div>
+		<!-- the bottom nav drops its own settings icon below 760px (see +layout.svelte), so this is
+		     the one place on a phone to reach settings in a single tap instead of digging into the
+		     account menu - account itself still opens the full menu, not a plain link, so sign out
+		     and the rest of it aren't lost -->
+		<div class="headicons">
+			<a class="circle" href="/app/settings" aria-label="Settings" title="Settings"><Icon name="settings" size={18} /></a>
+			<AccountMenu />
+		</div>
 	</header>
 
 	{#if snap.incomplete}
@@ -254,6 +271,11 @@
 		<div class="card stats">
 			<div class="statcol">
 				<div class="avg">
+					<!-- phones have room for the current nine weeks beside the semester figure -->
+					<div class="nwfig">
+						<strong class="num" style:color={gradeColor(nwHeadline)}><CountUp value={nwHeadline} suffix="%" /></strong>
+						<span class="avgtext"><span class="cap">{nwLabel}</span></span>
+					</div>
 					{#if filling}<i class="skeleton avgsk"></i>{:else}<strong class="num" style:color={gradeColor(headline)}><CountUp value={headline} suffix="%" /></strong>{/if}
 					<span class="avgtext">
 						<span class="cap">{headlineLabel}</span>
@@ -371,6 +393,10 @@
 	.home { display: flex; flex-direction: column; gap: 10px; height: calc(100dvh - 78px); min-height: 0; overflow: hidden; }
 	header { display: flex; align-items: center; gap: 14px; }
 	.who { flex: 1; min-width: 0; }
+	/* phone-only settings/account shortcut - the bottom nav already covers this on desktop (see
+	   +layout.svelte), so there's nothing to show here above the 760px breakpoint it hides at */
+	.headicons { display: none; }
+	.circle { width: 34px; height: 34px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); display: grid; place-items: center; color: var(--text-2); flex: none; }
 	h1 { font-size: 1.4rem; }
 	.sub { margin: 3px 0 0; font-size: 0.85rem; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 	.bar { max-width: 260px; margin-top: 8px; }
@@ -392,6 +418,7 @@
 	.stats { padding: 13px 20px; display: flex; align-items: stretch; gap: 22px; }
 	.statcol { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
 	.avg { display: flex; align-items: center; gap: 12px; }
+	.nwfig { display: none; }
 	.avg strong { font-size: 2.1rem; font-weight: 700; letter-spacing: -0.03em; line-height: 1; }
 	.avgtext { display: flex; flex-direction: column; min-width: 0; }
 	.cap { color: var(--text-2); font-size: 0.85rem; }
@@ -516,14 +543,21 @@
 	}
 	@media (max-width: 700px) {
 		.att-card { display: none; }
+		.headicons { display: flex; gap: 8px; }
+		/* no room for the overview in the phone hero */
+		.summary-ai { display: none; }
+		.nwfig { display: flex; align-items: center; gap: 7px; padding-right: 14px; margin-right: 2px; border-right: 1px solid var(--border); }
 		.stats { flex-direction: column; gap: 14px; }
 		.trendfull { max-width: none; width: 100%; border-left: 0; padding-left: 0; border-top: 1px solid var(--border); padding-top: 12px; }
 		.trendfull .chart { flex: none; height: 80px; }
-		/* phones: each class becomes a small card, name on top and its grades underneath with a label over each */
+		/* phones: one flowing list with hairline dividers between rows, not a stack of separately
+		   bordered mini-cards with gaps between them - each class is still its own line, just not
+		   boxed off from its neighbours */
 		.table { min-width: 0; }
 		.thead { display: none; }
-		.cascade { display: flex; flex-direction: column; gap: 10px; }
-		.trow { grid-template-columns: 30px repeat(4, minmax(0, 1fr)); row-gap: 10px; column-gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 14px; }
+		.cascade { display: flex; flex-direction: column; gap: 0; }
+		.trow { grid-template-columns: 30px repeat(4, minmax(0, 1fr)); row-gap: 10px; column-gap: 8px; padding: 14px 4px; border: 0; border-top: 1px solid var(--border); border-radius: 0; }
+		.cascade .trow:first-child { border-top: 0; }
 		.trow .per { grid-column: 1; grid-row: 1; width: 28px; height: 28px; }
 		.trow .name { grid-column: 2 / span 4; grid-row: 1; font-size: 0.95rem; }
 		.trow .nwcell, .trow .examcell, .trow .semcell { grid-column: auto !important; grid-row: 2; display: flex; flex-direction: column; align-items: flex-start; text-align: left; justify-content: flex-start; }
