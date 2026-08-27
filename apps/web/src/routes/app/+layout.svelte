@@ -32,9 +32,27 @@
 		{ href: '/app/activity', label: 'Activity', icon: 'bell' }
 	] as const;
 
+	// phones get 4 tabs, attendance is a home tile instead
+	const mobile = [
+		{ href: '/app', label: 'Home', icon: 'home' },
+		{ href: '/app/grades', label: 'Grades', icon: 'list' },
+		{ href: '/app/activity', label: 'Activity', icon: 'bell' },
+		{ href: '/app/gpa', label: 'GPA', icon: 'gpa' }
+	] as const;
+
 	// admin flag comes from /app/api/auth/me, the page is still gated on the server
 	const adminTab = { href: '/app/admin', label: 'Admin', icon: 'shield' } as const;
-	const nav = $derived(app.features.admin ? [...main, adminTab] : main);
+	const navWide = $derived(app.features.admin ? [...main, adminTab] : main);
+
+	// same breakpoint as the nav's @media below, so swipe and tab bar agree on which tabs show
+	let narrow = $state(typeof matchMedia !== 'undefined' && matchMedia('(max-width: 760px)').matches);
+	onMount(() => {
+		const mq = matchMedia('(max-width: 760px)');
+		const onChange = () => (narrow = mq.matches);
+		mq.addEventListener('change', onChange);
+		return () => mq.removeEventListener('change', onChange);
+	});
+	const nav = $derived(narrow ? mobile : navWide);
 
 	const AUTH = ['/app/login', '/app/signup', '/app/guest', '/app/reset'];
 	const onAuth = $derived(AUTH.some((p) => appPath(page.url).startsWith(p)));
@@ -724,7 +742,8 @@
 			gap: 4px;
 		}
 	}
-	@media (max-width: 430px) {
+	/* home has its own settings shortcut at this width */
+	@media (max-width: 760px) {
 		.settings {
 			display: none;
 		}
