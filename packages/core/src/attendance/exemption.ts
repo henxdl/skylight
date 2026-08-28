@@ -36,7 +36,10 @@ function isTardyMark(mark: AttendanceMark, legend: AttendanceLegend): boolean {
 	return /tardy/i.test(legend.types[mark.type] ?? mark.type);
 }
 
-function excusalOf(mark: AttendanceMark, legend: AttendanceLegend): 'excused' | 'unexcused' | 'unspecified' {
+export function excusalOf(
+	mark: AttendanceMark,
+	legend: AttendanceLegend
+): 'excused' | 'unexcused' | 'unspecified' {
 	const text = `${legend.types[mark.type] ?? ''} ${(mark.reason && legend.reasons[mark.reason]) || ''}`;
 	if (/unexcused/i.test(text)) return 'unexcused';
 	if (/excused/i.test(text)) return 'excused';
