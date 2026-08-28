@@ -2,6 +2,7 @@
 	import {
 		classAttendanceSummaries,
 		entriesOn,
+		excusalOf,
 		schoolYearOf,
 		weekdayRotationCode
 	} from '@skylight/core';
@@ -27,6 +28,17 @@
 	const classRows = $derived(
 		att ? classAttendanceSummaries(att, schedule).filter((r) => r.covered) : []
 	);
+
+	// phone-only: glance tiles and card lists instead of the tables
+	const mTiles = $derived(
+		att
+			? [
+					{ label: 'Absences', value: att.totals.daysAbsent, color: att.totals.daysAbsent ? 'var(--warn)' : undefined },
+					{ label: 'Tardies', value: att.totals.tardies, color: undefined },
+					{ label: 'Unexcused', value: att.totals.daysUnexcused, color: att.totals.daysUnexcused ? 'var(--bad)' : undefined }
+				]
+			: []
+	);
 </script>
 
 <svelte:head><title>Attendance · Skylight</title></svelte:head>
@@ -42,95 +54,143 @@
 {:else}
 	<p class="muted sub">{schoolYearOf(isoToday())} school year.</p>
 
-	{#if !Object.values(att.totals).some((v) => v != null)}
-		<p class="faint small">
-			Skyward isn't showing year-to-date totals right now, so here are the entries themselves.
-		</p>
-	{:else}
-		<div class="tiles stagger">
-			<div class="card tile">
-				<strong class="num">{fmt(att.totals.daysAbsent)}</strong><span>Days absent</span>
-			</div>
-			<div class="card tile">
-				<strong class="num">{fmt(att.totals.daysExcused)}</strong><span>Excused</span>
-			</div>
-			<div class="card tile">
-				<strong class="num" style:color={att.totals.daysUnexcused ? 'var(--bad)' : undefined}
-					>{fmt(att.totals.daysUnexcused)}</strong
-				><span>Unexcused</span>
-			</div>
-			<div class="card tile">
-				<strong class="num">{fmt(att.totals.tardies)}</strong><span>Tardies</span>
-			</div>
-		</div>
-	{/if}
-
-	{#if classRows.length > 0}
-		<div class="card class-card">
-			<h2>Exemption by attendance</h2>
-			<table>
-				<thead
-					><tr
-						><th>Class</th><th>Period</th><th class="num">Absences</th><th class="num">Tardies</th
-						><th class="c">Exemption</th></tr
-					></thead
-				>
-				<tbody>
-					{#each classRows as r (r.course)}
-						<tr>
-							<td data-label="Class">{prettyCourse(r.course)}</td>
-							<td class="num muted" data-label="Period">{r.periods.join('/')}</td>
-							<td class="num" data-label="Absences">{r.absences}</td>
-							<td class="num muted" data-label="Tardies">{r.tardies}</td>
-							<td class="c" data-label="Exemption"
-								><span class="status" class:ok={r.exempt} class:bad={!r.exempt}
-									>{r.exempt ? 'Exempt' : 'Not exempt'}</span
-								></td
-							>
-						</tr>
-					{/each}
-				</tbody>
-			</table>
-		</div>
-	{/if}
-
-	<div class="card entries">
-		<h2>Entries</h2>
-		{#if att.days.length === 0}
-			<p class="muted">Nothing recorded. Perfect attendance so far.</p>
+	<div class="desktop-only">
+		{#if !Object.values(att.totals).some((v) => v != null)}
+			<p class="faint small">
+				Skyward isn't showing year-to-date totals right now, so here are the entries themselves.
+			</p>
 		{:else}
-			<table>
-				<thead><tr><th>Date</th><th>Period</th><th>Class</th><th>Code</th></tr></thead>
-				<tbody class="cascade">
-					{#each att.days as d (d.id)}
-						{#each d.marks as m, i (m.period)}
-							<tr class:first={i === 0}>
-								<td data-label="Date"
-									>{#if i === 0}{fmtDate(d.date)} <span class="faint">{d.weekday}</span>{/if}</td
-								>
-								<td class="num" data-label="Period">{m.period}</td>
-								<td class="muted" data-label="Class">{classFor(d.date, m.period) ?? '–'}</td>
-								<td data-label="Code">
-									<div class="entry">
-										<span class="code">{m.type}</span>
-										<span class="muted"
-											>{meaning(m.type) ?? ''}{#if m.reason}<span class="faint">
-													· {reason(m.reason)}</span
-												>{/if}</span
-										>
-									</div>
-								</td>
-							</tr>
-						{:else}
-							<tr class="first"
-								><td data-label="Date">{fmtDate(d.date)} <span class="faint">{d.weekday}</span></td
-								><td colspan="3" class="muted" data-label="Status">Recorded</td></tr
-							>
-						{/each}
-					{/each}
-				</tbody>
-			</table>
+			<div class="tiles stagger">
+				<div class="card tile">
+					<strong class="num">{fmt(att.totals.daysAbsent)}</strong><span>Days absent</span>
+				</div>
+				<div class="card tile">
+					<strong class="num">{fmt(att.totals.daysExcused)}</strong><span>Excused</span>
+				</div>
+				<div class="card tile">
+					<strong class="num" style:color={att.totals.daysUnexcused ? 'var(--bad)' : undefined}
+						>{fmt(att.totals.daysUnexcused)}</strong
+					><span>Unexcused</span>
+				</div>
+				<div class="card tile">
+					<strong class="num">{fmt(att.totals.tardies)}</strong><span>Tardies</span>
+				</div>
+			</div>
 		{/if}
+
+		{#if classRows.length > 0}
+			<div class="card class-card">
+				<h2>Exemption by attendance</h2>
+				<table>
+					<thead
+						><tr
+							><th>Class</th><th>Period</th><th class="num">Absences</th><th class="num">Tardies</th
+							><th class="c">Exemption</th></tr
+						></thead
+					>
+					<tbody>
+						{#each classRows as r (r.course)}
+							<tr>
+								<td data-label="Class">{prettyCourse(r.course)}</td>
+								<td class="num muted" data-label="Period">{r.periods.join('/')}</td>
+								<td class="num" data-label="Absences">{r.absences}</td>
+								<td class="num muted" data-label="Tardies">{r.tardies}</td>
+								<td class="c" data-label="Exemption"
+									><span class="status" class:ok={r.exempt} class:bad={!r.exempt}
+										>{r.exempt ? 'Exempt' : 'Not exempt'}</span
+									></td
+								>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+		{/if}
+
+		<div class="card entries">
+			<h2>Entries</h2>
+			{#if att.days.length === 0}
+				<p class="muted">Nothing recorded. Perfect attendance so far.</p>
+			{:else}
+				<table>
+					<thead><tr><th>Date</th><th>Period</th><th>Class</th><th>Code</th></tr></thead>
+					<tbody class="cascade">
+						{#each att.days as d (d.id)}
+							{#each d.marks as m, i (m.period)}
+								<tr class:first={i === 0}>
+									<td data-label="Date"
+										>{#if i === 0}{fmtDate(d.date)} <span class="faint">{d.weekday}</span>{/if}</td
+									>
+									<td class="num" data-label="Period">{m.period}</td>
+									<td class="muted" data-label="Class">{classFor(d.date, m.period) ?? '–'}</td>
+									<td data-label="Code">
+										<div class="entry">
+											<span class="code">{m.type}</span>
+											<span class="muted"
+												>{meaning(m.type) ?? ''}{#if m.reason}<span class="faint">
+														· {reason(m.reason)}</span
+													>{/if}</span
+											>
+										</div>
+									</td>
+								</tr>
+							{:else}
+								<tr class="first"
+									><td data-label="Date">{fmtDate(d.date)} <span class="faint">{d.weekday}</span></td
+									><td colspan="3" class="muted" data-label="Status">Recorded</td></tr
+								>
+							{/each}
+						{/each}
+					</tbody>
+				</table>
+			{/if}
+		</div>
+	</div>
+
+	<!-- phone-only: card lists, no column headers to cram in -->
+	<div class="mobile-only">
+		{#if mTiles.length}
+			<div class="mtiles stagger">
+				{#each mTiles as t (t.label)}
+					<div class="card mtile">
+						<strong class="num" style:color={t.color}>{fmt(t.value)}</strong>
+						<span>{t.label}</span>
+					</div>
+				{/each}
+			</div>
+		{/if}
+
+		{#if classRows.length > 0}
+			<h2 class="msect">Exam exemption eligibility</h2>
+			<div class="card mlist">
+				{#each classRows as r (r.course)}
+					<div class="mrow">
+						<div class="mname">
+							<span class="mtitle">{prettyCourse(r.course)}</span>
+							<span class="faint mcap">{r.absences} absence{r.absences === 1 ? '' : 's'} this semester</span>
+						</div>
+						<span class="mchip" class:ok={r.exempt} class:bad={!r.exempt}>{r.exempt ? 'Eligible' : 'Not exempt'}</span>
+					</div>
+				{/each}
+			</div>
+		{/if}
+
+		<h2 class="msect">Recent entries</h2>
+		<div class="card mlist">
+			{#if att.days.length === 0}
+				<p class="muted mempty">Nothing recorded. Perfect attendance so far.</p>
+			{/if}
+			{#each att.days as d (d.id)}
+				{#each d.marks as m (m.period)}
+					{@const kind = excusalOf(m, att.legend)}
+					<div class="mrow">
+						<span class="mdate faint">{d.date.slice(5).replace('-', '/')}</span>
+						<span class="mname mtitle">{meaning(m.type) ?? m.type} · {classFor(d.date, m.period) ?? '–'}</span>
+						<span class="mtag" class:bad={kind === 'unexcused'}>{kind === 'unexcused' ? 'Unexcused' : kind === 'excused' ? 'Excused' : m.reason ? reason(m.reason) : m.type}</span>
+					</div>
+				{/each}
+			{/each}
+		</div>
 	</div>
 {/if}
 
@@ -258,6 +318,104 @@
 	.entries tbody tr:hover .faint {
 		color: var(--text);
 	}
+	.mobile-only {
+		display: none;
+	}
+
+	.mtiles {
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		gap: 10px;
+	}
+	.mtile {
+		padding: 22px 10px 20px;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		text-align: center;
+	}
+	.mtile strong {
+		font-size: 1.9rem;
+		font-weight: 800;
+		line-height: 1;
+		letter-spacing: -0.02em;
+	}
+	.mtile span {
+		font-size: 11px;
+		margin-top: 9px;
+		color: var(--text-3);
+	}
+	.msect {
+		font-size: 0.9375rem;
+		font-weight: 600;
+		margin: 26px 0 10px;
+	}
+	.mlist {
+		overflow: hidden;
+	}
+	.mlist .mrow {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		padding: 16px 14px;
+		border-top: 1px solid var(--border);
+	}
+	.mlist .mrow:first-child {
+		border-top: 0;
+	}
+	.mname {
+		flex: 1 1 auto;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 3px;
+	}
+	.mtitle {
+		font-size: 0.9375rem;
+		font-weight: 600;
+	}
+	.mcap {
+		font-size: 12px;
+	}
+	.mchip {
+		flex: none;
+		font-size: 11px;
+		font-weight: 700;
+		padding: 5px 10px;
+		border-radius: 999px;
+		white-space: nowrap;
+	}
+	.mchip.ok {
+		color: var(--good);
+		background: color-mix(in srgb, var(--good) 14%, transparent);
+	}
+	.mchip.bad {
+		color: var(--warn);
+		background: color-mix(in srgb, var(--warn) 16%, transparent);
+	}
+	.mdate {
+		flex: none;
+		width: 42px;
+		font-size: 0.75rem;
+		font-weight: 700;
+	}
+	.mlist .mname {
+		font-size: 0.8125rem;
+		font-weight: 500;
+	}
+	.mtag {
+		flex: none;
+		font-size: 10.5px;
+		font-weight: 700;
+		color: var(--text-2);
+	}
+	.mtag.bad {
+		color: var(--bad);
+	}
+	.mempty {
+		padding: 16px 14px;
+	}
+
 	@media (max-width: 700px) {
 		/* same sizing as the gpa tab */
 		h1 {
@@ -265,77 +423,11 @@
 			font-weight: 700;
 			letter-spacing: -0.02em;
 		}
-		.tiles {
-			grid-template-columns: repeat(2, 1fr);
-		}
-		.tile strong {
-			font-size: 2.3rem;
-		}
-		.card {
-			overflow-x: auto;
-		}
-		/* phones: no column headers, each row becomes a card with its labels above the values */
-		thead {
+		.desktop-only {
 			display: none;
 		}
-		table,
-		tbody {
+		.mobile-only {
 			display: block;
-		}
-		tbody {
-			display: flex;
-			flex-direction: column;
-			gap: 0;
-		}
-		tr {
-			display: grid;
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-			gap: 10px 12px;
-			padding: 14px 4px;
-			border: 0;
-			border-top: 1px solid var(--border);
-			border-radius: 0;
-		}
-		tbody tr:first-child {
-			border-top: 0;
-		}
-		td {
-			display: flex;
-			flex-direction: column;
-			gap: 2px;
-			min-width: 0;
-			padding: 0;
-			border: 0;
-			text-align: left;
-		}
-		td[data-label]::before {
-			content: attr(data-label);
-			font-size: 0.7rem;
-			color: var(--text-3);
-			font-weight: 500;
-		}
-		.class-card td:first-child,
-		.entries td:nth-child(3),
-		.entries td:nth-child(4) {
-			grid-column: 1 / -1;
-		}
-		.entries tr:not(.first) {
-			margin-top: -6px;
-			border-top: 0;
-		}
-		.entries tr:not(.first) td:first-child {
-			display: none;
-		}
-		/* each row is already its own bordered card on phones, and touch leaves hover stuck
-		   after a tap, so the accent stripe would just sit there permanently - skip it */
-		.class-card tbody tr:hover,
-		.entries tbody tr:hover {
-			background: none;
-			box-shadow: none;
-		}
-		.class-card tbody tr:hover td:first-child::before,
-		.entries tbody tr:hover td:first-child::before {
-			opacity: 0;
 		}
 	}
 </style>
