@@ -7,7 +7,7 @@
 	import { openCourseSheet } from '$lib/components/ClassDetailSheet.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { gradeColor } from '$lib/color';
-	import { courseGrade, coursePeriod, currentSemester, prettyCourse } from '$lib/derive';
+	import { courseGrade, coursePeriod, currentSemester, periodView, prettyCourse } from '$lib/derive';
 	import { ms, reducedMotion } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
 
@@ -47,9 +47,42 @@
 		return courseGrade(course, col, app.whatIf[course.id]);
 	}
 
+	// phones show one nine-weeks column, so each row gets that column's history as a sparkline
+	const latestNw = $derived(view === 's2' ? 'NW4' : 'NW2');
+	function sparkPoints(history: { percent: number }[]): string | null {
+		if (history.length < 2) return null;
+		const vals = history.map((h) => h.percent);
+		const min = Math.min(...vals);
+		const span = Math.max(...vals) - min || 1;
+		const w = 26, h = 12, pad = 1;
+		return vals
+			.map((v, i) => {
+				const x = (i / (vals.length - 1)) * w;
+				const y = h - pad - ((v - min) / span) * (h - pad * 2);
+				return `${x.toFixed(1)},${y.toFixed(1)}`;
+			})
+			.join(' ');
+	}
+	function trendOf(history: { percent: number }[]): 'up' | 'down' | 'flat' {
+		if (history.length < 2) return 'flat';
+		const d = history.at(-1)!.percent - history[0]!.percent;
+		return d > 0.5 ? 'up' : d < -0.5 ? 'down' : 'flat';
+	}
+	const trendColor = { up: 'var(--good)', down: 'var(--bad)', flat: 'var(--text-3)' } as const;
+
 	const rows = $derived(
 		snap.courses
-			.map((c) => ({ c, period: coursePeriod(snap, c) }))
+			.map((c) => {
+				const history = periodView(c, latestNw, app.whatIf[c.id]).history;
+				const trend = trendOf(history);
+				return {
+					c,
+					period: coursePeriod(snap, c),
+					spark: sparkPoints(history),
+					trend,
+					trendColor: trendColor[trend]
+				};
+			})
 			.sort(
 				(a, b) =>
 					(a.period ? Number(a.period.split('/')[0]) : 99) -
@@ -133,7 +166,7 @@
 				const dx = prev.left - el.getBoundingClientRect().left;
 				if (Math.abs(dx) < 0.5 || (suppress && dx < -80)) continue;
 				el.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], {
-					duration: 340,
+					duration: ms(340),
 					easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)'
 				});
 			}
@@ -235,17 +268,19 @@
 		style:--cols={tracks}
 	>
 		<span></span><span>Class</span>
-		<!-- keyed on col.id so only columns appearing animate, not the rows below -->
-		{#each shown as col, ci (col.id)}
-			<span
-				class="r"
-				data-cell="h|{col.id}"
-				data-col={col.id}
-				in:colIn={{ sem: col.sem, delay: Math.min(ci * 24, 180) }}
-				onoutroend={outroEnded}
-				out:colOut={{ sem: col.sem }}>{col.label}</span
-			>
-		{/each}
+		<span class="vals">
+			<!-- keyed on col.id so only columns appearing animate, not the rows below -->
+			{#each shown as col, ci (col.id)}
+				<span
+					class="r"
+					data-cell="h|{col.id}"
+					data-col={col.id}
+					in:colIn={{ sem: col.sem, delay: Math.min(ci * 24, 180) }}
+					onoutroend={outroEnded}
+					out:colOut={{ sem: col.sem }}>{col.label}</span
+				>
+			{/each}
+		</span>
 	</div>
 	<div class="cascade" role="presentation" onkeydown={onKey}>
 		{#each rows as r, ri (r.c.id)}
@@ -264,10 +299,14 @@
 					{#if app.hasWhatIf(r.c.id)}<em class="tag">what-if</em>{/if}
 					{#if r.c.missingAssignments}<em class="tag miss">{r.c.missingAssignments} missing</em
 						>{/if}
+					{#if r.spark}
+						<svg class="spark" width="26" height="12" viewBox="0 0 26 12" fill="none" stroke={r.trendColor} stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Trending {r.trend}"><polyline points={r.spark} /></svg>
+					{/if}
 				</span>
 				<div class="vals">
 					{#each shown as col, ci (col.id)}
 						{@const v = valueFor(r.c, col.id)}
+						{@const isExam = col.id === 'SE1' || col.id === 'SE2'}
 						<span
 							class="chip"
 							class:empty={v == null}
@@ -279,7 +318,7 @@
 							data-label={col.label}
 							data-cell="{r.c.id}|{col.id}"
 							data-col={col.id}
-							>{#if v == null}<i class="dash" aria-hidden="true"></i>{:else}{Math.round(
+							>{#if v == null}{#if !isExam}<i class="dash" aria-hidden="true"></i>{/if}{:else}{Math.round(
 									v
 								)}{/if}</span
 						>
@@ -458,6 +497,10 @@
 	.chip.empty {
 		opacity: 0.5;
 	}
+	.spark {
+		display: none;
+		flex: none;
+	}
 	/* drawn bar, not the "–" glyph, which sat low enough in its line box to read as an underscore */
 	.dash {
 		display: block;
@@ -476,63 +519,71 @@
 		header {
 			flex-wrap: wrap;
 		}
+		/* one fixed view on a phone, the sem 1/sem 2/both switcher isn't needed */
 		.seg {
-			width: 100%;
-		}
-		.seg .btn {
-			flex: 1;
-		}
-		/* phones: each class becomes a card, badge and name on top, its values in a four-wide grid underneath */
-		.thead {
 			display: none;
+		}
+		.spark {
+			display: inline-block;
+			vertical-align: middle;
+			margin-left: 4px;
+		}
+		/* phones: one card, hairline dividers between rows (not a stack of separately bordered
+		   ones), each row tall enough to breathe instead of cramming three value columns in tight -
+		   38px/16px padding is sized so six rows roughly fill the screen between the header and tab bar */
+		.thead,
+		.trow {
+			grid-template-columns: 24px minmax(0, 1fr) auto !important;
+			min-width: 0 !important;
 		}
 		.cascade {
 			display: flex;
 			flex-direction: column;
-			gap: 10px;
+			gap: 0;
 		}
 		.trow {
-			display: flex;
-			flex-wrap: wrap;
-			align-items: center;
 			column-gap: 10px;
-			row-gap: 10px;
-			padding: 12px;
-			border: 1px solid var(--border);
-			border-radius: 14px;
-			min-width: 0 !important;
-			grid-template-columns: none !important;
+			align-items: center;
+			padding: 38px 16px;
+			border: 0;
+			border-top: 1px solid var(--border);
+			border-radius: 0;
+		}
+		.cascade .trow:first-child {
+			border-top: 0;
 		}
 		.trow .per {
-			width: 28px;
-			height: 28px;
+			width: 24px;
+			height: 24px;
 			flex: none;
 		}
 		.trow .name {
-			flex: 1;
 			min-width: 0;
 			font-size: 0.95rem;
 			white-space: normal;
 		}
+		/* phones keep only the latest nine weeks (NW2, or NW4 in sem 2), sem and exam */
+		.trow [data-col='NW1'],
+		.trow [data-col='NW3'],
+		.trow [data-col='FIN'],
+		.thead [data-col='NW1'],
+		.thead [data-col='NW3'],
+		.thead [data-col='FIN'] {
+			display: none;
+		}
+		.thead .vals,
 		.trow .vals {
 			display: grid;
-			grid-template-columns: repeat(4, minmax(0, 1fr));
-			gap: 10px 8px;
-			width: 100%;
+			grid-template-columns: 40px 52px 40px;
+			gap: 0 8px;
 		}
 		.trow .chip {
 			display: flex;
 			flex-direction: column;
-			align-items: flex-start;
-			text-align: left;
+			align-items: flex-end;
+			text-align: right;
 			font-size: 1rem;
-		}
-		.trow .chip::before {
-			content: attr(data-label);
-			font-size: 0.7rem;
-			color: var(--text-3);
-			font-weight: 500;
-			margin-bottom: 2px;
+			height: auto;
 		}
 	}
 </style>
