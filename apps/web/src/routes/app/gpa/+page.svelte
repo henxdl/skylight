@@ -43,7 +43,7 @@
 	const prior = $derived<GpaCourse[]>(history ? priorGpaCourses(history, schoolYear) : []);
 	const report = $derived(computeGpaReport(current, prior));
 
-	const fmt = (n: number | null) => (n == null ? '–' : n.toFixed(3));
+	const fmt = (n: number | null) => (n == null ? '–' : n.toFixed(2));
 	const counted = $derived(current.filter((c) => !CFG.excludedFromGpa(c.name)));
 	const priorTerms = $derived(history?.terms.filter((t) => t.schoolYear !== schoolYear) ?? []);
 	const g = (n: number | null | undefined) => (n == null ? '–' : String(n));
@@ -78,6 +78,86 @@
 			.filter((t) => t.courses.some((c) => Object.values(c.grades).some((v) => v != null)))
 			.sort((a, b) => b.schoolYear.localeCompare(a.schoolYear))
 	);
+
+	// phone-only: one accordion (year, fall/spring, courses) instead of the this-year table plus prior-year tabs
+	interface AccCourse {
+		name: string;
+		level: string;
+		rank: boolean;
+		percent: number;
+		weighted: string;
+	}
+	interface AccSem {
+		id: string;
+		label: string;
+		current: boolean;
+		gpa: number | null;
+		courses: AccCourse[];
+	}
+	interface AccYear {
+		id: string;
+		label: string;
+		current: boolean;
+		gpa: number | null;
+		semesters: AccSem[];
+	}
+	const toAccCourse = (name: string, percent: number): AccCourse => ({
+		name,
+		level: levelLabel(name),
+		rank: CFG.countsForRank(name),
+		percent,
+		weighted: weightedPoints(name, percent).toFixed(2)
+	});
+	function semGpa(courses: ReadonlyArray<{ name: string; percent: number | null | undefined }>): number | null {
+		const vals = courses
+			.filter((c): c is { name: string; percent: number } => c.percent != null && !CFG.excludedFromGpa(c.name))
+			.map((c) => weightedPoints(c.name, c.percent));
+		return vals.length ? vals.reduce((s, v) => s + v, 0) / vals.length : null;
+	}
+
+	const currentSems = $derived.by(() => {
+		const sems: AccSem[] = [];
+		for (const [sem, label] of [['S1', 'Fall'], ['S2', 'Spring']] as const) {
+			const rows = current.filter((c) => c.sem === sem);
+			if (!rows.length) continue;
+			sems.push({
+				id: `cur-${sem}`,
+				label,
+				current: rows.some((r) => r.finished === false),
+				gpa: semGpa(rows),
+				courses: rows.map((r) => toAccCourse(r.name, r.percent!))
+			});
+		}
+		return sems;
+	});
+	const currentYear = $derived<AccYear | null>(
+		currentSems.length
+			? { id: 'cur', label: schoolYear, current: true, gpa: semGpa(current), semesters: currentSems }
+			: null
+	);
+	const priorAccYears = $derived<AccYear[]>(
+		yearTabs.map((t) => {
+			const s1 = t.courses.filter((c) => c.grades.S1 != null).map((c) => ({ name: c.name, percent: c.grades.S1! }));
+			const s2 = t.courses.filter((c) => c.grades.S2 != null).map((c) => ({ name: c.name, percent: c.grades.S2! }));
+			const sems: AccSem[] = [];
+			if (s1.length) sems.push({ id: `${t.schoolYear}-S1`, label: 'Fall', current: false, gpa: semGpa(s1), courses: s1.map((c) => toAccCourse(c.name, c.percent)) });
+			if (s2.length) sems.push({ id: `${t.schoolYear}-S2`, label: 'Spring', current: false, gpa: semGpa(s2), courses: s2.map((c) => toAccCourse(c.name, c.percent)) });
+			return { id: t.schoolYear, label: t.schoolYear, current: false, gpa: semGpa([...s1, ...s2]), semesters: sems };
+		})
+	);
+	const accYears = $derived<AccYear[]>(currentYear ? [currentYear, ...priorAccYears] : priorAccYears);
+
+	let openYearId = $state<string | null>(null);
+	let openSemId = $state<string | null>(null);
+	let accInited = false;
+	$effect(() => {
+		if (accInited || !accYears.length) return;
+		accInited = true;
+		openYearId = accYears[0]!.id;
+		openSemId = accYears[0]!.semesters[0]?.id ?? null;
+	});
+	const toggleYear = (id: string) => (openYearId = openYearId === id ? null : id);
+	const toggleSem = (id: string) => (openSemId = openSemId === id ? null : id);
 	let pickedYear = $state<string | null>(null);
 	// falls back to the most recent year whenever the pick is unset or no longer in the list (first
 	// load, or the underlying data reshuffled) - most recent first reads as "closest to now"
@@ -152,7 +232,7 @@
 <svelte:head><title>GPA · Skylight</title></svelte:head>
 
 <h1>GPA</h1>
-<p class="muted sub">
+<p class="muted sub desktop-only">
 	Every semester counts half a credit. Includes any what-if edits you've made, so you can see what a
 	grade would do to your GPA.
 </p>
@@ -160,14 +240,14 @@
 <div class="tiles stagger">
 	{#each tiles as t (t.label)}
 		<div class="card tile" title={t.hint}>
-			<strong class="num"><CountUp value={t.big} decimals={3} /></strong>
+			<strong class="num"><CountUp value={t.big} decimals={2} /></strong>
 			<span class="label">{t.label}</span>
 			<span class="companion num">{t.note}: {fmt(t.small)}</span>
 		</div>
 	{/each}
 </div>
 
-<div class="card">
+<div class="card desktop-only">
 	<h2>This year</h2>
 	{#if counted.length === 0}
 		<p class="muted">No semester grades this year yet.</p>
@@ -223,6 +303,7 @@
 	{/if}
 </div>
 
+<div class="desktop-only">
 {#if yearTabs.length}
 	<h2 class="sect">Academic history</h2>
 	<nav class="tabs" aria-label="School year">
@@ -272,6 +353,58 @@
 		Academic history couldn't be read on the last sync, so prior years aren't included.
 	</p>
 {/if}
+</div>
+
+<!-- phone-only: year, then fall/spring, then courses - the desktop "this year" table and the
+     prior-years tab bar above cover the same data but don't fit the same way on a phone -->
+<div class="acc mobile-only">
+	{#each accYears as y (y.id)}
+		<div class="card">
+			<button type="button" class="yrow" onclick={() => toggleYear(y.id)} aria-expanded={openYearId === y.id}>
+				<span class="ylabel">
+					<strong>{y.label}</strong>
+					{#if y.current}<span class="inprog">In progress</span>{/if}
+				</span>
+				<span class="num ygpa">{fmt(y.gpa)}</span>
+				<span class="chev" class:open={openYearId === y.id}><Icon name="arrow" size={15} /></span>
+			</button>
+			{#if openYearId === y.id}
+				<div class="sems" transition:fade={{ duration: ms(140) }}>
+					{#each y.semesters as s (s.id)}
+						<div class="semcard">
+							<button type="button" class="srow" onclick={() => toggleSem(s.id)} aria-expanded={openSemId === s.id}>
+								<span class="ylabel">
+									<span>{s.label}</span>
+									{#if s.current}<span class="inprog">In progress</span>{/if}
+								</span>
+								<span class="num">{fmt(s.gpa)}</span>
+								<span class="chev" class:open={openSemId === s.id}><Icon name="arrow" size={13} /></span>
+							</button>
+							{#if openSemId === s.id}
+								<div class="courses" transition:fade={{ duration: ms(140) }}>
+									<div class="chead">
+										<span>Course</span><span class="c">Rk</span><span class="r">Grade</span><span class="r">Pts</span>
+									</div>
+									{#each s.courses as c (c.name)}
+										<div class="crow">
+											<span class="cname">
+												{prettyCourse(c.name)}
+												{#if c.level !== 'Regular'}<em class="levelchip">{c.level}</em>{/if}
+											</span>
+											<span class="c">{c.rank ? '✓' : '–'}</span>
+											<span class="r num faint">{fmtPct(c.percent)}</span>
+											<span class="r num" style:color={gradeColor(c.percent)}>{c.weighted}</span>
+										</div>
+									{/each}
+								</div>
+							{/if}
+						</div>
+					{/each}
+				</div>
+			{/if}
+		</div>
+	{/each}
+</div>
 
 <style>
 	.sub {
@@ -413,12 +546,144 @@
 		color: var(--text-2);
 		border: 1px solid var(--border);
 	}
+	.mobile-only {
+		display: none;
+	}
 	@media (max-width: 700px) {
 		.tiles {
-			grid-template-columns: 1fr;
+			grid-template-columns: repeat(3, 1fr);
+			gap: 10px;
 		}
-		.card {
-			overflow-x: auto;
+		.tile {
+			min-height: 0;
+			padding: 18px 10px 16px;
 		}
+		.tile strong {
+			font-size: 2.5rem;
+			letter-spacing: -0.035em;
+		}
+		.tile .companion {
+			font-size: 0.72rem;
+		}
+		.desktop-only {
+			display: none;
+		}
+		.mobile-only {
+			display: block;
+		}
+	}
+
+	.acc {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		margin-top: 16px;
+	}
+	.yrow,
+	.srow {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		width: 100%;
+		padding: 15px 14px;
+		background: none;
+		border: 0;
+		color: inherit;
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+	.srow {
+		padding: 11px 13px;
+	}
+	.ylabel {
+		flex: 1 1 auto;
+		min-width: 0;
+		display: flex;
+		align-items: baseline;
+		gap: 8px;
+	}
+	.ylabel strong {
+		font-weight: 700;
+	}
+	.inprog {
+		font-size: 0.7rem;
+		font-weight: 600;
+		color: var(--warn);
+	}
+	.ygpa {
+		font-weight: 800;
+	}
+	.chev {
+		display: flex;
+		color: var(--text-3);
+		transition: transform 0.2s ease;
+	}
+	.chev.open {
+		transform: rotate(90deg);
+	}
+	.sems {
+		padding: 0 10px 12px;
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+	.semcard {
+		background: var(--surface-2);
+		border: 1px solid var(--border);
+		border-radius: 11px;
+		overflow: hidden;
+	}
+	.courses {
+		padding: 0 13px 13px;
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+	.chead {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 24px 52px 44px;
+		gap: 8px;
+		padding: 0 10px 4px;
+		font-size: 0.68rem;
+		color: var(--text-3);
+	}
+	.crow {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 24px 52px 44px;
+		align-items: center;
+		gap: 8px;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: 10px;
+		padding: 8px 10px;
+	}
+	.cname {
+		min-width: 0;
+		font-size: 0.85rem;
+		font-weight: 500;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.levelchip {
+		font-style: normal;
+		font-size: 9px;
+		font-weight: 800;
+		letter-spacing: 0.02em;
+		padding: 2px 5px;
+		margin-left: 5px;
+		border-radius: 5px;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		color: var(--text-2);
+	}
+	.chead .c,
+	.crow .c {
+		text-align: center;
+	}
+	.chead .r,
+	.crow .r {
+		text-align: right;
 	}
 </style>
