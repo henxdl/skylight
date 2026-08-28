@@ -259,8 +259,17 @@
 		color: var(--text);
 	}
 	@media (max-width: 700px) {
+		/* same sizing as the gpa tab */
+		h1 {
+			font-size: 1.75rem;
+			font-weight: 700;
+			letter-spacing: -0.02em;
+		}
 		.tiles {
 			grid-template-columns: repeat(2, 1fr);
+		}
+		.tile strong {
+			font-size: 2.3rem;
 		}
 		.card {
 			overflow-x: auto;
@@ -276,15 +285,19 @@
 		tbody {
 			display: flex;
 			flex-direction: column;
-			gap: 10px;
+			gap: 0;
 		}
 		tr {
 			display: grid;
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 			gap: 10px 12px;
-			padding: 12px 14px;
-			border: 1px solid var(--border);
-			border-radius: 14px;
+			padding: 14px 4px;
+			border: 0;
+			border-top: 1px solid var(--border);
+			border-radius: 0;
+		}
+		tbody tr:first-child {
+			border-top: 0;
 		}
 		td {
 			display: flex;
@@ -308,6 +321,7 @@
 		}
 		.entries tr:not(.first) {
 			margin-top: -6px;
+			border-top: 0;
 		}
 		.entries tr:not(.first) td:first-child {
 			display: none;
