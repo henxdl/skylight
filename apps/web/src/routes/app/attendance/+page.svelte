@@ -6,6 +6,7 @@
 		schoolYearOf,
 		weekdayRotationCode
 	} from '@skylight/core';
+	import Icon from '$lib/components/Icon.svelte';
 	import { app } from '$lib/state.svelte';
 	import { fmtDate, isoToday, prettyCourse } from '$lib/derive';
 
@@ -43,7 +44,11 @@
 
 <svelte:head><title>Attendance · Skylight</title></svelte:head>
 
-<h1>Attendance</h1>
+<div class="htitle">
+	<!-- phone-only: attendance isn't on the bottom nav, so it needs its own way back -->
+	<a href="/app" class="back" aria-label="Back to home"><Icon name="back" size={18} /></a>
+	<h1>Attendance</h1>
+</div>
 
 {#if !att}
 	<div class="card">
@@ -321,6 +326,21 @@
 	.mobile-only {
 		display: none;
 	}
+	.htitle {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+	}
+	.back {
+		display: none;
+		align-items: center;
+		justify-content: center;
+		width: 28px;
+		height: 28px;
+		margin-left: -6px;
+		color: var(--text-2);
+		flex: none;
+	}
 
 	.mtiles {
 		display: grid;
@@ -428,6 +448,9 @@
 		}
 		.mobile-only {
 			display: block;
+		}
+		.back {
+			display: flex;
 		}
 	}
 </style>
