@@ -377,11 +377,10 @@
 						<span class="per" title="Class period">{r.period ?? '·'}</span>
 						<span class="mname">
 							<span class="mtitle">{prettyCourse(r.c.name)}</span>
-							<span class="faint mperiod">{r.period ?? ''}</span>
 						</span>
 						<span class="mgrade">
 							<strong class="num" style:color={gradeColor(r.sem)}>{letter(r.sem)}</strong>
-							<span class="num faint">{fmtPct(r.sem)}%</span>
+							<span class="num faint">{fmtPct(r.sem)}</span>
 						</span>
 						<span class="mtrend num" style:color={trend == null ? 'var(--text-3)' : trend > 0 ? 'var(--good)' : trend < 0 ? 'var(--bad)' : 'var(--text-3)'}>
 							{trend == null ? '' : trend > 0 ? `+${trend}` : trend}
@@ -622,7 +621,6 @@
 	.mclasses .mrow:first-child { border-top: 0; }
 	.mname { flex: 1 1 auto; min-width: 0; }
 	.mtitle { display: block; font-size: 0.9375rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-	.mperiod { display: block; font-size: 0.75rem; margin-top: 2px; }
 	.mgrade { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
 	.mgrade strong { font-size: 0.9375rem; font-weight: 700; }
 	.mgrade span { font-size: 0.66rem; }
