@@ -1374,8 +1374,8 @@
 		font-size: 0.75rem;
 		margin-top: 1px;
 	}
+	/* no display here, .mobile-only on the wrapping div sets it for both widths */
 	.msettings {
-		display: flex;
 		flex-direction: column;
 		gap: 16px;
 	}
@@ -1388,9 +1388,6 @@
 			display: none;
 		}
 		.mobile-only {
-			display: flex;
-		}
-		.msettings {
 			display: flex;
 		}
 	}

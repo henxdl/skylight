@@ -476,9 +476,11 @@
 	}
 
 	/* phone-only: see the markup comment above - a weekday/day-number/dot chip that jumps to a
-	   section in one continuous feed, instead of the desktop strip that swaps the active group */
+	   section in one continuous feed, instead of the desktop strip that swaps the active group.
+	   no display here: .mdaystrip carries .mobile-only too, which already sets display for both
+	   widths - redeclaring it at equal specificity would win the cascade by source order and
+	   defeat the toggle */
 	.mdaystrip {
-		display: flex;
 		gap: 8px;
 		overflow-x: auto;
 		padding-bottom: 6px;
@@ -517,8 +519,8 @@
 	.mdot.has {
 		background: var(--good);
 	}
+	/* no display here, .mfeed carries .mobile-only which sets it for both widths */
 	.mfeed {
-		display: flex;
 		flex-direction: column;
 		gap: 4px;
 	}

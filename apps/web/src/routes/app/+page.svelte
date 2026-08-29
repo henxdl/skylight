@@ -615,8 +615,8 @@
 	.glancecard .cap { color: var(--text-3); font-size: 0.68rem; letter-spacing: 0.01em; }
 	.dotflag { position: absolute; top: 13px; right: 13px; width: 6px; height: 6px; border-radius: 999px; background: var(--bad); }
 
-	/* phone-only simplified class list - see the .mclasses markup comment above */
-	.mclasses { display: flex; flex-direction: column; }
+	/* no display here, .mclasses carries .mobile-only which sets it for both widths */
+	.mclasses { flex-direction: column; }
 	.mrow { display: flex; align-items: center; gap: 12px; padding: 15px 2px; border-top: 1px solid var(--border); }
 	.mclasses .mrow:first-child { border-top: 0; }
 	.mname { flex: 1 1 auto; min-width: 0; }

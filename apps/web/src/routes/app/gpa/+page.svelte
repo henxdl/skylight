@@ -573,8 +573,9 @@
 		}
 	}
 
+	/* no display here: .acc carries .mobile-only too, which already sets display for both widths -
+	   redeclaring it at equal specificity would win the cascade by source order and defeat the toggle */
 	.acc {
-		display: flex;
 		flex-direction: column;
 		gap: 10px;
 		margin-top: 16px;
