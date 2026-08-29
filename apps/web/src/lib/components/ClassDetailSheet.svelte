@@ -222,12 +222,12 @@
 {/if}
 
 <style>
+	/* no backdrop-filter, blurring the full viewport recomposites every frame while the sheet is open */
 	.backdrop {
 		position: fixed;
 		inset: 0;
 		z-index: 40;
 		background: var(--scrim);
-		backdrop-filter: blur(2px);
 	}
 
 	.wrap {
