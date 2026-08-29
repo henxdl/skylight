@@ -86,6 +86,16 @@
 		ev.preventDefault();
 		void goToCourse(e);
 	}
+
+	// phone-only: the day strip jumps to a section in one continuous feed instead of switching the
+	// whole view, since swiping through everything at once reads better on a small screen than
+	// swapping content does
+	function scrollToDay(key: string) {
+		document.getElementById(`day-${key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+	}
+	const weekdayAbbr = (key: string) =>
+		new Date(`${key}T00:00:00`).toLocaleDateString(undefined, { weekday: 'short' });
+	const dayNum = (key: string) => new Date(`${key}T00:00:00`).getDate();
 </script>
 
 <svelte:head><title>Activity · Skylight</title></svelte:head>
@@ -112,125 +122,144 @@
 				</p>{/if}
 		</div>
 	{:else if activeGroup}
-		{#if groups.length > 1}
-			<nav class="datestrip" aria-label="Day">
-				{#each groups as g (g.key)}
-					<button
-						type="button"
-						class="daychip"
-						class:on={activeGroup.key === g.key}
-						onclick={() => (pickedKey = g.key)}
-					>
-						{g.label}
-						{#if hasNew(g)}<i class="dot" aria-hidden="true"></i>{/if}
-					</button>
-				{/each}
-			</nav>
-		{/if}
-		{#key activeGroup.key}
-			<div class="feed stagger" in:fly={{ x: 14, duration: ms(220), easing: cubicOut }}>
-				{#each activeGroup.sets as set (set.at)}
-					<section class="card" class:new={isNew(set.at)}>
-						<header>
-							<h2>
-								{when(set.at)}{#if isNew(set.at)}<em class="tag">new</em>{/if}
-							</h2>
-							{#if set.gpaBefore != null && set.gpaAfter != null && Math.abs(set.gpaAfter - set.gpaBefore) >= 0.0005}
-								<span class="num small" style:color={tone(set.gpaBefore, set.gpaAfter)}
-									>GPA {set.gpaBefore.toFixed(2)} → {set.gpaAfter.toFixed(2)}</span
-								>
-							{/if}
-						</header>
+		{#snippet daySection(sets: typeof app.activity)}
+			{#each sets as set (set.at)}
+				<section class="card" class:new={isNew(set.at)}>
+					<header>
+						<h2>
+							{when(set.at)}{#if isNew(set.at)}<em class="tag">new</em>{/if}
+						</h2>
+						{#if set.gpaBefore != null && set.gpaAfter != null && Math.abs(set.gpaAfter - set.gpaBefore) >= 0.0005}
+							<span class="num small" style:color={tone(set.gpaBefore, set.gpaAfter)}
+								>GPA {set.gpaBefore.toFixed(2)} → {set.gpaAfter.toFixed(2)}</span
+							>
+						{/if}
+					</header>
 
-						<ul>
-							{#each set.events as e, i (i)}
-								{@const b = briefEvent(e)}
-								{@const clickable = opensCourse(e)}
-								<!-- svelte-ignore a11y_no_noninteractive_tabindex -- role/tabindex/keydown all toggle together, the linter just can't see that from a dynamic role -->
-								<li
-									class:clickable
-									role={clickable ? 'link' : undefined}
-									tabindex={clickable ? 0 : undefined}
-									onclick={clickable ? (ev: MouseEvent) => onEventClick(ev, e) : undefined}
-									onkeydown={clickable ? (ev: KeyboardEvent) => onEventKeydown(ev, e) : undefined}
-								>
-									<div class="head">
-										<div class="t">
-											<strong>{b.title}</strong>
-											{#if e.type === 'grade' || e.type === 'missing'}<span class="line"
-													>{b.line}</span
-												>{/if}
-										</div>
-										{#if moved(b)}
-											<span class="move num">
-												<span class="faint">{fmtPct(b.before)}</span>
-												<Icon name="arrow" size={14} />
-												<b style:color={gradeColor(b.after)}>{fmtPct(b.after)}</b>
-												<em
-													class="chip"
-													class:up={(b.delta ?? 0) > 0.004}
-													class:down={(b.delta ?? 0) < -0.004}>{signed(b.before, b.after)}</em
-												>
-											</span>
-										{/if}
+					<ul>
+						{#each set.events as e, i (i)}
+							{@const b = briefEvent(e)}
+							{@const clickable = opensCourse(e)}
+							<!-- svelte-ignore a11y_no_noninteractive_tabindex -- role/tabindex/keydown all toggle together, the linter just can't see that from a dynamic role -->
+							<li
+								class:clickable
+								role={clickable ? 'link' : undefined}
+								tabindex={clickable ? 0 : undefined}
+								onclick={clickable ? (ev: MouseEvent) => onEventClick(ev, e) : undefined}
+								onkeydown={clickable ? (ev: KeyboardEvent) => onEventKeydown(ev, e) : undefined}
+							>
+								<div class="head">
+									<div class="t">
+										<strong>{b.title}</strong>
+										{#if e.type === 'grade' || e.type === 'missing'}<span class="line"
+												>{b.line}</span
+											>{/if}
 									</div>
-
-									{#if e.type === 'grade'}
-										<ul class="items">
-											{#each e.items as it, j (j)}
-												<li>
-													<span class="nm"
-														>{it.name} <span class="faint">· {it.category}</span></span
-													>
-													<span
-														class="num"
-														style:color={gradeColor((it.earned / it.possible) * 100)}
-													>
-														{#if it.previous}{fmtPts(it.previous.earned)}/{fmtPts(
-																it.previous.possible
-															)} →
-														{/if}{fmtPts(it.earned)}/{fmtPts(it.possible)}
-													</span>
-												</li>
-											{/each}
-										</ul>
-										{#if e.finalAfter != null && e.before != null && e.after != null}
-											<p class="foot num">
-												{periodLabel(e.period)}
-												{fmtPct(e.before, 2)} → {fmtPct(e.after, 2)}
-												<span style:color={tone(e.before, e.after)}
-													>({signed(e.before, e.after)})</span
-												>
-											</p>
-										{/if}
-										{#if e.letterBefore !== e.letterAfter}
-											<p class="foot letter" style:color={tone(e.finalBefore, e.finalAfter)}>
-												Letter grade {e.letterBefore} → {e.letterAfter}
-											</p>
-										{/if}
-									{:else if e.type === 'attendance'}
-										<ul class="items">
-											{#each e.days as d (d.id)}<li>
-													<span class="nm">{d.date} <span class="faint">{d.weekday}</span></span
-													><span
-														>{d.marks.map((mk) => `P${mk.period} ${mk.code}`).join(', ') ||
-															'recorded'}</span
-													>
-												</li>{/each}
-										</ul>
-									{:else if e.type === 'schedule'}
-										<ul class="items">
-											{#each e.added as a (a)}<li><span class="nm">+ {a}</span></li>{/each}
-											{#each e.removed as r (r)}<li><span class="nm">− {r}</span></li>{/each}
-										</ul>
+									{#if moved(b)}
+										<span class="move num">
+											<span class="faint">{fmtPct(b.before)}</span>
+											<Icon name="arrow" size={14} />
+											<b style:color={gradeColor(b.after)}>{fmtPct(b.after)}</b>
+											<em
+												class="chip"
+												class:up={(b.delta ?? 0) > 0.004}
+												class:down={(b.delta ?? 0) < -0.004}>{signed(b.before, b.after)}</em
+											>
+										</span>
 									{/if}
-								</li>
-							{/each}
-						</ul>
-					</section>
-				{/each}
-			</div>
-		{/key}
+								</div>
+
+								{#if e.type === 'grade'}
+									<ul class="items">
+										{#each e.items as it (it.id)}
+											<li>
+												<span class="nm">{it.name} <span class="faint">· {it.category}</span></span>
+												<span class="num" style:color={gradeColor((it.earned / it.possible) * 100)}>
+													{#if it.previous}{fmtPts(it.previous.earned)}/{fmtPts(
+															it.previous.possible
+														)} →
+													{/if}{fmtPts(it.earned)}/{fmtPts(it.possible)}
+												</span>
+											</li>
+										{/each}
+									</ul>
+									{#if e.finalAfter != null && e.before != null && e.after != null}
+										<p class="foot num">
+											{periodLabel(e.period)}
+											{fmtPct(e.before, 2)} → {fmtPct(e.after, 2)}
+											<span style:color={tone(e.before, e.after)}>({signed(e.before, e.after)})</span>
+										</p>
+									{/if}
+									{#if e.letterBefore !== e.letterAfter}
+										<p class="foot letter" style:color={tone(e.finalBefore, e.finalAfter)}>
+											Letter grade {e.letterBefore} → {e.letterAfter}
+										</p>
+									{/if}
+								{:else if e.type === 'attendance'}
+									<ul class="items">
+										{#each e.days as d (d.id)}<li>
+												<span class="nm">{d.date} <span class="faint">{d.weekday}</span></span
+												><span
+													>{d.marks.map((mk) => `P${mk.period} ${mk.code}`).join(', ') ||
+														'recorded'}</span
+												>
+											</li>{/each}
+									</ul>
+								{:else if e.type === 'schedule'}
+									<ul class="items">
+										{#each e.added as a (a)}<li><span class="nm">+ {a}</span></li>{/each}
+										{#each e.removed as r (r)}<li><span class="nm">− {r}</span></li>{/each}
+									</ul>
+								{/if}
+							</li>
+						{/each}
+					</ul>
+				</section>
+			{/each}
+		{/snippet}
+
+		<div class="desktop-only">
+			{#if groups.length > 1}
+				<nav class="datestrip" aria-label="Day">
+					{#each groups as g (g.key)}
+						<button
+							type="button"
+							class="daychip"
+							class:on={activeGroup.key === g.key}
+							onclick={() => (pickedKey = g.key)}
+						>
+							{g.label}
+							{#if hasNew(g)}<i class="dot" aria-hidden="true"></i>{/if}
+						</button>
+					{/each}
+				</nav>
+			{/if}
+			{#key activeGroup.key}
+				<div class="feed stagger" in:fly={{ x: 14, duration: ms(220), easing: cubicOut }}>
+					{@render daySection(activeGroup.sets)}
+				</div>
+			{/key}
+		</div>
+
+		<!-- phone-only: see the scrollToDay comment in the script - one continuous feed with a
+		     weekday/day-number/dot chip strip that jumps to a section instead of swapping it out -->
+		<nav class="mdaystrip mobile-only" aria-label="Jump to day">
+			{#each groups as g (g.key)}
+				<button type="button" class="mdaychip" onclick={() => scrollToDay(g.key)}>
+					<span class="mwd">{weekdayAbbr(g.key)}</span>
+					<span class="num mdom">{dayNum(g.key)}</span>
+					<i class="mdot" class:has={hasNew(g)} aria-hidden="true"></i>
+				</button>
+			{/each}
+		</nav>
+		<div class="mfeed mobile-only stagger">
+			{#each groups as g (g.key)}
+				<div id="day-{g.key}" class="mdaygroup">
+					<div class="muted mdaylabel">{g.label}</div>
+					{@render daySection(g.sets)}
+				</div>
+			{/each}
+		</div>
 	{/if}
 </div>
 
@@ -442,6 +471,69 @@
 		font-weight: 400;
 	}
 
+	.mobile-only {
+		display: none;
+	}
+
+	/* phone-only: see the markup comment above - a weekday/day-number/dot chip that jumps to a
+	   section in one continuous feed, instead of the desktop strip that swaps the active group */
+	.mdaystrip {
+		display: flex;
+		gap: 8px;
+		overflow-x: auto;
+		padding-bottom: 6px;
+	}
+	.mdaychip {
+		flex: none;
+		width: 50px;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 4px;
+		padding: 9px 0;
+		border-radius: 12px;
+		border: 1px solid var(--border);
+		background: var(--surface);
+		color: var(--text-2);
+		font: inherit;
+		cursor: pointer;
+	}
+	.mwd {
+		font-size: 10px;
+		font-weight: 600;
+		text-transform: uppercase;
+		opacity: 0.7;
+	}
+	.mdom {
+		font-size: 0.9375rem;
+		font-weight: 700;
+	}
+	.mdot {
+		width: 4px;
+		height: 4px;
+		border-radius: 999px;
+		background: transparent;
+	}
+	.mdot.has {
+		background: var(--good);
+	}
+	.mfeed {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+	}
+	.mdaygroup {
+		margin-bottom: 20px;
+	}
+	.mdaylabel {
+		font-size: 0.85rem;
+		font-weight: 600;
+		margin-bottom: 8px;
+	}
+	.mdaygroup .card + .card {
+		margin-top: 14px;
+	}
+
 	@media (max-width: 560px) {
 		.head {
 			flex-direction: column;
@@ -451,6 +543,17 @@
 		.daychip {
 			padding: 7px 12px;
 			font-size: 0.8rem;
+		}
+	}
+	@media (max-width: 700px) {
+		.desktop-only {
+			display: none;
+		}
+		.mobile-only {
+			display: flex;
+		}
+		.mfeed {
+			display: block;
 		}
 	}
 	@media (max-width: 1100px) {
