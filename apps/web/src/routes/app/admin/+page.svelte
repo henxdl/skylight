@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { AnalyticsReport } from '@skylight/core';
 	import { analyticsCache } from '$lib/adminCache';
+	import Icon from '$lib/components/Icon.svelte';
 	import { apiCall, ApiError } from '$lib/state.svelte';
 
 	// access is gated server-side via ADMIN_USERNAMES, not in this component
@@ -166,6 +167,14 @@
 		push: 'Phone alerts turned on'
 	};
 
+	// phones get progress bars instead of a sideways-scrolling table, normalized against the top value
+	const barsOf = (rows: { detail: string; n: number }[], names: Record<string, string>) => {
+		const max = Math.max(1, ...rows.map((r) => r.n));
+		return rows.map((r) => ({ label: names[r.detail] ?? r.detail, n: r.n, pct: Math.round((r.n / max) * 100) }));
+	};
+	const pageBars = $derived(barsOf(pages, PAGE_NAMES));
+	const featureBars = $derived(barsOf(features, FEATURE_NAMES));
+
 	// the range zero-fills every day, trim the dead leading stretch so the bars widen to fit the real data
 	const chartDays = $derived.by(() => {
 		const firstReal = table.findIndex((d) => d.students > 0 || d.visitors > 0);
@@ -186,9 +195,15 @@
 {:else}
 	<div class="page">
 		<header class="head">
-			<div>
-				<h1>Usage</h1>
-				<p class="muted sub">Anonymous counts. Nothing here can be traced to a student.</p>
+			<div class="htitle">
+				<!-- phone-only: admin is reached from settings, not a tab, so it needs its own way back -->
+				<a href="/app/settings" class="back mobile-only" aria-label="Back to settings"
+					><Icon name="back" size={18} /></a
+				>
+				<div>
+					<h1>Usage</h1>
+					<p class="muted sub">Anonymous counts. Nothing here can be traced to a student.</p>
+				</div>
 			</div>
 			<div class="seg" role="radiogroup" aria-label="Range">
 				{#each RANGES as r (r)}
@@ -334,7 +349,7 @@
 					<section class="card">
 						<h2>Pages, last {days} days</h2>
 						{#if pages.length}
-							<table>
+							<table class="desktop-only">
 								<thead><tr><th>Page</th><th class="r">Views</th></tr></thead>
 								<tbody>
 									{#each pages as p (p.detail)}
@@ -342,6 +357,14 @@
 									{/each}
 								</tbody>
 							</table>
+							<div class="bars mobile-only">
+								{#each pageBars as b (b.label)}
+									<div class="bar">
+										<div class="row"><span>{b.label}</span><span class="num muted">{b.n}</span></div>
+										<div class="track"><div class="fill" style:width="{b.pct}%"></div></div>
+									</div>
+								{/each}
+							</div>
 						{:else}
 							<p class="muted">No page views yet.</p>
 						{/if}
@@ -350,7 +373,7 @@
 					<section class="card">
 						<h2>Features, last {days} days</h2>
 						{#if features.length}
-							<table>
+							<table class="desktop-only">
 								<thead><tr><th>Feature</th><th class="r">Uses</th></tr></thead>
 								<tbody>
 									{#each features as f (f.detail)}
@@ -358,6 +381,14 @@
 									{/each}
 								</tbody>
 							</table>
+							<div class="bars mobile-only">
+								{#each featureBars as b (b.label)}
+									<div class="bar">
+										<div class="row"><span>{b.label}</span><span class="num muted">{b.n}</span></div>
+										<div class="track"><div class="fill" style:width="{b.pct}%"></div></div>
+									</div>
+								{/each}
+							</div>
 							<p class="faint small">Counted once per page view, not once per keystroke.</p>
 						{:else}
 							<p class="muted">No feature use yet.</p>
@@ -586,6 +617,57 @@
 		}
 		.three {
 			grid-template-columns: 1fr;
+		}
+	}
+
+	.mobile-only {
+		display: none;
+	}
+	.htitle {
+		display: flex;
+		align-items: flex-start;
+		gap: 10px;
+	}
+	.back {
+		display: none;
+		align-items: center;
+		justify-content: center;
+		width: 28px;
+		height: 28px;
+		margin-left: -6px;
+		margin-top: 2px;
+		color: var(--text-2);
+		flex: none;
+	}
+	.bars {
+		flex-direction: column;
+		gap: 12px;
+	}
+	.bar .row {
+		display: flex;
+		justify-content: space-between;
+		gap: 10px;
+		margin-bottom: 5px;
+		font-size: var(--fs-sm);
+		font-weight: 500;
+	}
+	.bar .track {
+		height: 6px;
+		border-radius: 999px;
+		background: var(--surface-2);
+		overflow: hidden;
+	}
+	.bar .fill {
+		height: 100%;
+		background: var(--accent);
+	}
+
+	@media (max-width: 700px) {
+		.desktop-only {
+			display: none;
+		}
+		.mobile-only {
+			display: flex;
 		}
 	}
 </style>
