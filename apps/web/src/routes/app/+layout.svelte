@@ -360,6 +360,7 @@
 						title={n.label}
 					>
 						<Icon name={n.icon} />
+						<span class="navlabel">{n.label}</span>
 						{#if n.href === '/app/activity' && app.unread > 0}<i
 								class="badge"
 								aria-label="{app.unread} unread">{app.unread}</i
@@ -574,6 +575,9 @@
 		align-items: center;
 		gap: 6px;
 	}
+	.navlabel {
+		display: none;
+	}
 	.badge {
 		position: absolute;
 		top: 3px;
@@ -593,7 +597,6 @@
 	main {
 		min-width: 0;
 		padding: 6px 4px 40px;
-		max-width: 1400px;
 	}
 	.swipe-area {
 		position: relative;
@@ -713,33 +716,43 @@
 			top: auto;
 			height: auto;
 			flex-direction: row;
-			justify-content: center;
-			gap: 4px;
+			gap: 0;
 			border-radius: 0;
 			border-width: 1px 0 0;
-			padding: 8px;
+			padding: 6px 4px;
 			z-index: 20;
 		}
 		.me {
 			display: none;
 		}
 		.links {
-			--step: 44px;
+			flex: 1;
 			flex-direction: row;
+			gap: 0;
+		}
+		/* icon above label, even share of the width, no sliding pill (.ind is hidden here) */
+		.links a {
+			flex: 1;
+			width: auto;
+			height: auto;
+			display: flex;
+			flex-direction: column;
 			gap: 4px;
+			padding: 8px 0 6px;
 		}
-		.links a,
-		.settings,
-		.ind {
-			width: 40px;
-			height: 40px;
+		.navlabel {
+			display: block;
+			font-size: 0.7rem;
+			font-weight: 600;
 		}
 		.ind {
-			transform: translateX(calc(var(--idx) * var(--step)));
+			display: none;
 		}
 		.foot {
+			flex: none;
 			flex-direction: row;
 			gap: 4px;
+			padding-left: 6px;
 		}
 	}
 	/* home has its own settings shortcut at this width */
