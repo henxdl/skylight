@@ -197,6 +197,25 @@
 		return points;
 	});
 
+	// compact delta+sparkline for the phone hero, the full trend chart has no room there
+	function heroSparkPoints(pts: readonly { percent: number }[]): string {
+		if (pts.length < 2) return '';
+		const vals = pts.map((p) => p.percent);
+		const min = Math.min(...vals);
+		const span = Math.max(...vals) - min || 1;
+		const w = 64, h = 22, pad = 2;
+		return vals
+			.map((v, i) => {
+				const x = (i / (vals.length - 1)) * w;
+				const y = h - pad - ((v - min) / span) * (h - pad * 2);
+				return `${x.toFixed(1)},${y.toFixed(1)}`;
+			})
+			.join(' ');
+	}
+	const heroDelta = $derived(trend.length >= 2 ? trend.at(-1)!.percent - trend[0]!.percent : null);
+	const heroDeltaColor = $derived(heroDelta == null ? 'var(--text-3)' : heroDelta > 0.004 ? 'var(--good)' : heroDelta < -0.004 ? 'var(--bad)' : 'var(--text-3)');
+	const heroSpark = $derived(heroSparkPoints(trend));
+
 	const digest = $derived(
 		buildDigest(cols.label, rows.map((r) => ({ name: r.c.name, sem: r.sem })), news.slice(0, 5).map((n) => `${n.title}: ${n.line}`), cumulative)
 	);
@@ -288,6 +307,15 @@
 					<div><b class="num"><CountUp value={daysLeft} decimals={0} fallback="–" /></b><span>Days left</span></div>
 				</div>
 				<div class="summary-ai"><AiOverview {digest} /></div>
+				<!-- replaces .mini and .trendfull on phones -->
+				<div class="herospark mobile-only">
+					<span class="num herodelta" style:color={heroDeltaColor}>{heroDelta == null ? '' : `${signed(heroDelta)} this period`}</span>
+					{#if heroSpark}
+						<svg width="64" height="22" viewBox="0 0 64 22" fill="none" aria-hidden="true">
+							<polyline points={heroSpark} stroke={heroDeltaColor} stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+						</svg>
+					{/if}
+				</div>
 			</div>
 			<div class="trendfull">
 				<div class="row"><span class="cap">Trend</span>{#if trend.length}<b class="num" style:color={gradeColor(trend.at(-1)?.percent)}>{fmtPct(trend.at(-1)?.percent)}</b>{/if}</div>
@@ -600,6 +628,10 @@
 	.mgrade span { font-size: 0.66rem; }
 	.mtrend { width: 30px; text-align: right; font-size: 0.75rem; font-weight: 700; }
 
+	.herospark { align-items: center; gap: 10px; border-top: 1px solid var(--border); padding-top: 12px; }
+	.herodelta { font-size: 0.78rem; font-weight: 700; }
+	.herospark svg { margin-left: auto; flex: none; }
+
 	@media (max-width: 700px) {
 		.att-card { display: none; }
 		.side > .compact { display: none; }
@@ -608,8 +640,9 @@
 		.summary-ai { display: none; }
 		.nwfig { display: flex; align-items: center; gap: 7px; padding-right: 14px; margin-right: 2px; border-right: 1px solid var(--border); }
 		.stats { flex-direction: column; gap: 14px; }
-		.trendfull { max-width: none; width: 100%; border-left: 0; padding-left: 0; border-top: 1px solid var(--border); padding-top: 12px; }
-		.trendfull .chart { flex: none; height: 80px; }
+		/* herospark replaces both on phones */
+		.mini { display: none; }
+		.trendfull { display: none; }
 		.mobile-only { display: flex; }
 		.glance { display: grid; }
 		/* .mclasses replaces the dense table */
