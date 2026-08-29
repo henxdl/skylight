@@ -70,61 +70,80 @@
 	const MAX_MARKERS = 24;
 	const markerStep = $derived(Math.max(1, Math.ceil(points.length / MAX_MARKERS)));
 	const showMarker = (i: number) => i === points.length - 1 || i % markerStep === 0;
+
+	// nearest point by x only, so the whole plot width is live; the svg letterboxes (aspect ratio is
+	// kept), so pointer math and tooltip position use the actual rendered rect, not the box
+	let svg = $state<SVGSVGElement | null>(null);
+	let at = $state<number | null>(null);
+	let hx = $state(0);
+	let hy = $state(0);
+	function onMove(e: PointerEvent) {
+		if (!svg || points.length < 2) return;
+		const rect = svg.getBoundingClientRect();
+		const k = Math.min(rect.width / W, rect.height / H);
+		const ox = (rect.width - W * k) / 2;
+		const oy = (rect.height - H * k) / 2;
+		const x = (e.clientX - rect.left - ox) / k;
+		let best = 0;
+		let dist = Infinity;
+		for (let i = 0; i < points.length; i++) {
+			const d = Math.abs(px(i) - x);
+			if (d < dist) {
+				dist = d;
+				best = i;
+			}
+		}
+		at = best;
+		hx = px(best) * k + ox;
+		hy = py(points[best]!.percent) * k + oy;
+	}
+	function onLeave() {
+		at = null;
+	}
+	const hover = $derived(at != null ? points[at] : null);
+	const hoverPt = $derived(at != null ? pts[at] : null);
+	const hoverRight = $derived(hoverPt != null && hoverPt.x > W * 0.65);
 </script>
 
-<svg
-	viewBox="0 0 {W} {H}"
-	role="img"
-	aria-label="Overall average over time"
-	style="width:100%;height:100%;display:block"
->
-	<defs>
-		<linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
-			<stop offset="0%" stop-color={gradeColor(last?.percent)} stop-opacity="0.22" />
-			<stop offset="100%" stop-color={gradeColor(last?.percent)} stop-opacity="0" />
-		</linearGradient>
-	</defs>
-	{#each yTicks as v (v)}
-		<line x1={L} x2={W - R} y1={py(v)} y2={py(v)} stroke="var(--border)" stroke-width="1" />
-		<text x={L - 6} y={py(v) + 4} text-anchor="end" font-size="11" fill="var(--text-3)">{v}</text>
-	{/each}
-	{#each points as p, i (p.label)}
-		{#if showLabel(i)}
-			<text x={px(i)} y={H - 6} text-anchor="middle" font-size="11" fill="var(--text-3)"
-				>{p.label}</text
-			>
-		{/if}
-	{/each}
-	{#if points.length}
-		{#if points.length > 1}
-			<path d={area} class="fill" fill="url(#{gid})" stroke="none" />
-			<path
-				d={path}
-				pathLength="1"
-				class="draw"
-				fill="none"
-				stroke={gradeColor(last?.percent)}
-				stroke-width="2.25"
-				stroke-linecap="round"
-				stroke-linejoin="round"
-			/>
-		{/if}
+<div class="wrap">
+	<svg
+		bind:this={svg}
+		viewBox="0 0 {W} {H}"
+		role="img"
+		aria-label="Overall average over time"
+		class="chart"
+		onpointermove={onMove}
+		onpointerleave={onLeave}
+	>
+		<defs>
+			<linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
+				<stop offset="0%" stop-color={gradeColor(last?.percent)} stop-opacity="0.22" />
+				<stop offset="100%" stop-color={gradeColor(last?.percent)} stop-opacity="0" />
+			</linearGradient>
+		</defs>
+		{#each yTicks as v (v)}
+			<line x1={L} x2={W - R} y1={py(v)} y2={py(v)} stroke="var(--border)" stroke-width="1" />
+			<text x={L - 6} y={py(v) + 4} text-anchor="end" font-size="11" fill="var(--text-3)">{v}</text>
+		{/each}
 		{#each points as p, i (p.label)}
-			{#if showMarker(i)}
-				<circle
-					class="pt"
-					style:animation-delay="{0.5 + i * 0.06}s"
-					cx={px(i)}
-					cy={py(p.percent)}
-					r="3.5"
-					fill="var(--surface)"
-					stroke={gradeColor(p.percent)}
-					stroke-width="1.5"
+			{#if showLabel(i)}
+				<text x={px(i)} y={H - 6} text-anchor="middle" font-size="11" fill="var(--text-3)"
+					>{p.label}</text
 				>
-					<title>{p.label}: {p.percent.toFixed(1)}%</title>
-				</circle>
 			{/if}
 		{/each}
+		{#if hoverPt}
+			<line
+				x1={hoverPt.x}
+				x2={hoverPt.x}
+				y1={T}
+				y2={baseline}
+				stroke="var(--text-3)"
+				stroke-width="1"
+				stroke-dasharray="3 3"
+			/>
+			<circle cx={hoverPt.x} cy={hoverPt.y} r="4.5" fill={gradeColor(hover!.percent)} stroke="var(--surface)" stroke-width="2" />
+		{/if}
 	</svg>
 	{#if hover && hoverPt}
 		<div
@@ -140,8 +159,42 @@
 		</div>
 	{/if}
 </svg>
+{#if hover && hoverPt}
+	<div class="tip" class:right={hoverRight} style:left="{hoverPx}px" style:top="{hoverPy}px">
+		<strong class="num" style:color={gradeColor(hover.percent)}>{hover.percent.toFixed(1)}%</strong>
+		<span>{hover.label}</span>
+	</div>
+{/if}
+</div>
 
 <style>
+	.wrap {
+		position: relative;
+		width: 100%;
+		height: 100%;
+	}
+	/* left/top come from onMove() in actual rendered pixels, already corrected for letterboxing,
+	   so this just needs position: absolute against the same box the svg fills */
+	.tip {
+		position: absolute;
+		z-index: 1;
+		transform: translate(-50%, -100%) translateY(-10px);
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 1px;
+		padding: 5px 9px;
+		border-radius: 8px;
+		background: var(--surface-2);
+		border: 1px solid var(--border);
+		box-shadow: var(--shadow);
+		font-size: 0.78rem;
+		white-space: nowrap;
+		pointer-events: none;
+	}
+	.tip.right { transform: translate(-80%, -100%) translateY(-10px); }
+	.tip strong { font-weight: 700; font-size: 0.85rem; }
+	.tip span { color: var(--text-3); font-size: 0.7rem; }
 	.draw {
 		stroke-dasharray: 1;
 		stroke-dashoffset: 1;
