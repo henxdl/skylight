@@ -296,6 +296,23 @@
 		</div>
 	</section>
 
+	<!-- phone-only: no room for the sidebar cards, so glance tiles and a plain class list instead -->
+	<section class="glance mobile-only stagger">
+		<a href="/app/gpa" class="card glancecard">
+			<span class="num big">{gpa.cumulative.withCurrent == null ? '–' : gpa.cumulative.withCurrent.toFixed(2)}</span>
+			<span class="cap">GPA</span>
+		</a>
+		<a href="/app/attendance" class="card glancecard">
+			<span class="num big" style:color={hasTotals && att!.totals.daysAbsent ? 'var(--warn)' : undefined}>{hasTotals ? att!.totals.daysAbsent ?? '–' : att?.days.length ?? '–'}</span>
+			<span class="cap">Absences</span>
+		</a>
+		<a href="/app/activity" class="card glancecard">
+			<span class="num big">{app.unread}</span>
+			<span class="cap">New</span>
+			{#if app.unread > 0}<span class="dotflag" aria-hidden="true"></span>{/if}
+		</a>
+	</section>
+
 	<section class="cols stagger">
 		<div class="card grades">
 			<div class="row"><h2>{cols.label} grades</h2><a class="faint small" href="/app/grades">Every period <Icon name="arrow" size={13} /></a></div>
@@ -321,6 +338,28 @@
 						</a>
 					{/each}
 				</div>
+			</div>
+			<!-- phone-only: the table above doesn't fit, same rows with fewer columns -->
+			<div class="mclasses mobile-only">
+				{#each rows as r (r.c.id)}
+					{@const first = r.nw.find((g) => g != null) ?? null}
+					{@const last = r.nw.at(-1) ?? null}
+					{@const trend = last != null && first != null && last !== first ? Math.round(last - first) : null}
+					<a class="mrow" href="/app/courses/{r.c.id}" data-sheet-link onclick={(e) => openInGrades(e, r.c.id)}>
+						<span class="per" title="Class period">{r.period ?? '·'}</span>
+						<span class="mname">
+							<span class="mtitle">{prettyCourse(r.c.name)}</span>
+							<span class="faint mperiod">{r.period ?? ''}</span>
+						</span>
+						<span class="mgrade">
+							<strong class="num" style:color={gradeColor(r.sem)}>{letter(r.sem)}</strong>
+							<span class="num faint">{fmtPct(r.sem)}%</span>
+						</span>
+						<span class="mtrend num" style:color={trend == null ? 'var(--text-3)' : trend > 0 ? 'var(--good)' : trend < 0 ? 'var(--bad)' : 'var(--text-3)'}>
+							{trend == null ? '' : trend > 0 ? `+${trend}` : trend}
+						</span>
+					</a>
+				{/each}
 			</div>
 		</div>
 
@@ -541,8 +580,29 @@
 		.preview { overflow-y: visible; }
 		.preview::after { content: none; }
 	}
+	.mobile-only { display: none; }
+
+	.glance { display: none; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+	.glancecard { position: relative; padding: 16px 10px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 7px; }
+	.glancecard .big { font-size: 1.4rem; font-weight: 700; }
+	.glancecard .cap { color: var(--text-3); font-size: 0.68rem; letter-spacing: 0.01em; }
+	.dotflag { position: absolute; top: 13px; right: 13px; width: 6px; height: 6px; border-radius: 999px; background: var(--bad); }
+
+	/* phone-only simplified class list - see the .mclasses markup comment above */
+	.mclasses { display: flex; flex-direction: column; }
+	.mrow { display: flex; align-items: center; gap: 12px; padding: 15px 2px; border-top: 1px solid var(--border); }
+	.mclasses .mrow:first-child { border-top: 0; }
+	.mname { flex: 1 1 auto; min-width: 0; }
+	.mtitle { display: block; font-size: 0.9375rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.mperiod { display: block; font-size: 0.75rem; margin-top: 2px; }
+	.mgrade { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+	.mgrade strong { font-size: 0.9375rem; font-weight: 700; }
+	.mgrade span { font-size: 0.66rem; }
+	.mtrend { width: 30px; text-align: right; font-size: 0.75rem; font-weight: 700; }
+
 	@media (max-width: 700px) {
 		.att-card { display: none; }
+		.side > .compact { display: none; }
 		.headicons { display: flex; gap: 8px; }
 		/* no room for the overview in the phone hero */
 		.summary-ai { display: none; }
@@ -550,22 +610,10 @@
 		.stats { flex-direction: column; gap: 14px; }
 		.trendfull { max-width: none; width: 100%; border-left: 0; padding-left: 0; border-top: 1px solid var(--border); padding-top: 12px; }
 		.trendfull .chart { flex: none; height: 80px; }
-		/* phones: one flowing list with hairline dividers between rows, not a stack of separately
-		   bordered mini-cards with gaps between them - each class is still its own line, just not
-		   boxed off from its neighbours */
-		.table { min-width: 0; }
-		.thead { display: none; }
-		.cascade { display: flex; flex-direction: column; gap: 0; }
-		.trow { grid-template-columns: 30px repeat(4, minmax(0, 1fr)); row-gap: 10px; column-gap: 8px; padding: 14px 4px; border: 0; border-top: 1px solid var(--border); border-radius: 0; }
-		.cascade .trow:first-child { border-top: 0; }
-		.trow .per { grid-column: 1; grid-row: 1; width: 28px; height: 28px; }
-		.trow .name { grid-column: 2 / span 4; grid-row: 1; font-size: 0.95rem; }
-		.trow .nwcell, .trow .examcell, .trow .semcell { grid-column: auto !important; grid-row: 2; display: flex; flex-direction: column; align-items: flex-start; text-align: left; justify-content: flex-start; }
-		.trow .r::before { content: attr(data-label); font-size: 0.7rem; color: var(--text-3); font-weight: 500; margin-bottom: 2px; }
-		.trow .semcell { flex-direction: column; }
-		.trow .semcell b { font-size: 1rem; }
-		.trow .semcell i { display: none; }
-		.trow .go { display: none; }
+		.mobile-only { display: flex; }
+		.glance { display: grid; }
+		/* .mclasses replaces the dense table */
+		.table { display: none; }
 		header { flex-wrap: wrap; }
 		.avg strong { font-size: 1.9rem; }
 		.news li { grid-template-columns: 10px minmax(0, 1fr) auto; }
