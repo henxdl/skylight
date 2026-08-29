@@ -158,8 +158,8 @@
 		z-index: 10;
 		display: inline-flex;
 		align-items: center;
-		gap: 6px;
-		padding: 7px 12px;
+		height: 34px;
+		padding: 0 9px;
 		border-radius: 999px;
 		background: var(--surface);
 		border: 1px solid var(--border);
@@ -168,20 +168,33 @@
 		font-weight: 500;
 		box-shadow: var(--shadow);
 		cursor: pointer;
+		overflow: hidden;
 		transition:
 			color 0.2s ease,
 			border-color 0.2s ease;
 	}
-	.trigger:hover {
+	.trigger:hover,
+	.trigger:focus-visible {
 		color: var(--text);
 		border-color: var(--text-3);
 	}
+	/* collapsed to just the icon by default, the label only takes up room once hovered/focused -
+	   max-width (not width) is what animates cleanly here since the label's natural size is auto */
+	.trigger span {
+		max-width: 0;
+		margin-left: 0;
+		opacity: 0;
+		white-space: nowrap;
+		overflow: hidden;
+		transition:
+			max-width 0.25s cubic-bezier(0.3, 1, 0.4, 1),
+			margin-left 0.25s cubic-bezier(0.3, 1, 0.4, 1),
+			opacity 0.15s ease;
+	}
+	.trigger:hover span,
+	.trigger:focus-visible span { max-width: 70px; margin-left: 6px; opacity: 1; }
 	@media (max-width: 700px) {
-		.trigger span {
-			display: none;
-		}
 		.trigger {
-			padding: 8px;
 			top: 60px;
 			right: 10px;
 		}
