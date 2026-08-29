@@ -538,7 +538,7 @@
 	.table .cascade { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
 	.thead, .trow { display: grid; grid-template-columns: 34px minmax(0, 1fr) 76px 76px 76px 92px 22px; gap: 8px; align-items: center; }
 	.thead { font-size: 0.75rem; color: var(--text-3); padding: 0 8px 8px; }
-	.trow { position: relative; flex: 1 1 auto; padding: 8px 8px; border-top: 1px solid var(--border); border-radius: 10px; transition: background-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease; }
+	.trow { position: relative; flex: 1 1 auto; padding: 8px 8px; border-radius: 10px; transition: background-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease; }
 	/* same accent bar + lift as the grades row hover */
 	.trow::before {
 		content: '';
