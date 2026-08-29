@@ -6,7 +6,7 @@
 	import { fade } from 'svelte/transition';
 	import { openCourseSheet } from '$lib/components/ClassDetailSheet.svelte';
 	import Icon from '$lib/components/Icon.svelte';
-	import { gradeColor } from '$lib/color';
+	import { gradeColor, letter } from '$lib/color';
 	import { courseGrade, coursePeriod, currentSemester, periodView, prettyCourse } from '$lib/derive';
 	import { ms, reducedMotion } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
@@ -318,7 +318,7 @@
 							data-label={col.label}
 							data-cell="{r.c.id}|{col.id}"
 							data-col={col.id}
-							>{#if v == null}{#if !isExam}<i class="dash" aria-hidden="true"></i>{/if}{:else}{Math.round(
+							>{#if v == null}{#if !isExam}<i class="dash" aria-hidden="true"></i>{/if}{:else}<b class="letter">{letter(v)}</b>{Math.round(
 									v
 								)}{/if}</span
 						>
@@ -497,6 +497,10 @@
 	.chip.empty {
 		opacity: 0.5;
 	}
+	/* phone-only, stacked above the percent */
+	.letter {
+		display: none;
+	}
 	.spark {
 		display: none;
 		flex: none;
@@ -584,6 +588,11 @@
 			text-align: right;
 			font-size: 1rem;
 			height: auto;
+		}
+		.letter {
+			display: block;
+			font-size: 0.72em;
+			font-weight: 700;
 		}
 	}
 </style>
