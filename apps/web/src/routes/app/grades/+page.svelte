@@ -306,7 +306,6 @@
 				<div class="vals">
 					{#each shown as col, ci (col.id)}
 						{@const v = valueFor(r.c, col.id)}
-						{@const isExam = col.id === 'SE1' || col.id === 'SE2'}
 						<span
 							class="chip"
 							class:empty={v == null}
@@ -318,7 +317,7 @@
 							data-label={col.label}
 							data-cell="{r.c.id}|{col.id}"
 							data-col={col.id}
-							>{#if v == null}{#if !isExam}<i class="dash" aria-hidden="true"></i>{/if}{:else}<b class="letter">{letter(v)}</b>{Math.round(
+							>{#if v == null}<i class="dash" aria-hidden="true"></i>{:else}<b class="letter">{letter(v)}</b>{Math.round(
 									v
 								)}{/if}</span
 						>
