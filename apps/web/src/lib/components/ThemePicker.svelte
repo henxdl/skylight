@@ -50,4 +50,8 @@
 		border: 1px solid var(--border);
 		flex: none;
 	}
+
+	@media (max-width: 420px) {
+		.themes { grid-template-columns: repeat(3, 1fr); }
+	}
 </style>

@@ -3,6 +3,7 @@
 	import { cubicOut } from 'svelte/easing';
 	import { slide } from 'svelte/transition';
 	import { FEEDBACK_CATEGORIES, FEEDBACK_MAX_LENGTH, loginName } from '@skylight/core';
+	import Avatar from '$lib/components/Avatar.svelte';
 	import Field from '$lib/components/Field.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import ThemePicker from '$lib/components/ThemePicker.svelte';
@@ -14,6 +15,10 @@
 	import { appHref } from '$lib/site';
 	import { app, apiCall, type Account } from '$lib/state.svelte';
 	import { showToast } from '$lib/toast.svelte';
+
+	// phone-only profile row, our data has no school or grade level so it's just name, photo and account line
+	const profile = $derived(app.snapshot?.profile ?? null);
+	const fname = $derived(profile ? `${profile.firstName} ${profile.lastName}`.trim() : '');
 
 	// syncError can be a raw browser message with no trailing period
 	const sentence = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`);
@@ -330,13 +335,27 @@
 
 <div class="wrap">
 	<header class="head">
-		<h1>Settings</h1>
+		<div class="htitle">
+			<!-- phone-only: settings isn't a bottom tab, so it needs its own way back -->
+			<a href="/app" class="back mobile-only" aria-label="Back to home"><Icon name="back" size={18} /></a>
+			<h1>Settings</h1>
+		</div>
 		{#if app.account}
 			<p class="muted">{app.account.username} · {tierNames[app.account.tier]}</p>
 		{:else}
 			<p class="muted">Guest mode. Your grades stay in this browser.</p>
 		{/if}
 	</header>
+
+	<div class="mprofile mobile-only">
+		<Avatar photo={profile?.photo ?? null} name={fname} size={46} />
+		<div>
+			<div class="mpname">{fname || 'You'}</div>
+			<div class="muted mpline">
+				{#if app.account}{app.account.username} · {tierNames[app.account.tier]}{:else}Guest mode{/if}
+			</div>
+		</div>
+	</div>
 
 	{#if msg}<p class="banner" class:err={msg.kind === 'err'} role="status">{msg.text}</p>{/if}
 	{#if app.syncError && app.serverMode}
@@ -728,7 +747,7 @@
 		</section>
 	{/snippet}
 
-	<div class="split">
+	<div class="split desktop-only">
 		<nav class="menus" aria-label="Settings sections">
 			{#each menus as m (m.id)}
 				<button
@@ -798,6 +817,54 @@
 				</section>
 			{/if}
 		</div>
+	</div>
+
+	<!-- phone-only: one continuous scroll instead of the desktop's menu-switched sections, reusing
+	     the exact same snippets above section by section rather than a separate mobile copy -->
+	<div class="mobile-only msettings stagger">
+		<p class="group">Account</p>
+		{#if app.serverMode}{@render skyward()}{/if}
+		{@render password()}
+		{@render tier()}
+		{@render yourData()}
+		{#if app.account}
+			<section class="card danger" id="mdelete">
+				<div class="dtext">
+					<h2>Delete everything</h2>
+					<p class="fine">
+						This permanently deletes your account and everything stored for it. It can't be undone.
+					</p>
+				</div>
+				<form
+					class="dform"
+					onsubmit={(e) => {
+						e.preventDefault();
+						deleteAccount();
+					}}
+				>
+					<Field
+						label="Confirm with your Skylight password"
+						type="password"
+						bind:value={delPw}
+						autocomplete="current-password"
+						disabled={!!busy}
+					/>
+					<button class="btn del" type="submit" disabled={!!busy}
+						>{busy === 'del' ? 'Deleting…' : 'Delete everything'}</button
+					>
+				</form>
+			</section>
+		{/if}
+
+		<p class="group">Alerts</p>
+		{@render notifications()}
+
+		<p class="group">Appearance</p>
+		{@render appearance()}
+
+		<p class="group">Help</p>
+		{@render help()}
+		{@render feedback()}
 	</div>
 
 	{#if tierModalOpen && pendingTier}
@@ -1274,5 +1341,57 @@
 		margin: 0;
 		color: var(--bad);
 		font-size: 0.85rem;
+	}
+
+	.mobile-only {
+		display: none;
+	}
+	.htitle {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+	}
+	.back {
+		display: none;
+		align-items: center;
+		justify-content: center;
+		width: 28px;
+		height: 28px;
+		margin-left: -6px;
+		color: var(--text-2);
+		flex: none;
+	}
+	.mprofile {
+		align-items: center;
+		gap: 12px;
+		padding: 10px 0 2px;
+	}
+	.mpname {
+		font-size: 0.9375rem;
+		font-weight: 600;
+	}
+	.mpline {
+		font-size: 0.75rem;
+		margin-top: 1px;
+	}
+	.msettings {
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
+	}
+	.msettings .group {
+		position: static;
+	}
+
+	@media (max-width: 700px) {
+		.desktop-only {
+			display: none;
+		}
+		.mobile-only {
+			display: flex;
+		}
+		.msettings {
+			display: flex;
+		}
 	}
 </style>
