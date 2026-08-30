@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { tick } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
 	import { fade, fly } from 'svelte/transition';
 	import CountUp from '$lib/components/CountUp.svelte';
@@ -158,38 +157,6 @@
 	});
 	const toggleYear = (id: string) => (openYearId = openYearId === id ? null : id);
 	const toggleSem = (id: string) => (openSemId = openSemId === id ? null : id);
-	let pickedYear = $state<string | null>(null);
-	// falls back to the most recent year whenever the pick is unset or no longer in the list (first
-	// load, or the underlying data reshuffled) - most recent first reads as "closest to now"
-	const activeTerm = $derived(
-		yearTabs.find((t) => yearKey(t) === pickedYear) ?? yearTabs[0] ?? null
-	);
-	const activeShown = $derived(
-		activeTerm
-			? activeTerm.courses.filter((c) => Object.values(c.grades).some((v) => v != null))
-			: []
-	);
-
-	// the tab bar stays, but switching years used to just hard-snap the card to its new height,
-	// which read as broken when one year has three classes and another has a dozen - measure
-	// before/after and animate the gap instead, so a size change reads as a deliberate resize
-	let histWrap = $state<HTMLDivElement | null>(null);
-	function pickYear(key: string) {
-		if (key === pickedYear) return;
-		const fromH = histWrap?.getBoundingClientRect().height;
-		pickedYear = key;
-		if (fromH == null || !histWrap) return;
-		const wrap = histWrap;
-		tick().then(() => {
-			const toH = wrap.getBoundingClientRect().height;
-			if (Math.abs(toH - fromH) < 1) return;
-			wrap.animate([{ height: `${fromH}px` }, { height: `${toH}px` }], {
-				duration: ms(260),
-				easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)'
-			});
-		});
-	}
-
 	// same popover pattern as AccountMenu
 	let infoOpen = $state(false);
 	let infoWrap = $state<HTMLSpanElement | null>(null);
@@ -303,62 +270,9 @@
 	{/if}
 </div>
 
-<div class="desktop-only">
-{#if yearTabs.length}
-	<h2 class="sect">Academic history</h2>
-	<nav class="tabs" aria-label="School year">
-		{#each yearTabs as t (yearKey(t))}
-			<button
-				type="button"
-				class="tab"
-				class:on={activeTerm === t}
-				aria-current={activeTerm === t ? 'page' : undefined}
-				onclick={() => pickYear(yearKey(t))}>{t.schoolYear}</button
-			>
-		{/each}
-	</nav>
-	{#if activeTerm}
-		<div class="histwrap" bind:this={histWrap}>
-			{#key yearKey(activeTerm)}
-				<div class="card" in:fade={{ duration: ms(160), easing: cubicOut }}>
-					<header>
-						<h2>{activeTerm.schoolYear}</h2>
-						<span class="muted">{activeTerm.school}</span>
-					</header>
-					<table>
-						<thead
-							><tr
-								><th>Course</th><th>Length</th><th class="r">S1</th><th class="r">S2</th><th
-									class="r">Final</th
-								></tr
-							></thead
-						>
-						<tbody>
-							{#each activeShown as c, i (c.name + i)}
-								<tr>
-									<td>{prettyCourse(c.name)}</td><td class="muted">{c.length}</td>
-									<td class="r num" style:color={gradeColor(c.grades.S1)}>{g(c.grades.S1)}</td>
-									<td class="r num" style:color={gradeColor(c.grades.S2)}>{g(c.grades.S2)}</td>
-									<td class="r num" style:color={gradeColor(c.grades.FIN)}>{g(c.grades.FIN)}</td>
-								</tr>
-							{/each}
-						</tbody>
-					</table>
-				</div>
-			{/key}
-		</div>
-	{/if}
-{:else if snap && !history}
-	<p class="faint small">
-		Academic history couldn't be read on the last sync, so prior years aren't included.
-	</p>
-{/if}
-</div>
-
-<!-- phone-only: year, then fall/spring, then courses - the desktop "this year" table and the
-     prior-years tab bar above cover the same data but don't fit the same way on a phone -->
-<div class="acc mobile-only">
-	{#each accYears as y (y.id)}
+<!-- shared by the desktop prior-years section and the phone one, desktop skips this year since the table above covers it -->
+{#snippet yearAccordion(years: AccYear[])}
+	{#each years as y (y.id)}
 		<div class="card">
 			<button type="button" class="yrow" onclick={() => toggleYear(y.id)} aria-expanded={openYearId === y.id}>
 				<span class="ylabel">
@@ -404,6 +318,26 @@
 			{/if}
 		</div>
 	{/each}
+{/snippet}
+
+<div class="desktop-only">
+	{#if priorAccYears.length}
+		<h2 class="sect">Academic history</h2>
+		<div class="acc">
+			{@render yearAccordion(priorAccYears)}
+		</div>
+	{:else if snap && !history}
+		<p class="faint small">
+			Academic history couldn't be read on the last sync, so prior years aren't included.
+		</p>
+	{/if}
+</div>
+
+<!-- phone-only: this year folds into the accordion, no room for a separate table -->
+<div class="mobile-only">
+	<div class="acc">
+		{@render yearAccordion(accYears)}
+	</div>
 </div>
 
 <style>
@@ -442,42 +376,6 @@
 	}
 	.sect {
 		margin: 24px 0 12px;
-	}
-	.tabs {
-		display: flex;
-		gap: 4px;
-		border-bottom: 1px solid var(--border);
-		overflow-x: auto;
-		margin-bottom: 16px;
-	}
-	.tab {
-		padding: 8px 14px;
-		color: var(--text-2);
-		background: none;
-		border: 0;
-		border-bottom: 2px solid transparent;
-		margin-bottom: -1px;
-		white-space: nowrap;
-		cursor: pointer;
-		font: inherit;
-	}
-	.tab:hover {
-		color: var(--text);
-	}
-	.tab.on {
-		color: var(--text);
-		border-bottom-color: var(--accent);
-	}
-	/* clips during the WAAPI height animation in pickYear() - without this the card's real height
-	   would show through mid-transition instead of the interpolated one */
-	.histwrap {
-		overflow: hidden;
-	}
-	header {
-		display: flex;
-		justify-content: space-between;
-		align-items: baseline;
-		margin-bottom: 8px;
 	}
 	.small {
 		font-size: 0.8rem;
@@ -573,9 +471,9 @@
 		}
 	}
 
-	/* no display here: .acc carries .mobile-only too, which already sets display for both widths -
-	   redeclaring it at equal specificity would win the cascade by source order and defeat the toggle */
+	/* the mobile-only/desktop-only wrapper handles visibility, so display here is safe */
 	.acc {
+		display: flex;
 		flex-direction: column;
 		gap: 10px;
 		margin-top: 16px;
