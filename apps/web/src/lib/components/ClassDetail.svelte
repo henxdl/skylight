@@ -4,6 +4,7 @@
 	import GradeChart from '$lib/components/GradeChart.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import PeriodSelect from '$lib/components/PeriodSelect.svelte';
+	import Toggle from '$lib/components/Toggle.svelte';
 	import { gradeColor, letter } from '$lib/color';
 	import { app } from '$lib/state.svelte';
 	import { trackFeature } from '$lib/analytics';
@@ -102,6 +103,25 @@
 	}
 	const pctOf = (a: SnapshotAssignment) => (a.earned != null && a.possible ? (a.earned / a.possible) * 100 : null);
 
+	// mobile edits a percent directly, possible stays put (100 if ungraded) and only earned moves
+	let whatIfMode = $state(false);
+	$effect(() => {
+		void courseId;
+		void period;
+		whatIfMode = false;
+	});
+	function onPctInput(e: Event, itemId: string, possible: number) {
+		if (!course) return;
+		const v = (e.currentTarget as HTMLInputElement).value.trim();
+		if (v === '') {
+			app.editScore(course.id, period, itemId, 'earned', null);
+			return;
+		}
+		const p = Number(v);
+		if (!Number.isFinite(p) || p < 0) return;
+		app.editScore(course.id, period, itemId, 'earned', round((p / 100) * possible, 4));
+	}
+
 	const categories = $derived(source?.weights?.map((w) => w.category) ?? [...new Set(source?.assignments.map((a) => a.category) ?? [])]);
 	let newName = $state('Hypothetical');
 	let newCat = $state('');
@@ -161,7 +181,7 @@
 			<p class="muted">{emptyMsg}</p>
 		</div>
 	{:else}
-		<div class="top stagger">
+		<div class="top stagger desktop-only">
 			<div class="card score">
 				<strong style:color={gradeColor(view.percent)}>{letter(view.percent)}</strong>
 				<span class="num grade" style:color={gradeColor(view.percent)}>
@@ -207,7 +227,7 @@
 			</div>
 		</div>
 
-		<div class="card">
+		<div class="card desktop-only">
 			<div class="ahead">
 				<h2>Assignments</h2>
 				{#if dirty}<button class="btn" onclick={() => app.resetWhatIf(course.id)}><Icon name="reset" size={16} />Reset what-if</button>{/if}
@@ -284,7 +304,7 @@
 		</div>
 
 		{#if editable}
-			<div class="card tools">
+			<div class="card tools desktop-only">
 				<details class="tool">
 					<summary><h2>What do I need?</h2></summary>
 					<div class="row">
@@ -320,6 +340,136 @@
 				</details>
 			</div>
 		{/if}
+
+		<!-- mobile: percent-only cards instead of the dense table, summary below the assignments -->
+		<div class="mobile-only mstack stagger">
+			<div class="mheadline">
+				<strong class="num" style:color={gradeColor(view.percent)}>{letter(view.percent)}</strong>
+				<span class="num mpct" style:color={gradeColor(view.percent)}
+					><CountUp value={view.percent} decimals={1} suffix="%" /></span
+				>
+				{#if dirty && delta != null && Math.abs(delta) >= 0.005}
+					<span class="num mdelta" class:up={delta > 0}>{delta > 0 ? '+' : ''}{delta.toFixed(1)} vs. actual</span
+					>
+				{/if}
+			</div>
+
+			{#if editable}
+				<div class="card mwhatif">
+					<Toggle checked={whatIfMode} label="Try different scores" onchange={(v) => (whatIfMode = v)} />
+				</div>
+				{#if dirty}
+					<div class="card mhypo">
+						<span class="muted small">Hypothetical grade</span>
+						<div class="mhyporow">
+							<span class="num" style:color={gradeColor(view.percent)}>{letter(view.percent)} · {fmtPct(view.percent)}</span>
+							<button class="btn" type="button" onclick={() => app.resetWhatIf(course.id)}>Reset</button>
+						</div>
+					</div>
+				{/if}
+			{/if}
+
+			{#if editable}
+				{#each rowGroups as g (g.category)}
+					<div class="mgroup">
+						<div class="mgrouphead">
+							<span class="gname">{g.category}</span>
+							<span class="gmeta faint">{[g.weight != null ? `${round(g.weight, 1)}% of grade` : '', plural(g.items.length)].filter(Boolean).join(' · ')}</span>
+						</div>
+						<div class="mitems">
+							{#each g.items as r (r.item.id)}
+								{@const pct = pctOf(r.item)}
+								<div
+									class="card mitem"
+									data-assignment-id={r.original?.id}
+									class:deleted={r.deleted}
+									class:highlight={!!r.original && highlightSet?.has(r.original.id)}
+								>
+									<div class="mitemname">
+										<span
+											>{r.item.name}{#if !r.original}<em class="tag">added</em>{/if}{#if r.item.noCount}<em
+													class="tag"
+													title="Your teacher marked this No Count, so it is not part of your grade."
+													>no count</em
+												>{/if}</span
+										>
+										<span class="faint small">{fmtDate(r.item.dueDate)}</span>
+									</div>
+									{#if whatIfMode && !r.deleted && r.original && !r.item.noCount}
+										<div class="mitempct">
+											<input
+												class="num"
+												type="number"
+												min="0"
+												max="999"
+												step="any"
+												inputmode="decimal"
+												aria-label="Percent"
+												placeholder="–"
+												value={pct == null ? '' : round(pct, 1)}
+												oninput={(e) => onPctInput(e, r.item.id, r.item.possible ?? 100)}
+											/>
+											<span class="faint">%</span>
+										</div>
+									{:else}
+										<div class="num mitemstatic" style:color={gradeColor(pct)}>{fmtPct(pct)}</div>
+									{/if}
+								</div>
+							{/each}
+						</div>
+					</div>
+				{/each}
+				{#if rows.length === 0}<p class="muted">No assignments in this period.</p>{/if}
+			{:else}
+				{#each roGroups as g (g.category)}
+					<div class="mgroup">
+						<div class="mgrouphead">
+							<span class="gname">{g.category}</span>
+							<span class="gmeta faint">{[g.weight != null ? `${round(g.weight, 1)}% of grade` : '', plural(g.items.length)].filter(Boolean).join(' · ')}</span>
+						</div>
+						<div class="mitems">
+							{#each g.items as a (a.id)}
+								<div class="card mitem" data-assignment-id={a.id} class:highlight={highlightSet?.has(a.id)}>
+									<div class="mitemname">
+										<span
+											>{a.name}{#if a.noCount}<em
+													class="tag"
+													title="Your teacher marked this No Count, so it is not part of your grade."
+													>no count</em
+												>{/if}</span
+										>
+										<span class="faint small">{fmtDate(a.dueDate)}</span>
+									</div>
+									<div class="num mitemstatic" style:color={gradeColor(pctOf(a))}>{fmtPct(pctOf(a))}</div>
+								</div>
+							{/each}
+						</div>
+					</div>
+				{/each}
+			{/if}
+
+			<div class="msummary">
+				<h2 class="small">Summary</h2>
+				<div class="card">
+					{#if view.term}
+						{#each view.term.categories as c (c.category)}
+							<div class="msumrow">
+								<span class="mname">{c.category}</span>
+								<span class="num mgrade" style:color={gradeColor(c.percent)}>{fmtPct(c.percent)}</span>
+								<span class="num faint mcounts">{c.adjustedWeight == null ? '–' : `${round(c.adjustedWeight, 1)}%`}</span>
+							</div>
+						{/each}
+						<div class="msumrow total">
+							<span class="mname">Total</span>
+							<span class="num mgrade" style:color={gradeColor(view.percent)}>{fmtPct(view.percent, 1)}</span>
+							<span class="num faint mcounts">100%</span>
+						</div>
+					{:else}
+						<p class="muted small">{periodLabel(period)} is the average of its nine-weeks grades.</p>
+					{/if}
+				</div>
+			</div>
+		</div>
 	{/if}
 {/if}
 
@@ -388,5 +538,40 @@
 		.score { grid-row: span 2; }
 		.chart { min-height: 200px; }
 	}
-	@media (max-width: 800px) { .top, .tools { grid-template-columns: 1fr; } .score { grid-row: auto; } .card { overflow-x: auto; } }
+
+	.mobile-only { display: none; }
+
+	/* no display here, .mstack carries .mobile-only which sets it; redeclaring would win by source order */
+	.mstack { flex-direction: column; gap: 14px; }
+	.mheadline { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+	.mheadline strong { font-size: 2.2rem; font-weight: 700; line-height: 1; letter-spacing: -0.02em; }
+	.mpct { font-size: 1.05rem; font-weight: 600; }
+	.mdelta { font-size: 0.82rem; font-weight: 700; color: var(--bad); }
+	.mdelta.up { color: var(--good); }
+	.mwhatif { padding: 13px 14px; }
+	.mhypo { padding: 10px 14px; border-style: dashed; display: flex; flex-direction: column; gap: 8px; }
+	.mhyporow { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+	.mgroup { display: flex; flex-direction: column; gap: 6px; }
+	.mgrouphead { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+	.mitems { display: flex; flex-direction: column; gap: 6px; }
+	.mitem { display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
+	.mitemname { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+	.mitemname > span:first-child { font-size: 0.9rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.mitemstatic { font-size: 0.95rem; font-weight: 700; flex: none; }
+	.mitempct { display: flex; align-items: center; gap: 4px; flex: none; }
+	.mitempct input { width: 56px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font: inherit; text-align: right; }
+	.mitem.deleted { opacity: 0.45; text-decoration: line-through; }
+	.mitem.highlight { background: color-mix(in srgb, var(--accent) 10%, transparent); border-color: var(--accent); animation: highlight-flash 1.1s ease-out; }
+	.msummary h2 { margin: 0 0 8px; }
+	.msumrow { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--border); }
+	.msumrow:first-child { border-top: 0; }
+	.mname { flex: 1 1 auto; min-width: 0; font-size: 0.9rem; }
+	.msumrow.total .mname { font-weight: 700; }
+	.mgrade { width: 52px; text-align: right; font-weight: 700; }
+	.mcounts { width: 40px; text-align: right; }
+
+	@media (max-width: 700px) {
+		.desktop-only { display: none; }
+		.mobile-only { display: flex; }
+	}
 </style>
