@@ -40,8 +40,6 @@
 	let openedAt = $state<string | null>(null);
 	// a fast double-click can land on the backdrop right after opening and flash-close the sheet
 	let t0 = 0;
-	// closing hands focus back to whatever opened the sheet
-	let opener: HTMLElement | null = null;
 	// touch-only swipe down from the grabber, the sheet follows the finger
 	let dragY = $state(0);
 	let dragging = $state(false);
@@ -49,25 +47,27 @@
 
 	// the body touch gesture below reuses dragY/dragging for the same close animation
 	let bodyEl = $state<HTMLDivElement | null>(null);
-	let bodyGestureStartY = 0;
-	let bodyGestureAxis: 'close' | 'none' | null = null;
-	// the bottom fade is a "more below" cue, so it has no business showing when there's nothing
-	// below to scroll to - a ResizeObserver catches every reason the content's height could change
-	// (switching nine-weeks period, what-if edits adding/removing rows, the window resizing) without
-	// needing to hook each of those individually
-	let bodyOverflowing = $state(false);
+	let y0 = 0;
+	let axis: 'close' | 'none' | null = null;
+	// bottom fade is a "more below" cue, so it needs both overflow (observers) and not-at-bottom (scroll)
+	let over = $state(false);
 	$effect(() => {
 		const el = bodyEl;
 		if (!el) return;
-		const check = () => (bodyOverflowing = el.scrollHeight > el.clientHeight + 1);
+		const check = () => {
+			const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
+			over = el.scrollHeight > el.clientHeight + 1 && !atBottom;
+		};
 		check();
 		const ro = new ResizeObserver(check);
 		ro.observe(el);
 		const mo = new MutationObserver(check);
 		mo.observe(el, { childList: true, subtree: true, characterData: true });
+		el.addEventListener('scroll', check, { passive: true });
 		return () => {
 			ro.disconnect();
 			mo.disconnect();
+			el.removeEventListener('scroll', check);
 		};
 	});
 
@@ -167,14 +167,11 @@
 	$effect(() => {
 		if (!courseId) {
 			openedAt = null;
-			opener?.focus();
-			opener = null;
 			return;
 		}
 		const isNew = openedAt !== courseId;
 		openedAt = courseId;
 		if (isNew) t0 = performance.now();
-		if (isNew && !opener) opener = document.activeElement as HTMLElement | null;
 		const prevOverflow = document.documentElement.style.overflow;
 		document.documentElement.style.overflow = 'hidden';
 		if (isNew) tick().then(() => panel?.focus());
