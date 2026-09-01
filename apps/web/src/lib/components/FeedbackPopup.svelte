@@ -1,12 +1,30 @@
 <script lang="ts">
 	// persistent feedback trigger + popup, mounted once in +layout.svelte
 	import { tick } from 'svelte';
-	import { cubicOut } from 'svelte/easing';
-	import { fade, fly } from 'svelte/transition';
+	import { page } from '$app/state';
+	import { backOut } from 'svelte/easing';
+	import { fade } from 'svelte/transition';
 	import { FEEDBACK_CATEGORIES, FEEDBACK_MAX_LENGTH } from '@skylight/core';
 	import Icon from '$lib/components/Icon.svelte';
 	import { ms } from '$lib/motion';
+	import { appPath } from '$lib/site';
 	import { app, apiCall } from '$lib/state.svelte';
+
+	// the app shell's top-right corner is empty, the marketing header isn't
+	const inApp = $derived(appPath(page.url).startsWith('/app'));
+
+	// scaleY leads scaleX so it squashes into place, backOut overshoots for the bounce
+	function squish(_node: Element, { duration = 400 }: { duration?: number } = {}) {
+		return {
+			duration: ms(duration),
+			easing: backOut,
+			css: (t: number) => {
+				const sy = 0.55 + 0.45 * t;
+				const sx = 0.82 + 0.18 * t;
+				return `transform: scale(${sx.toFixed(3)}, ${sy.toFixed(3)}); opacity: ${Math.min(t * 2.5, 1)}`;
+			}
+		};
+	}
 
 	type Cat = (typeof FEEDBACK_CATEGORIES)[number];
 	const labels: Record<Cat, string> = { bug: 'Bug', idea: 'Idea', other: 'Other' };
@@ -70,8 +88,15 @@
 
 <svelte:window onkeydown={onKeydown} />
 
-<button class="trigger" type="button" onclick={openPopup} aria-label="Send feedback" title="Send feedback">
-	<Icon name="spark" size={16} />
+<button
+	class="trigger"
+	class:inApp
+	type="button"
+	onclick={show}
+	aria-label="Send feedback"
+	title="Send feedback"
+>
+	<Icon name="message" size={16} />
 	<span>Feedback</span>
 </button>
 
@@ -85,7 +110,7 @@
 			aria-labelledby="feedback-popup-title"
 			bind:this={panel}
 			tabindex="-1"
-			transition:fly={{ y: 12, duration: ms(260), easing: cubicOut }}
+			transition:squish={{ duration: ms(420) }}
 		>
 			<div class="head">
 				<div>
@@ -151,8 +176,7 @@
 <style>
 	.trigger {
 		position: fixed;
-		/* clears the landing page's own top nav bar, which sits right where a plain top:14px would -
-		   the app shell has nothing up there on the right either, so this reads as "top corner" everywhere */
+		/* clears the landing page's sticky 62px header, .inApp takes the empty corner instead */
 		top: 70px;
 		right: 14px;
 		z-index: 10;
@@ -171,15 +195,18 @@
 		overflow: hidden;
 		transition:
 			color 0.2s ease,
-			border-color 0.2s ease;
+			border-color 0.2s ease,
+			transform 0.4s cubic-bezier(0.3, 1.8, 0.4, 1);
 	}
+	.trigger.inApp { top: 16px; }
 	.trigger:hover,
 	.trigger:focus-visible {
 		color: var(--text);
 		border-color: var(--text-3);
+		/* squash-and-stretch, same overshoot feel as the popup's entrance */
+		transform: scale(1.05, 0.94);
 	}
-	/* collapsed to just the icon by default, the label only takes up room once hovered/focused -
-	   max-width (not width) is what animates cleanly here since the label's natural size is auto */
+	/* icon only until hovered, max-width animates cleanly where width: auto can't; same bezier on every property to stay in lockstep */
 	.trigger span {
 		max-width: 0;
 		margin-left: 0;
@@ -187,17 +214,15 @@
 		white-space: nowrap;
 		overflow: hidden;
 		transition:
-			max-width 0.25s cubic-bezier(0.3, 1, 0.4, 1),
-			margin-left 0.25s cubic-bezier(0.3, 1, 0.4, 1),
-			opacity 0.15s ease;
+			max-width 0.45s cubic-bezier(0.3, 1.8, 0.4, 1),
+			margin-left 0.45s cubic-bezier(0.3, 1.8, 0.4, 1),
+			opacity 0.25s ease;
 	}
 	.trigger:hover span,
 	.trigger:focus-visible span { max-width: 70px; margin-left: 6px; opacity: 1; }
 	@media (max-width: 700px) {
-		.trigger {
-			top: 60px;
-			right: 10px;
-		}
+		.trigger { top: 60px; right: 10px; }
+		.trigger.inApp { top: 60px; }
 	}
 
 	.wrap {
