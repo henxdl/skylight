@@ -1,14 +1,11 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { cubicOut } from 'svelte/easing';
-	import { fly } from 'svelte/transition';
 	import { briefEvent, type ChangeEvent } from '@skylight/core';
 	import { goto } from '$app/navigation';
 	import { appHref } from '$lib/site';
 	import { openCourseSheet } from '$lib/components/ClassDetailSheet.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { gradeColor } from '$lib/color';
-	import { ms } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
 	import { dayLabel, districtDate, fmtPct, fmtPts, periodLabel } from '$lib/derive';
 
@@ -27,12 +24,6 @@
 		}
 		return out;
 	});
-
-	// browsing by date is its own interaction (the strip below), not just scrolling past sticky
-	// date labels in one long list - falls back to the most recent day whenever the pick is unset
-	// or no longer in the list (first load, or today's own activity just arrived)
-	let pickedKey = $state<string | null>(null);
-	const activeGroup = $derived(groups.find((g) => g.key === pickedKey) ?? groups[0] ?? null);
 
 	const when = (iso: string) =>
 		new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -87,15 +78,37 @@
 		void goToCourse(e);
 	}
 
-	// phone-only: the day strip jumps to a section in one continuous feed instead of switching the
-	// whole view, since swiping through everything at once reads better on a small screen than
-	// swapping content does
+	// the day picker jumps to a section in one continuous feed instead of switching the whole view
+	// out from under it - same idea on both widths, just a side timeline on desktop (room for real
+	// labels) vs. a top strip of date chips on a phone (room for a thumb-width row instead)
 	function scrollToDay(key: string) {
 		document.getElementById(`day-${key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 	}
 	const weekdayAbbr = (key: string) =>
 		new Date(`${key}T00:00:00`).toLocaleDateString(undefined, { weekday: 'short' });
 	const dayNum = (key: string) => new Date(`${key}T00:00:00`).getDate();
+
+	// rootMargin puts the trigger line near the top, so the active day changes as its header crosses it
+	let activeKey = $state<string | null>(null);
+	let feedEl = $state<HTMLDivElement | null>(null);
+	$effect(() => {
+		const el = feedEl;
+		if (!el || groups.length === 0) return;
+		activeKey = groups[0]!.key;
+		const items = [...el.querySelectorAll<HTMLElement>('[data-day]')];
+		if (!items.length) return;
+		const obs = new IntersectionObserver(
+			(entries) => {
+				const top = entries
+					.filter((e) => e.isIntersecting)
+					.sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+				if (top) activeKey = (top.target as HTMLElement).dataset.day ?? null;
+			},
+			{ root: el, rootMargin: '0px 0px -70% 0px', threshold: 0 }
+		);
+		for (const it of items) obs.observe(it);
+		return () => obs.disconnect();
+	});
 </script>
 
 <svelte:head><title>Activity · Skylight</title></svelte:head>
@@ -121,7 +134,7 @@
 					Auto-check is on. Skylight looks again every 15 minutes while this tab is open.
 				</p>{/if}
 		</div>
-	{:else if activeGroup}
+	{:else}
 		{#snippet daySection(sets: typeof app.activity)}
 			{#each sets as set (set.at)}
 				<section class="card" class:new={isNew(set.at)}>
@@ -218,31 +231,42 @@
 			{/each}
 		{/snippet}
 
-		<div class="desktop-only">
-			{#if groups.length > 1}
-				<nav class="datestrip" aria-label="Day">
-					{#each groups as g (g.key)}
-						<button
-							type="button"
-							class="daychip"
-							class:on={activeGroup.key === g.key}
-							onclick={() => (pickedKey = g.key)}
-						>
-							{g.label}
-							{#if hasNew(g)}<i class="dot" aria-hidden="true"></i>{/if}
-						</button>
-					{/each}
-				</nav>
-			{/if}
-			{#key activeGroup.key}
-				<div class="feed stagger" in:fly={{ x: 14, duration: ms(220), easing: cubicOut }}>
-					{@render daySection(activeGroup.sets)}
+		<!-- shared between desktop's timeline layout and the phone strip below: one continuous feed,
+		     every day stacked in order, each wrapped with an id/data-day the picker on either side
+		     jumps to - never a swapped-out single-day view -->
+		{#snippet feedAll()}
+			{#each groups as g (g.key)}
+				<div id="day-{g.key}" data-day={g.key} class="daygroup">
+					<div class="muted daylabel">{g.label}</div>
+					{@render daySection(g.sets)}
 				</div>
-			{/key}
+			{/each}
+		{/snippet}
+
+		<!-- desktop: the timeline on the left only jumps the feed to a day, never swaps it -->
+		<div class="desktop-only dlayout">
+			<nav class="timeline" aria-label="Jump to day">
+				{#each groups as g (g.key)}
+					<button
+						type="button"
+						class="tlitem"
+						class:on={activeKey === g.key}
+						onclick={() => scrollToDay(g.key)}
+					>
+						<i class="tldot" aria-hidden="true"></i>
+						<span class="tllabel">{g.label}</span>
+						{#if hasNew(g)}<i class="tlnew" aria-label="Has new activity"></i>{/if}
+					</button>
+				{/each}
+			</nav>
+			<div class="dfeed stagger" bind:this={feedEl}>
+				{@render feedAll()}
+			</div>
 		</div>
 
-		<!-- phone-only: see the scrollToDay comment in the script - one continuous feed with a
-		     weekday/day-number/dot chip strip that jumps to a section instead of swapping it out -->
+		<!-- phone-only: see the scrollToDay comment in the script - the same continuous feed, just a
+		     weekday/day-number/dot chip strip up top instead of a side timeline, since there's no
+		     room for a real side column on a phone -->
 		<nav class="mdaystrip mobile-only" aria-label="Jump to day">
 			{#each groups as g (g.key)}
 				<button type="button" class="mdaychip" onclick={() => scrollToDay(g.key)}>
@@ -253,12 +277,7 @@
 			{/each}
 		</nav>
 		<div class="mfeed mobile-only stagger">
-			{#each groups as g (g.key)}
-				<div id="day-{g.key}" class="mdaygroup">
-					<div class="muted mdaylabel">{g.label}</div>
-					{@render daySection(g.sets)}
-				</div>
-			{/each}
+			{@render feedAll()}
 		</div>
 	{/if}
 </div>
@@ -291,65 +310,99 @@
 	}
 	h1,
 	.sub,
-	.empty,
-	.datestrip {
+	.empty {
 		flex: none;
 	}
-	/* browsing by date is its own control, not a decoration on the feed - a horizontally-scrolling
-	   row of day chips, picked independently of whatever the feed itself is doing */
-	.datestrip {
+	/* the one child of .wrap that grows, timeline and feed scroll independently inside it */
+	.dlayout {
+		display: grid;
+		grid-template-columns: 190px minmax(0, 1fr);
+		gap: 20px;
+		flex: 1;
+		min-height: 0;
+	}
+	.timeline {
 		display: flex;
-		gap: 8px;
-		overflow-x: auto;
-		padding-bottom: 10px;
-		margin-bottom: 4px;
+		flex-direction: column;
+		gap: 2px;
+		min-height: 0;
+		overflow-y: auto;
+		padding-right: 10px;
+		border-right: 1px solid var(--border);
 	}
-	.daychip {
-		flex: none;
+	.tlitem {
 		display: flex;
 		align-items: center;
-		gap: 6px;
-		padding: 8px 14px;
-		border-radius: 999px;
-		border: 1px solid var(--border);
-		background: var(--surface);
+		gap: 9px;
+		padding: 9px 10px;
+		border: 0;
+		border-radius: 8px;
+		background: none;
 		color: var(--text-2);
 		font: inherit;
-		font-size: 0.85rem;
-		font-weight: 550;
-		white-space: nowrap;
+		font-size: 0.82rem;
+		text-align: left;
 		cursor: pointer;
 		transition:
 			color 0.2s ease,
-			background-color 0.2s ease,
-			border-color 0.2s ease;
+			background-color 0.2s ease;
 	}
-	.daychip:hover {
+	.tlitem:hover {
 		color: var(--text);
-		border-color: var(--text-3);
+		background: var(--surface-2);
 	}
-	.daychip.on {
-		color: var(--accent-text);
-		background: var(--accent);
-		border-color: var(--accent);
+	.tlitem.on {
+		color: var(--text);
+		font-weight: 650;
 	}
-	.daychip .dot {
+	.tldot {
 		width: 6px;
 		height: 6px;
 		border-radius: 50%;
-		background: currentColor;
-		opacity: 0.8;
+		background: var(--border);
+		flex: none;
+		transition:
+			background-color 0.2s ease,
+			transform 0.2s ease;
+	}
+	.tlitem.on .tldot {
+		background: var(--accent);
+		transform: scale(1.3);
+	}
+	.tllabel {
+		flex: 1 1 auto;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.tlnew {
+		width: 6px;
+		height: 6px;
+		border-radius: 50%;
+		background: var(--good);
+		flex: none;
 	}
 	/* structured rows don't need a narrow reading width, overflow-x:hidden pins it since overflow-y alone makes x compute to auto */
-	.feed {
+	.dfeed {
 		display: flex;
 		flex-direction: column;
-		gap: 14px;
-		flex: 1;
+		gap: 4px;
 		min-height: 0;
 		overflow-y: auto;
 		overflow-x: hidden;
 		padding-right: 4px;
+	}
+	.daygroup {
+		margin-bottom: 20px;
+	}
+	.daylabel {
+		font-size: 0.85rem;
+		font-weight: 600;
+		margin-bottom: 8px;
+	}
+	.daygroup .card + .card {
+		margin-top: 14px;
 	}
 	section.new {
 		border-color: var(--text-3);
@@ -524,27 +577,12 @@
 		flex-direction: column;
 		gap: 4px;
 	}
-	.mdaygroup {
-		margin-bottom: 20px;
-	}
-	.mdaylabel {
-		font-size: 0.85rem;
-		font-weight: 600;
-		margin-bottom: 8px;
-	}
-	.mdaygroup .card + .card {
-		margin-top: 14px;
-	}
 
 	@media (max-width: 560px) {
 		.head {
 			flex-direction: column;
 			align-items: flex-start;
 			gap: 6px;
-		}
-		.daychip {
-			padding: 7px 12px;
-			font-size: 0.8rem;
 		}
 	}
 	@media (max-width: 700px) {
@@ -564,7 +602,8 @@
 			min-height: 0;
 			overflow: visible;
 		}
-		.feed {
+		.timeline,
+		.dfeed {
 			overflow-y: visible;
 		}
 	}
@@ -573,7 +612,8 @@
 			height: auto;
 			overflow: visible;
 		}
-		.feed {
+		.timeline,
+		.dfeed {
 			overflow-y: visible;
 		}
 	}
