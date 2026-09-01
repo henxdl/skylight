@@ -333,7 +333,7 @@
 	}}
 />
 
-<div class="wrap">
+<div>
 	<header class="head">
 		<div class="htitle">
 			<!-- phone-only: settings isn't a bottom tab, so it needs its own way back -->
@@ -911,9 +911,6 @@
 </div>
 
 <style>
-	.wrap {
-		max-width: 1240px;
-	}
 	.head {
 		display: flex;
 		flex-direction: column;
