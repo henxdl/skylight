@@ -34,13 +34,21 @@
 
 	type View = 's1' | 's2' | 'both';
 	let view = $state<View>(currentSemester(app.snapshot!) === 'S2' ? 's2' : 's1');
-	const colsFor = (v: View) =>
-		v === 's1' ? S1_COLS : v === 's2' ? S2_COLS : [...S1_COLS, ...S2_COLS];
+
+	const snap = $derived(app.snapshot!);
+
+	// all-dash exam column is filtered out of colsFor(), so it slides in once a grade exists
+	const examGraded = $derived({
+		1: snap.courses.some((c) => c.grid.SE1?.percent != null),
+		2: snap.courses.some((c) => c.grid.SE2?.percent != null)
+	});
+	const colsFor = (v: View) => {
+		const base = v === 's1' ? S1_COLS : v === 's2' ? S2_COLS : [...S1_COLS, ...S2_COLS];
+		return base.filter((c) => (c.id === 'SE1' ? examGraded[1] : c.id === 'SE2' ? examGraded[2] : true));
+	};
 	// what the grid shows, on a sem 1 / sem 2 switch these trail `view` while old columns slide out
 	let shown = $state<Col[]>(untrack(() => colsFor(view)));
 	let tracks = $state(untrack(() => shown.length));
-
-	const snap = $derived(app.snapshot!);
 
 	function valueFor(course: SnapshotCourse, col: ColId): number | null {
 		if (FROM_GRID.has(col)) return course.grid[col]?.percent ?? null;

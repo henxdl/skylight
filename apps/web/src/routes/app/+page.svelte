@@ -71,6 +71,8 @@
 
 	// right after a rollover the classes are listed but nothing in the new semester is graded yet
 	const awaiting = $derived(rows.length > 0 && rows.every((r) => r.sem == null && r.exam == null));
+	// exam column stays a dash until skyward posts a grade, not worth the width
+	const hasExam = $derived(rows.some((r) => r.exam != null));
 
 	const graded = $derived(rows.filter((r) => r.sem != null && !CFG.excludedFromGpa(r.c.name)));
 
@@ -345,12 +347,12 @@
 		<div class="card grades">
 			<div class="row"><h2>{cols.label} grades</h2><a class="faint small" href="/app/grades">Every period <Icon name="arrow" size={13} /></a></div>
 			<div class="table" role="table" aria-label="Grades by class period">
-				<div class="thead" role="row">
-					<span></span><span>Class</span><span class="r">{cols.nw[0]}</span><span class="r">{cols.nw[1]}</span><span class="r">Exam</span><span class="r">Sem</span><span></span>
+				<div class="thead" role="row" class:no-exam={!hasExam}>
+					<span></span><span>Class</span><span class="r">{cols.nw[0]}</span><span class="r">{cols.nw[1]}</span>{#if hasExam}<span class="r">Exam</span>{/if}<span class="r">Sem</span><span></span>
 				</div>
 				<div class="cascade">
 					{#each rows as r (r.c.id)}
-						<a class="trow" href="/app/courses/{r.c.id}" role="row" data-sheet-link onclick={(e) => openInGrades(e, r.c.id)}>
+						<a class="trow" class:no-exam={!hasExam} href="/app/courses/{r.c.id}" role="row" data-sheet-link onclick={(e) => openInGrades(e, r.c.id)}>
 							<span class="per" title="Class period">{r.period ?? '·'}</span>
 							<span class="name">
 								{prettyCourse(r.c.name)}
@@ -358,7 +360,7 @@
 								{#if r.c.missingAssignments}<em class="tag miss">{r.c.missingAssignments} missing</em>{/if}
 							</span>
 							{#each r.nw as g, i (cols.nw[i])}<span class="r num sm nwcell" data-label={cols.nw[i]} style:grid-column={3 + i} style:color={gradeColor(g)}>{#if g == null && filling && r.c.grid[cols.nw[i]!]}<i class="skeleton cell"></i>{:else}{fmtPct(g)}{/if}</span>{/each}
-							<span class="r num sm examcell" data-label="Exam" style:color={gradeColor(r.exam)}>{fmtPct(r.exam)}</span>
+							{#if hasExam}<span class="r num sm examcell" data-label="Exam" style:color={gradeColor(r.exam)}>{fmtPct(r.exam)}</span>{/if}
 							<span class="r semcell num" data-label="Sem" style:color={gradeColor(r.sem)}>
 								{#if r.sem == null && filling && cols.nw.some((p) => r.c.grid[p])}<i class="skeleton cell wide"></i>{:else}<b>{fmtPct(r.sem)}</b><i>{letter(r.sem)}</i>{/if}
 							</span>
@@ -537,6 +539,10 @@
 	/* rows grow into leftover room when there are few courses, shrink back when there isn't any */
 	.table .cascade { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
 	.thead, .trow { display: grid; grid-template-columns: 34px minmax(0, 1fr) 76px 76px 76px 92px 22px; gap: 8px; align-items: center; }
+	/* exam column dropped: one fewer 76px track, semcell/go shift down a column */
+	.thead.no-exam, .trow.no-exam { grid-template-columns: 34px minmax(0, 1fr) 76px 76px 92px 22px; }
+	.trow.no-exam .semcell { grid-column: 5; }
+	.trow.no-exam .go { grid-column: 6; }
 	.thead { font-size: 0.75rem; color: var(--text-3); padding: 0 8px 8px; }
 	.trow { position: relative; flex: 1 1 auto; padding: 8px 8px; border-radius: 10px; transition: background-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease; }
 	/* same accent bar + lift as the grades row hover */
