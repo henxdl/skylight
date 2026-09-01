@@ -14,7 +14,7 @@
 	import TutorialOverlay from '$lib/components/TutorialOverlay.svelte';
 	import WhatsNewPopup from '$lib/components/WhatsNewPopup.svelte';
 	import { rotateStatus } from '$lib/messages';
-	import { ms } from '$lib/motion';
+	import { ms, reducedMotion } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
 	import { trackPageview } from '$lib/analytics';
 
@@ -152,6 +152,16 @@
 	let lastMoveX = 0;
 	let lastMoveAt = 0;
 	let velocity = 0; // px/ms
+
+	// backOut settles with a small overshoot, swipe entries pass duration 0 since the drag tween already slid it
+	function pageIn(node: Element, { duration = 340 }: { duration?: number } = {}) {
+		if (reducedMotion() || duration === 0) return { duration: 0, css: () => '' };
+		return {
+			duration: ms(duration),
+			easing: backOut,
+			css: (t: number, u: number) => `opacity: ${Math.min(t * 2, 1)}; transform: translateY(${u * 16}px) scale(${1 - u * 0.03})`
+		};
+	}
 
 	function tween(
 		from: number,
@@ -446,9 +456,7 @@
 				{#key pageKey}
 					<div
 						class="page"
-						in:fly={enterDir === 0
-							? { y: 16, duration: ms(340), easing: cubicOut }
-							: { duration: 0 }}
+						in:pageIn={enterDir === 0 ? { duration: 340 } : { duration: 0 }}
 						style:transform={swipeX ? `translateX(${swipeX}px)` : undefined}
 					>
 						{#if app.snapshot || onSettings || onAdmin}
