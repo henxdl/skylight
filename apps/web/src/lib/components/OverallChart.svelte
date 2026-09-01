@@ -1,5 +1,8 @@
 <script lang="ts">
+	import { backOut } from 'svelte/easing';
+	import { fade, scale } from 'svelte/transition';
 	import { gradeColor } from '$lib/color';
+	import { ms } from '$lib/motion';
 
 	let { points }: { points: Array<{ label: string; percent: number }> } = $props();
 
@@ -132,17 +135,61 @@
 				>
 			{/if}
 		{/each}
-		{#if hoverPt}
-			<line
-				x1={hoverPt.x}
-				x2={hoverPt.x}
-				y1={T}
-				y2={baseline}
-				stroke="var(--text-3)"
-				stroke-width="1"
-				stroke-dasharray="3 3"
-			/>
-			<circle cx={hoverPt.x} cy={hoverPt.y} r="4.5" fill={gradeColor(hover!.percent)} stroke="var(--surface)" stroke-width="2" />
+		{#if points.length}
+			{#if points.length > 1}
+				<path d={area} class="fill" fill="url(#{gid})" stroke="none" />
+				<path
+					d={path}
+					pathLength="1"
+					class="draw"
+					fill="none"
+					stroke={gradeColor(last?.percent)}
+					stroke-width="2.25"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+				/>
+			{/if}
+			{#each points as p, i (p.label)}
+				{#if showMarker(i)}
+					<circle
+						class="pt"
+						style:animation-delay="{0.5 + i * 0.06}s"
+						cx={px(i)}
+						cy={py(p.percent)}
+						r="3.5"
+						fill="var(--surface)"
+						stroke={gradeColor(p.percent)}
+						stroke-width="1.5"
+					/>
+				{/if}
+			{/each}
+			{#if hoverPt}
+				<g in:fade={{ duration: ms(120) }} out:fade={{ duration: ms(100) }}>
+					<line
+						class="hoverline"
+						x1={hoverPt.x}
+						x2={hoverPt.x}
+						y1={T}
+						y2={baseline}
+						stroke="var(--text-3)"
+						stroke-width="1"
+						stroke-dasharray="3 3"
+					/>
+					<circle
+						class="hoverdot"
+						cx={hoverPt.x}
+						cy={hoverPt.y}
+						r="4.5"
+						fill={gradeColor(hover!.percent)}
+						stroke="var(--surface)"
+						stroke-width="2"
+					/>
+				</g>
+			{/if}
+		{:else}
+			<text x={W / 2} y={H / 2} text-anchor="middle" fill="var(--text-3)" font-size="12"
+				>No graded periods yet</text
+			>
 		{/if}
 	</svg>
 	{#if hover && hoverPt}
@@ -158,26 +205,19 @@
 			<span>{hover.label}</span>
 		</div>
 	{/if}
-</svg>
-{#if hover && hoverPt}
-	<div class="tip" class:right={hoverRight} style:left="{hoverPx}px" style:top="{hoverPy}px">
-		<strong class="num" style:color={gradeColor(hover.percent)}>{hover.percent.toFixed(1)}%</strong>
-		<span>{hover.label}</span>
-	</div>
-{/if}
 </div>
 
 <style>
-	.wrap {
-		position: relative;
-		width: 100%;
-		height: 100%;
-	}
-	/* left/top come from onMove() in actual rendered pixels, already corrected for letterboxing,
-	   so this just needs position: absolute against the same box the svg fills */
+	.chart { width: 100%; height: 100%; display: block; }
+	/* glide between points, the g's fade only covers entering and leaving the chart */
+	.hoverline { transition: x1 0.12s ease, x2 0.12s ease; }
+	.hoverdot { transition: cx 0.12s ease, cy 0.12s ease, fill 0.12s ease; }
+	.wrap { position: relative; width: 100%; height: 100%; }
+	/* left/top are already in rendered pixels, corrected for letterboxing */
 	.tip {
 		position: absolute;
 		z-index: 1;
+		transition: left 0.12s ease, top 0.12s ease;
 		transform: translate(-50%, -100%) translateY(-10px);
 		display: flex;
 		flex-direction: column;
