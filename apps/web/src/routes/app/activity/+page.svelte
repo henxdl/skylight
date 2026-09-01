@@ -1,11 +1,13 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { fade } from 'svelte/transition';
 	import { briefEvent, type ChangeEvent } from '@skylight/core';
 	import { goto } from '$app/navigation';
 	import { appHref } from '$lib/site';
 	import { openCourseSheet } from '$lib/components/ClassDetailSheet.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { gradeColor } from '$lib/color';
+	import { ms } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
 	import { dayLabel, districtDate, fmtPct, fmtPts, periodLabel } from '$lib/derive';
 
@@ -78,15 +80,21 @@
 		void goToCourse(e);
 	}
 
-	// the day picker jumps to a section in one continuous feed instead of switching the whole view
-	// out from under it - same idea on both widths, just a side timeline on desktop (room for real
-	// labels) vs. a top strip of date chips on a phone (room for a thumb-width row instead)
+	// day picker jumps within one continuous feed, sticky headers and a jump sheet on phones instead of a chip strip
 	function scrollToDay(key: string) {
 		document.getElementById(`day-${key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+		jumpOpen = false;
 	}
-	const weekdayAbbr = (key: string) =>
-		new Date(`${key}T00:00:00`).toLocaleDateString(undefined, { weekday: 'short' });
-	const dayNum = (key: string) => new Date(`${key}T00:00:00`).getDate();
+	let jumpOpen = $state(false);
+	let jumpWrap = $state<HTMLDivElement | null>(null);
+	$effect(() => {
+		if (!jumpOpen) return;
+		const away = (e: PointerEvent) => {
+			if (!jumpWrap?.contains(e.target as Node)) jumpOpen = false;
+		};
+		document.addEventListener('pointerdown', away, true);
+		return () => document.removeEventListener('pointerdown', away, true);
+	});
 
 	// rootMargin puts the trigger line near the top, so the active day changes as its header crosses it
 	let activeKey = $state<string | null>(null);
@@ -231,9 +239,7 @@
 			{/each}
 		{/snippet}
 
-		<!-- shared between desktop's timeline layout and the phone strip below: one continuous feed,
-		     every day stacked in order, each wrapped with an id/data-day the picker on either side
-		     jumps to - never a swapped-out single-day view -->
+		<!-- one continuous feed, each day wrapped with an id/data-day the pickers jump to, sticky label on phones -->
 		{#snippet feedAll()}
 			{#each groups as g (g.key)}
 				<div id="day-{g.key}" data-day={g.key} class="daygroup">
@@ -264,20 +270,31 @@
 			</div>
 		</div>
 
-		<!-- phone-only: see the scrollToDay comment in the script - the same continuous feed, just a
-		     weekday/day-number/dot chip strip up top instead of a side timeline, since there's no
-		     room for a real side column on a phone -->
-		<nav class="mdaystrip mobile-only" aria-label="Jump to day">
-			{#each groups as g (g.key)}
-				<button type="button" class="mdaychip" onclick={() => scrollToDay(g.key)}>
-					<span class="mwd">{weekdayAbbr(g.key)}</span>
-					<span class="num mdom">{dayNum(g.key)}</span>
-					<i class="mdot" class:has={hasNew(g)} aria-hidden="true"></i>
-				</button>
-			{/each}
-		</nav>
 		<div class="mfeed mobile-only stagger">
 			{@render feedAll()}
+		</div>
+
+		<!-- phone-only: on-demand jump instead of a permanent chip strip -->
+		<div class="mobile-only jumpwrap" bind:this={jumpWrap}>
+			<button
+				type="button"
+				class="jumpfab"
+				aria-label="Jump to day"
+				aria-expanded={jumpOpen}
+				onclick={() => (jumpOpen = !jumpOpen)}
+			>
+				<Icon name="calendar" size={18} />
+			</button>
+			{#if jumpOpen}
+				<div class="jumplist popup-surface" role="menu" transition:fade={{ duration: ms(140) }}>
+					{#each groups as gd (gd.key)}
+						<button type="button" role="menuitem" onclick={() => scrollToDay(gd.key)}>
+							{gd.label}
+							{#if hasNew(gd)}<i class="jumpdot" aria-hidden="true"></i>{/if}
+						</button>
+					{/each}
+				</div>
+			{/if}
 		</div>
 	{/if}
 </div>
@@ -528,54 +545,80 @@
 		display: none;
 	}
 
-	/* phone-only: see the markup comment above - a weekday/day-number/dot chip that jumps to a
-	   section in one continuous feed, instead of the desktop strip that swaps the active group.
-	   no display here: .mdaystrip carries .mobile-only too, which already sets display for both
-	   widths - redeclaring it at equal specificity would win the cascade by source order and
-	   defeat the toggle */
-	.mdaystrip {
-		gap: 8px;
-		overflow-x: auto;
-		padding-bottom: 6px;
+	/* no display here, .jumpwrap carries .mobile-only which sets it for both widths */
+	.jumpwrap {
+		position: fixed;
+		right: 16px;
+		bottom: 76px;
+		z-index: 15;
 	}
-	.mdaychip {
-		flex: none;
-		width: 50px;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 4px;
-		padding: 9px 0;
-		border-radius: 12px;
-		border: 1px solid var(--border);
+	.jumpfab {
+		width: 44px;
+		height: 44px;
+		border-radius: 999px;
+		display: grid;
+		place-items: center;
 		background: var(--surface);
+		border: 1px solid var(--border);
 		color: var(--text-2);
-		font: inherit;
+		box-shadow: var(--shadow);
 		cursor: pointer;
 	}
-	.mwd {
-		font-size: 10px;
-		font-weight: 600;
-		text-transform: uppercase;
-		opacity: 0.7;
+	.jumpfab[aria-expanded='true'] {
+		color: var(--text);
+		border-color: var(--text-3);
 	}
-	.mdom {
-		font-size: 0.9375rem;
-		font-weight: 700;
+	.jumplist {
+		position: absolute;
+		right: 0;
+		bottom: calc(100% + 8px);
+		width: 170px;
+		max-height: 60vh;
+		overflow-y: auto;
+		padding: 6px;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
 	}
-	.mdot {
-		width: 4px;
-		height: 4px;
-		border-radius: 999px;
-		background: transparent;
+	.jumplist button {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		padding: 9px 10px;
+		border-radius: 8px;
+		border: 0;
+		background: none;
+		color: var(--text-2);
+		font: inherit;
+		font-size: 0.85rem;
+		text-align: left;
+		white-space: nowrap;
+		cursor: pointer;
 	}
-	.mdot.has {
+	.jumplist button:hover {
+		color: var(--text);
+		background: var(--surface-2);
+	}
+	.jumpdot {
+		width: 6px;
+		height: 6px;
+		border-radius: 50%;
 		background: var(--good);
+		flex: none;
 	}
 	/* no display here, .mfeed carries .mobile-only which sets it for both widths */
 	.mfeed {
 		flex-direction: column;
 		gap: 4px;
+	}
+	/* opaque background since content scrolls underneath the pinned header */
+	.mfeed .daylabel {
+		position: sticky;
+		top: 0;
+		z-index: 2;
+		background: var(--bg);
+		padding: 10px 0;
+		margin-bottom: 0;
 	}
 
 	@media (max-width: 560px) {
