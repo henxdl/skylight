@@ -539,9 +539,7 @@
 			vertical-align: middle;
 			margin-left: 4px;
 		}
-		/* phones: one card, hairline dividers between rows (not a stack of separately bordered
-		   ones), each row tall enough to breathe instead of cramming three value columns in tight -
-		   38px/16px padding is sized so six rows roughly fill the screen between the header and tab bar */
+		/* one card with hairline dividers, rows tall enough to tap */
 		.thead,
 		.trow {
 			grid-template-columns: 24px minmax(0, 1fr) auto !important;
@@ -555,7 +553,7 @@
 		.trow {
 			column-gap: 10px;
 			align-items: center;
-			padding: 38px 16px;
+			padding: 15px 16px;
 			border: 0;
 			border-top: 1px solid var(--border);
 			border-radius: 0;
