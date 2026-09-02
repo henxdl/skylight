@@ -41,6 +41,8 @@
 	);
 	const prior = $derived<GpaCourse[]>(history ? priorGpaCourses(history, schoolYear) : []);
 	const report = $derived(computeGpaReport(current, prior));
+	// this year alone, same math with an empty prior list
+	const thisYearReport = $derived(computeGpaReport(current, []));
 
 	const fmt = (n: number | null) => (n == null ? '–' : n.toFixed(2));
 	const counted = $derived(current.filter((c) => !CFG.excludedFromGpa(c.name)));
@@ -157,6 +159,16 @@
 	});
 	const toggleYear = (id: string) => (openYearId = openYearId === id ? null : id);
 	const toggleSem = (id: string) => (openSemId = openSemId === id ? null : id);
+
+	// animate to/from the real scrollHeight, svelte measures it before the first frame in and before removal out
+	function collapse(node: HTMLElement, { duration = 240 }: { duration?: number } = {}) {
+		const height = node.scrollHeight;
+		return {
+			duration: ms(duration),
+			easing: cubicOut,
+			css: (t: number) => `height: ${(t * height).toFixed(1)}px; overflow: hidden;`
+		};
+	}
 	// same popover pattern as AccountMenu
 	let infoOpen = $state(false);
 	let infoWrap = $state<HTMLSpanElement | null>(null);
@@ -169,11 +181,41 @@
 		return () => document.removeEventListener('pointerdown', away, true);
 	});
 
+	// phone-only: fade cue above the nav, gated on scroll position since scrollHeight > clientHeight stays true at the end
+	let pageOverflowing = $state(false);
+	$effect(() => {
+		if (typeof window === 'undefined') return;
+		const check = () => {
+			const doc = document.documentElement;
+			const atBottom = window.scrollY + window.innerHeight >= doc.scrollHeight - 1;
+			const canScroll = doc.scrollHeight > window.innerHeight + 1;
+			pageOverflowing = canScroll && !atBottom;
+		};
+		check();
+		window.addEventListener('scroll', check, { passive: true });
+		window.addEventListener('resize', check);
+		const ro = new ResizeObserver(check);
+		ro.observe(document.body);
+		return () => {
+			window.removeEventListener('scroll', check);
+			window.removeEventListener('resize', check);
+			ro.disconnect();
+		};
+	});
+
 	const tiles = $derived<
-		Array<{ label: string; big: number | null; note: string; small: number | null; hint: string }>
+		Array<{
+			label: string;
+			thisYear: number | null;
+			big: number | null;
+			note: string;
+			small: number | null;
+			hint: string;
+		}>
 	>([
 		{
 			label: 'Ranked',
+			thisYear: thisYearReport.ranked.withCurrent,
 			big: report.ranked.finished,
 			note: 'With current semester',
 			small: report.ranked.withCurrent,
@@ -181,6 +223,7 @@
 		},
 		{
 			label: 'Cumulative',
+			thisYear: thisYearReport.cumulative.withCurrent,
 			big: report.cumulative.withCurrent,
 			note: 'Finished semesters only',
 			small: report.cumulative.finished,
@@ -188,6 +231,7 @@
 		},
 		{
 			label: 'Unweighted',
+			thisYear: thisYearReport.unweighted.withCurrent,
 			big: report.unweighted.withCurrent,
 			note: 'Finished semesters only',
 			small: report.unweighted.finished,
@@ -198,18 +242,24 @@
 
 <svelte:head><title>GPA · Skylight</title></svelte:head>
 
-<h1>GPA</h1>
-<p class="muted sub desktop-only">
-	Every semester counts half a credit. Includes any what-if edits you've made, so you can see what a
-	grade would do to your GPA.
-</p>
+<div class="gpahead">
+	<div>
+		<h1>GPA</h1>
+		<p class="muted sub desktop-only">
+			Every semester counts half a credit. Includes any what-if edits you've made, so you can see what a
+			grade would do to your GPA.
+		</p>
+	</div>
+	<p class="muted faint small subnote">The smaller number includes the semester in progress.</p>
+</div>
 
 <div class="tiles stagger">
 	{#each tiles as t (t.label)}
 		<div class="card tile" title={t.hint}>
+			<span class="tyline faint num">This year <b>{fmt(t.thisYear)}</b></span>
 			<strong class="num"><CountUp value={t.big} decimals={2} /></strong>
 			<span class="label">{t.label}</span>
-			<span class="companion num">{t.note}: {fmt(t.small)}</span>
+			<span class="companion num"><span class="conote desktop-only">{t.note}: </span>{fmt(t.small)}</span>
 		</div>
 	{/each}
 </div>
@@ -283,7 +333,7 @@
 				<span class="chev" class:open={openYearId === y.id}><Icon name="arrow" size={15} /></span>
 			</button>
 			{#if openYearId === y.id}
-				<div class="sems" transition:fade={{ duration: ms(140) }}>
+				<div class="sems" transition:collapse>
 					{#each y.semesters as s (s.id)}
 						<div class="semcard">
 							<button type="button" class="srow" onclick={() => toggleSem(s.id)} aria-expanded={openSemId === s.id}>
@@ -295,7 +345,7 @@
 								<span class="chev" class:open={openSemId === s.id}><Icon name="arrow" size={13} /></span>
 							</button>
 							{#if openSemId === s.id}
-								<div class="courses" transition:fade={{ duration: ms(140) }}>
+								<div class="courses" transition:collapse>
 									<div class="chead">
 										<span>Course</span><span class="c">Rk</span><span class="r">Grade</span><span class="r">Pts</span>
 									</div>
@@ -340,11 +390,36 @@
 	</div>
 </div>
 
+<!-- phone-only: fixed, not sticky, since the nav is fixed and the whole page scrolls under it -->
+{#if pageOverflowing}
+	<div class="navfade mobile-only" aria-hidden="true"></div>
+{/if}
+
 <style>
 	.sub {
 		margin: 4px 0 16px;
 		font-size: 0.85rem;
 		max-width: 70ch;
+	}
+	.gpahead {
+		display: flex;
+		justify-content: space-between;
+		align-items: flex-end;
+		gap: 16px;
+	}
+	.subnote {
+		margin: 0 0 16px;
+		text-align: right;
+		flex: none;
+		max-width: 32ch;
+	}
+	.tyline {
+		font-size: 0.72rem;
+		margin-bottom: 2px;
+	}
+	.tyline b {
+		font-weight: 700;
+		color: var(--text-2);
 	}
 	.tiles {
 		display: grid;
@@ -448,13 +523,23 @@
 		display: none;
 	}
 	@media (max-width: 700px) {
+		.gpahead {
+			flex-direction: column;
+			align-items: stretch;
+			gap: 2px;
+		}
+		.subnote {
+			text-align: right;
+			max-width: none;
+			margin: 0 0 14px;
+		}
 		.tiles {
 			grid-template-columns: repeat(3, 1fr);
 			gap: 10px;
 		}
 		.tile {
 			min-height: 0;
-			padding: 18px 10px 16px;
+			padding: 22px 12px 20px;
 		}
 		.tile strong {
 			font-size: 2.5rem;
@@ -473,8 +558,9 @@
 
 	/* the mobile-only/desktop-only wrapper handles visibility, so display here is safe */
 	.acc {
-		display: flex;
-		flex-direction: column;
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+		align-items: start;
 		gap: 10px;
 		margin-top: 16px;
 	}
@@ -584,5 +670,23 @@
 	.chead .r,
 	.crow .r {
 		text-align: right;
+	}
+
+	/* fixed since the nav is fixed and the page scrolls under it, no display here because .navfade carries .mobile-only */
+	.navfade {
+		position: fixed;
+		left: 0;
+		right: 0;
+		bottom: 84px;
+		height: 36px;
+		background: linear-gradient(to bottom, transparent, var(--bg));
+		pointer-events: none;
+		z-index: 15;
+	}
+	/* .mobile-only switches at 700px, the nav at 760px, so the fade shows a little late rather than before the nav */
+	@media (min-width: 701px) {
+		.navfade {
+			display: none;
+		}
 	}
 </style>
