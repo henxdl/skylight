@@ -11,7 +11,6 @@
 	} from '@skylight/core';
 	import { goto } from '$app/navigation';
 	import { appHref } from '$lib/site';
-	import AccountMenu from '$lib/components/AccountMenu.svelte';
 	import AiOverview from '$lib/components/AiOverview.svelte';
 	import Avatar from '$lib/components/Avatar.svelte';
 	import { openCourseSheet } from '$lib/components/ClassDetailSheet.svelte';
@@ -270,14 +269,6 @@
 			{#if app.syncing}<div class="bar"><Progress value={0.6} label={status} /></div>{/if}
 			{#if app.syncError}<p class="err small">{app.syncError}</p>{/if}
 		</div>
-		<!-- the bottom nav drops its own settings icon below 760px (see +layout.svelte), so this is
-		     the one place on a phone to reach settings in a single tap instead of digging into the
-		     account menu - account itself still opens the full menu, not a plain link, so sign out
-		     and the rest of it aren't lost -->
-		<div class="headicons">
-			<a class="circle" href="/app/settings" aria-label="Settings" title="Settings"><Icon name="settings" size={18} /></a>
-			<AccountMenu />
-		</div>
 	</header>
 
 	{#if snap.incomplete}
@@ -461,10 +452,6 @@
 	.home { display: flex; flex-direction: column; gap: 10px; height: calc(100dvh - 78px); min-height: 0; overflow: hidden; }
 	header { display: flex; align-items: center; gap: 14px; }
 	.who { flex: 1; min-width: 0; }
-	/* phone-only settings/account shortcut - the bottom nav already covers this on desktop (see
-	   +layout.svelte), so there's nothing to show here above the 760px breakpoint it hides at */
-	.headicons { display: none; }
-	.circle { width: 34px; height: 34px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); display: grid; place-items: center; color: var(--text-2); flex: none; }
 	h1 { font-size: 1.4rem; }
 	.sub { margin: 3px 0 0; font-size: 0.85rem; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 	.bar { max-width: 260px; margin-top: 8px; }
@@ -639,7 +626,6 @@
 	@media (max-width: 700px) {
 		.att-card { display: none; }
 		.side > .compact { display: none; }
-		.headicons { display: flex; gap: 8px; }
 		/* no room for the overview in the phone hero */
 		.summary-ai { display: none; }
 		.nwfig { display: flex; align-items: center; gap: 7px; padding-right: 14px; margin-right: 2px; border-right: 1px solid var(--border); }
