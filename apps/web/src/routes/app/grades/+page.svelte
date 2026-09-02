@@ -250,7 +250,7 @@
 <header>
 	<div>
 		<h1>Grades</h1>
-		<p class="muted sub">Every class, nine weeks by nine weeks.</p>
+		<p class="muted sub desktop-only">Every class, nine weeks by nine weeks.</p>
 	</div>
 	<div class="seg" role="radiogroup" aria-label="Which semester's columns to show" bind:this={seg}>
 		<span
@@ -529,6 +529,9 @@
 	@media (max-width: 700px) {
 		header {
 			flex-wrap: wrap;
+		}
+		.desktop-only {
+			display: none;
 		}
 		/* one fixed view on a phone, the sem 1/sem 2/both switcher isn't needed */
 		.seg {
