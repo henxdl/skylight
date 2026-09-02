@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { cubicOut } from 'svelte/easing';
-	import { slide } from 'svelte/transition';
+	import { fly, slide } from 'svelte/transition';
 	import { FEEDBACK_CATEGORIES, FEEDBACK_MAX_LENGTH, loginName } from '@skylight/core';
 	import Avatar from '$lib/components/Avatar.svelte';
 	import Field from '$lib/components/Field.svelte';
@@ -89,15 +89,34 @@
 	};
 	let picked = $state<MenuId | null>(null);
 	const current = $derived(menus.find((m) => m.id === picked)?.id ?? menus[0]?.id ?? 'appearance');
+	// phone-only drill-down, null means the category list is showing
+	let mobilePicked = $state<MenuId | null>(null);
 	function openFromHash() {
 		const target = SECTION_MENU[location.hash.slice(1)];
-		if (target && menus.some((m) => m.id === target)) picked = target;
+		if (!target || !menus.some((m) => m.id === target)) return;
+		picked = target;
+		mobilePicked = target;
 	}
 	$effect(() => {
 		openFromHash();
 		window.addEventListener('hashchange', openFromHash);
 		return () => window.removeEventListener('hashchange', openFromHash);
 	});
+
+	const CATEGORY_ICON: Record<MenuId, 'user' | 'sun' | 'bell' | 'lock' | 'info'> = {
+		account: 'user',
+		appearance: 'sun',
+		alerts: 'bell',
+		data: 'lock',
+		help: 'info'
+	};
+	const CATEGORY_DESC: Record<MenuId, string> = {
+		account: 'Skyward login, password, storage',
+		appearance: 'Theme and default tab',
+		alerts: 'Push, desktop and sync alerts',
+		data: 'Export or sign out',
+		help: 'Tour and feedback'
+	};
 
 	let msg = $state<{ kind: 'ok' | 'err'; text: string } | null>(null);
 	let curPw = $state('');
@@ -747,47 +766,15 @@
 		</section>
 	{/snippet}
 
-	<div class="split desktop-only">
-		<nav class="menus" aria-label="Settings sections">
-			{#each menus as m (m.id)}
-				<button
-					type="button"
-					class="menu-item"
-					aria-current={current === m.id ? 'page' : undefined}
-					onclick={() => (picked = m.id)}
-				>
-					{m.label}
-				</button>
-			{/each}
-		</nav>
-
-		<div class="pane">
-			{#key current}
-				<div class="col stagger">
-					{#if current === 'account'}
-						<p class="group">Account</p>
-						{#if app.serverMode}{@render skyward()}{/if}
-						{@render password()}
-						{@render tier()}
-						{@render yourData()}
-					{:else if current === 'appearance'}
-						<p class="group">Appearance</p>
-						{@render appearance()}
-					{:else if current === 'alerts'}
-						<p class="group">Alerts</p>
-						{@render notifications()}
-					{:else if current === 'data'}
-						<p class="group">Your data</p>
-						{@render yourData()}
-					{:else}
-						<p class="group">Help</p>
-						{@render help()}
-						{@render feedback()}
-					{/if}
-				</div>
-			{/key}
-
-			{#if app.account && current === 'account'}
+	<!-- shared by the desktop pane and the phone drill-down so a category's content is written once -->
+	{#snippet categoryContent(id: MenuId)}
+		{#if id === 'account'}
+			<p class="group">Account</p>
+			{#if app.serverMode}{@render skyward()}{/if}
+			{@render password()}
+			{@render tier()}
+			{@render yourData()}
+			{#if app.account}
 				<section class="card danger" id="delete">
 					<div class="dtext">
 						<h2>Delete everything</h2>
@@ -816,55 +803,73 @@
 					</form>
 				</section>
 			{/if}
+		{:else if id === 'appearance'}
+			<p class="group">Appearance</p>
+			{@render appearance()}
+		{:else if id === 'alerts'}
+			<p class="group">Alerts</p>
+			{@render notifications()}
+		{:else if id === 'data'}
+			<p class="group">Your data</p>
+			{@render yourData()}
+		{:else}
+			<p class="group">Help</p>
+			{@render help()}
+			{@render feedback()}
+		{/if}
+	{/snippet}
+
+	<div class="split desktop-only">
+		<nav class="menus" aria-label="Settings sections">
+			{#each menus as m (m.id)}
+				<button
+					type="button"
+					class="menu-item"
+					aria-current={current === m.id ? 'page' : undefined}
+					onclick={() => (picked = m.id)}
+				>
+					{m.label}
+				</button>
+			{/each}
+		</nav>
+
+		<div class="pane">
+			{#key current}
+				<div class="col stagger">
+					{@render categoryContent(current)}
+				</div>
+			{/key}
 		</div>
 	</div>
 
-	<!-- phone-only: one continuous scroll instead of the desktop's menu-switched sections, reusing
-	     the exact same snippets above section by section rather than a separate mobile copy -->
-	<div class="mobile-only msettings stagger">
-		<p class="group">Account</p>
-		{#if app.serverMode}{@render skyward()}{/if}
-		{@render password()}
-		{@render tier()}
-		{@render yourData()}
-		{#if app.account}
-			<section class="card danger" id="mdelete">
-				<div class="dtext">
-					<h2>Delete everything</h2>
-					<p class="fine">
-						This permanently deletes your account and everything stored for it. It can't be undone.
-					</p>
+	<!-- phone-only: top-level category list that drills into one category's content -->
+	<div class="mobile-only msettings">
+		{#if mobilePicked === null}
+			<nav class="mcatlist stagger" aria-label="Settings categories">
+				{#each menus as m (m.id)}
+					<button type="button" class="mcatrow" onclick={() => (mobilePicked = m.id)}>
+						<span class="mcaticon"><Icon name={CATEGORY_ICON[m.id]} size={18} /></span>
+						<span class="mcattext">
+							<span class="mcatlabel">{m.label}</span>
+							<span class="faint mcatdesc">{CATEGORY_DESC[m.id]}</span>
+						</span>
+						<Icon name="arrow" size={15} />
+					</button>
+				{/each}
+			</nav>
+		{:else}
+			{#key mobilePicked}
+				<div class="msubscreen" in:fly={{ x: 16, duration: ms(220), easing: cubicOut }}>
+					<button type="button" class="mback" onclick={() => (mobilePicked = null)}>
+						<Icon name="back" size={16} />
+						<span>{menus.find((m) => m.id === mobilePicked)?.label}</span>
+					</button>
+					<div class="mcolumn stagger">
+						{@render categoryContent(mobilePicked)}
+					</div>
 				</div>
-				<form
-					class="dform"
-					onsubmit={(e) => {
-						e.preventDefault();
-						deleteAccount();
-					}}
-				>
-					<Field
-						label="Confirm with your Skylight password"
-						type="password"
-						bind:value={delPw}
-						autocomplete="current-password"
-						disabled={!!busy}
-					/>
-					<button class="btn del" type="submit" disabled={!!busy}
-						>{busy === 'del' ? 'Deleting…' : 'Delete everything'}</button
-					>
-				</form>
-			</section>
+			{/key}
 		{/if}
-
-		<p class="group">Alerts</p>
-		{@render notifications()}
-
-		<p class="group">Appearance</p>
-		{@render appearance()}
-
-		<p class="group">Help</p>
-		{@render help()}
-		{@render feedback()}
 	</div>
 
 	{#if tierModalOpen && pendingTier}
@@ -1379,6 +1384,76 @@
 	.msettings .group {
 		position: static;
 	}
+	.mcatlist {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+	.mcatrow {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		width: 100%;
+		padding: 14px;
+		border: 1px solid var(--border);
+		border-radius: 12px;
+		background: var(--surface);
+		color: inherit;
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+		transition: border-color 0.2s ease, background-color 0.2s ease;
+	}
+	.mcatrow:hover {
+		border-color: var(--text-3);
+		background: var(--surface-2);
+	}
+	.mcaticon {
+		width: 34px;
+		height: 34px;
+		border-radius: 9px;
+		flex: none;
+		display: grid;
+		place-items: center;
+		background: var(--surface-2);
+		color: var(--text-2);
+	}
+	.mcattext {
+		flex: 1 1 auto;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
+	}
+	.mcatlabel {
+		font-size: 0.9375rem;
+		font-weight: 600;
+	}
+	.mcatdesc {
+		font-size: 0.76rem;
+	}
+	.mback {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		margin-bottom: 14px;
+		padding: 4px 0;
+		background: none;
+		border: 0;
+		color: var(--text-2);
+		font: inherit;
+		font-size: 0.9rem;
+		font-weight: 600;
+		cursor: pointer;
+	}
+	.mback:hover {
+		color: var(--text);
+	}
+	.mcolumn {
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
+	}
 
 	@media (max-width: 700px) {
 		.desktop-only {
@@ -1386,6 +1461,13 @@
 		}
 		.mobile-only {
 			display: flex;
+		}
+		.head {
+			gap: 4px;
+			padding: 4px 0 14px;
+		}
+		.htitle h1 {
+			font-size: 1.3rem;
 		}
 	}
 </style>
