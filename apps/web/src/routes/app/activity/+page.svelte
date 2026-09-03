@@ -123,7 +123,7 @@
 
 <div class="wrap">
 	<h1>Activity</h1>
-	<p class="muted sub">
+	<p class="muted sub sub-desktop">
 		New and changed grades, attendance and schedule since your last sync, with what each one did to
 		that class's grade.
 		{#if !app.remember}
@@ -131,6 +131,11 @@
 				>Remember this device</a
 			> to hear about changes between visits.
 		{/if}
+	</p>
+	<p class="muted sub sub-mobile">
+		Everything that changed since your last sync.
+		{#if !app.remember}<a class="link" href="/app/settings">Remember this device</a> to compare
+			across visits.{/if}
 	</p>
 
 	{#if app.activity.length === 0}
@@ -304,6 +309,18 @@
 		margin: 4px 0 16px;
 		font-size: 0.85rem;
 		max-width: 70ch;
+	}
+	/* two paragraphs, not one toggled with display:flex, which breaks text flow around the trailing link */
+	.sub-mobile {
+		display: none;
+	}
+	@media (max-width: 700px) {
+		.sub-desktop {
+			display: none;
+		}
+		.sub-mobile {
+			display: block;
+		}
 	}
 	.link {
 		text-decoration: underline;
@@ -637,6 +654,21 @@
 		}
 		.mfeed {
 			display: block;
+		}
+		/* each event as its own bordered card, like the other mobile lists */
+		section > ul > li {
+			margin-bottom: 8px;
+			padding: 12px;
+			border-top: 0;
+			border: 1px solid var(--border);
+			border-radius: var(--radius);
+			background: var(--surface-2);
+		}
+		section > ul > li:last-child {
+			margin-bottom: 0;
+		}
+		section > ul > li.clickable {
+			margin: 0 0 8px;
 		}
 	}
 	@media (max-width: 1100px) {
