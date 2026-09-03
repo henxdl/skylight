@@ -8,6 +8,7 @@
 	import { fade, fly } from 'svelte/transition';
 	import ThemePicker from '$lib/components/ThemePicker.svelte';
 	import Toggle from '$lib/components/Toggle.svelte';
+	import { DEFAULT_GPAS, type DefaultGpa } from '$lib/defaultGpa';
 	import { ms } from '$lib/motion';
 	import { disablePush, enablePush, pushSupported } from '$lib/push';
 	import { app } from '$lib/state.svelte';
@@ -22,6 +23,7 @@
 		notify?: boolean;
 		theme?: boolean;
 		whatsNew?: boolean;
+		defaultGpa?: boolean;
 	}
 
 	const firstName = $derived(
@@ -78,7 +80,8 @@
 				title: 'Your ranked GPA',
 				anchor: '.tiles',
 				path: '/app/gpa',
-				body: 'Ranked, cumulative and unweighted GPA, worked out the way Plano ISD actually calculates it, including the harder AP/honors weighting.'
+				defaultGpa: true,
+				body: 'Ranked, cumulative and unweighted GPA, worked out the way Plano ISD actually calculates it, including the harder AP/honors weighting. On a phone, home leads with one of the three - pick which.'
 			},
 			{
 				title: guestMode || !canPush ? 'Notifications' : 'Background alerts',
@@ -395,6 +398,22 @@
 			</div>
 		{/if}
 
+		{#if step.defaultGpa}
+			<div class="notify-row">
+				<label class="gpa-pick">
+					<span>Phone home screen shows</span>
+					<select
+						value={app.defaultGpa}
+						onchange={(e) => app.setDefaultGpa(e.currentTarget.value as DefaultGpa)}
+					>
+						{#each DEFAULT_GPAS as g (g.id)}
+							<option value={g.id}>{g.label}</option>
+						{/each}
+					</select>
+				</label>
+			</div>
+		{/if}
+
 		<div class="actions">
 			<button class="btn linkbtn" onclick={finish} disabled={navigating}>Skip</button>
 			<div class="steps">
@@ -485,6 +504,21 @@
 		line-height: 1.45;
 	}
 	.notify-row { margin-top: 12px; }
+	.gpa-pick {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		font-size: 0.9rem;
+	}
+	.gpa-pick select {
+		font: inherit;
+		padding: 6px 10px;
+		border-radius: 8px;
+		border: 1px solid var(--border);
+		background: var(--surface-2);
+		color: var(--text);
+	}
 	.small { font-size: 0.8rem; }
 	.small.err { color: var(--bad); margin-top: 6px; }
 	.actions {

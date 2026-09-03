@@ -176,6 +176,14 @@
 			snap.academicHistory ? priorGpaCourses(snap.academicHistory, schoolYearOf(today)) : []
 		)
 	);
+	// ranked falls back to cumulative like the gpa page's headline, not every student has ranked classes
+	const glanceGpa = $derived(
+		app.defaultGpa === 'ranked'
+			? gpa.ranked.withCurrent ?? gpa.cumulative.withCurrent
+			: app.defaultGpa === 'unweighted'
+				? gpa.unweighted.withCurrent
+				: gpa.cumulative.withCurrent
+	);
 
 	const fmtShortDate = (iso: string) => {
 		const [, m, d] = iso.split('-');
@@ -320,7 +328,7 @@
 	<!-- phone-only: no room for the sidebar cards, so glance tiles and a plain class list instead -->
 	<section class="glance mobile-only stagger">
 		<a href="/app/gpa" class="card glancecard">
-			<span class="num big">{gpa.cumulative.withCurrent == null ? '–' : gpa.cumulative.withCurrent.toFixed(2)}</span>
+			<span class="num big">{glanceGpa == null ? '–' : glanceGpa.toFixed(2)}</span>
 			<span class="cap">GPA</span>
 		</a>
 		<a href="/app/attendance" class="card glancecard">

@@ -8,6 +8,7 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import ThemePicker from '$lib/components/ThemePicker.svelte';
 	import Toggle from '$lib/components/Toggle.svelte';
+	import { DEFAULT_GPAS, type DefaultGpa } from '$lib/defaultGpa';
 	import { LANDING_TABS, type LandingTab } from '$lib/landing';
 	import { ms } from '$lib/motion';
 	import { desktopSupported } from '$lib/notify';
@@ -402,6 +403,24 @@
 				>
 					{#each LANDING_TABS as t (t.href)}
 						<option value={t.href}>{t.label}</option>
+					{/each}
+				</select>
+			</label>
+		</section>
+		<section class="card" id="defaultgpa">
+			<h2>Default GPA</h2>
+			<p class="muted fine">Which figure the home screen's GPA tile leads with, on a phone.</p>
+			<label class="fb-field landing-field">
+				<span class="fb-l">Show</span>
+				<select
+					value={app.defaultGpa}
+					onchange={(e) => {
+						app.setDefaultGpa(e.currentTarget.value as DefaultGpa);
+						showToast('Saved.');
+					}}
+				>
+					{#each DEFAULT_GPAS as g (g.id)}
+						<option value={g.id}>{g.label}</option>
 					{/each}
 				</select>
 			</label>

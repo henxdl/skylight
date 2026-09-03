@@ -1,6 +1,7 @@
 import { diffSnapshots, type ChangeSet, type Snapshot, type SnapshotAssignment, type SyncProgress, type WhatIf } from '@skylight/core';
 import { latestPeriod, selectablePeriods, type CourseWhatIf } from './derive';
 import { trackFeature } from './analytics';
+import { isDefaultGpa, readDefaultGpa, writeDefaultGpa, type DefaultGpa } from './defaultGpa';
 import { isLandingTab, readLandingTab, writeLandingTab, type LandingTab } from './landing';
 import { showDesktop } from './notify';
 import { describeProgress, progressFraction, runSync, type Credentials } from './sync';
@@ -128,6 +129,7 @@ class AppState {
 	autoCheck = $state(false);
 	whatsNew = $state(true);
 	landingTab = $state<LandingTab>('/app');
+	defaultGpa = $state<DefaultGpa>('cumulative');
 	hasCredentials = $state(false);
 	syncing = $state(false);
 	syncError = $state('');
@@ -194,6 +196,7 @@ class AppState {
 		}
 		this.#applyWhatsNew();
 		this.#applyLandingTab();
+		this.#applyDefaultGpa();
 
 		if (this.serverMode) {
 			this.#applyAutoCheck(this.#serverSettings?.autoCheck === true);
@@ -255,6 +258,11 @@ class AppState {
 	#applyLandingTab() {
 		const fromServer = this.#serverSettings?.landingTab;
 		this.landingTab = this.serverMode && isLandingTab(fromServer) ? fromServer : readLandingTab();
+	}
+
+	#applyDefaultGpa() {
+		const fromServer = this.#serverSettings?.defaultGpa;
+		this.defaultGpa = this.serverMode && isDefaultGpa(fromServer) ? fromServer : readDefaultGpa();
 	}
 
 	async pull(announce = true): Promise<void> {
@@ -407,6 +415,16 @@ class AppState {
 		if (this.serverMode) {
 			this.#serverSettings = { ...(this.#serverSettings ?? {}), landingTab: tab };
 			apiCall('POST', '/app/api/account/settings', { landingTab: tab }).catch(() => {});
+		}
+	}
+
+	// which gpa figure the mobile home glance tile leads with - same device/account split as landingTab
+	setDefaultGpa(id: DefaultGpa) {
+		this.defaultGpa = id;
+		writeDefaultGpa(id);
+		if (this.serverMode) {
+			this.#serverSettings = { ...(this.#serverSettings ?? {}), defaultGpa: id };
+			apiCall('POST', '/app/api/account/settings', { defaultGpa: id }).catch(() => {});
 		}
 	}
 
@@ -577,6 +595,7 @@ class AppState {
 		await this.refreshMe().catch(() => {});
 		this.#applyWhatsNew();
 		this.#applyLandingTab();
+		this.#applyDefaultGpa();
 		await this.#refreshTutorialOpen();
 		if (this.serverMode) {
 			this.#applyAutoCheck(this.#serverSettings?.autoCheck === true);
