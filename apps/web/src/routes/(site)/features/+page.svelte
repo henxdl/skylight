@@ -2,159 +2,98 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import { rise } from '$lib/marketing/anim';
 	import CtaBand from '$lib/marketing/CtaBand.svelte';
+	import MockActivity from '$lib/marketing/MockActivity.svelte';
 	import MockCourse from '$lib/marketing/MockCourse.svelte';
 	import PageHero from '$lib/marketing/PageHero.svelte';
-	import PhonePush from '$lib/marketing/PhonePush.svelte';
 	import Seo from '$lib/marketing/Seo.svelte';
-	import WhatIfDemo from '$lib/marketing/WhatIfDemo.svelte';
 
-	const GRADEBOOK = [
-		'Every class with its period number, so the list runs in the order your day does.',
-		'Both nine-week terms side by side, with the semester exam and the semester grade.',
-		'Assignments grouped by category, with the weight each category carries.',
-		'A grade-over-time chart, built by replaying your assignments in order.'
+	const GRADES = [
+		'Classes sorted by period.',
+		'Both nine weeks, exams and the semester side by side.',
+		"Assignments grouped by category, with each category's weight.",
+		'A chart of your grade over the term.',
+		'A what-if editor and a "what do I need" solver on every class.'
 	];
 
-	const GPA = [
-		'Ranked, cumulative and unweighted GPA.',
-		'Academic history: the courses and marks behind those numbers.',
-		'The figures come from configured rules. They are estimates, not an official transcript or an official rank.'
+	const ALERTS = [
+		'A feed of every grade change, with your average before and after.',
+		'Notifications on your phone, even with the app closed.',
+		'Works from your home screen, no app store.',
+		'Background checks every 15 minutes, if you turn them on.'
 	];
 
-	const EXTRA = [
-		{
-			icon: 'calendar' as const,
-			title: 'Attendance & schedule',
-			body: 'Your attendance record and your schedule, in the same app as the grades they belong to.'
-		},
-		{
-			icon: 'sun' as const,
-			title: 'Light and dark',
-			body: 'Follows your system by default, or pin it either way. The interface is grey on purpose, so colour only ever means one thing: how a grade is doing.'
-		},
-		{
-			icon: 'spark' as const,
-			title: 'AI overview (opt-in)',
-			body: 'Ask for it and you get a short summary of how things are going. It is sent your course names and grades, nothing else. It runs on Cloudflare Workers AI and nothing is kept.'
-		},
-		{
-			icon: 'refresh' as const,
-			title: 'Guest mode',
-			body: 'No account at all. Sign in with your Skyward login, read your grades, close the tab. Nothing is saved on the server.'
-		}
+	const REST = [
+		{ title: 'Attendance', body: 'Absences and tardies, by class and by day.' },
+		{ title: 'Schedule', body: 'Your classes by period, with teachers.' },
+		{ title: 'Themes', body: 'Dark, light, high contrast and six others.' },
+		{ title: 'Guest mode', body: 'Use it without an account. Nothing is saved.' },
+		{ title: 'AI overview', body: 'An optional short summary of how your classes are going.' },
+		{ title: 'Install it', body: 'Add it to your home screen and it opens like an app.' }
 	];
 </script>
 
 <Seo
 	title="Features · Skylight"
-	description="Everything Skylight does: a live gradebook worked out from your own assignments, a what-if calculator and solver that run in your browser, GPA estimates, academic history, attendance, schedule and push notifications."
+	description="Grades by period, what-if scores, a what-do-I-need solver, GPA estimates, attendance, and phone notifications when a new grade posts."
 	path="/features"
 />
 
-<PageHero
-	eyebrow="Features"
-	title="Everything Skylight does"
-	lede="It reads your Plano ISD Skyward account and rebuilds it as something you can check in five seconds on a phone."
-/>
+<PageHero title="What's in Skylight" />
 
-<section class="band">
-	<div class="wrap">
-		<div class="head" use:rise>
-			<span class="eyebrow">The gradebook</span>
-			<h2>Grades worked out, not copied across</h2>
-			<p class="lede">
-				Skylight doesn't reprint the number Skyward shows. It reads your assignments and their
-				category weights and works the grade out itself, which is the only reason what-if can
-				work.
-			</p>
-		</div>
-
-		<div class="two" use:rise={{ y: 24 }}>
+<section class="band plain">
+	<div class="wrap two">
+		<div class="copy" use:rise>
+			<h2>Grades</h2>
 			<ul class="ticks">
-				{#each GRADEBOOK as g (g)}
+				{#each GRADES as g (g)}
 					<li><Icon name="check" size={16} /> {g}</li>
 				{/each}
 			</ul>
-			<MockCourse />
+			<p class="small">
+				Try the what-if calculator on the <a class="u" href="/#what-if">home page</a>.
+			</p>
+		</div>
+		<div use:rise={{ x: 24, y: 0 }}><MockCourse /></div>
+	</div>
+</section>
+
+<section class="band tint">
+	<div class="wrap two">
+		<div class="copy" use:rise>
+			<h2>Activity and alerts</h2>
+			<ul class="ticks">
+				{#each ALERTS as g (g)}
+					<li><Icon name="check" size={16} /> {g}</li>
+				{/each}
+			</ul>
+		</div>
+		<div use:rise={{ x: 24, y: 0 }}><MockActivity /></div>
+	</div>
+</section>
+
+<section class="band">
+	<div class="wrap narrow">
+		<div class="head" use:rise>
+			<h2>GPA and history</h2>
+			<p class="lede">
+				Ranked, cumulative and unweighted GPA, plus the courses and marks behind them. These are
+				estimates from the district's rules, so check with your counselor for anything official.
+			</p>
 		</div>
 	</div>
 </section>
 
 <section class="band tint">
 	<div class="wrap">
-		<div class="head" use:rise>
-			<span class="eyebrow">What-if</span>
-			<h2>Two questions, both answered here</h2>
-			<p class="lede">
-				What happens to my grade if I get this, and what do I need on the next one. Both are
-				arithmetic on data your browser already has, so neither one goes to a server.
-			</p>
-		</div>
-		<div use:rise={{ y: 24 }}><WhatIfDemo /></div>
-	</div>
-</section>
-
-<section class="band">
-	<div class="wrap">
-		<div class="head" use:rise>
-			<span class="eyebrow">GPA</span>
-			<h2>GPA and academic history</h2>
-		</div>
-		<div class="two" use:rise={{ y: 22 }}>
-			<ul class="ticks">
-				{#each GPA as g (g)}
-					<li><Icon name="check" size={16} /> {g}</li>
-				{/each}
-			</ul>
-			<div class="note">
-				<span class="mark"><Icon name="gpa" size={18} /></span>
-				<p>
-					GPA rules change by district, by year and by course. Skylight works yours out from
-					the rules it has been given, which is close enough to plan around. Anything official
-					comes from your counsellor.
-				</p>
-			</div>
-		</div>
-	</div>
-</section>
-
-<section class="band tint">
-	<div class="wrap split">
-		<div class="splitcopy" use:rise>
-			<span class="eyebrow">Notifications</span>
-			<h2>New grades, as one readable line</h2>
-			<p class="lede">
-				Skylight compares what it just loaded against what it saw last time and writes the
-				difference down: the class, what posted, and what it did to that class's grade.
-				<strong>AP Calculus BC · 100 on Unit 2 Exam · 90.3 → 91.5 (+1.2)</strong>.
-			</p>
-			<ul class="ticks">
-				<li><Icon name="check" size={16} /> An activity feed of every change it has caught</li>
-				<li><Icon name="check" size={16} /> Desktop notifications while a tab is open</li>
-				<li><Icon name="check" size={16} /> Web Push to your phone with the app closed</li>
-				<li><Icon name="check" size={16} /> Installs to your home screen, with no app store involved</li>
-				<li><Icon name="check" size={16} /> Background checks every 15 minutes, if you turn them on</li>
-			</ul>
-		</div>
-		<div class="splitart" use:rise={{ x: 24, y: 0 }}><PhonePush /></div>
-	</div>
-</section>
-
-<section class="band">
-	<div class="wrap">
-		<div class="head" use:rise>
-			<span class="eyebrow">The rest</span>
-			<h2>Smaller things</h2>
-		</div>
-		<div class="tiles two" use:rise={{ children: true, y: 22 }}>
-			{#each EXTRA as t (t.title)}
-				<div class="card tile lift">
-					<span class="ico"><Icon name={t.icon} size={19} /></span>
-					<h3>{t.title}</h3>
-					<p>{t.body}</p>
+		<h2 class="resthead" use:rise>Everything else</h2>
+		<dl class="rest" use:rise={{ children: true, y: 16 }}>
+			{#each REST as r (r.title)}
+				<div>
+					<dt>{r.title}</dt>
+					<dd>{r.body}</dd>
 				</div>
 			{/each}
-		</div>
+		</dl>
 	</div>
 </section>
 
@@ -171,6 +110,12 @@
 			grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
 		}
 	}
+	.copy {
+		display: flex;
+		flex-direction: column;
+		gap: 18px;
+	}
+	.small { font-size: 0.92rem; color: var(--text-2); }
 	.ticks {
 		list-style: none;
 		margin: 0;
@@ -190,28 +135,20 @@
 		color: var(--good);
 		margin-top: 3px;
 	}
+	.head { margin-bottom: 0; }
 
-	.split {
+	.resthead { margin-bottom: 24px; }
+	.rest {
+		margin: 0;
 		display: grid;
-		gap: clamp(28px, 5vw, 60px);
-		align-items: center;
+		gap: 22px 32px;
 	}
-	.splitcopy {
-		display: flex;
-		flex-direction: column;
-		gap: 16px;
+	.rest dt { font-weight: 600; margin-bottom: 4px; }
+	.rest dd { margin: 0; color: var(--text-2); font-size: 0.95rem; line-height: 1.5; }
+	@media (min-width: 640px) {
+		.rest { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 	}
-	.splitcopy strong {
-		color: var(--text);
-		font-weight: 600;
-	}
-	.splitart {
-		display: flex;
-		justify-content: center;
-	}
-	@media (min-width: 900px) {
-		.split {
-			grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
-		}
+	@media (min-width: 940px) {
+		.rest { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 	}
 </style>

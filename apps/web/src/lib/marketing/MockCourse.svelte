@@ -24,10 +24,7 @@
 
 	<div class="whatif">
 		<div class="tag">What-if</div>
-		<p>
-			Change any score, add an assignment that doesn't exist yet, or delete one. The grade
-			recalculates against the real category weights.
-		</p>
+		<p>Change any score and the grade updates.</p>
 		<div class="ask">
 			<span>To finish 9 Weeks 2 at <strong>93</strong>, you need</span>
 			<span class="answer">96.5 <span class="faint">on the next major grade</span></span>

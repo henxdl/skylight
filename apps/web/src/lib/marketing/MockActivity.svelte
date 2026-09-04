@@ -61,7 +61,6 @@
 			</li>
 		{/each}
 	</ul>
-	<p class="foot">Every change also lands in your browser or on your phone, in the same shape.</p>
 </MockFrame>
 
 <style>
@@ -148,11 +147,5 @@
 		.move .nums {
 			display: none;
 		}
-	}
-	.foot {
-		margin: 14px 0 0;
-		font-size: 0.8rem;
-		color: var(--text-3);
-		line-height: 1.5;
 	}
 </style>
