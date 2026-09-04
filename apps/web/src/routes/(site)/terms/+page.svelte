@@ -1,88 +1,64 @@
 <script lang="ts">
 	import { rise } from '$lib/marketing/anim';
-	import CtaBand from '$lib/marketing/CtaBand.svelte';
 	import PageHero from '$lib/marketing/PageHero.svelte';
 	import Seo from '$lib/marketing/Seo.svelte';
 </script>
 
 <Seo
 	title="Terms · Skylight"
-	description="Plain-language terms for Skylight: an unofficial, free, open-source grade manager for Plano ISD Skyward (Qmlativ), provided as is, with no affiliation to Skyward or Plano ISD."
+	description="Terms for Skylight, a free and unofficial grade app for Plano ISD Skyward: use your own login, nothing here is an official record, provided as is."
 	path="/terms"
 />
 
-<PageHero
-	eyebrow="Terms"
-	title="Terms, in plain words"
-	lede="Skylight is free, unofficial software. Here is what that means in practice."
-/>
+<PageHero title="Terms" />
 
-<section class="band">
+<section class="band plain">
 	<div class="wrap narrow">
 		<div class="prose" use:rise={{ y: 18 }}>
-			<h2>Use your own account</h2>
+			<h2>Use your own login</h2>
 			<p>
-				Sign in with your own Plano ISD Skyward (Qmlativ) login, and only your own. Using
-				someone else's credentials, here or anywhere else, is between you and the district.
-				There is one Skylight account per student.
+				Only sign in with your own Plano ISD Skyward login. There's one Skylight account per student.
 			</p>
 
-			<h2>It is unofficial</h2>
+			<h2>It's unofficial</h2>
 			<p>
-				<strong
-					>Skylight is an independent project. It is not affiliated with, endorsed by, or supported by
-					Skyward, Inc., Qmlativ, or Plano ISD.</strong
-				>
-				Skyward and Qmlativ are the trademarks of their respective owners, and are named here
-				only to describe what Skylight connects to. Your use of Skyward itself is governed by
-				the district's rules, not by this page.
+				Skylight is an independent project. It isn't affiliated with, endorsed by or supported by
+				Skyward, Inc., Qmlativ or Plano ISD. Skyward and Qmlativ are trademarks of their owners and
+				are named here only to describe what Skylight connects to.
 			</p>
 
 			<h2>Nothing here is an official record</h2>
 			<p>
-				Grades, GPA and class rank in Skylight are estimates, worked out from configured rules
-				and from data read out of Skyward. They are not transcripts or official rank. Check
-				Skyward, or ask your counsellor, for anything that counts.
+				Grades and GPA in Skylight are calculated from data read out of Skyward. Check Skyward or
+				your counselor for anything that counts.
 			</p>
 
 			<h2>Provided as is</h2>
 			<p>
-				Skylight comes with no warranty of any kind. It reads Skyward's own website, so a change
-				there can break it without warning. It can be down, it can be wrong, and it can stop
-				existing. Do not make a decision you cannot undo based on a number it showed you.
+				Skylight comes with no warranty. It can be down, it can be wrong, and a change to Skyward can
+				break it without warning.
 			</p>
 
-			<h2>Your data is yours to remove</h2>
+			<h2>Your data</h2>
 			<p>
-				What Skylight stores depends on the level you pick, and the <a class="u"
-				href="/privacy">privacy page</a> covers each one. Settings has a Delete everything
-				button that removes every row Skylight holds about you, with no recovery. Guest mode
-				saves nothing in the first place.
+				The <a class="u" href="/privacy">privacy page</a> covers what's stored. You can delete all of it
+				from Settings at any time.
 			</p>
 
-			<h2>Fair use of the service</h2>
+			<h2>Fair use</h2>
 			<p>
-				Skylight rate-limits sign-in, sign-up, account changes and syncing. Do not work around
-				those limits, script the service, or use it to test credentials that are not yours. The
-				limits are there to stop Skylight becoming a password-guessing proxy aimed at the
-				school, and access can be refused to anyone doing it.
+				Don't get around the rate limits, script the service, or use it to test logins that aren't
+				yours. Access can be cut off for doing that.
 			</p>
 
-			<h2>Licence</h2>
+			<h2>License</h2>
 			<p>
-				Skylight is open-source software licensed <strong>PolyForm Noncommercial 1.0.0</strong>. The licence
-				covers the source code, which is how you can check any of this instead of taking its
-				word, and it carries its own disclaimer of warranty.
+				The source code is licensed under PolyForm Noncommercial 1.0.0, which has its own warranty
+				disclaimer.
 			</p>
 
 			<h2>Changes</h2>
-			<p>
-				These terms can change as the project does. Anything that would store more of your data
-				than before stays off until you switch it on, and Settings says what each level keeps
-				before you choose one.
-			</p>
+			<p>These terms can change as the project does. Anything that stores more data starts off.</p>
 		</div>
 	</div>
 </section>
-
-<CtaBand />
