@@ -22,12 +22,12 @@
 		{
 			id: 1 as const,
 			name: 'Saved & encrypted',
-			body: 'Your Skyward login and grades are encrypted with a key made only from your Skylight password. Nobody, including us, can open that without it. The trade-off: Skylight can only check for changes while you have it open.'
+			body: 'Only your password can unlock your data. Checks for new grades while the app is open.'
 		},
 		{
 			id: 2 as const,
 			name: 'Background alerts',
-			body: "Also checks Skyward on a schedule and can alert your phone while you're away. To do that without you signed in, the server keeps a second copy of your key of its own. That is a real trade-off. See below."
+			body: 'Also checks every 15 minutes and can notify your phone. Less private, see below.'
 		}
 	];
 
@@ -58,17 +58,23 @@
 	<form class="auth-form stagger" onsubmit={submit}>
 		<div>
 			<h1 class="auth-title">Create your account</h1>
-			<p class="auth-sub">Verified by your Skyward login, so there's no email to confirm.</p>
+			<p class="auth-sub">Your Skyward login confirms it's you, so there's no email.</p>
 		</div>
 
-		<Field label="Skyward username" bind:value={skyUser} oninput={() => { if (!customName) username = skyUser; }} autocomplete="off" disabled={form.busy} />
-		<Field label="Skyward password" type="password" bind:value={skyPw} autocomplete="off" disabled={form.busy} />
-		<Field label="Skylight username" bind:value={username} autocomplete="off" hint="defaults to your Skyward username" oninput={() => (customName = true)} disabled={form.busy} />
-		<Field label="Skylight password" type="password" bind:value={password} autocomplete="new-password" hint="8+ characters" minlength={8} disabled={form.busy} />
-		<Field label="Confirm password" type="password" bind:value={confirm} autocomplete="new-password" disabled={form.busy} />
+		<fieldset class="grp" disabled={form.busy}>
+			<legend>Skyward login</legend>
+			<Field label="Skyward username" bind:value={skyUser} oninput={() => { if (!customName) username = skyUser; }} autocomplete="off" disabled={form.busy} />
+			<Field label="Skyward password" type="password" bind:value={skyPw} autocomplete="off" hint="used to confirm it's you, then stored encrypted" disabled={form.busy} />
+		</fieldset>
+
+		<fieldset class="grp" disabled={form.busy}>
+			<legend>Skylight account</legend>
+			<Field label="Skylight username" bind:value={username} autocomplete="off" hint="defaults to your Skyward username" oninput={() => (customName = true)} disabled={form.busy} />
+			<Field label="Skylight password" type="password" bind:value={password} autocomplete="new-password" hint="8+ characters" minlength={8} disabled={form.busy} />
+			<Field label="Confirm password" type="password" bind:value={confirm} autocomplete="new-password" disabled={form.busy} />
+		</fieldset>
 
 		<div class="tiers" role="radiogroup" aria-label="What should Skylight store?">
-			<p class="tiers-lede">Either way your Skyward login is encrypted. They differ in who can unlock it, and when. Pick one; Skylight keeps them separate on purpose.</p>
 			{#each tiers as t (t.id)}
 				{@const off = t.id === 2 && !app.features.backgroundSync}
 				<label class="tier" class:on={tier === t.id} class:off>
@@ -78,22 +84,11 @@
 			{/each}
 			{#if tier === 2}
 				<div class="trust-note">
-					<strong>Before you pick this:</strong> checking Skyward while you're away means the server has to
-					be able to open your login without you present, so it holds a second key that can do that on its
-					own. This is why the two options don't mix: Saved &amp; encrypted's whole point is that nothing
-					but your password can open your data, and background alerts trades that away. If our database and
-					that server key were ever both exposed, a Skyward login could be read from them; with Saved &amp;
-					encrypted alone, your password is the only way in, so that risk doesn't exist. You can switch back
-					in Settings later, which deletes the extra key.
+					The server keeps its own key so it can sign in without you. If its database and that key both
+					leaked, your Skyward login could be read. You can switch back in Settings, which deletes that key.
 				</div>
 			{/if}
 		</div>
-
-		<p class="fine">
-			We sign in to Skyward once to confirm it's you.
-			It is kept only in encrypted form, as described above.
-			Forget your Skylight password later? Signing in to Skyward again lets you reset it.
-		</p>
 
 		{#if form.error}<p class="err" role="alert">{form.error}</p>{/if}
 		{#if form.busy}<Progress value={form.progress} label={form.message} />{/if}
@@ -112,7 +107,8 @@
 
 <style>
 	.tiers { display: flex; flex-direction: column; gap: 8px; }
-	.tiers-lede { margin: 0 0 2px; font-size: 0.8rem; color: var(--text-3); line-height: 1.4; }
+	.grp { border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px 14px; margin: 0; display: flex; flex-direction: column; gap: 14px; }
+	.grp legend { font-size: 0.75rem; padding: 0 6px; color: var(--text-3); }
 	.tier { display: flex; align-items: flex-start; gap: 12px; border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; cursor: pointer; transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.2s ease; }
 	.tier:hover:not(.off) { border-color: var(--text-3); transform: translateX(2px); }
 	.tier.on { border-color: var(--text-2); background: var(--surface-2); }
@@ -130,5 +126,4 @@
 		line-height: 1.5;
 		color: var(--text-2);
 	}
-	.trust-note strong { color: var(--text); }
 </style>

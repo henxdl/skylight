@@ -46,7 +46,7 @@
 			</a>
 
 			<h2 class="tag rise">A better window<br />for Skyward.</h2>
-			<p class="sub rise">Live grades, what-if scores, GPA, and a nudge the moment something changes.</p>
+			<p class="sub rise">Grades, what-if, GPA and alerts, all in one place.</p>
 
 			<div class="mock rise">
 				<div class="mock-top">

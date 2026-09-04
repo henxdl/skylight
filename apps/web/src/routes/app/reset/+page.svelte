@@ -41,7 +41,7 @@
 	<form class="auth-form stagger" onsubmit={submit}>
 		<div>
 			<h1 class="auth-title">Reset your password</h1>
-			<p class="auth-sub">Prove it's you with your Skyward login, then choose a new Skylight password. A working Skyward login is the proof, so no email is involved.</p>
+			<p class="auth-sub">Sign in with Skyward to prove it's you, then choose a new password.</p>
 		</div>
 
 		<Field label="Skyward username" bind:value={skyUser} autocomplete="username" disabled={form.busy} />
@@ -50,8 +50,8 @@
 		<Field label="Confirm new password" type="password" bind:value={confirm} autocomplete="new-password" disabled={form.busy} />
 
 		<p class="fine">
-			If you chose "Saved &amp; encrypted", a reset starts your stored copy over (it was locked with the old password) and
-			reloads it from Skyward. "Background alerts" keeps everything, including your activity history.
+			If you use Saved &amp; encrypted, your saved grades and activity get reloaded from Skyward, since they were
+			locked with your old password.
 		</p>
 
 		{#if form.error}<p class="err" role="alert">{form.error}</p>{/if}

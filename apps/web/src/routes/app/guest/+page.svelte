@@ -52,7 +52,7 @@
 	<form class="auth-form stagger" onsubmit={submit}>
 		<div>
 			<h1 class="auth-title">Continue as guest</h1>
-			<p class="auth-sub">See your grades with your Plano ISD login. Nothing is saved on our side.</p>
+			<p class="auth-sub">See your grades without an account. Nothing is saved on the server.</p>
 		</div>
 
 		<Field label="Skyward username" bind:value={username} autocomplete="username" disabled={form.busy} />
@@ -61,10 +61,10 @@
 		<fieldset disabled={form.busy}>
 			<legend>Optional</legend>
 			<Toggle label="Remember my last sync on this device" checked={remember} disabled={form.busy} onchange={(v) => (remember = v)}>
-				Lets Skylight tell you what changed since last time. Stores grades, never your password.
+				Shows what changed since your last visit. Saves grades on this device, never your password.
 			</Toggle>
 			<Toggle label="Check for new grades every 15 minutes" checked={stayIn} disabled={form.busy} onchange={(v) => (stayIn = v)}>
-				Only while this tab is open. Keeps your password in this tab's memory until you close it.
+				Only while this tab is open. Your password stays in memory until you close it.
 			</Toggle>
 		</fieldset>
 
@@ -72,9 +72,8 @@
 		{#if form.busy}<Progress value={form.progress} label={form.message || 'Connecting…'} />{/if}
 
 		<button bind:this={submitBtn} class="btn primary block" type="submit" disabled={form.busy || form.done}>
-			{#if form.busy}<span class="spinner"></span> Working…{:else}Continue as guest{/if}
+			{#if form.busy}<span class="spinner"></span> Working…{:else}Continue{/if}
 		</button>
-		<p class="fine">Your password is used once to sign in. Your grades stay in this browser tab and disappear when you close it.</p>
 
 		<div class="divider">or</div>
 		<div class="alt-links">

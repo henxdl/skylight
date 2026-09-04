@@ -43,10 +43,9 @@
 	<form class="auth-form stagger" onsubmit={submit}>
 		<div>
 			<h1 class="auth-title">Sign in</h1>
-			<p class="auth-sub">Sign in to your Skylight account.</p>
 		</div>
 
-		<Field label="Skylight username" bind:value={username} autocomplete="username" hint="same as your Skyward one unless you changed it" disabled={form.busy} />
+		<Field label="Skylight username" bind:value={username} autocomplete="username" hint="your Skyward username, unless you changed it" disabled={form.busy} />
 		<Field label="Password" type="password" bind:value={password} autocomplete="current-password" disabled={form.busy} />
 
 		{#if form.error}<p class="err" role="alert">{form.error}</p>{/if}
