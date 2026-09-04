@@ -82,7 +82,6 @@
 
 		<span class="float f1">100 on Unit 2 Exam</span>
 		<span class="float f2">Ovr 90.3 → 91.5</span>
-		<span class="float f3">Computed in your browser</span>
 	</div>
 </div>
 
@@ -335,13 +334,6 @@
 		color: var(--good);
 		background: color-mix(in srgb, var(--good) 15%, transparent);
 	}
-	.f3 {
-		right: 8%;
-		bottom: -18px;
-		color: var(--text-2);
-		font-weight: 500;
-		animation-delay: 3.1s, 3.8s;
-	}
 
 	@media (max-width: 1000px) {
 		.f1 {
@@ -365,9 +357,6 @@
 		}
 		.f2 {
 			left: -4px;
-		}
-		.f3 {
-			display: none;
 		}
 		.terms {
 			grid-template-columns: repeat(2, 1fr);
