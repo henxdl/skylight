@@ -4,7 +4,7 @@
 	let { title, description, path }: { title: string; description: string; path: string } = $props();
 
 	const SITE_DESCRIPTION =
-		'Skylight is a free, open-source and independent grade manager for Plano ISD Skyward: live grades, what-if scores, GPA estimates, attendance and alerts.';
+		'Skylight is a free, open-source grade app for Plano ISD Skyward: every class on one screen, what-if scores, GPA, attendance and grade alerts.';
 	const IMAGE = `${SITE_URL}/og.png`;
 	const IMAGE_ALT = 'Skylight: a better window for Skyward, with a sample course grade chart';
 

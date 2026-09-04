@@ -11,11 +11,6 @@
 		<priority>0.8</priority>
 	</url>
 	<url>
-		<loc>https://getskylight.one/how-it-works</loc>
-		<changefreq>monthly</changefreq>
-		<priority>0.8</priority>
-	</url>
-	<url>
 		<loc>https://getskylight.one/security</loc>
 		<changefreq>monthly</changefreq>
 		<priority>0.7</priority>

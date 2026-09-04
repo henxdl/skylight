@@ -1,16 +1,9 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import Logo from '$lib/marketing/Logo.svelte';
-	import {
-		FOOTER_APP,
-		FOOTER_LEGAL,
-		FOOTER_PRODUCT,
-		FOOTER_PROJECT,
-		REPO_URL
-	} from '$lib/marketing/nav';
+	import { FOOTER_APP, FOOTER_PRODUCT, FOOTER_PROJECT, REPO_URL } from '$lib/marketing/nav';
 	import { appHref } from '$lib/site';
 
-	const PRODUCT = [...FOOTER_PRODUCT, ...FOOTER_APP];
 	const link = (href: string) => appHref(page.url.host, href);
 </script>
 
@@ -22,22 +15,22 @@
 					<Logo size={26} />
 					<span>Skylight</span>
 				</a>
-				<p class="tagline">A better window for Skyward. Free, open source and independent.</p>
+				<p class="tagline">A better window for Skyward.</p>
 			</div>
 
-			<nav class="col product" aria-labelledby="foot-product">
+			<nav class="col" aria-labelledby="foot-product">
 				<h2 id="foot-product">Product</h2>
 				<ul>
-					{#each PRODUCT as l (l.href)}
+					{#each FOOTER_PRODUCT as l (l.href)}
 						<li><a href={link(l.href)}>{l.label}</a></li>
 					{/each}
 				</ul>
 			</nav>
 
-			<nav class="col" aria-labelledby="foot-legal">
-				<h2 id="foot-legal">Legal</h2>
+			<nav class="col" aria-labelledby="foot-app">
+				<h2 id="foot-app">App</h2>
 				<ul>
-					{#each FOOTER_LEGAL as l (l.href)}
+					{#each FOOTER_APP as l (l.href)}
 						<li><a href={link(l.href)}>{l.label}</a></li>
 					{/each}
 				</ul>
@@ -59,9 +52,8 @@
 		</div>
 
 		<p class="fine">
-			<strong>Independent and unofficial.</strong> Not affiliated with, endorsed by or supported by Skyward,
-			Inc., Qmlativ or Plano ISD, whose trademarks are their own. Grades, GPA and rank here are estimates,
-			so check Skyward for anything that counts. Licensed PolyForm Noncommercial 1.0.0.
+			Not affiliated with Skyward, Inc. or Plano ISD. Grades and GPA here are calculated, so check
+			Skyward for anything official.
 		</p>
 	</div>
 </footer>
@@ -157,10 +149,6 @@
 		border-radius: 4px;
 	}
 
-	.product {
-		grid-row: span 2;
-	}
-
 	.fine {
 		margin: 30px 0 0;
 		padding-top: 16px;
@@ -169,9 +157,6 @@
 		font-size: 0.78rem;
 		line-height: 1.55;
 		max-width: 100ch;
-	}
-	.fine strong {
-		color: var(--text-2);
 	}
 
 	.sr {
@@ -186,8 +171,5 @@
 	@media (min-width: 640px) {
 		.fgrid { grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr)); gap: 24px; }
 		.intro { grid-column: auto; }
-		.product {
-			grid-row: auto;
-		}
 	}
 </style>

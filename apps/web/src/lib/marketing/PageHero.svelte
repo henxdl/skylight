@@ -1,11 +1,11 @@
 <script lang="ts">
-	let { eyebrow, title, lede }: { eyebrow: string; title: string; lede?: string } = $props();
+	let { eyebrow, title, lede }: { eyebrow?: string; title: string; lede?: string } = $props();
 </script>
 
 <section class="pagehero">
 	<div class="glow" aria-hidden="true"></div>
 	<div class="wrap">
-		<span class="eyebrow rise">{eyebrow}</span>
+		{#if eyebrow}<span class="eyebrow rise">{eyebrow}</span>{/if}
 		<h1 class="rise">{title}</h1>
 		{#if lede}<p class="lede rise">{lede}</p>{/if}
 	</div>

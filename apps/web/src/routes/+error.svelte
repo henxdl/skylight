@@ -64,8 +64,8 @@
 		</div>
 
 		<p class="links">
-			<a href="/features">Features</a> · <a href="/how-it-works">How it works</a> ·
-			<a href="/security">Security</a> · <a href="/faq">FAQ</a>
+			<a href="/features">Features</a> · <a href="/security">Security</a> ·
+			<a href="/faq">FAQ</a> · <a href="/about">About</a>
 		</p>
 	</div>
 </div>

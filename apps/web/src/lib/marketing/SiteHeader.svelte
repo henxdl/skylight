@@ -112,7 +112,7 @@
 			</ul>
 			<div class="drawer-cta">
 				<a class="btn primary block" href={appLink('/app/login')}>Open Skylight</a>
-				<a class="btn block" href={appLink('/app/guest')}>Continue as guest</a>
+				<a class="btn block" href={appLink('/app/guest')}>Try as guest</a>
 			</div>
 		</div>
 	{/if}
