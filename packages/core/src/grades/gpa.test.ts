@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { basePoints, computeGpaReport, weightedPoints, type GpaCourse } from './gpa.js';
+import { basePoints, computeGpaReport, countsInGpa, headline, weightedPoints, type GpaCourse } from './gpa.js';
 import { PLANO_GPA_CONFIG as CFG, overrideApplies } from './gpa.config.js';
 
 describe('base scale: 4.0 at 97+, minus 0.2 per tier, 70 minus a further 0.4', () => {
@@ -64,11 +64,25 @@ describe('which courses count', () => {
 		for (const n of ['CBE ALGEBRA 1', 'ESCHOOL ENGLISH 2', 'E-SCHOOL BIOLOGY', 'ONLINE US HISTORY']) expect(CFG.excludedFromGpa(n)).toBe(true);
 	});
 
-	it('counts middle-school courses only when they carry high-school credit', () => {
-		const ms = (n: string) => CFG.excludedAtSchool(n, 'Example Middle');
-		for (const n of ['SPANISH 1 H', 'FRENCH 1', 'MR 8 H GEOM', 'GT MATH 7 H ALG 1', 'GATEWAY TO TECHNOLOGY']) expect(ms(n), n).toBe(false);
-		for (const n of ['SCI 8 H', 'ENG L/A8H', 'US HIST 8 PC', 'CHOIR 7', 'PE 8']) expect(ms(n), n).toBe(true);
-		expect(CFG.excludedAtSchool('SCI 8 H', 'Example High')).toBe(false);
+	it('excludes classes from a school whose name contains " middle " (case-insensitive) unless they carry hs credit', () => {
+		const ms = (n: string, school: string) => CFG.excludedAtSchool(n, school);
+		for (const n of ['SCI 8 H', 'CHOIR 7', 'PE 8', 'GATEWAY TO TECH']) expect(ms(n, 'Haggard Middle School'), n).toBe(true);
+		expect(ms('PE 8', 'HAGGARD MIDDLE SCHOOL')).toBe(true);
+		expect(ms('PE 8', 'haggard middle school')).toBe(true);
+		for (const n of ['SPANISH 1 H', 'MR 8 H GEOM', 'GT MATH 7 H ALG 1', 'ART 8 HS CRED']) expect(ms(n, 'Haggard Middle School'), n).toBe(false);
+		expect(ms('SCI 8 H', 'Example High')).toBe(false);
+		expect(ms('SCI 8 H', 'Middleton High')).toBe(false);
+	});
+
+	it('leaves middle school courses out of every gpa unless they carry hs credit, and flags them as discounted', () => {
+		const ms: GpaCourse = { name: 'SCI 8 H', percent: 100, credit: 0.5, school: 'Haggard Middle School' };
+		const msHs: GpaCourse = { name: 'MR 8 H GEOM', percent: 90, credit: 0.5, school: 'Haggard Middle School' };
+		const hs: GpaCourse = { name: 'GEOMETRY', percent: 80, credit: 0.5, school: 'Plano East Senior High' };
+		expect(countsInGpa(ms)).toBe(false);
+		expect(countsInGpa(msHs)).toBe(true);
+		expect(countsInGpa(hs)).toBe(true);
+		const r = computeGpaReport([], [ms, msHs, hs]);
+		expect(r.unweighted.finished).toBeCloseTo(3.3);
 	});
 
 	it('counts core classes for rank: English, math, science, history', () => {
@@ -132,6 +146,21 @@ describe('report: finished semesters vs including the one in progress', () => {
 	it('a course with no finished flag counts as finished', () => {
 		const r = computeGpaReport([c('ART', 90)], []);
 		expect(r.cumulative.finished).toBeCloseTo(3.6);
+	});
+});
+
+describe('headline', () => {
+	it('includes the semester in progress by default, for ranked and the rest', () => {
+		const r = computeGpaReport([c('CALCULUS BC AP', 91, true), c('CALCULUS BC AP', 80, false)], [c('BIO 1 H', 97)]);
+		expect(headline(r.ranked)).toBeCloseTo((4.5 + 4.6 + 4.0) / 3);
+		expect(headline(r.cumulative)).toBeCloseTo(r.cumulative.withCurrent!);
+		expect(headline(r.unweighted)).toBeCloseTo(r.unweighted.withCurrent!);
+		expect(headline(r.ranked)).not.toBeCloseTo(r.ranked.finished!);
+	});
+
+	it('falls back to the finished figure and is null with nothing graded', () => {
+		expect(headline({ finished: 3.2, withCurrent: null })).toBe(3.2);
+		expect(headline({ finished: null, withCurrent: null })).toBeNull();
 	});
 });
 

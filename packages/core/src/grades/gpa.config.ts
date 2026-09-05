@@ -50,13 +50,15 @@ export function overrideApplies(
 	return !only || !schoolYear || only.includes(schoolYear);
 }
 
+// the only middle school classes that count: hs math, languages, and anything labelled hs credit
 export const MS_HS_CREDIT: readonly RegExp[] = [
 	/SPAN(ISH)?|FRENCH|GERMAN|LATIN|CHINESE|MANDARIN|JAPANESE|ARABIC|\bASL\b|AM SIGN|RUSSIAN|KOREAN/,
-	/\bALG(EBRA)?\b|\bGEOM(ETRY)?\b|PRECALC|\bMR 8\b/,
-	/GATEWAY TO TECH/
+	/\bALG(EBRA)?\b|\bGEOM(ETRY)?\b|PRECALC|\bCALC(ULUS)?\b/,
+	/\bHS CRED/
 ];
 
-const MIDDLE_SCHOOL = /\bMIDDLE\b|\bJUNIOR HIGH\b|\bINTERMEDIATE\b|\bMS\b/;
+// padded so a name that starts or ends with the word still matches
+const isMiddle = (school: string): boolean => ` ${school.toLowerCase()} `.includes(' middle ');
 
 // exported separately since attendance's exemption rule only cares about these two plus ap-level
 export const ENGLISH_SUBJECT =
@@ -95,8 +97,9 @@ export const PLANO_GPA_CONFIG: GpaConfig = {
 	// cbe/eschools spelling in skyward is unconfirmed, hence the loose "online" match too
 	excludedFromGpa: (name) =>
 		/^ADVISORY\b|\bAIDE\b|ELEC INIT CRED|\bCBE\b|E-?SCHOOL|\bONLINE\b/.test(norm(name)),
+	// middle school work doesn't count unless it carries high school credit
 	excludedAtSchool: (name, school) =>
-		MIDDLE_SCHOOL.test(norm(school)) && !MS_HS_CREDIT.some((re) => re.test(norm(name))),
+		isMiddle(school) && !MS_HS_CREDIT.some((re) => re.test(norm(name))),
 	countsForRank(name) {
 		const n = norm(name);
 		if (RANK_EXCLUDE.some((x) => n.includes(norm(x)))) return false;

@@ -43,6 +43,14 @@ export function weightedPoints(
 	return base + bonus;
 }
 
+// false for anything the gpa ignores: excluded course types and middle school work
+export function countsInGpa(c: Pick<GpaCourse, 'name' | 'school'>, config: GpaConfig = PLANO_GPA_CONFIG): boolean {
+	return !config.excludedFromGpa(c.name) && !(c.school && config.excludedAtSchool(c.name, c.school));
+}
+
+// the figure every gpa leads with, the semester in progress included
+export const headline = (v: GpaValue): number | null => v.withCurrent ?? v.finished;
+
 type Counted = GpaCourse & { percent: number };
 
 function avg(
@@ -66,8 +74,7 @@ export function computeGpaReport(
 	prior: readonly GpaCourse[] = [],
 	config: GpaConfig = PLANO_GPA_CONFIG
 ): GpaReport {
-	const counts = (c: GpaCourse) =>
-		!config.excludedFromGpa(c.name) && !(c.school && config.excludedAtSchool(c.name, c.school));
+	const counts = (c: GpaCourse) => countsInGpa(c, config);
 	const isFinished = (c: GpaCourse) => c.finished !== false;
 	const weighted = (c: Counted) => weightedPoints(c.name, c.percent, config, c.schoolYear);
 	const base = (c: Counted) => basePoints(c.percent, config);
