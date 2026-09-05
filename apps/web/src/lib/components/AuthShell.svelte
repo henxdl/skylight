@@ -25,11 +25,11 @@
 		reveal = null;
 	}
 
-	onMount(async () => {
-		await app.load();
-		if (app.serverMode && app.snapshot)
-			await goto(appHref(location.hostname, '/app'), { replaceState: true });
+	// redirect once the quick "who am I" call resolves, the destination has its own skeleton
+	$effect(() => {
+		if (app.serverMode) void goto(appHref(location.hostname, '/app'), { replaceState: true });
 	});
+	onMount(() => void app.load());
 
 	const CURVE = 'M8 112 C 38 104, 58 92, 88 98 S 138 72, 168 64 S 228 42, 258 32 S 298 22, 312 16';
 </script>
@@ -69,7 +69,14 @@
 		</aside>
 
 		<main class="panel">
-			<div class="formcard card">{@render children()}</div>
+			<div class="formcard card">
+				<!-- hidden until we know you're not signed in, so the form doesn't flash before the redirect -->
+				{#if app.meChecked && !app.serverMode}
+					{@render children()}
+				{:else}
+					<div class="checking"><span class="spinner bigspinner" aria-label="Checking sign-in status"></span></div>
+				{/if}
+			</div>
 		</main>
 	</div>
 
@@ -99,6 +106,8 @@
 	.hero { display: none; }
 	.panel { width: 100%; max-width: 460px; z-index: 1; }
 	.formcard { padding: 30px 28px; backdrop-filter: blur(14px); background: color-mix(in srgb, var(--surface) 88%, transparent); box-shadow: 0 24px 60px rgb(0 0 0 / 0.12); animation: rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+	.checking { display: flex; align-items: center; justify-content: center; min-height: 200px; color: var(--text-3); }
+	.bigspinner { width: 22px; height: 22px; border-width: 2.5px; }
 
 	@media (min-width: 980px) {
 		.layout { grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); padding: 48px 64px; gap: 64px; justify-items: stretch; }

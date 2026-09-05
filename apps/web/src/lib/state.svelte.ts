@@ -112,6 +112,8 @@ class AppState {
 	period = $state<string>('NW1');
 	whatIf = $state<Record<string, CourseWhatIf>>({});
 	ready = $state(false);
+	// true once the quick "who am I" call resolves, before the snapshot pull, so auth pages redirect early
+	meChecked = $state(false);
 
 	account = $state<Account | null>(null);
 	features = $state<{ backgroundSync: boolean; pushPublicKey: string | null; ai: boolean; admin?: boolean }>({ backgroundSync: false, pushPublicKey: null, ai: false });
@@ -194,6 +196,7 @@ class AppState {
 		} catch {
 			this.account = null;
 		}
+		this.meChecked = true;
 		this.#applyWhatsNew();
 		this.#applyLandingTab();
 		this.#applyDefaultGpa();
