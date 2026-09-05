@@ -1,23 +1,46 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { tick } from 'svelte';
+	import { fly } from 'svelte/transition';
 	import AuthShell from '$lib/components/AuthShell.svelte';
 	import Field from '$lib/components/Field.svelte';
 	import Progress from '$lib/components/Progress.svelte';
+	import Toggle from '$lib/components/Toggle.svelte';
 	import { AuthForm } from '$lib/authform.svelte';
+	import { ms } from '$lib/motion';
 	import { loginName } from '@skylight/core';
-	import { app, apiCall, type Account } from '$lib/state.svelte';
+	import { app, apiCall, ApiError, type Account } from '$lib/state.svelte';
 
 	let shell: AuthShell;
 	let submitBtn = $state<HTMLButtonElement>();
+	let stepEl = $state<HTMLElement>();
+	let step = $state(0);
+	let dir = $state(1);
 	let username = $state('');
 	let customName = $state(false);
 	let editName = $state(false);
+	let samePw = $state(true);
 	let password = $state('');
 	let confirm = $state('');
 	let tier = $state<1 | 2>(1);
 	let skyUser = $state('');
 	let skyPw = $state('');
 	const form = new AuthForm();
+
+	const STEPS = ['Your Skyward login', 'Your Skylight sign-in', 'How it stores your data'];
+	// matches the server's weak-password rule, a shorter skyward password can't be reused
+	const MIN_PW = 8;
+
+	// which step to send someone back to when the server rejects the signup
+	const STEP_OF: Record<string, number> = {
+		'skyward-required': 0,
+		'skyward-rejected': 0,
+		'skyward-unreachable': 0,
+		'skyward-taken': 0,
+		'username-taken': 1,
+		'bad-username': 1,
+		'weak-password': 1
+	};
 
 	const tiers = [
 		{
@@ -34,16 +57,46 @@
 		}
 	];
 
+	const reusable = $derived(skyPw.length >= MIN_PW);
+	const reuse = $derived(samePw && reusable);
+
+	async function go(to: number) {
+		form.error = '';
+		dir = to > step ? 1 : -1;
+		step = to;
+		await tick();
+		stepEl?.querySelector<HTMLElement>('input:not([type="radio"]), input:checked')?.focus();
+	}
+
+	function next() {
+		if (step === 0) skyUser = loginName(skyUser);
+		if (step === 1) {
+			username = loginName(username);
+			if (!reuse && password !== confirm) {
+				form.error = 'The passwords do not match.';
+				return;
+			}
+		}
+		void go(step + 1);
+	}
+
 	const submit = (e: SubmitEvent) => {
 		e.preventDefault();
-		skyUser = loginName(skyUser);
-		username = loginName(username);
+		if (step < STEPS.length - 1) return next();
 		return form.run(async () => {
-			if (password !== confirm) throw new Error('The passwords do not match.');
 			form.message = 'Checking your Skyward login…';
 			form.progress = 0.1;
-			const body = { username: username.trim() || skyUser.trim(), password, tier, skyward: { username: skyUser, password: skyPw } };
-			const r = await apiCall<{ user: Account }>('POST', '/app/api/auth/signup', body);
+			const pw = reuse ? skyPw : password;
+			const body = { username: username.trim() || skyUser.trim(), password: pw, tier, skyward: { username: skyUser, password: skyPw } };
+			let r: { user: Account };
+			try {
+				r = await apiCall<{ user: Account }>('POST', '/app/api/auth/signup', body);
+			} catch (err) {
+				const to = err instanceof ApiError && err.code ? STEP_OF[err.code] : undefined;
+				// form.run sets the error after this rethrow, so it shows on the step we land on
+				if (to != null) await go(to);
+				throw err;
+			}
 			skyPw = password = confirm = '';
 			await app.adoptAccount(r.user);
 			await app.suppressTutorialIfAlreadySeen(skyUser);
@@ -64,73 +117,95 @@
 			<p class="auth-sub">Your Skyward login confirms it's you, so there's no email.</p>
 		</div>
 
-		<fieldset class="step" disabled={form.busy}>
-			<legend><span class="n">1</span>Your Skyward login</legend>
-			<Field label="Skyward username" bind:value={skyUser} oninput={() => { if (!customName) username = skyUser; }} autocomplete="off" disabled={form.busy} />
-			<Field label="Skyward password" type="password" bind:value={skyPw} autocomplete="off" disabled={form.busy} />
-			<p class="note">Used to sign in to Skyward for you, and stored encrypted.</p>
-		</fieldset>
+		<div class="track" aria-hidden="true">
+			{#each STEPS as s, i (s)}
+				<i class:on={i <= step}></i>
+			{/each}
+		</div>
 
-		<fieldset class="step" disabled={form.busy}>
-			<legend><span class="n">2</span>Your Skylight sign-in</legend>
-			{#if editName}
-				<Field label="Skylight username" bind:value={username} autocomplete="off" oninput={() => (customName = true)} disabled={form.busy} />
-			{:else}
-				<p class="nameline">
-					<span>Username <strong>{username || 'same as Skyward'}</strong></span>
-					<button class="linkbtn" type="button" onclick={() => (editName = true)}>Change</button>
-				</p>
-			{/if}
-			<div class="pair">
-				<Field label="Password" type="password" bind:value={password} autocomplete="new-password" hint="8+ characters" minlength={8} disabled={form.busy} />
-				<Field label="Confirm" type="password" bind:value={confirm} autocomplete="new-password" disabled={form.busy} />
-			</div>
-		</fieldset>
+		<div class="stage">
+			{#key step}
+				<fieldset class="step" bind:this={stepEl} disabled={form.busy} in:fly={{ x: 18 * dir, duration: ms(260) }}>
+					<legend><span class="n" aria-live="polite">Step {step + 1} of {STEPS.length}</span>{STEPS[step]}</legend>
 
-		<fieldset class="step" disabled={form.busy}>
-			<legend><span class="n">3</span>How it stores your data</legend>
-			<div class="tiers" role="radiogroup" aria-label="How Skylight stores your data">
-				{#each tiers as t (t.id)}
-					{@const off = t.id === 2 && !app.features.backgroundSync}
-					<label class="tier" class:on={tier === t.id} class:off>
-						<input type="radio" name="tier" value={t.id} checked={tier === t.id} onchange={() => (tier = t.id)} disabled={form.busy || off} />
-						<span>
-							<strong>{t.name}{#if t.tag}<em class="tag">{t.tag}</em>{/if}{#if off} <em>(not enabled on this server)</em>{/if}</strong>
-							<small>{t.body}</small>
-						</span>
-					</label>
-				{/each}
-			</div>
-			{#if tier === 2}
-				<p class="trust-note">
-					The server keeps its own key so it can sign in without you. If its database and that key both
-					leaked, your Skyward login could be read. You can switch back in Settings, which deletes that key.
-				</p>
-			{/if}
-		</fieldset>
+					{#if step === 0}
+						<Field label="Skyward username" bind:value={skyUser} oninput={() => { if (!customName) username = skyUser; }} autocomplete="off" disabled={form.busy} />
+						<Field label="Skyward password" type="password" bind:value={skyPw} autocomplete="off" disabled={form.busy} />
+						<p class="note">Used to sign in to Skyward for you, and stored encrypted.</p>
+					{:else if step === 1}
+						{#if editName}
+							<Field label="Skylight username" bind:value={username} autocomplete="off" oninput={() => (customName = true)} disabled={form.busy} />
+						{:else}
+							<p class="row">
+								<span>Username <strong>{username || skyUser}</strong></span>
+								<button class="linkbtn" type="button" onclick={() => (editName = true)}>Change</button>
+							</p>
+						{/if}
+
+						{#if reusable}
+							<Toggle label="Use my Skyward password" checked={samePw} disabled={form.busy} onchange={(v) => (samePw = v)}>
+								Changing your Skyward password later won't change this one.
+							</Toggle>
+						{:else}
+							<p class="note">Your Skyward password is shorter than {MIN_PW} characters, so pick a separate one here.</p>
+						{/if}
+
+						{#if !reuse}
+							<Field label="Skylight password" type="password" bind:value={password} autocomplete="new-password" hint="{MIN_PW}+ characters" minlength={MIN_PW} disabled={form.busy} />
+							<Field label="Confirm password" type="password" bind:value={confirm} autocomplete="new-password" disabled={form.busy} />
+						{/if}
+					{:else}
+						<div class="tiers" role="radiogroup" aria-label="How Skylight stores your data">
+							{#each tiers as t (t.id)}
+								{@const off = t.id === 2 && !app.features.backgroundSync}
+								<label class="tier" class:on={tier === t.id} class:off>
+									<input type="radio" name="tier" value={t.id} checked={tier === t.id} onchange={() => (tier = t.id)} disabled={form.busy || off} />
+									<span>
+										<strong>{t.name}{#if t.tag}<em class="tag">{t.tag}</em>{/if}{#if off} <em>(not enabled on this server)</em>{/if}</strong>
+										<small>{t.body}</small>
+									</span>
+								</label>
+							{/each}
+						</div>
+						{#if tier === 2}
+							<p class="trust-note">
+								The server keeps its own key so it can sign in without you. If its database and that key both
+								leaked, your Skyward login could be read. You can switch back in Settings, which deletes that key.
+							</p>
+						{/if}
+					{/if}
+				</fieldset>
+			{/key}
+		</div>
 
 		{#if form.error}<p class="err" role="alert">{form.error}</p>{/if}
 		{#if form.busy}<Progress value={form.progress} label={form.message} />{/if}
 
-		<button bind:this={submitBtn} class="btn primary block" type="submit" disabled={form.busy || form.done}>
-			{#if form.busy}<span class="spinner"></span> Creating…{:else}Create account{/if}
-		</button>
+		<div class="nav">
+			{#if step > 0}
+				<button class="btn" type="button" onclick={() => go(step - 1)} disabled={form.busy || form.done}>Back</button>
+			{/if}
+			<button bind:this={submitBtn} class="btn primary block" type="submit" disabled={form.busy || form.done}>
+				{#if form.busy}<span class="spinner"></span> Creating…{:else if step < STEPS.length - 1}Next{:else}Create account{/if}
+			</button>
+		</div>
 
 		<p class="foot">Already have an account? <a class="linkbtn" href="/app/login">Sign in</a> · <a class="linkbtn" href="/app/guest">Try as guest</a></p>
 	</form>
 </AuthShell>
 
 <style>
-	/* fieldsets reset so the legend sits inline as a heading instead of notched into a border */
-	.step { border: 0; padding: 0; margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
-	.step + .step { padding-top: 18px; border-top: 1px solid var(--border); }
-	.step legend { float: left; width: 100%; padding: 0; margin-bottom: 2px; display: flex; align-items: center; gap: 10px; font-weight: 600; }
-	.n { width: 22px; height: 22px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+	.track { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+	.track i { height: 4px; border-radius: 999px; background: var(--border); transition: background-color 0.3s ease; }
+	.track i.on { background: var(--text-2); }
+	/* clips the sideways slide so it doesn't poke past the card edge */
+	.stage { overflow: hidden; margin: -4px; padding: 4px; }
+	.step { border: 0; padding: 0; margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+	.step legend { float: left; width: 100%; padding: 0; display: flex; flex-direction: column; gap: 2px; font-weight: 600; font-size: 1.05rem; }
+	.n { font-size: 0.75rem; font-weight: 500; color: var(--text-3); }
 	.note { margin: 0; font-size: 0.8rem; color: var(--text-3); line-height: 1.45; }
-	.nameline { margin: 0; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 0.88rem; color: var(--text-2); }
-	.nameline strong { color: var(--text); font-weight: 600; margin-left: 4px; overflow-wrap: anywhere; }
-	.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-	@media (max-width: 420px) { .pair { grid-template-columns: 1fr; } }
+	.row { margin: 0; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 0.88rem; color: var(--text-2); }
+	.row strong { color: var(--text); font-weight: 600; margin-left: 4px; overflow-wrap: anywhere; }
 
 	.tiers { display: flex; flex-direction: column; gap: 8px; }
 	.tier { display: flex; align-items: flex-start; gap: 12px; border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; cursor: pointer; transition: border-color 0.2s ease, background-color 0.2s ease; }
@@ -152,5 +227,9 @@
 		line-height: 1.5;
 		color: var(--text-2);
 	}
+
+	.nav { display: flex; gap: 10px; }
+	.nav .btn:not(.block) { padding: 13px 18px; border-radius: 12px; }
+	.nav .block { flex: 1; width: auto; }
 	.foot { margin: 0; text-align: center; font-size: 0.88rem; color: var(--text-3); }
 </style>
