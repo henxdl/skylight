@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import { cubicOut } from 'svelte/easing';
 	import { fly, slide } from 'svelte/transition';
 	import { FEEDBACK_CATEGORIES, FEEDBACK_MAX_LENGTH, loginName } from '@skylight/core';
@@ -13,7 +12,7 @@
 	import { ms } from '$lib/motion';
 	import { desktopSupported } from '$lib/notify';
 	import { currentSubscription, disablePush, enablePush, pushSupported } from '$lib/push';
-	import { appHref } from '$lib/site';
+	import { gotoApp } from '$lib/navigate';
 	import { app, apiCall, type Account } from '$lib/state.svelte';
 	import { showToast } from '$lib/toast.svelte';
 
@@ -248,13 +247,13 @@
 			await apiCall('POST', '/app/api/account/delete', { password: delPw });
 			app.account = null;
 			app.signOut(true);
-			await goto(appHref(location.hostname, '/app/login'));
+			await gotoApp(location.hostname, '/app/login');
 		});
 
 	async function signOut() {
 		if (app.account) await app.signOutAccount();
 		else app.signOut(true);
-		await goto(appHref(location.hostname, '/app/login'));
+		await gotoApp(location.hostname, '/app/login');
 	}
 
 	let pushOn = $state(false);
@@ -267,12 +266,41 @@
 		(matchMedia('(display-mode: standalone)').matches ||
 			(navigator as Navigator & { standalone?: boolean }).standalone === true);
 
+	// push is only delivered by the background job, so it needs the second storage tier
+	const bgReady = $derived(app.account?.tier === 2 && app.features.backgroundSync);
+	let needBgOpen = $state(false);
+	let needBgEl = $state<HTMLDivElement | null>(null);
+
 	$effect(() => {
+		const ready = bgReady;
+		// a leftover browser subscription means nothing once the server dropped them with the tier
 		if (pushSupported())
-			currentSubscription().then((s) => (pushOn = !!s && Notification.permission === 'granted'));
+			currentSubscription().then(
+				(s) => (pushOn = ready && !!s && Notification.permission === 'granted')
+			);
 	});
 
+	$effect(() => {
+		if (!needBgOpen) return;
+		const away = (e: PointerEvent) => {
+			if (!needBgEl?.contains(e.target as Node)) needBgOpen = false;
+		};
+		document.addEventListener('pointerdown', away, true);
+		return () => document.removeEventListener('pointerdown', away, true);
+	});
+
+	// hands off to the same password-confirm popup as the storage section
+	function startBg() {
+		needBgOpen = false;
+		pendingTier = 2;
+		openTierModal();
+	}
+
 	async function togglePush(want: boolean) {
+		if (want && !bgReady) {
+			needBgOpen = true;
+			return;
+		}
 		await act('push', async () => {
 			if (want) {
 				await enablePush(app.features.pushPublicKey!);
@@ -349,7 +377,9 @@
 
 <svelte:window
 	onkeydown={(e) => {
-		if (tierModalOpen && e.key === 'Escape') closeTierModal();
+		if (e.key !== 'Escape') return;
+		if (needBgOpen) needBgOpen = false;
+		else if (tierModalOpen) closeTierModal();
 	}}
 />
 
@@ -391,9 +421,8 @@
 		</section>
 		<section class="card" id="landing">
 			<h2>Default tab</h2>
-			<p class="muted fine">Which tab opens right after you sign in.</p>
 			<label class="fb-field landing-field">
-				<span class="fb-l">Open to</span>
+				<span class="fb-l">Open to after you sign in</span>
 				<select
 					value={app.landingTab}
 					onchange={(e) => {
@@ -409,9 +438,8 @@
 		</section>
 		<section class="card" id="defaultgpa">
 			<h2>Default GPA</h2>
-			<p class="muted fine">Which figure the home screen's GPA tile leads with, on a phone.</p>
 			<label class="fb-field landing-field">
-				<span class="fb-l">Show</span>
+				<span class="fb-l">Home screen GPA tile leads with (phone)</span>
 				<select
 					value={app.defaultGpa}
 					onchange={(e) => {
@@ -431,8 +459,7 @@
 		<section class="card" id="skyward">
 			<h2>Skyward login</h2>
 			<p class="muted fine">
-				Skylight signs in to Skyward with this. Change it here whenever your Skyward password
-				changes.
+				Skylight signs in to Skyward with this. Update it when your Skyward password changes.
 			</p>
 			<form
 				class="form"
@@ -456,8 +483,7 @@
 		<section class="card" id="password">
 			<h2>Skylight password</h2>
 			<p class="muted fine">
-				This is your Skylight password, not your Skyward one. Changing it signs out your other
-				devices.
+				Your Skylight password, not your Skyward one. Changing it signs out other devices.
 			</p>
 			<form
 				class="form"
@@ -492,11 +518,11 @@
 	{/snippet}
 
 	{#snippet tier()}
-		<section class="card" id="tier">
+		<section class="card wide" id="tier">
 			<h2>What Skylight stores</h2>
 			<p class="muted fine">
-				Either way your Skyward login is encrypted. They differ in who can unlock it, and when.
-				Skylight keeps them separate on purpose, so you can only be on one at a time.
+				Either way your Skyward login is encrypted. They differ in who can unlock it, and when. You
+				can only be on one at a time.
 			</p>
 			<div class="opts" role="radiogroup" aria-label="What Skylight stores">
 				{#each [1, 2] as const as t (t)}
@@ -546,59 +572,51 @@
 	{/snippet}
 
 	{#snippet notifications()}
-		<section class="card" id="notifications">
+		<section class="card wide" id="notifications">
 			<h2>Notifications</h2>
 			<p class="muted fine">
-				Skylight compares each sync with the last one and tells you about new or changed grades (and
-				what they did to that class's grade), new attendance entries, added missing assignments and
-				schedule changes. They appear on the Activity page.
+				New or changed grades, attendance, missing work and schedule changes show up on the Activity
+				page.
 			</p>
 
-			{#if app.account?.tier === 2 && app.features.backgroundSync}
-				<p class="on">
-					<Icon name="check" size={16} /> Background alerts are on. Skylight checks Skyward for you even
-					when this page is closed.
-				</p>
-			{/if}
-
-			<div class="tiles">
-				{#if app.account?.tier === 2 && app.features.backgroundSync}
-					{#if !app.features.pushPublicKey}
-						<p class="faint fine flat">
-							Push notifications aren't set up on this server, so you'll see changes when you next
-							open Skylight.
-						</p>
-					{:else if !pushOk}
-						<p class="faint fine flat">
-							{#if isIos && !installed}This iPhone can only receive push notifications from Skylight
-								once it is added to your Home Screen. Follow the steps below, then open Skylight
-								from its icon.{:else}This browser can't receive push notifications.{/if}
-						</p>
-					{:else}
-						<div class="tile">
-							<Toggle
-								label="Push notifications, even when the browser is closed"
-								checked={pushOn}
-								busy={busy === 'push'}
-								disabled={!!busy}
-								onchange={togglePush}
-							>
-								Sent to this browser when a background check finds a new grade. Each message is
-								encrypted so the browser vendor's push service can't read it. {app.pushDevices} device{app.pushDevices ===
+			<div class="rows">
+				{#if !app.features.pushPublicKey}
+					<p class="faint fine row">
+						Push isn't set up on this server, so you'll see changes when you next open Skylight.
+					</p>
+				{:else if !pushOk}
+					<p class="faint fine row">
+						{#if isIos && !installed}This iPhone can only get push notifications once Skylight is
+							added to your Home Screen. See the steps below.{:else}This browser can't receive push
+							notifications.{/if}
+					</p>
+				{:else}
+					<div class="row">
+						<Toggle
+							label="Push notifications"
+							checked={pushOn}
+							busy={busy === 'push'}
+							disabled={!!busy}
+							onchange={togglePush}
+						>
+							{#if bgReady}Sent to this browser when a background check finds a new grade, even
+								with it closed. Encrypted so the push service can't read it. {app.pushDevices} device{app.pushDevices ===
 								1
 									? ''
-									: 's'} registered.
-							</Toggle>
-							{#if pushOn}<div class="acts">
-									<button class="btn" onclick={testPush} disabled={!!busy}
-										>{busy === 'pushtest' ? 'Sending…' : 'Send a test notification'}</button
-									>
-								</div>{/if}
-						</div>
-					{/if}
+									: 's'} registered.{:else}Alerts you even when Skylight is closed. Needs background
+								alerts.{/if}
+						</Toggle>
+						{#if pushOn}
+							<div class="acts">
+								<button class="btn" onclick={testPush} disabled={!!busy}
+									>{busy === 'pushtest' ? 'Sending…' : 'Send a test notification'}</button
+								>
+							</div>
+						{/if}
+					</div>
 				{/if}
 
-				<div class="tile">
+				<div class="row">
 					<Toggle
 						label="Desktop notifications"
 						checked={app.desktopAlerts}
@@ -613,7 +631,7 @@
 				</div>
 
 				{#if !app.serverMode}
-					<div class="tile">
+					<div class="row">
 						<Toggle
 							label="Remember my last sync on this device"
 							checked={app.remember}
@@ -625,7 +643,7 @@
 					</div>
 				{/if}
 
-				<div class="tile">
+				<div class="row">
 					<Toggle
 						label="Check for new grades while this tab is open"
 						checked={app.autoCheck}
@@ -633,9 +651,9 @@
 						onchange={toggleAutoCheck}
 					>
 						{#if app.canRefresh}
-							{#if app.serverMode}Uses the Skyward login saved on your account. Saved to your
-								account, so this follows you to any browser.{:else}Your password is held in this
-								tab's memory and cleared when you close it.{/if}
+							{#if app.serverMode}Uses the Skyward login saved on your account, and follows you to any
+								browser.{:else}Your password is held in this tab's memory and cleared when you close
+								it.{/if}
 							{#if nextSyncLabel}
 								<span aria-live="polite">{nextSyncLabel}</span>
 							{:else if app.lastChecked}
@@ -650,45 +668,40 @@
 					</Toggle>
 				</div>
 
-				<div class="tile">
+				<div class="row">
 					<Toggle
 						label="Show what's new when I open Skylight"
 						checked={app.whatsNew}
 						onchange={toggleWhatsNew}
 					>
-						A short popup of the changes since your last visit. Turn it off to skip it.
+						A short popup of the changes since your last visit.
 					</Toggle>
 				</div>
 			</div>
 
-			{#if app.account?.tier === 2 && app.features.backgroundSync}
-				<div class="phone">
-					<h3>Notifications on your phone (no app to download)</h3>
+			{#if bgReady}
+				<details class="phone">
+					<summary>Notifications on your phone</summary>
 					{#if isIos}
 						<p>
 							Open Skylight in your browser, tap <em>Share</em> (or the menu button in Chrome), then
-							<em>Add to Home Screen</em>. Open Skylight from the new icon, come back to this page
-							and turn on push. Apple only allows web notifications for Home Screen web apps. (iOS
-							16.4 or newer.)
-						</p>
-						<p class="faint">
-							Once it's on, Skylight checks for new grades every 15 minutes and your phone is told
-							the moment one posts, even with the browser closed.
+							<em>Add to Home Screen</em>. Open Skylight from the new icon, come back here and turn
+							on push. Apple only allows web notifications for Home Screen web apps (iOS 16.4 or
+							newer).
 						</p>
 					{:else if isAndroid}
 						<p>
 							It works right in Chrome. Turn on push above and allow notifications when asked.
-							Installing Skylight from the browser menu makes it feel like an app but isn't
-							required.
-						</p>
-						<p class="faint">
-							Once it's on, Skylight checks for new grades every 15 minutes and your phone is told
-							the moment one posts, even with the browser closed.
+							Installing Skylight from the browser menu is optional.
 						</p>
 					{:else}
 						<p>Open this site on your phone to set up notifications.</p>
 					{/if}
-				</div>
+					<p class="faint">
+						Skylight checks for new grades every 15 minutes and tells your phone the moment one
+						posts, even with the browser closed.
+					</p>
+				</details>
 			{/if}
 		</section>
 	{/snippet}
@@ -794,7 +807,7 @@
 			{@render tier()}
 			{@render yourData()}
 			{#if app.account}
-				<section class="card danger" id="delete">
+				<section class="card wide danger" id="delete">
 					<div class="dtext">
 						<h2>Delete everything</h2>
 						<p class="fine">
@@ -891,6 +904,39 @@
 		{/if}
 	</div>
 
+	{#if needBgOpen}
+		<div class="popup-backdrop" aria-hidden="true"></div>
+		<div class="modal-wrap">
+			<div
+				class="tier-modal popup-surface"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="bg-modal-title"
+				bind:this={needBgEl}
+			>
+				<h3 id="bg-modal-title">You need background alerts to continue</h3>
+				<p class="muted fine">
+					Push notifications are sent by the background check, which runs while Skylight is closed.
+					{#if !app.account}That needs an account.
+					{:else if !app.features.backgroundSync}This server doesn't have background alerts
+						enabled.
+					{:else}Switching storage to Background alerts gives the server a second key to do that.
+						You can switch back any time.{/if}
+				</p>
+				<div class="acts">
+					<button class="btn" type="button" onclick={() => (needBgOpen = false)}>Not now</button>
+					{#if !app.account}
+						<a class="btn primary" href="/app/signup">Create an account</a>
+					{:else if app.features.backgroundSync}
+						<button class="btn primary" type="button" onclick={startBg}
+							>Turn on background alerts</button
+						>
+					{/if}
+				</div>
+			</div>
+		</div>
+	{/if}
+
 	{#if tierModalOpen && pendingTier}
 		<div class="popup-backdrop" aria-hidden="true"></div>
 		<div class="modal-wrap">
@@ -948,8 +994,8 @@
 	.split {
 		display: flex;
 		flex-direction: column;
-		gap: 16px;
-		margin-top: 16px;
+		gap: 12px;
+		margin-top: 12px;
 	}
 	.menus {
 		display: flex;
@@ -1012,8 +1058,29 @@
 	.col {
 		display: flex;
 		flex-direction: column;
-		gap: 16px;
+		gap: 12px;
 		min-width: 0;
+	}
+	/* two columns on desktop so short cards sit side by side, .wide ones take the full row */
+	@media (min-width: 1000px) {
+		.col {
+			display: grid;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			align-items: start;
+		}
+		.col > .group,
+		.col > .wide {
+			grid-column: 1 / -1;
+		}
+		.opts {
+			flex-direction: row;
+		}
+		.opt {
+			flex: 1 1 0;
+		}
+	}
+	section.card {
+		padding: 14px 16px;
 	}
 	@media (min-width: 780px) {
 		.split {
@@ -1072,10 +1139,11 @@
 	}
 
 	section h2 {
-		margin-bottom: 4px;
+		margin-bottom: 2px;
+		font-size: 1rem;
 	}
 	section p {
-		margin: 0 0 12px;
+		margin: 0 0 8px;
 	}
 	.fine {
 		font-size: 0.82rem;
@@ -1084,14 +1152,14 @@
 
 	.acts {
 		display: flex;
-		gap: 10px;
-		margin-top: 14px;
+		gap: 8px;
+		margin-top: 10px;
 		flex-wrap: wrap;
 	}
 	.form {
 		display: flex;
 		flex-direction: column;
-		gap: 14px;
+		gap: 10px;
 		align-items: stretch;
 	}
 	.form .btn {
@@ -1099,8 +1167,8 @@
 	}
 	.pair {
 		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: 14px;
+		grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+		gap: 10px;
 	}
 	@media (max-width: 640px) {
 		.pair {
@@ -1203,19 +1271,23 @@
 		color: var(--text);
 	}
 
-	.tiles {
+	/* one divided list instead of a bordered box per toggle, saves the padding and gaps */
+	.rows {
 		display: flex;
 		flex-direction: column;
-		gap: 10px;
 	}
-	.tile {
-		padding: 13px 15px;
-		border: 1px solid var(--border);
-		border-radius: 12px;
-		background: color-mix(in srgb, var(--surface-2) 50%, transparent);
+	.row {
+		padding: 10px 0;
+		border-top: 1px solid var(--border);
 	}
-	.tile .acts {
-		margin-top: 12px;
+	.row:last-child {
+		padding-bottom: 0;
+	}
+	.row .acts {
+		margin-top: 8px;
+	}
+	p.row {
+		margin: 0;
 	}
 	.fb-field {
 		display: flex;
@@ -1259,16 +1331,6 @@
 		color: var(--bad);
 		font-size: 0.85rem;
 	}
-	.flat {
-		margin: 0;
-	}
-	.on {
-		display: flex;
-		gap: 8px;
-		align-items: flex-start;
-		color: var(--good);
-		font-size: 0.88rem;
-	}
 	.link {
 		text-decoration: underline;
 	}
@@ -1278,22 +1340,25 @@
 	}
 
 	.phone {
-		margin-top: 16px;
-		padding-top: 14px;
+		margin-top: 10px;
+		padding-top: 10px;
 		border-top: 1px solid var(--border);
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
 		font-size: 0.84rem;
 		line-height: 1.5;
 		color: var(--text-2);
 	}
-	.phone h3 {
-		font-size: 0.88rem;
+	.phone summary {
+		cursor: pointer;
 		color: var(--text);
+		font-weight: 500;
+	}
+	.phone summary:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 3px;
+		border-radius: 4px;
 	}
 	.phone p {
-		margin: 0;
+		margin: 8px 0 0;
 	}
 	.phone em {
 		font-style: normal;
@@ -1301,10 +1366,9 @@
 	}
 
 	.danger {
-		margin-top: 16px;
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) minmax(0, 420px);
-		gap: 18px 28px;
+		gap: 12px 24px;
 		align-items: start;
 		border-color: color-mix(in srgb, var(--bad) 35%, var(--border));
 	}
@@ -1471,7 +1535,7 @@
 	.mcolumn {
 		display: flex;
 		flex-direction: column;
-		gap: 16px;
+		gap: 12px;
 	}
 
 	@media (max-width: 700px) {
