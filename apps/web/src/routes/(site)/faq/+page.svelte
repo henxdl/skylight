@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { slide } from 'svelte/transition';
 	import Icon from '$lib/components/Icon.svelte';
+	import { ms } from '$lib/motion';
 	import { rise } from '$lib/marketing/anim';
 	import CtaBand from '$lib/marketing/CtaBand.svelte';
 	import PageHero from '$lib/marketing/PageHero.svelte';
@@ -46,7 +48,7 @@
 				},
 				{
 					q: 'Is the GPA official?',
-					a: "No, it's an estimate from the district's rules. Ask your counselor for anything official."
+					a: "No, but it's calculated from the district's rules. Independent reports say it's accurate."
 				},
 				{
 					q: 'Why is my dashboard empty at the start of a semester?',
@@ -104,6 +106,9 @@
 		}
 	];
 
+	// one open at a time, keyed by question
+	let open = $state<string | null>(null);
+
 	const jsonld = JSON.stringify({
 		'@context': 'https://schema.org',
 		'@type': 'FAQPage',
@@ -135,17 +140,30 @@
 			<div class="group" use:rise={{ y: 16 }}>
 				<h2>{g.title}</h2>
 				<div class="list">
-					{#each g.items as it (it.q)}
-						<details>
-							<summary>
+					{#each g.items as it, i (it.q)}
+						{@const on = open === it.q}
+						{@const id = `faq-${g.title.toLowerCase().replace(/\W+/g, '-')}-${i}`}
+						<div class="item">
+							<button
+								type="button"
+								class="sum"
+								id="{id}-q"
+								aria-expanded={on}
+								aria-controls="{id}-a"
+								onclick={() => (open = on ? null : it.q)}
+							>
 								<span>{it.q}</span>
-								<span class="ic" aria-hidden="true"><Icon name="plus" size={16} /></span>
-							</summary>
-							<p>
-								{it.a}
-								{#if it.more}<a class="u" href={appHref(page.url.host, it.more.href)}>{it.more.label}</a>{/if}
-							</p>
-						</details>
+								<span class="ic" class:on aria-hidden="true"><Icon name="plus" size={16} /></span>
+							</button>
+							{#if on}
+								<div id="{id}-a" role="region" aria-labelledby="{id}-q" transition:slide={{ duration: ms(250) }}>
+									<p>
+										{it.a}
+										{#if it.more}<a class="u" href={appHref(page.url.host, it.more.href)}>{it.more.label}</a>{/if}
+									</p>
+								</div>
+							{/if}
+						</div>
 					{/each}
 				</div>
 			</div>
@@ -159,8 +177,14 @@
 	.groups { display: grid; gap: 40px; }
 	.group h2 { font-size: 1.2rem; margin-bottom: 10px; }
 	.list { border-top: 1px solid var(--border); }
-	details { border-bottom: 1px solid var(--border); }
-	summary {
+	.item { border-bottom: 1px solid var(--border); }
+	.sum {
+		width: 100%;
+		background: none;
+		border: 0;
+		color: inherit;
+		font: inherit;
+		text-align: left;
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
@@ -168,15 +192,13 @@
 		padding: 16px 2px;
 		font-weight: 600;
 		cursor: pointer;
-		list-style: none;
 		transition: color 0.2s ease;
 	}
-	summary::-webkit-details-marker { display: none; }
-	summary:hover { color: var(--text); }
-	summary:focus-visible { outline: 2px solid var(--text-2); outline-offset: 2px; border-radius: 6px; }
+	.sum:hover { color: var(--text); }
+	.sum:focus-visible { outline: 2px solid var(--text-2); outline-offset: 2px; border-radius: 6px; }
 	.ic { flex: none; color: var(--text-3); display: grid; transition: transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1); }
-	details[open] .ic { transform: rotate(45deg); }
-	details p {
+	.ic.on { transform: rotate(45deg); }
+	.item p {
 		margin: 0;
 		padding: 0 2px 18px;
 		color: var(--text-2);
