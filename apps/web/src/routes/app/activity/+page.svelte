@@ -2,8 +2,7 @@
 	import { onMount } from 'svelte';
 	import { fade } from 'svelte/transition';
 	import { briefEvent, type ChangeEvent } from '@skylight/core';
-	import { goto } from '$app/navigation';
-	import { appHref } from '$lib/site';
+	import { gotoApp } from '$lib/navigate';
 	import { openCourseSheet } from '$lib/components/ClassDetailSheet.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { gradeColor } from '$lib/color';
@@ -46,13 +45,13 @@
 	const moved = (b: { before: number | null; after: number | null }) =>
 		b.before != null && b.after != null;
 
-	// course changes open the grades tab on the period they happened in, highlighting the changed rows
+	// grade or missing-count change points at a real course, open grades on that period and highlight the changed rows
 	const opensCourse = (e: ChangeEvent): e is Extract<ChangeEvent, { type: 'grade' | 'missing' }> =>
 		e.type === 'grade' || e.type === 'missing';
 
 	async function goToCourse(e: ChangeEvent) {
 		if (!opensCourse(e)) return;
-		await goto(appHref(location.hostname, '/app/grades'));
+		await gotoApp(location.hostname, '/app/grades');
 		openCourseSheet(
 			e.courseId,
 			e.type === 'grade'
@@ -80,7 +79,7 @@
 		void goToCourse(e);
 	}
 
-	// day picker jumps within one continuous feed, sticky headers and a jump sheet on phones instead of a chip strip
+	// day picker jumps within one continuous feed, side timeline on desktop, sticky date header + jump sheet on a phone
 	function scrollToDay(key: string) {
 		document.getElementById(`day-${key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 		jumpOpen = false;
@@ -96,7 +95,7 @@
 		return () => document.removeEventListener('pointerdown', away, true);
 	});
 
-	// rootMargin puts the trigger line near the top, so the active day changes as its header crosses it
+	// timeline tracks the day section in view, rootMargin pulls the trigger line near the top so it flips as that day's header crosses
 	let activeKey = $state<string | null>(null);
 	let feedEl = $state<HTMLDivElement | null>(null);
 	$effect(() => {
@@ -124,28 +123,21 @@
 <div class="wrap">
 	<h1>Activity</h1>
 	<p class="muted sub sub-desktop">
-		New and changed grades, attendance and schedule since your last sync, with what each one did to
-		that class's grade.
+		Grade, attendance and schedule changes since your last sync.
 		{#if !app.remember}
-			Changes are compared within this tab only. <a class="link" href="/app/settings"
-				>Remember this device</a
-			> to hear about changes between visits.
+			<a class="link" href="/app/settings">Remember this device</a> to compare across visits.
 		{/if}
 	</p>
 	<p class="muted sub sub-mobile">
-		Everything that changed since your last sync.
-		{#if !app.remember}<a class="link" href="/app/settings">Remember this device</a> to compare
-			across visits.{/if}
+		Changes since your last sync.
+		{#if !app.remember}<a class="link" href="/app/settings">Remember this device</a> to keep
+			them.{/if}
 	</p>
 
 	{#if app.activity.length === 0}
 		<div class="card empty">
-			<p class="muted">
-				Nothing yet. When a sync finds a new grade, absence or schedule change, it shows up here.
-			</p>
-			{#if app.hasCredentials}<p class="faint">
-					Auto-check is on. Skylight looks again every 15 minutes while this tab is open.
-				</p>{/if}
+			<p class="muted">Nothing yet. New grades, absences and schedule changes show up here.</p>
+			{#if app.hasCredentials}<p class="faint">Auto-check is on, every 15 minutes.</p>{/if}
 		</div>
 	{:else}
 		{#snippet daySection(sets: typeof app.activity)}
@@ -197,7 +189,7 @@
 
 								{#if e.type === 'grade'}
 									<ul class="items">
-										{#each e.items as it (it.id)}
+										{#each e.items as it, j (j)}
 											<li>
 												<span class="nm">{it.name} <span class="faint">· {it.category}</span></span>
 												<span class="num" style:color={gradeColor((it.earned / it.possible) * 100)}>
@@ -218,7 +210,7 @@
 									{/if}
 									{#if e.letterBefore !== e.letterAfter}
 										<p class="foot letter" style:color={tone(e.finalBefore, e.finalAfter)}>
-											Letter grade {e.letterBefore} → {e.letterAfter}
+											Letter {e.letterBefore} → {e.letterAfter}
 										</p>
 									{/if}
 								{:else if e.type === 'attendance'}
@@ -244,7 +236,8 @@
 			{/each}
 		{/snippet}
 
-		<!-- one continuous feed, each day wrapped with an id/data-day the pickers jump to, sticky label on phones -->
+		<!-- shared by the desktop timeline and the phone feed, every day stacked with an id/data-day the pickers jump to -->
+		<!-- the label sticks on a phone (mobile-only css below) so it shows which day you're on -->
 		{#snippet feedAll()}
 			{#each groups as g (g.key)}
 				<div id="day-{g.key}" data-day={g.key} class="daygroup">
@@ -254,7 +247,7 @@
 			{/each}
 		{/snippet}
 
-		<!-- desktop: the timeline on the left only jumps the feed to a day, never swaps it -->
+		<!-- desktop: timeline down the left, the whole feed on the right, the timeline only jumps the feed -->
 		<div class="desktop-only dlayout">
 			<nav class="timeline" aria-label="Jump to day">
 				{#each groups as g (g.key)}
@@ -266,7 +259,7 @@
 					>
 						<i class="tldot" aria-hidden="true"></i>
 						<span class="tllabel">{g.label}</span>
-						{#if hasNew(g)}<i class="tlnew" aria-label="Has new activity"></i>{/if}
+						{#if hasNew(g)}<i class="tlnew" aria-label="New"></i>{/if}
 					</button>
 				{/each}
 			</nav>
@@ -279,7 +272,7 @@
 			{@render feedAll()}
 		</div>
 
-		<!-- phone-only: on-demand jump instead of a permanent chip strip -->
+		<!-- phone-only: on-demand jump control, see feedAll for the sticky dates -->
 		<div class="mobile-only jumpwrap" bind:this={jumpWrap}>
 			<button
 				type="button"
@@ -310,7 +303,7 @@
 		font-size: 0.85rem;
 		max-width: 70ch;
 	}
-	/* two paragraphs, not one toggled with display:flex, which breaks text flow around the trailing link */
+	/* two paragraphs, not one toggled by display:flex: .mobile-only sets flex, and a flex child won't reflow text around a trailing inline link */
 	.sub-mobile {
 		display: none;
 	}
@@ -334,7 +327,7 @@
 	.empty p {
 		margin: 0;
 	}
-	/* fixed to the viewport so the feed scrolls on its own, h1/.sub/.empty keep their size and .feed takes the rest */
+	/* fixed to the viewport minus shell/page padding so .feed scrolls on its own, same as the dashboard and grades table */
 	.wrap {
 		display: flex;
 		flex-direction: column;
@@ -347,7 +340,7 @@
 	.empty {
 		flex: none;
 	}
-	/* the one child of .wrap that grows, timeline and feed scroll independently inside it */
+	/* the one direct child of .wrap allowed to grow, timeline and feed scroll independently inside it */
 	.dlayout {
 		display: grid;
 		grid-template-columns: 190px minmax(0, 1fr);
@@ -417,7 +410,8 @@
 		background: var(--good);
 		flex: none;
 	}
-	/* structured rows don't need a narrow reading width, overflow-x:hidden pins it since overflow-y alone makes x compute to auto */
+	/* structured rows, not prose, so no narrow reading width like .sub */
+	/* overflow-x:hidden with overflow-y:auto is deliberate, a lone non-visible axis makes the other compute to auto and draws a stray scrollbar */
 	.dfeed {
 		display: flex;
 		flex-direction: column;
@@ -562,7 +556,7 @@
 		display: none;
 	}
 
-	/* no display here, .jumpwrap carries .mobile-only which sets it for both widths */
+	/* no display here, .jumpwrap has .mobile-only, redeclaring it would win by source order and defeat the toggle */
 	.jumpwrap {
 		position: fixed;
 		right: 16px;
@@ -623,12 +617,12 @@
 		background: var(--good);
 		flex: none;
 	}
-	/* no display here, .mfeed carries .mobile-only which sets it for both widths */
+	/* no display here, .mfeed has .mobile-only, redeclaring it would win by source order */
 	.mfeed {
 		flex-direction: column;
 		gap: 4px;
 	}
-	/* opaque background since content scrolls underneath the pinned header */
+	/* needs its own opaque bg since content scrolls under it once pinned */
 	.mfeed .daylabel {
 		position: sticky;
 		top: 0;
@@ -655,7 +649,7 @@
 		.mfeed {
 			display: block;
 		}
-		/* each event as its own bordered card, like the other mobile lists */
+		/* bordered/padded card per event instead of a hairline row, like the other mobile lists */
 		section > ul > li {
 			margin-bottom: 8px;
 			padding: 12px;
