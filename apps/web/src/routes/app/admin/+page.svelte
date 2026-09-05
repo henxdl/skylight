@@ -1,7 +1,11 @@
 <script lang="ts">
+	import { tick } from 'svelte';
+	import { cubicOut } from 'svelte/easing';
+	import { fade, fly } from 'svelte/transition';
 	import type { AnalyticsReport } from '@skylight/core';
 	import { analyticsCache } from '$lib/adminCache';
 	import Icon from '$lib/components/Icon.svelte';
+	import { ms } from '$lib/motion';
 	import { apiCall, ApiError } from '$lib/state.svelte';
 
 	// access is gated server-side via ADMIN_USERNAMES, not in this component
@@ -14,7 +18,7 @@
 
 	$effect(() => {
 		const want = days;
-		// show the cached range right away, refetch quietly underneath
+		// cached range shows at once, refetched quietly underneath
 		const cached = analyticsCache.get(want);
 		if (cached) {
 			report = cached;
@@ -121,6 +125,7 @@
 	const pages = $derived(totals('pageview'));
 	const features = $derived(totals('feature'));
 	const sum = (k: keyof Omit<Day, 'day'>) => table.reduce((a, d) => a + d[k], 0);
+	const recent = $derived([...table].reverse());
 
 	const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
 	const fig = (n: number) => (n >= 10_000 ? compact.format(n) : n.toLocaleString('en'));
@@ -167,15 +172,7 @@
 		push: 'Phone alerts turned on'
 	};
 
-	// phones get progress bars instead of a sideways-scrolling table, normalized against the top value
-	const barsOf = (rows: { detail: string; n: number }[], names: Record<string, string>) => {
-		const max = Math.max(1, ...rows.map((r) => r.n));
-		return rows.map((r) => ({ label: names[r.detail] ?? r.detail, n: r.n, pct: Math.round((r.n / max) * 100) }));
-	};
-	const pageBars = $derived(barsOf(pages, PAGE_NAMES));
-	const featureBars = $derived(barsOf(features, FEATURE_NAMES));
-
-	// the range zero-fills every day, trim the dead leading stretch so the bars widen to fit the real data
+	// ranges zero-fill every day, so trim the dead leading stretch on young sites and the bars widen to the real data
 	const chartDays = $derived.by(() => {
 		const firstReal = table.findIndex((d) => d.students > 0 || d.visitors > 0);
 		return firstReal <= 0 ? table : table.slice(firstReal);
@@ -183,12 +180,41 @@
 	const peak = $derived(Math.max(1, ...chartDays.map((d) => d.students)));
 	let hover = $state<number | null>(null);
 	const shown = $derived(hover == null ? null : chartDays[hover]);
+
+	// cards preview a few rows, "View all" opens the table in a popup so the page stays one screen
+	type Full = 'days' | 'months' | 'pages' | 'features';
+	const FULL_TITLES: Record<Full, string> = {
+		days: 'Day by day',
+		months: 'By month',
+		pages: 'Pages',
+		features: 'Features'
+	};
+	const PREVIEW = 5;
+	let full = $state<Full | null>(null);
+	let panel = $state<HTMLDivElement | null>(null);
+	let opener: HTMLElement | null = null;
+
+	function openFull(which: Full, e: MouseEvent) {
+		opener = e.currentTarget as HTMLElement;
+		full = which;
+		void tick().then(() => panel?.focus());
+	}
+	function closeFull() {
+		full = null;
+		opener?.focus();
+		opener = null;
+	}
+	function onKeydown(e: KeyboardEvent) {
+		if (full && e.key === 'Escape') closeFull();
+	}
 </script>
 
 <svelte:head>
 	<title>Usage · Skylight</title>
 	<meta name="robots" content="noindex" />
 </svelte:head>
+
+<svelte:window onkeydown={onKeydown} />
 
 {#if denied}
 	<p class="muted">Not found.</p>
@@ -245,7 +271,7 @@
 						<strong class="value">{fig(report.live.thisMonth.visitor)}</strong>
 					</div>
 					<div class="card tile">
-						<span class="label">Sign-ups, last {days} days</span>
+						<span class="label">Sign-ups, {days} days</span>
 						<strong class="value">{fig(sum('signups'))}</strong>
 					</div>
 				</section>
@@ -258,7 +284,7 @@
 					<div
 						class="chart"
 						role="img"
-						aria-label="Unique students per day. The same numbers are in the table below."
+						aria-label="Unique students per day. The same numbers are in the day by day table."
 					>
 						<div class="peakline" aria-hidden="true"><span class="num">{fig(peak)}</span></div>
 						<div class="cols" style:--n={chartDays.length}>
@@ -285,26 +311,20 @@
 					</div>
 				</section>
 
-				<section class="card">
-					<h2>Day by day</h2>
-					<div class="scroll">
+				<div class="grid">
+					<section class="card peek">
+						<div class="row">
+							<h2>Day by day</h2>
+							<button class="all" type="button" onclick={(e) => openFull('days', e)}
+								>View all</button
+							>
+						</div>
 						<table>
-							<thead>
-								<tr>
-									<th>Day</th>
-									<th class="r">Students</th>
-									<th class="r">Visitors</th>
-									<th class="r">Page views</th>
-									<th class="r">Sign-ups</th>
-									<th class="r">Sign-ins</th>
-									<th class="r">Opens</th>
-									<th class="r">Syncs: account</th>
-									<th class="r">guest</th>
-									<th class="r">background</th>
-								</tr>
-							</thead>
+							<thead
+								><tr><th>Day</th><th class="r">Students</th><th class="r">Visitors</th></tr></thead
+							>
 							<tbody>
-								{#each [...table].reverse() as d (d.day)}
+								{#each recent.slice(0, PREVIEW) as d (d.day)}
 									<tr>
 										<td
 											>{dayLabel(d.day)}{#if d.day === report.live.day}
@@ -312,30 +332,26 @@
 										>
 										<td class="r">{d.students}</td>
 										<td class="r">{d.visitors}</td>
-										<td class="r">{d.pageviews}</td>
-										<td class="r">{d.signups}</td>
-										<td class="r">{d.signins}</td>
-										<td class="r">{d.opens}</td>
-										<td class="r">{d.syncAccount}</td>
-										<td class="r">{d.syncGuest}</td>
-										<td class="r">{d.syncBackground}</td>
 									</tr>
 								{/each}
 							</tbody>
 						</table>
-					</div>
-				</section>
+					</section>
 
-				<div class="three">
-					<section class="card">
-						<h2>By month</h2>
+					<section class="card peek">
+						<div class="row">
+							<h2>By month</h2>
+							<button class="all" type="button" onclick={(e) => openFull('months', e)}
+								>View all</button
+							>
+						</div>
 						<table>
 							<thead
 								><tr><th>Month</th><th class="r">Students</th><th class="r">Visitors</th></tr
 								></thead
 							>
 							<tbody>
-								{#each months as m (m.month)}
+								{#each months.slice(0, PREVIEW) as m (m.month)}
 									<tr
 										><td>{monthLabel(m.month)}</td><td class="r">{m.students}</td><td class="r"
 											>{m.visitors}</td
@@ -346,50 +362,47 @@
 						</table>
 					</section>
 
-					<section class="card">
-						<h2>Pages, last {days} days</h2>
+					<section class="card peek">
+						<div class="row">
+							<h2>Pages, {days} days</h2>
+							{#if pages.length > PREVIEW}
+								<button class="all" type="button" onclick={(e) => openFull('pages', e)}
+									>View all</button
+								>
+							{/if}
+						</div>
 						{#if pages.length}
-							<table class="desktop-only">
+							<table>
 								<thead><tr><th>Page</th><th class="r">Views</th></tr></thead>
 								<tbody>
-									{#each pages as p (p.detail)}
+									{#each pages.slice(0, PREVIEW) as p (p.detail)}
 										<tr><td>{PAGE_NAMES[p.detail] ?? p.detail}</td><td class="r">{p.n}</td></tr>
 									{/each}
 								</tbody>
 							</table>
-							<div class="bars mobile-only">
-								{#each pageBars as b (b.label)}
-									<div class="bar">
-										<div class="row"><span>{b.label}</span><span class="num muted">{b.n}</span></div>
-										<div class="track"><div class="fill" style:width="{b.pct}%"></div></div>
-									</div>
-								{/each}
-							</div>
 						{:else}
 							<p class="muted">No page views yet.</p>
 						{/if}
 					</section>
 
-					<section class="card">
-						<h2>Features, last {days} days</h2>
+					<section class="card peek">
+						<div class="row">
+							<h2>Features, {days} days</h2>
+							{#if features.length > PREVIEW}
+								<button class="all" type="button" onclick={(e) => openFull('features', e)}
+									>View all</button
+								>
+							{/if}
+						</div>
 						{#if features.length}
-							<table class="desktop-only">
+							<table>
 								<thead><tr><th>Feature</th><th class="r">Uses</th></tr></thead>
 								<tbody>
-									{#each features as f (f.detail)}
+									{#each features.slice(0, PREVIEW) as f (f.detail)}
 										<tr><td>{FEATURE_NAMES[f.detail] ?? f.detail}</td><td class="r">{f.n}</td></tr>
 									{/each}
 								</tbody>
 							</table>
-							<div class="bars mobile-only">
-								{#each featureBars as b (b.label)}
-									<div class="bar">
-										<div class="row"><span>{b.label}</span><span class="num muted">{b.n}</span></div>
-										<div class="track"><div class="fill" style:width="{b.pct}%"></div></div>
-									</div>
-								{/each}
-							</div>
-							<p class="faint small">Counted once per page view, not once per keystroke.</p>
 						{:else}
 							<p class="muted">No feature use yet.</p>
 						{/if}
@@ -398,11 +411,114 @@
 
 				<p class="faint small foot">
 					A student is counted once a day and once a month, whether they use an account or guest
-					mode. Visitors are people browsing without signing in, told apart by network and browser,
-					so a whole school on one network can read as a few visitors. Anyone whose browser asks not
-					to be tracked is not counted at all.
+					mode. All time counts every account plus each guest since counting began. Visitors are
+					people browsing without signing in, told apart by network and browser, so a whole school
+					on one network can read as a few visitors. Anyone whose browser asks not to be tracked is
+					not counted at all.
 				</p>
 			</div>
+
+			{#if full}
+				<div
+					class="popup-backdrop"
+					aria-hidden="true"
+					onclick={closeFull}
+					transition:fade={{ duration: ms(200) }}
+				></div>
+				<div class="wrap">
+					<div
+						class="panel popup-surface"
+						role="dialog"
+						aria-modal="true"
+						aria-labelledby="usage-full-title"
+						bind:this={panel}
+						tabindex="-1"
+						transition:fly={{ y: 16, duration: ms(260), easing: cubicOut }}
+					>
+						<div class="phead">
+							<h2 id="usage-full-title">{FULL_TITLES[full]}</h2>
+							<button class="close" type="button" onclick={closeFull} aria-label="Close"
+								><Icon name="x" size={18} /></button
+							>
+						</div>
+						<div class="scroll">
+							{#if full === 'days'}
+								<table class="wide">
+									<thead>
+										<tr>
+											<th>Day</th>
+											<th class="r">Students</th>
+											<th class="r">Visitors</th>
+											<th class="r">Page views</th>
+											<th class="r">Sign-ups</th>
+											<th class="r">Sign-ins</th>
+											<th class="r">Opens</th>
+											<th class="r">Syncs: account</th>
+											<th class="r">guest</th>
+											<th class="r">background</th>
+										</tr>
+									</thead>
+									<tbody>
+										{#each recent as d (d.day)}
+											<tr>
+												<td
+													>{dayLabel(d.day)}{#if d.day === report.live.day}
+														<span class="faint">(so far)</span>{/if}</td
+												>
+												<td class="r">{d.students}</td>
+												<td class="r">{d.visitors}</td>
+												<td class="r">{d.pageviews}</td>
+												<td class="r">{d.signups}</td>
+												<td class="r">{d.signins}</td>
+												<td class="r">{d.opens}</td>
+												<td class="r">{d.syncAccount}</td>
+												<td class="r">{d.syncGuest}</td>
+												<td class="r">{d.syncBackground}</td>
+											</tr>
+										{/each}
+									</tbody>
+								</table>
+							{:else if full === 'months'}
+								<table>
+									<thead
+										><tr><th>Month</th><th class="r">Students</th><th class="r">Visitors</th></tr
+										></thead
+									>
+									<tbody>
+										{#each months as m (m.month)}
+											<tr
+												><td>{monthLabel(m.month)}</td><td class="r">{m.students}</td><td class="r"
+													>{m.visitors}</td
+												></tr
+											>
+										{/each}
+									</tbody>
+								</table>
+							{:else if full === 'pages'}
+								<table>
+									<thead><tr><th>Page</th><th class="r">Views</th></tr></thead>
+									<tbody>
+										{#each pages as p (p.detail)}
+											<tr><td>{PAGE_NAMES[p.detail] ?? p.detail}</td><td class="r">{p.n}</td></tr>
+										{/each}
+									</tbody>
+								</table>
+							{:else}
+								<table>
+									<thead><tr><th>Feature</th><th class="r">Uses</th></tr></thead>
+									<tbody>
+										{#each features as f (f.detail)}
+											<tr><td>{FEATURE_NAMES[f.detail] ?? f.detail}</td><td class="r">{f.n}</td></tr
+											>
+										{/each}
+									</tbody>
+								</table>
+								<p class="faint small">Counted once per page view, not once per keystroke.</p>
+							{/if}
+						</div>
+					</div>
+				</div>
+			{/if}
 		{:else if loading}
 			<div class="kpis" role="status" aria-label="Loading usage">
 				<div class="card hero">
@@ -473,8 +589,8 @@
 
 	.kpis {
 		display: grid;
-		grid-template-columns: 1.6fr repeat(5, 1fr);
-		gap: 14px;
+		grid-template-columns: 1.4fr repeat(5, 1fr);
+		gap: 12px;
 	}
 	.kpis .card {
 		display: flex;
@@ -511,7 +627,7 @@
 		letter-spacing: var(--ls-2xl);
 	}
 	.hero .value {
-		font-size: 3rem;
+		font-size: 2.4rem;
 		letter-spacing: var(--ls-3xl);
 	}
 	.note {
@@ -520,7 +636,7 @@
 
 	.chart {
 		position: relative;
-		height: 170px;
+		height: 130px;
 		padding-top: 18px;
 	}
 	.peakline {
@@ -543,7 +659,8 @@
 		height: 100%;
 		border-bottom: 1px solid var(--border);
 	}
-	/* hit area is the full slot height so short bars stay clickable, no max-width since flex:1 1 0 splits the row for any bar count */
+	/* hit area is the full slot height so short bars are easy to click */
+	/* no max-width, flex:1 1 0 splits the row evenly for 7 or 90 bars */
 	.slot {
 		flex: 1 1 0;
 		height: 100%;
@@ -591,32 +708,117 @@
 		font-size: var(--fs-sm);
 	}
 
-	.scroll {
-		overflow-x: auto;
-	}
-	.scroll table {
-		min-width: 760px;
-	}
-	.three {
+	.grid {
 		display: grid;
-		grid-template-columns: repeat(3, 1fr);
-		gap: 14px;
+		grid-template-columns: repeat(2, 1fr);
+		gap: 12px;
 		align-items: start;
+	}
+	.peek .row {
+		margin-bottom: 8px;
+	}
+	.peek td {
+		padding: 7px 10px;
+	}
+	.all {
+		padding: 2px 4px;
+		border: 0;
+		background: none;
+		color: var(--text-2);
+		font: inherit;
+		font-size: var(--fs-sm);
+		text-decoration: underline;
+		cursor: pointer;
+	}
+	.all:hover {
+		color: var(--text);
+	}
+	.all:focus-visible {
+		outline: 2px solid var(--text-3);
+		outline-offset: 2px;
+		border-radius: 4px;
 	}
 	.foot {
 		margin: 0;
 		max-width: 80ch;
 	}
 
+	.wrap {
+		position: fixed;
+		inset: 0;
+		z-index: 40;
+		display: grid;
+		place-items: center;
+		padding: 24px;
+	}
+	.panel {
+		width: min(880px, 100%);
+		max-height: min(85vh, 760px);
+		display: flex;
+		flex-direction: column;
+		padding: 18px 20px;
+	}
+	.panel:focus-visible {
+		outline: 2px solid var(--text-3);
+		outline-offset: 3px;
+	}
+	.phead {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		margin-bottom: 10px;
+	}
+	.phead h2 {
+		margin: 0;
+	}
+	.close {
+		display: grid;
+		place-items: center;
+		flex: none;
+		width: 32px;
+		height: 32px;
+		background: var(--surface-2);
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		color: var(--text-2);
+		cursor: pointer;
+	}
+	.close:hover {
+		color: var(--text);
+	}
+	.scroll {
+		min-height: 0;
+		overflow: auto;
+	}
+	.scroll table.wide {
+		min-width: 720px;
+	}
+	/* header stays put while a long table scrolls under it, so the columns stay labelled */
+	.scroll th {
+		position: sticky;
+		top: 0;
+		padding-top: 8px;
+		background: var(--surface);
+	}
+
 	@media (max-width: 1100px) {
 		.kpis {
-			grid-template-columns: repeat(2, 1fr);
+			grid-template-columns: repeat(3, 1fr);
 		}
 		.kpis .hero {
 			grid-column: 1 / -1;
 		}
-		.three {
+	}
+	@media (max-width: 700px) {
+		.kpis {
+			grid-template-columns: repeat(2, 1fr);
+		}
+		.grid {
 			grid-template-columns: 1fr;
+		}
+		.wrap {
+			padding: 12px;
 		}
 	}
 
@@ -639,33 +841,8 @@
 		color: var(--text-2);
 		flex: none;
 	}
-	.bars {
-		flex-direction: column;
-		gap: 12px;
-	}
-	.bar .row {
-		display: flex;
-		justify-content: space-between;
-		gap: 10px;
-		margin-bottom: 5px;
-		font-size: var(--fs-sm);
-		font-weight: 500;
-	}
-	.bar .track {
-		height: 6px;
-		border-radius: 999px;
-		background: var(--surface-2);
-		overflow: hidden;
-	}
-	.bar .fill {
-		height: 100%;
-		background: var(--accent);
-	}
 
 	@media (max-width: 700px) {
-		.desktop-only {
-			display: none;
-		}
 		.mobile-only {
 			display: flex;
 		}
