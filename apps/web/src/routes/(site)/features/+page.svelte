@@ -76,8 +76,7 @@
 		<div class="head" use:rise>
 			<h2>GPA and history</h2>
 			<p class="lede">
-				Ranked, cumulative and unweighted GPA, plus the courses and marks behind them. These are
-				estimates from the district's rules, so check with your counselor for anything official.
+				Ranked, cumulative and unweighted GPA, plus the courses and marks behind them.
 			</p>
 		</div>
 	</div>
