@@ -516,22 +516,26 @@
 	.err { color: var(--bad); margin: 6px 0 0; }
 	.notice { margin: 0; padding: 10px 14px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); font-size: 0.9rem; }
 
-	/* home's own cards only - scoped css here naturally keeps this off every other page's cards.
-	   a soft spotlight that follows the cursor plus a tiny tilt, wired up in the script above.
-	   --spot-x/--spot-y/--card-rx/--card-ry default to centered/flat so a card never looks off
-	   before the pointer has actually touched it */
+	/* home's own cards only (scoped css), the spotlight rides the border and defaults to centered/flat until the pointer touches */
 	.card {
 		position: relative;
 		transform: perspective(900px) rotateX(var(--card-rx, 0deg)) rotateY(var(--card-ry, 0deg));
 		transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.3, 1);
 	}
+	/* padding + mask punch out all but a 1.5px ring at the edge, so the card body never sees the gradient */
 	.card:global(.spotlit)::before {
 		content: '';
 		position: absolute;
 		inset: 0;
 		border-radius: inherit;
-		background: radial-gradient(260px circle at var(--spot-x, 50%) var(--spot-y, 50%), color-mix(in srgb, var(--text) 9%, transparent), transparent 70%);
+		padding: 1.5px;
+		background: radial-gradient(220px circle at var(--spot-x, 50%) var(--spot-y, 50%), var(--text), transparent 70%);
+		-webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+		-webkit-mask-composite: xor;
+		mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+		mask-composite: exclude;
 		pointer-events: none;
+		opacity: 0.6;
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.card {
