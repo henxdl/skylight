@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { tick } from 'svelte';
-	import { fly, slide } from 'svelte/transition';
+	import { fade, fly, slide } from 'svelte/transition';
 	import AuthShell from '$lib/components/AuthShell.svelte';
 	import Field from '$lib/components/Field.svelte';
 	import Progress from '$lib/components/Progress.svelte';
@@ -132,7 +132,9 @@
 						<p class="note">Used to sign in to Skyward for you, and stored encrypted.</p>
 					{:else if step === 1}
 						{#if editName}
-							<Field label="Skylight username" bind:value={username} autocomplete="off" oninput={() => (customName = true)} disabled={form.busy} />
+							<div class="rev" in:slide={{ duration: ms(260) }}>
+								<Field label="Skylight username" bind:value={username} autocomplete="off" oninput={() => (customName = true)} disabled={form.busy} />
+							</div>
 						{:else}
 							<p class="row">
 								<span>Username <strong>{username || skyUser}</strong></span>
@@ -149,8 +151,12 @@
 						{/if}
 
 						{#if !reuse}
-							<Field label="Skylight password" type="password" bind:value={password} autocomplete="new-password" hint="{MIN_PW}+ characters" minlength={MIN_PW} disabled={form.busy} />
-							<Field label="Confirm password" type="password" bind:value={confirm} autocomplete="new-password" disabled={form.busy} />
+							<div class="rev" transition:slide={{ duration: ms(260) }}>
+								<div class="revin" transition:fade={{ duration: ms(200) }}>
+									<Field label="Skylight password" type="password" bind:value={password} autocomplete="new-password" hint="{MIN_PW}+ characters" minlength={MIN_PW} disabled={form.busy} />
+									<Field label="Confirm password" type="password" bind:value={confirm} autocomplete="new-password" disabled={form.busy} />
+								</div>
+							</div>
 						{/if}
 					{:else}
 						<div class="tiers" role="radiogroup" aria-label="How Skylight stores your data">
@@ -203,6 +209,9 @@
 	.step { border: 0; padding: 0; margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
 	.step legend { float: left; width: 100%; padding: 0; display: flex; flex-direction: column; gap: 2px; font-weight: 600; font-size: 1.05rem; }
 	.n { font-size: 0.75rem; font-weight: 500; color: var(--text-3); }
+	/* reveal wrappers keep their own gap so the slide doesn't pop when the parent gap changes */
+	.rev { margin: 0; }
+	.revin { display: flex; flex-direction: column; gap: 14px; }
 	.note { margin: 0; font-size: 0.8rem; color: var(--text-3); line-height: 1.45; }
 	.row { margin: 0; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 0.88rem; color: var(--text-2); }
 	.row strong { color: var(--text); font-weight: 600; margin-left: 4px; overflow-wrap: anywhere; }
