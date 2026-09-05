@@ -22,6 +22,7 @@ export class HttpFail extends Error {
 
 const AUTH_STATUS: Record<AuthErrorCode, number> = {
 	'invalid-credentials': 401,
+	'wrong-password': 401,
 	'username-taken': 409,
 	'bad-username': 400,
 	'weak-password': 400,

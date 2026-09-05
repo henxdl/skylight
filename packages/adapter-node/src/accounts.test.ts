@@ -264,7 +264,7 @@ describe('changing things', () => {
 	it('password change keeps the data readable, kills old sessions and the old password', async () => {
 		const { cookie } = await svc.signup({ username: 'a@b.co', password: PW, tier: 1, skyward: SKYWARD });
 		const ctx = (await svc.resolve(cookie))!;
-		await rejects(svc.changePassword(ctx, 'not my password', 'a brand new password'), 'invalid-credentials');
+		await rejects(svc.changePassword(ctx, 'not my password', 'a brand new password'), 'wrong-password');
 		await rejects(svc.changePassword(ctx, PW, 'short'), 'weak-password');
 
 		const issued = await svc.changePassword(ctx, PW, 'a brand new password');
@@ -280,7 +280,7 @@ describe('changing things', () => {
 	it('moves between tiers, rewrapping the key and keeping the data readable', async () => {
 		const { cookie } = await svc.signup({ username: 'a@b.co', password: PW, tier: 1, skyward: SKYWARD });
 		const ctx = (await svc.resolve(cookie))!;
-		await rejects(svc.setTier(ctx, 'wrong wrong wrong', 2), 'invalid-credentials');
+		await rejects(svc.setTier(ctx, 'wrong wrong wrong', 2), 'wrong-password');
 
 		const up = await svc.setTier(ctx, PW, 2);
 		expect(up.tier).toBe(2);
@@ -317,7 +317,7 @@ describe('changing things', () => {
 		await svc.putSettings(ctx, { theme: 'dark' });
 		await svc.addPush(ctx, { endpoint: 'https://push.example.net/x', p256dh: 'p', auth: 'a' });
 
-		await rejects(svc.deleteAccount(ctx, 'wrong wrong wrong'), 'invalid-credentials');
+		await rejects(svc.deleteAccount(ctx, 'wrong wrong wrong'), 'wrong-password');
 		await svc.deleteAccount(ctx, PW);
 
 		for (const t of ['users', 'user_keys', 'blobs', 'settings', 'sessions', 'audit_log', 'push_subscriptions']) {

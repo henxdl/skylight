@@ -313,7 +313,7 @@ export class AccountService {
 
 	async #verify(user: UserRecord, password: string) {
 		const keys = await deriveAccountKeys(password, fromB64Url(user.salt), user.iterations);
-		if (!timingSafeEqual(keys.verifier, fromB64Url(user.verifier))) throw new AuthError('invalid-credentials');
+		if (!timingSafeEqual(keys.verifier, fromB64Url(user.verifier))) throw new AuthError('wrong-password');
 		return keys;
 	}
 

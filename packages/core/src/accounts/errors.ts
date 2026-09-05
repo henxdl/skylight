@@ -1,5 +1,6 @@
 export type AuthErrorCode =
 	| 'invalid-credentials'
+	| 'wrong-password'
 	| 'username-taken'
 	| 'bad-username'
 	| 'weak-password'
@@ -14,6 +15,8 @@ export type AuthErrorCode =
 
 const MESSAGES: Record<AuthErrorCode, string> = {
 	'invalid-credentials': 'Incorrect username or password.',
+	// confirm-password flows only, login keeps the vaguer one so it can't reveal who has an account
+	'wrong-password': 'Incorrect password.',
 	'username-taken': 'That username is taken. Pick another.',
 	'bad-username': 'Use 3 to 64 letters, numbers, dots, dashes or underscores for your username.',
 	'weak-password': 'Use a password of at least 8 characters.',
