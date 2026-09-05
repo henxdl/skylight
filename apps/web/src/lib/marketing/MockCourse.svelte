@@ -2,13 +2,20 @@
 	import MockFrame from '$lib/marketing/MockFrame.svelte';
 
 	const CATS = [
-		{ name: 'Major grades', weight: 50, pct: 94.0 },
-		{ name: 'Minor grades', weight: 30, pct: 90.7 },
-		{ name: 'Daily work', weight: 20, pct: 87.5 }
+		{ name: 'Major grades', weight: 60, pct: 94.0 }, // 188/200
+		{ name: 'Minor grades', weight: 40, pct: 90.0 } // 72/80
 	];
+
+	// weighted average of the rows above: .6 * 94.0 + .4 * 90.0
+	const OVERALL = CATS.reduce((a, c) => a + (c.weight * c.pct) / 100, 0);
 </script>
 
 <MockFrame crumb="AP Calculus BC · Period 1">
+	<div class="total">
+		<span class="faint">9 Weeks 2</span>
+		<strong class="num">{OVERALL.toFixed(1)}</strong>
+	</div>
+
 	<div class="cats">
 		{#each CATS as c (c.name)}
 			<div class="cat">
@@ -27,12 +34,24 @@
 		<p>Change any score and the grade updates.</p>
 		<div class="ask">
 			<span>To finish 9 Weeks 2 at <strong>93</strong>, you need</span>
-			<span class="answer">96.5 <span class="faint">on the next major grade</span></span>
+			<span class="answer">97 <span class="faint">out of 100 on the next major grade</span></span>
 		</div>
 	</div>
 </MockFrame>
 
 <style>
+	.total {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		margin-bottom: 14px;
+		font-size: 0.8rem;
+	}
+	.total strong {
+		font-size: 1.7rem;
+		font-weight: 700;
+		letter-spacing: -0.03em;
+	}
 	.cats {
 		display: grid;
 		gap: 12px;

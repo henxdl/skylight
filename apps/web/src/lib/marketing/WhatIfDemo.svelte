@@ -6,18 +6,15 @@
 	type Item = { id: number; name: string; cat: number; earned: number; total: number; added: boolean };
 
 	const CATS = [
-		{ name: 'Major grades', weight: 50 },
-		{ name: 'Minor grades', weight: 30 },
-		{ name: 'Daily work', weight: 20 }
+		{ name: 'Major grades', weight: 60 },
+		{ name: 'Minor grades', weight: 40 }
 	];
 
 	const START: Item[] = [
 		{ id: 1, name: 'Unit 1 Exam', cat: 0, earned: 88, total: 100, added: false },
 		{ id: 2, name: 'Unit 2 Exam', cat: 0, earned: 100, total: 100, added: false },
 		{ id: 3, name: 'Derivative quiz', cat: 1, earned: 44, total: 50, added: false },
-		{ id: 4, name: 'Related rates quiz', cat: 1, earned: 27, total: 30, added: false },
-		{ id: 5, name: 'Homework 2.3', cat: 2, earned: 10, total: 10, added: false },
-		{ id: 6, name: 'Warm-ups, week 5', cat: 2, earned: 17, total: 20, added: false }
+		{ id: 4, name: 'Related rates quiz', cat: 1, earned: 28, total: 30, added: false }
 	];
 
 	let items = $state<Item[]>(START.map((i) => ({ ...i })));

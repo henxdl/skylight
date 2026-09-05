@@ -56,17 +56,17 @@
 				<div class="rows">
 					<div class="row">
 						<span class="what">Unit 2 Exam</span>
-						<span class="cat">Major · 50%</span>
+						<span class="cat">Major · 60%</span>
 						<span class="pill good">100 / 100</span>
 					</div>
 					<div class="row">
 						<span class="what">Derivative quiz</span>
-						<span class="cat">Minor · 30%</span>
+						<span class="cat">Minor · 40%</span>
 						<span class="pill">44 / 50</span>
 					</div>
 					<div class="row ghost">
 						<span class="what">What-if: next test</span>
-						<span class="cat">Major · 50%</span>
+						<span class="cat">Major · 60%</span>
 						<span class="pill dashed">88 / 100</span>
 					</div>
 				</div>
