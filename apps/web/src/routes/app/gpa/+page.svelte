@@ -11,6 +11,8 @@
 		PLANO_GPA_CONFIG as CFG,
 		basePoints,
 		computeGpaReport,
+		countsInGpa,
+		headline,
 		priorGpaCourses,
 		schoolYearOf,
 		semesterFinished,
@@ -45,18 +47,19 @@
 	const thisYearReport = $derived(computeGpaReport(current, []));
 
 	const fmt = (n: number | null) => (n == null ? '–' : n.toFixed(2));
-	const counted = $derived(current.filter((c) => !CFG.excludedFromGpa(c.name)));
+	const counted = $derived(current.filter((c) => countsInGpa(c)));
 	const priorTerms = $derived(history?.terms.filter((t) => t.schoolYear !== schoolYear) ?? []);
 	const g = (n: number | null | undefined) => (n == null ? '–' : String(n));
 	const levelLabel = (name: string) =>
 		({ ap: 'AP', honors: 'Honors', regular: 'Regular' })[CFG.classify(name)] ?? 'Regular';
 
-	// one tab per prior school year, years with nothing graded get none
+	// one tab per prior school year, a year with nothing graded gets no tab
 	type Term = NonNullable<typeof history>['terms'][number];
 	type HistCourse = Term['courses'][number];
 	const yearKey = (t: Term) => `${t.schoolYear}\u0000${t.school}`;
 
-	// skyward lists one row per section, so a mid-year section change gives two partial rows for one class, merge them (first non-null per period wins)
+	// skyward lists one row per section enrollment, so a mid-year schedule change gives two rows with the same name, each with only its semesters
+	// priorGpaCourses() already sums those right, this merge is just so the table shows one row per class (first non-null per period wins)
 	function mergeSections(courses: HistCourse[]): HistCourse[] {
 		const byName = new Map<string, HistCourse>();
 		for (const c of courses) {
@@ -80,11 +83,13 @@
 			.sort((a, b) => b.schoolYear.localeCompare(a.schoolYear))
 	);
 
-	// phone-only: one accordion (year, fall/spring, courses) instead of the this-year table plus prior-year tabs
+	// one accordion per year with fall/spring blocks, shared by desktop and phone
+	// semester gpa is a plain mean of weightedPoints over counting courses, same as the tiles above
 	interface AccCourse {
 		name: string;
 		level: string;
 		rank: boolean;
+		counted: boolean;
 		percent: number;
 		weighted: string;
 	}
@@ -98,69 +103,79 @@
 	interface AccYear {
 		id: string;
 		label: string;
+		school: string | null;
 		current: boolean;
 		gpa: number | null;
 		semesters: AccSem[];
 	}
-	const toAccCourse = (name: string, percent: number): AccCourse => ({
-		name,
-		level: levelLabel(name),
-		rank: CFG.countsForRank(name),
-		percent,
-		weighted: weightedPoints(name, percent).toFixed(2)
+	type Entry = { name: string; percent: number; school?: string };
+	const toAccCourse = (e: Entry): AccCourse => ({
+		name: e.name,
+		level: levelLabel(e.name),
+		rank: CFG.countsForRank(e.name),
+		counted: countsInGpa(e),
+		percent: e.percent,
+		weighted: weightedPoints(e.name, e.percent).toFixed(2)
 	});
-	function semGpa(courses: ReadonlyArray<{ name: string; percent: number | null | undefined }>): number | null {
-		const vals = courses
-			.filter((c): c is { name: string; percent: number } => c.percent != null && !CFG.excludedFromGpa(c.name))
-			.map((c) => weightedPoints(c.name, c.percent));
+	function semGpa(courses: readonly Entry[]): number | null {
+		const vals = courses.filter((c) => countsInGpa(c)).map((c) => weightedPoints(c.name, c.percent));
 		return vals.length ? vals.reduce((s, v) => s + v, 0) / vals.length : null;
 	}
 
 	const currentSems = $derived.by(() => {
 		const sems: AccSem[] = [];
 		for (const [sem, label] of [['S1', 'Fall'], ['S2', 'Spring']] as const) {
-			const rows = current.filter((c) => c.sem === sem);
+			const rows = current.filter((c) => c.sem === sem).map((c) => ({ ...c, percent: c.percent! }));
 			if (!rows.length) continue;
 			sems.push({
 				id: `cur-${sem}`,
 				label,
 				current: rows.some((r) => r.finished === false),
 				gpa: semGpa(rows),
-				courses: rows.map((r) => toAccCourse(r.name, r.percent!))
+				courses: rows.map(toAccCourse)
 			});
 		}
 		return sems;
 	});
 	const currentYear = $derived<AccYear | null>(
 		currentSems.length
-			? { id: 'cur', label: schoolYear, current: true, gpa: semGpa(current), semesters: currentSems }
+			? {
+					id: 'cur',
+					label: schoolYear,
+					school: null,
+					current: true,
+					gpa: semGpa(current.map((c) => ({ ...c, percent: c.percent! }))),
+					semesters: currentSems
+				}
 			: null
 	);
 	const priorAccYears = $derived<AccYear[]>(
 		yearTabs.map((t) => {
-			const s1 = t.courses.filter((c) => c.grades.S1 != null).map((c) => ({ name: c.name, percent: c.grades.S1! }));
-			const s2 = t.courses.filter((c) => c.grades.S2 != null).map((c) => ({ name: c.name, percent: c.grades.S2! }));
+			const of = (p: 'S1' | 'S2'): Entry[] =>
+				t.courses.filter((c) => c.grades[p] != null).map((c) => ({ name: c.name, percent: c.grades[p]!, school: t.school }));
+			const s1 = of('S1');
+			const s2 = of('S2');
+			const id = yearKey(t);
 			const sems: AccSem[] = [];
-			if (s1.length) sems.push({ id: `${t.schoolYear}-S1`, label: 'Fall', current: false, gpa: semGpa(s1), courses: s1.map((c) => toAccCourse(c.name, c.percent)) });
-			if (s2.length) sems.push({ id: `${t.schoolYear}-S2`, label: 'Spring', current: false, gpa: semGpa(s2), courses: s2.map((c) => toAccCourse(c.name, c.percent)) });
-			return { id: t.schoolYear, label: t.schoolYear, current: false, gpa: semGpa([...s1, ...s2]), semesters: sems };
+			if (s1.length) sems.push({ id: `${id}-S1`, label: 'Fall', current: false, gpa: semGpa(s1), courses: s1.map(toAccCourse) });
+			if (s2.length) sems.push({ id: `${id}-S2`, label: 'Spring', current: false, gpa: semGpa(s2), courses: s2.map(toAccCourse) });
+			return { id, label: t.schoolYear, school: t.school, current: false, gpa: semGpa([...s1, ...s2]), semesters: sems };
 		})
 	);
 	const accYears = $derived<AccYear[]>(currentYear ? [currentYear, ...priorAccYears] : priorAccYears);
 
 	let openYearId = $state<string | null>(null);
-	let openSemId = $state<string | null>(null);
 	let accInited = false;
 	$effect(() => {
 		if (accInited || !accYears.length) return;
 		accInited = true;
 		openYearId = accYears[0]!.id;
-		openSemId = accYears[0]!.semesters[0]?.id ?? null;
 	});
 	const toggleYear = (id: string) => (openYearId = openYearId === id ? null : id);
-	const toggleSem = (id: string) => (openSemId = openSemId === id ? null : id);
 
-	// animate to/from the real scrollHeight, svelte measures it before the first frame in and before removal out
+	// a real height expand/collapse instead of a plain fade - scrollHeight is measured at the
+	// node's natural size, which svelte gives us before the first frame on the way in and before
+	// removal on the way out, so both directions animate to/from the same real height
 	function collapse(node: HTMLElement, { duration = 240 }: { duration?: number } = {}) {
 		const height = node.scrollHeight;
 		return {
@@ -181,7 +196,10 @@
 		return () => document.removeEventListener('pointerdown', away, true);
 	});
 
-	// phone-only: fade cue above the nav, gated on scroll position since scrollHeight > clientHeight stays true at the end
+	// phone-only: a fade cue above the fixed bottom nav, same idea as the course popup's own
+	// "more below" cue - gated on actual scroll position (not just whether the page CAN scroll),
+	// since checking only scrollHeight > clientHeight was exactly the bug that left that other cue
+	// stuck on even once already scrolled to the end
 	let pageOverflowing = $state(false);
 	$effect(() => {
 		if (typeof window === 'undefined') return;
@@ -208,32 +226,28 @@
 			label: string;
 			thisYear: number | null;
 			big: number | null;
-			note: string;
 			small: number | null;
 			hint: string;
 		}>
 	>([
 		{
 			label: 'Ranked',
-			thisYear: thisYearReport.ranked.withCurrent,
-			big: report.ranked.finished,
-			note: 'With current semester',
-			small: report.ranked.withCurrent,
-			hint: 'Finished semesters only, core classes'
+			thisYear: headline(thisYearReport.ranked),
+			big: headline(report.ranked),
+			small: report.ranked.finished,
+			hint: 'Core classes, including the semester in progress'
 		},
 		{
 			label: 'Cumulative',
-			thisYear: thisYearReport.cumulative.withCurrent,
-			big: report.cumulative.withCurrent,
-			note: 'Finished semesters only',
+			thisYear: headline(thisYearReport.cumulative),
+			big: headline(report.cumulative),
 			small: report.cumulative.finished,
 			hint: 'Including the semester in progress'
 		},
 		{
 			label: 'Unweighted',
-			thisYear: thisYearReport.unweighted.withCurrent,
-			big: report.unweighted.withCurrent,
-			note: 'Finished semesters only',
+			thisYear: headline(thisYearReport.unweighted),
+			big: headline(report.unweighted),
 			small: report.unweighted.finished,
 			hint: 'Including the semester in progress, no AP/honors bonus'
 		}
@@ -250,7 +264,7 @@
 			grade would do to your GPA.
 		</p>
 	</div>
-	<p class="muted faint small subnote">The smaller number includes the semester in progress.</p>
+	<p class="muted faint small subnote">The smaller number counts finished semesters only.</p>
 </div>
 
 <div class="tiles stagger">
@@ -259,10 +273,14 @@
 			<span class="tyline faint num">This year <b>{fmt(t.thisYear)}</b></span>
 			<strong class="num"><CountUp value={t.big} decimals={2} /></strong>
 			<span class="label">{t.label}</span>
-			<span class="companion num"><span class="conote desktop-only">{t.note}: </span>{fmt(t.small)}</span>
+			<span class="companion num">{fmt(t.small)}</span>
 		</div>
 	{/each}
 </div>
+
+<p class="faint small disclaimer">
+	Unofficial. These figures are estimates from your Skyward grades and may not match your school's official GPA or rank.
+</p>
 
 <div class="card desktop-only">
 	<h2>This year</h2>
@@ -320,49 +338,44 @@
 	{/if}
 </div>
 
-<!-- shared by the desktop prior-years section and the phone one, desktop skips this year since the table above covers it -->
+<!-- shared between the desktop history and the phone list: year card, then fall and spring
+     blocks, then courses. desktop never repeats "this year", the table above already covers it -->
 {#snippet yearAccordion(years: AccYear[])}
 	{#each years as y (y.id)}
-		<div class="card">
+		<div class="card yr">
 			<button type="button" class="yrow" onclick={() => toggleYear(y.id)} aria-expanded={openYearId === y.id}>
-				<span class="ylabel">
+				<span class="ytitle">
 					<strong>{y.label}</strong>
-					{#if y.current}<span class="inprog">In progress</span>{/if}
+					<span class="ysub faint">
+						{#if y.current}In progress{:else if y.school}{y.school}{/if}
+					</span>
 				</span>
-				<span class="num ygpa">{fmt(y.gpa)}</span>
+				<span class="ygpa"><span class="num">{fmt(y.gpa)}</span><span class="faint">GPA</span></span>
 				<span class="chev" class:open={openYearId === y.id}><Icon name="arrow" size={15} /></span>
 			</button>
 			{#if openYearId === y.id}
 				<div class="sems" transition:collapse>
 					{#each y.semesters as s (s.id)}
-						<div class="semcard">
-							<button type="button" class="srow" onclick={() => toggleSem(s.id)} aria-expanded={openSemId === s.id}>
-								<span class="ylabel">
-									<span>{s.label}</span>
-									{#if s.current}<span class="inprog">In progress</span>{/if}
-								</span>
-								<span class="num">{fmt(s.gpa)}</span>
-								<span class="chev" class:open={openSemId === s.id}><Icon name="arrow" size={13} /></span>
-							</button>
-							{#if openSemId === s.id}
-								<div class="courses" transition:collapse>
-									<div class="chead">
-										<span>Course</span><span class="c">Rk</span><span class="r">Grade</span><span class="r">Pts</span>
-									</div>
-									{#each s.courses as c (c.name)}
-										<div class="crow">
-											<span class="cname">
-												{prettyCourse(c.name)}
-												{#if c.level !== 'Regular'}<em class="levelchip">{c.level}</em>{/if}
-											</span>
-											<span class="c">{c.rank ? '✓' : '–'}</span>
-											<span class="r num faint">{fmtPct(c.percent)}</span>
-											<span class="r num" style:color={gradeColor(c.percent)}>{c.weighted}</span>
-										</div>
-									{/each}
+						<section class="sem" aria-label="{s.label} {y.label}">
+							<header class="shead">
+								<span>{s.label}{#if s.current}<em class="inprog">In progress</em>{/if}</span>
+								<span class="num sgpa">{fmt(s.gpa)}</span>
+							</header>
+							<div class="chead">
+								<span>Course</span><span class="c">Rk</span><span class="r">Grade</span><span class="r">Pts</span>
+							</div>
+							{#each s.courses as c (c.name)}
+								<div class="crow" class:off={!c.counted} title={c.counted ? undefined : 'Not counted in GPA'}>
+									<span class="cname">
+										{prettyCourse(c.name)}
+										{#if c.level !== 'Regular'}<em class="levelchip">{c.level}</em>{/if}
+									</span>
+									<span class="c">{c.rank && c.counted ? '✓' : '–'}</span>
+									<span class="r num faint">{fmtPct(c.percent)}</span>
+									<span class="r num" style:color={c.counted ? gradeColor(c.percent) : undefined}>{c.counted ? c.weighted : '–'}</span>
 								</div>
-							{/if}
-						</div>
+							{/each}
+						</section>
 					{/each}
 				</div>
 			{/if}
@@ -383,14 +396,19 @@
 	{/if}
 </div>
 
-<!-- phone-only: this year folds into the accordion, no room for a separate table -->
+<!-- phone-only: this year folds into the same accordion instead of getting its own card, since
+     there's no room for both that and a separate "this year" table -->
 <div class="mobile-only">
 	<div class="acc">
 		{@render yearAccordion(accYears)}
 	</div>
 </div>
 
-<!-- phone-only: fixed, not sticky, since the nav is fixed and the whole page scrolls under it -->
+<!-- phone-only: fades the page's own content into the background right above the fixed bottom
+     nav instead of letting it cut off hard against the nav's own edge - fixed, not sticky, since
+     the nav itself is fixed and the whole page scrolls under it on a phone, not some inner
+     scrollport. pageOverflowing already accounts for scroll position, not just content size -
+     see the $effect above for why that distinction matters -->
 {#if pageOverflowing}
 	<div class="navfade mobile-only" aria-hidden="true"></div>
 {/if}
@@ -409,9 +427,13 @@
 	}
 	.subnote {
 		margin: 0 0 16px;
+		padding: 6px 12px;
 		text-align: right;
 		flex: none;
-		max-width: 32ch;
+		min-width: 32ch;
+	}
+	.disclaimer {
+		margin: 0 0 16px;
 	}
 	.tyline {
 		font-size: 0.72rem;
@@ -529,9 +551,9 @@
 			gap: 2px;
 		}
 		.subnote {
-			text-align: right;
-			max-width: none;
+			min-width: 0;
 			margin: 0 0 14px;
+			padding: 0;
 		}
 		.tiles {
 			grid-template-columns: repeat(3, 1fr);
@@ -556,21 +578,22 @@
 		}
 	}
 
-	/* the mobile-only/desktop-only wrapper handles visibility, so display here is safe */
+	/* the mobile-only/desktop-only wrapper div around this handles visibility, not this class - so
+	   unlike a couple of other phone-only lists in this app, giving this its own unconditional
+	   display is safe here: there's no competing display on the same element */
 	.acc {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+		grid-template-columns: minmax(0, 1fr);
 		align-items: start;
 		gap: 10px;
 		margin-top: 16px;
 	}
-	.yrow,
-	.srow {
+	.yrow {
 		display: flex;
 		align-items: center;
 		gap: 10px;
 		width: 100%;
-		padding: 15px 14px;
+		padding: 16px 16px;
 		background: none;
 		border: 0;
 		color: inherit;
@@ -578,26 +601,33 @@
 		text-align: left;
 		cursor: pointer;
 	}
-	.srow {
-		padding: 11px 13px;
-	}
-	.ylabel {
+	.ytitle {
 		flex: 1 1 auto;
 		min-width: 0;
 		display: flex;
-		align-items: baseline;
-		gap: 8px;
+		flex-direction: column;
+		gap: 2px;
 	}
-	.ylabel strong {
+	.ytitle strong {
+		font-size: 1.05rem;
 		font-weight: 700;
 	}
-	.inprog {
-		font-size: 0.7rem;
-		font-weight: 600;
-		color: var(--warn);
+	.ysub {
+		font-size: 0.75rem;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 	.ygpa {
-		font-weight: 800;
+		display: flex;
+		align-items: baseline;
+		gap: 6px;
+		font-size: 0.7rem;
+	}
+	.ygpa .num {
+		font-size: 1.15rem;
+		font-weight: 700;
+		color: var(--text);
 	}
 	.chev {
 		display: flex;
@@ -608,44 +638,64 @@
 		transform: rotate(90deg);
 	}
 	.sems {
-		padding: 0 10px 12px;
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+		gap: 12px;
+		padding: 0 16px 16px;
 	}
-	.semcard {
+	.sem {
+		min-width: 0;
+		padding: 12px 12px 8px;
 		background: var(--surface-2);
 		border: 1px solid var(--border);
-		border-radius: 11px;
-		overflow: hidden;
+		border-radius: 12px;
 	}
-	.courses {
-		padding: 0 13px 13px;
+	.shead {
 		display: flex;
-		flex-direction: column;
-		gap: 6px;
+		justify-content: space-between;
+		align-items: baseline;
+		margin-bottom: 8px;
+		font-size: 0.8rem;
+		font-weight: 700;
+		color: var(--text-2);
 	}
-	.chead {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) 24px 52px 44px;
-		gap: 8px;
-		padding: 0 10px 4px;
-		font-size: 0.68rem;
-		color: var(--text-3);
+	.sgpa {
+		font-size: 0.95rem;
+		color: var(--text);
 	}
+	.inprog {
+		margin-left: 8px;
+		font-style: normal;
+		font-size: 0.7rem;
+		font-weight: 600;
+		color: var(--warn);
+	}
+	.chead,
 	.crow {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) 24px 52px 44px;
+		grid-template-columns: minmax(0, 1fr) 22px 48px 40px;
 		align-items: center;
 		gap: 8px;
-		background: var(--surface);
-		border: 1px solid var(--border);
-		border-radius: 10px;
-		padding: 8px 10px;
+	}
+	.chead {
+		padding: 0 0 4px;
+		font-size: 0.68rem;
+		color: var(--text-3);
+		border-bottom: 1px solid var(--border);
+	}
+	.crow {
+		padding: 8px 0;
+		font-size: 0.85rem;
+	}
+	.crow + .crow {
+		border-top: 1px solid var(--border);
+	}
+	/* grayed out, not hidden, so you can still see what the school recorded */
+	.crow.off {
+		opacity: 0.45;
 	}
 	.cname {
 		min-width: 0;
-		font-size: 0.85rem;
 		font-weight: 500;
 		white-space: nowrap;
 		overflow: hidden;
@@ -672,7 +722,10 @@
 		text-align: right;
 	}
 
-	/* fixed since the nav is fixed and the page scrolls under it, no display here because .navfade carries .mobile-only */
+	/* fixed (not sticky) since the nav itself is fixed and the whole page scrolls under it here,
+	   not some inner scrollport - sits right where the nav's own 84px reserved space starts, see
+	   .shell in +layout.svelte. no display here: .navfade carries .mobile-only too, which already
+	   sets display for both widths - redeclaring it would defeat the toggle, same reasoning as .acc */
 	.navfade {
 		position: fixed;
 		left: 0;
@@ -683,7 +736,9 @@
 		pointer-events: none;
 		z-index: 15;
 	}
-	/* .mobile-only switches at 700px, the nav at 760px, so the fade shows a little late rather than before the nav */
+	/* .mobile-only's own switch is at 700px (matching this page's other breakpoints), slightly
+	   narrower than the nav's own 760px switch to a fixed bottom bar - erring toward not showing
+	   the fade a little late (701-760px) rather than showing it before the nav is actually there */
 	@media (min-width: 701px) {
 		.navfade {
 			display: none;
