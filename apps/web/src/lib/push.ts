@@ -40,11 +40,26 @@ function withTimeout<T>(p: Promise<T>, label: string): Promise<T> {
 }
 
 async function registration(): Promise<ServiceWorkerRegistration> {
-	await withTimeout(
+	const reg = await withTimeout(
 		navigator.serviceWorker.register(SW_URL, { scope: SW_SCOPE }),
 		'Setting up notifications'
 	);
-	return withTimeout(navigator.serviceWorker.ready, 'Setting up notifications');
+	// not serviceWorker.ready: it only resolves for a scope holding the current page, and on
+	// app.<domain> pages live outside /app/, so it never settled
+	const sw = reg.active ? null : (reg.installing ?? reg.waiting);
+	if (sw)
+		await withTimeout(
+			new Promise<void>((resolve, reject) => {
+				const check = () => {
+					if (sw.state === 'activated') resolve();
+					else if (sw.state === 'redundant') reject(new Error('Could not start the notification worker.'));
+				};
+				sw.addEventListener('statechange', check);
+				check();
+			}),
+			'Setting up notifications'
+		);
+	return reg;
 }
 
 export async function currentSubscription(): Promise<PushSubscription | null> {
