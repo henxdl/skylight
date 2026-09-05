@@ -259,11 +259,59 @@
 			app.syncError = e instanceof Error ? e.message : 'Refresh failed.';
 		}
 	}
+
+	// cursor spotlight + tiny tilt on home's cards only, the .card rules below read --spot-x/--spot-y/--card-rx/--card-ry
+	let homeEl = $state<HTMLDivElement | null>(null);
+	$effect(() => {
+		const root = homeEl;
+		if (!root || (typeof matchMedia !== 'undefined' && !matchMedia('(hover: hover)').matches)) return;
+		let raf = 0;
+		let active: HTMLElement | null = null;
+		const clear = (el: HTMLElement | null) => {
+			if (!el) return;
+			el.classList.remove('spotlit');
+			el.style.removeProperty('--spot-x');
+			el.style.removeProperty('--spot-y');
+			el.style.removeProperty('--card-rx');
+			el.style.removeProperty('--card-ry');
+		};
+		function onMove(e: PointerEvent) {
+			const card = (e.target as Element | null)?.closest<HTMLElement>('.card') ?? null;
+			if (card !== active) {
+				clear(active);
+				active = card;
+				card?.classList.add('spotlit');
+			}
+			if (!card || raf) return;
+			raf = requestAnimationFrame(() => {
+				raf = 0;
+				if (!card.isConnected) return;
+				const r = card.getBoundingClientRect();
+				const x = ((e.clientX - r.left) / r.width) * 100;
+				const y = ((e.clientY - r.top) / r.height) * 100;
+				card.style.setProperty('--spot-x', `${x.toFixed(1)}%`);
+				card.style.setProperty('--spot-y', `${y.toFixed(1)}%`);
+				card.style.setProperty('--card-rx', `${((y / 100 - 0.5) * -3).toFixed(2)}deg`);
+				card.style.setProperty('--card-ry', `${((x / 100 - 0.5) * 3).toFixed(2)}deg`);
+			});
+		}
+		function onLeave() {
+			clear(active);
+			active = null;
+		}
+		root.addEventListener('pointermove', onMove, { passive: true });
+		root.addEventListener('pointerleave', onLeave);
+		return () => {
+			root.removeEventListener('pointermove', onMove);
+			root.removeEventListener('pointerleave', onLeave);
+			clear(active);
+		};
+	});
 </script>
 
 <svelte:head><title>Dashboard · Skylight</title></svelte:head>
 
-<div class="home">
+<div class="home" bind:this={homeEl}>
 	<header class="rise">
 		<Avatar photo={profile?.photo ?? null} name={fname} size={56} />
 		<div class="who">
@@ -467,6 +515,30 @@
 	.small { font-size: 0.8rem; }
 	.err { color: var(--bad); margin: 6px 0 0; }
 	.notice { margin: 0; padding: 10px 14px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); font-size: 0.9rem; }
+
+	/* home's own cards only - scoped css here naturally keeps this off every other page's cards.
+	   a soft spotlight that follows the cursor plus a tiny tilt, wired up in the script above.
+	   --spot-x/--spot-y/--card-rx/--card-ry default to centered/flat so a card never looks off
+	   before the pointer has actually touched it */
+	.card {
+		position: relative;
+		transform: perspective(900px) rotateX(var(--card-rx, 0deg)) rotateY(var(--card-ry, 0deg));
+		transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.3, 1);
+	}
+	.card:global(.spotlit)::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+		background: radial-gradient(260px circle at var(--spot-x, 50%) var(--spot-y, 50%), color-mix(in srgb, var(--text) 9%, transparent), transparent 70%);
+		pointer-events: none;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.card {
+			transform: none;
+			transition: none;
+		}
+	}
 
 	.news li.clickable { margin: 0 -10px; padding-left: 10px; padding-right: 10px; border-radius: 10px; cursor: pointer; transition: background-color 0.2s ease; }
 	.news li.clickable:hover, .news li.clickable:focus-visible { background: var(--surface-2); }

@@ -227,37 +227,11 @@ button, input, select { font: inherit; color: inherit; }
 .faint { color: var(--text-3); }
 
 .card {
-	position: relative;
 	background: var(--surface);
 	border: 1px solid var(--border);
 	border-radius: var(--radius);
 	box-shadow: var(--shadow);
 	padding: 20px 22px;
-	transform: perspective(900px) rotateX(var(--card-rx, 0deg)) rotateY(var(--card-ry, 0deg));
-	transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.3, 1), border-color 0.25s ease;
-}
-/* cursor-relative hover, wired up globally in the root layout (see onCardMove there) - a thin
-   gradient ring that tracks the pointer along the border, plus the tiny rotateX/rotateY tilt set
-   above. hover-capable pointers only (a touch tap has no "position relative to the card" to track),
-   and the tilt amount is small on purpose: this is a card, not a tilt-shift photo */
-.card.cardglow::before {
-	content: '';
-	position: absolute;
-	inset: -1px;
-	border-radius: inherit;
-	padding: 1px;
-	background: radial-gradient(160px circle at var(--card-mx, 50%) var(--card-my, 50%), var(--text-3), transparent 70%);
-	-webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-	-webkit-mask-composite: xor;
-	mask-composite: exclude;
-	pointer-events: none;
-	opacity: 0.55;
-}
-@media (prefers-reduced-motion: reduce) {
-	.card {
-		transform: none;
-		transition: border-color 0.25s ease;
-	}
 }
 .popup-surface {
 	background: var(--surface);
