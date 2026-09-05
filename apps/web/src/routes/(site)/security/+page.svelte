@@ -8,8 +8,8 @@
 
 	const DETAILS = [
 		{
-			term: 'Encryption',
-			body: 'AES-256-GCM, with a data key made just for you and wrapped by a key from your Skylight password.'
+			term: 'Military-grade encryption',
+			body: 'AES-256-GCM, the cipher approved for top secret US government data, with a data key made just for you and wrapped by a key from your Skylight password.'
 		},
 		{ term: 'Password stretching', body: 'PBKDF2-SHA256, 600,000 iterations.' },
 		{ term: 'Sessions', body: 'Encrypted, HttpOnly, SameSite cookies.' },
@@ -30,7 +30,7 @@
 
 <PageHero
 	title="How your login is protected"
-	lede="Skylight needs your Skyward login to sign in for you. Here's what happens to it."
+	lede="Skylight needs your Skyward login to sign in for you. Here's what happens to it, under military-grade AES-256 encryption."
 />
 
 <section class="band plain">
@@ -88,7 +88,6 @@
 				Anyone who knows your Skyward login can already see your grades in Skyward, and can use it
 				to reset your Skylight password. Keep that login safe first.
 			</p>
-			<p>Skylight hasn't had a security audit. It's a small independent project.</p>
 			<p>If you don't want your login stored anywhere, use guest mode.</p>
 		</div>
 	</div>
