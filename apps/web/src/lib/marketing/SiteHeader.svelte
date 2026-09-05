@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { afterNavigate } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import Icon from '$lib/components/Icon.svelte';
 	import Logo from '$lib/marketing/Logo.svelte';
 	import { PRIMARY, REPO_URL } from '$lib/marketing/nav';
+	import { ms } from '$lib/motion';
 	import { readTheme } from '$lib/theme';
 	import { themeInfo, type Theme } from '$lib/themes';
 	import { appHref } from '$lib/site';
@@ -31,6 +32,35 @@
 		return () => window.removeEventListener('scroll', onScroll);
 	});
 
+	// from another page the old content lifts away and home settles in, not a hard swap
+	async function goHome(e: MouseEvent) {
+		if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
+			return;
+		if (page.url.pathname === '/' || !ms(1)) return;
+		e.preventDefault();
+		const main = document.getElementById('main');
+		const ease = 'cubic-bezier(0.2, 0.7, 0.2, 1)';
+		await main
+			?.animate(
+				[
+					{ opacity: 1, transform: 'none' },
+					{ opacity: 0, transform: 'translateY(-14px) scale(0.99)' }
+				],
+				{ duration: ms(200), easing: 'ease-in', fill: 'forwards' }
+			)
+			.finished.catch(() => {});
+		await goto('/');
+		scrollTo({ top: 0 });
+		main?.getAnimations().forEach((a) => a.cancel());
+		main?.animate(
+			[
+				{ opacity: 0, transform: 'translateY(18px)' },
+				{ opacity: 1, transform: 'none' }
+			],
+			{ duration: ms(420), easing: ease }
+		);
+	}
+
 	const LABEL = {
 		dark: 'Dark theme. Switch to light.',
 		light: 'Light theme. Switch to dark.'
@@ -44,7 +74,7 @@
 
 <header class="top" class:stuck>
 	<div class="wrap bar">
-		<a class="brand" href="/" aria-label="Skylight home">
+		<a class="brand" href="/" aria-label="Skylight home" onclick={goHome}>
 			<Logo size={30} animate />
 			<span>Skylight</span>
 		</a>
@@ -56,7 +86,13 @@
 		</nav>
 
 		<div class="right">
-			<button class="iconbtn" type="button" onclick={cycleTheme} aria-label={LABEL[scheme]} title={LABEL[scheme]}>
+			<button
+				class="iconbtn"
+				type="button"
+				onclick={cycleTheme}
+				aria-label={LABEL[scheme]}
+				title={LABEL[scheme]}
+			>
 				<Icon name={scheme === 'light' ? 'sun' : 'moon'} size={17} />
 			</button>
 
