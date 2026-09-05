@@ -3,7 +3,7 @@
 	import MockFrame from '$lib/marketing/MockFrame.svelte';
 
 	const COURSES = [
-		{ name: 'AP Calculus BC', period: 1, pct: 91.5 },
+		{ name: 'AP Calculus BC', period: 1, pct: 98.7 },
 		{ name: 'AP Physics 1', period: 2, pct: 88.2 },
 		{ name: 'English III', period: 4, pct: 95.8 },
 		{ name: 'AP US History', period: 5, pct: 84.4 },

@@ -6,8 +6,8 @@
 		{
 			course: 'AP Calculus BC',
 			what: '100 on Unit 2 Exam',
-			from: '90.3',
-			to: '91.5',
+			from: '97.5',
+			to: '98.7',
 			delta: '+1.2',
 			when: '2m',
 			up: true
@@ -15,9 +15,9 @@
 		{
 			course: 'AP Calculus BC',
 			what: '44/50 on Derivative quiz',
-			from: '91.5',
-			to: '91.1',
-			delta: '−0.4',
+			from: '98.0',
+			to: '97.5',
+			delta: '−0.5',
 			when: '1h',
 			up: false
 		},

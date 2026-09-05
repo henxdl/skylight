@@ -6,8 +6,8 @@
 		{
 			course: 'AP Calculus BC',
 			what: '100 on Unit 2 Exam',
-			from: '90.3',
-			to: '91.5',
+			from: '97.5',
+			to: '98.7',
 			delta: '+1.2',
 			up: true,
 			when: 'now'
@@ -33,7 +33,7 @@
 	];
 </script>
 
-<div class="phone" role="img" aria-label="A phone lock screen showing three Skylight notifications. The first reads 'AP Calculus BC, 100 on Unit 2 Exam, 90.3 to 91.5, up 1.2'">
+<div class="phone" role="img" aria-label="A phone lock screen showing three Skylight notifications. The first reads 'AP Calculus BC, 100 on Unit 2 Exam, 97.5 to 98.7, up 1.2'">
 	<div class="screen">
 		<div class="statusbar" aria-hidden="true">
 			<span>9:41</span>

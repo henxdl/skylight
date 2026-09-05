@@ -1,9 +1,11 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { onMount, type Snippet } from 'svelte';
+	import { page } from '$app/state';
 	import CountUp from '$lib/components/CountUp.svelte';
+	import Icon from '$lib/components/Icon.svelte';
 	import { ms } from '$lib/motion';
-	import { appHref } from '$lib/site';
+	import { appHref, siteHref } from '$lib/site';
 	import { app } from '$lib/state.svelte';
 
 	let { children }: { children: Snippet } = $props();
@@ -33,6 +35,7 @@
 </script>
 
 <div class="auth">
+	<a class="home" href={siteHref(page.url.host, '/')}><Icon name="back" size={16} /> Home</a>
 	<div class="bg" aria-hidden="true">
 		<i class="blob b1"></i><i class="blob b2"></i><i class="blob b3"></i>
 		<i class="dots"></i>
@@ -51,7 +54,7 @@
 			<div class="mock rise">
 				<div class="mock-top">
 					<span class="cn">Calculus BC AP</span>
-					<span class="pct"><CountUp value={91.5} suffix="%" /></span>
+					<span class="pct"><CountUp value={98.7} suffix="%" /></span>
 				</div>
 				<svg viewBox="0 0 320 140" class="chart">
 					<g class="grid"><line x1="0" x2="320" y1="35" y2="35" /><line x1="0" x2="320" y1="70" y2="70" /><line x1="0" x2="320" y1="105" y2="105" /></g>
@@ -60,7 +63,7 @@
 					<circle r="5" class="runner" style:offset-path="path('{CURVE}')" />
 				</svg>
 				<span class="chip c1">100 on Unit 2 Exam</span>
-				<span class="chip c2">90.3 → 91.5</span>
+				<span class="chip c2">97.5 → 98.7</span>
 				<span class="chip c3">A</span>
 			</div>
 		</aside>
@@ -88,7 +91,11 @@
 	@keyframes drift { from { transform: translate(0, 0) scale(1); } to { transform: translate(6vmax, 5vmax) scale(1.18); } }
 	.dots { position: absolute; inset: 0; background-image: radial-gradient(var(--border) 1px, transparent 1.4px); background-size: 24px 24px; mask-image: radial-gradient(ellipse at 30% 35%, #000 0%, transparent 72%); -webkit-mask-image: radial-gradient(ellipse at 30% 35%, #000 0%, transparent 72%); }
 
-	.layout { position: relative; min-height: 100dvh; display: grid; grid-template-columns: 1fr; align-items: center; justify-items: center; padding: 24px 16px; gap: 24px; }
+	.home { position: absolute; top: 16px; left: 16px; z-index: 2; display: inline-flex; align-items: center; gap: 4px; padding: 7px 12px 7px 8px; border-radius: 999px; border: 1px solid var(--border); background: color-mix(in srgb, var(--surface) 80%, transparent); color: var(--text-2); font-size: 0.88rem; transition: color 0.2s ease, border-color 0.2s ease; }
+	.home:hover { color: var(--text); border-color: var(--text-3); }
+	.home:focus-visible { outline: 2px solid var(--text-2); outline-offset: 2px; }
+	/* room above the card on phones so the home link never sits on top of it */
+	.layout { position: relative; min-height: 100dvh; display: grid; grid-template-columns: 1fr; align-items: center; justify-items: center; padding: 68px 16px 24px; gap: 24px; }
 	.hero { display: none; }
 	.panel { width: 100%; max-width: 460px; z-index: 1; }
 	.formcard { padding: 30px 28px; backdrop-filter: blur(14px); background: color-mix(in srgb, var(--surface) 88%, transparent); box-shadow: 0 24px 60px rgb(0 0 0 / 0.12); animation: rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both; }

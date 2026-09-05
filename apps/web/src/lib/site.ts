@@ -27,6 +27,12 @@ export function appHref(host: string, path: string): string {
 	return base + (rest === '' ? '/' : rest);
 }
 
+// a marketing site path as seen from wherever the app is; on app.<domain> that's the bare domain
+export function siteHref(host: string, path: string): string {
+	const name = host.toLowerCase().replace(/:\d+$/, '');
+	return name.startsWith('app.') ? `https://${name.slice(4)}${path}` : path;
+}
+
 // the path the app routes on: on app.<domain> the root maps onto /app, the same mapping reroute uses in hooks.ts
 export function appPath(url: URL): string {
 	if (!url.hostname.toLowerCase().startsWith('app.')) return url.pathname;

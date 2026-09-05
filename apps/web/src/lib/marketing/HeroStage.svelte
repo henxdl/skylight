@@ -35,12 +35,12 @@
 						<p class="faint">Period 1 · 9 Weeks 2</p>
 					</div>
 					<div class="score">
-						<strong class="num"><CountUp value={91.5} suffix="%" /></strong>
+						<strong class="num"><CountUp value={98.7} suffix="%" /></strong>
 						<span class="letter">A</span>
 					</div>
 				</div>
 
-				<svg class="chart" viewBox="0 0 360 150" role="img" aria-label="A sample course grade rising from about 86 percent to 91.5 percent over the grading period">
+				<svg class="chart" viewBox="0 0 360 150" role="img" aria-label="A sample course grade rising from about 93 percent to 98.7 percent over the grading period">
 					<g class="grid" aria-hidden="true">
 						<line x1="10" x2="350" y1="36" y2="36" />
 						<line x1="10" x2="350" y1="76" y2="76" />
@@ -72,16 +72,16 @@
 				</div>
 
 				<div class="terms">
-					<div><span class="faint">9 Weeks 1</span><strong class="num">89.4</strong></div>
-					<div><span class="faint">9 Weeks 2</span><strong class="num">91.5</strong></div>
+					<div><span class="faint">9 Weeks 1</span><strong class="num">96.1</strong></div>
+					<div><span class="faint">9 Weeks 2</span><strong class="num">98.7</strong></div>
 					<div><span class="faint">Sem. exam</span><strong class="faint">–</strong></div>
-					<div><span class="faint">Semester</span><strong class="num">90.5</strong></div>
+					<div><span class="faint">Semester</span><strong class="num">97.4</strong></div>
 				</div>
 			</div>
 		</div>
 
 		<span class="float f1">100 on Unit 2 Exam</span>
-		<span class="float f2">Ovr 90.3 → 91.5</span>
+		<span class="float f2">Ovr 97.5 → 98.7</span>
 	</div>
 </div>
 
