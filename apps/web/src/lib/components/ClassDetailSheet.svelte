@@ -1,8 +1,9 @@
 <script module lang="ts">
 	// pushState so opening a class doesn't leave the dashboard unmounted underneath; replaceState
 	// when swapping between classes so hopping around doesn't take two backs to close
-	import { goto, pushState, replaceState } from '$app/navigation';
+	import { pushState, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
+	import { gotoApp } from '$lib/navigate';
 	import { appHref } from '$lib/site';
 	import { app } from '$lib/state.svelte';
 
@@ -11,7 +12,7 @@
 		assignmentIds: readonly string[];
 	}
 
-	// from an activity entry: switch to the period it happened in and mark the changed rows
+	// from an activity entry: switch to that period and highlight the changed rows
 	export function openCourseSheet(id: string, highlight?: CourseHighlight): void {
 		const href = appHref(location.hostname, `/app/courses/${id}`);
 		if (highlight) app.period = highlight.period;
@@ -39,24 +40,25 @@
 	let panel = $state<HTMLDivElement | null>(null);
 	let openedAt = $state<string | null>(null);
 	// a fast double-click can land on the backdrop right after opening and flash-close the sheet
-	let t0 = 0;
+	let openedTime = 0;
 	// touch-only swipe down from the grabber, the sheet follows the finger
 	let dragY = $state(0);
 	let dragging = $state(false);
 	let dragStart = 0;
 
-	// the body touch gesture below reuses dragY/dragging for the same close animation
+	// the body gesture below shares dragY/dragging and the close animation
 	let bodyEl = $state<HTMLDivElement | null>(null);
-	let y0 = 0;
-	let axis: 'close' | 'none' | null = null;
-	// bottom fade is a "more below" cue, so it needs both overflow (observers) and not-at-bottom (scroll)
-	let over = $state(false);
+	let bodyGestureStartY = 0;
+	let bodyGestureAxis: 'close' | 'none' | null = null;
+	// bottom fade is a "more below" cue, needs a size check (observers below) and a scroll
+	// listener, size alone left it stuck on once scrolled to the bottom
+	let bodyOverflowing = $state(false);
 	$effect(() => {
 		const el = bodyEl;
 		if (!el) return;
 		const check = () => {
 			const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
-			over = el.scrollHeight > el.clientHeight + 1 && !atBottom;
+			bodyOverflowing = el.scrollHeight > el.clientHeight + 1 && !atBottom;
 		};
 		check();
 		const ro = new ResizeObserver(check);
@@ -71,7 +73,7 @@
 		};
 	});
 
-	// slides up on open, svelte plays it backwards on close
+	// slides up on open and back down on close, same on desktop and mobile
 	function slide(_node: Element, { duration = 300 }: { duration?: number } = {}) {
 		return {
 			duration: ms(duration),
@@ -82,7 +84,7 @@
 
 	function close() {
 		if (typeof history !== 'undefined' && history.length > 1) history.back();
-		else goto(appHref(location.hostname, '/app'));
+		else void gotoApp(location.hostname, '/app');
 	}
 
 	function onDragStart(e: PointerEvent) {
@@ -107,31 +109,34 @@
 		}
 	}
 
-	// swipe-down-to-close from the body; the axis locks past a small deadzone and only closes if
-	// scrolled to the top, otherwise it never preventDefaults so native scroll is untouched
+	// swipe-down-to-close from anywhere in the body, not just the thin grabber - but it has to stay
+	// out of the way of plain scrolling - the axis locks on the first move past a small deadzone: if
+	// the body isn't already scrolled to its very top at that instant, this is a scroll, not a
+	// close, and nothing here ever calls preventDefault for the rest of the touch - native scroll
+	// handles it exactly as if these listeners weren't here at all
 	function onBodyTouchStart(e: TouchEvent) {
 		const t = e.touches[0];
 		if (!t) return;
-		axis = null;
-		y0 = t.clientY;
+		bodyGestureAxis = null;
+		bodyGestureStartY = t.clientY;
 	}
 	function onBodyTouchMove(e: TouchEvent) {
 		const t = e.touches[0];
-		if (!t || axis === 'none') return;
-		const dy = t.clientY - y0;
-		if (axis === null) {
+		if (!t || bodyGestureAxis === 'none') return;
+		const dy = t.clientY - bodyGestureStartY;
+		if (bodyGestureAxis === null) {
 			if (Math.abs(dy) < 10) return;
-			axis = dy > 0 && (bodyEl?.scrollTop ?? 0) === 0 ? 'close' : 'none';
+			bodyGestureAxis = dy > 0 && (bodyEl?.scrollTop ?? 0) === 0 ? 'close' : 'none';
 		}
-		if (axis === 'close') {
+		if (bodyGestureAxis === 'close') {
 			dragging = true;
 			dragY = Math.max(0, dy);
 			e.preventDefault();
 		}
 	}
 	function onBodyTouchEnd() {
-		const wasClosing = axis === 'close';
-		axis = null;
+		const wasClosing = bodyGestureAxis === 'close';
+		bodyGestureAxis = null;
 		if (wasClosing) onDragEnd();
 	}
 	$effect(() => {
@@ -157,7 +162,7 @@
 	$effect(() => {
 		if (!courseId) return;
 		const outside = (e: PointerEvent) => {
-			if (performance.now() - t0 < 400) return;
+			if (performance.now() - openedTime < 400) return;
 			if (!panel?.contains(e.target as Node)) close();
 		};
 		document.addEventListener('pointerdown', outside, true);
@@ -171,7 +176,7 @@
 		}
 		const isNew = openedAt !== courseId;
 		openedAt = courseId;
-		if (isNew) t0 = performance.now();
+		if (isNew) openedTime = performance.now();
 		const prevOverflow = document.documentElement.style.overflow;
 		document.documentElement.style.overflow = 'hidden';
 		if (isNew) tick().then(() => panel?.focus());
@@ -194,7 +199,7 @@
 			bind:this={panel}
 			tabindex="-1"
 			style:transform={dragY ? `translateY(${dragY}px)` : null}
-			style:transition={dragging ? 'none' : `transform ${ms(200)}ms ease`}
+			style:transition={dragging ? 'none' : 'transform 200ms ease'}
 		>
 			<div
 				class="chrome"
@@ -209,17 +214,20 @@
 					><Icon name="x" size={18} /></button
 				>
 			</div>
-			<div class="body" class:overflowing={over} bind:this={bodyEl}>
-				{#key courseId}
-					<ClassDetail {courseId} {highlightIds} embedded />
-				{/key}
+			<div class="bodywrap">
+				<div class="body" bind:this={bodyEl}>
+					{#key courseId}
+						<ClassDetail {courseId} {highlightIds} embedded />
+					{/key}
+				</div>
+				<i class="fade" class:on={bodyOverflowing} aria-hidden="true"></i>
 			</div>
 		</div>
 	</div>
 {/if}
 
 <style>
-	/* no backdrop-filter, blurring the full viewport recomposites every frame while the sheet is open */
+	/* no backdrop-filter, blurring the viewport behind an opacity fade recomposites every frame */
 	.backdrop {
 		position: fixed;
 		inset: 0;
@@ -243,12 +251,15 @@
 		max-height: min(88vh, 900px);
 		display: flex;
 		flex-direction: column;
-		box-shadow: var(--shadow-popup);
+		box-shadow: 0 30px 80px rgb(0 0 0 / 0.35);
 		overflow: hidden;
 	}
-	.sheet:focus-visible { outline: 2px solid var(--text-3); outline-offset: -2px; }
+	.sheet:focus-visible {
+		outline: 2px solid var(--text-3);
+		outline-offset: -2px;
+	}
 
-	/* without touch-action none the browser claims the touch after a few pixels, setPointerCapture or not */
+	/* without touch-action:none the browser's pan claims the touch after a few px, despite setPointerCapture */
 	.chrome {
 		display: flex;
 		align-items: center;
@@ -282,28 +293,45 @@
 			color 0.2s ease,
 			transform 0.2s ease;
 	}
-	.close:hover { color: var(--text); transform: scale(1.06); }
+	.close:hover {
+		color: var(--text);
+		transform: scale(1.06);
+	}
 
 	.body {
+		flex: 1 1 auto;
 		min-height: 0;
 		overflow-y: auto;
 		padding: 4px 28px 28px;
 	}
-	/* sticks to the bottom of the scrollport, only shown while there's more below */
-	.body::after {
-		content: '';
-		display: none;
-		position: sticky;
+	/* outside the scroller, a sticky ::after in .body got pushed up by its bottom padding */
+	.bodywrap {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		flex: 1 1 auto;
+		min-height: 0;
+	}
+	.fade {
+		position: absolute;
+		left: 0;
+		right: 0;
 		bottom: 0;
-		height: 28px;
-		margin-top: -28px;
-		background: linear-gradient(to bottom, transparent, var(--surface));
+		height: 40px;
+		background: linear-gradient(to bottom, color-mix(in srgb, var(--surface) 0%, transparent), var(--surface));
+		opacity: 0;
+		transition: opacity 0.2s ease;
 		pointer-events: none;
 	}
-	.body.overflowing::after { display: block; }
+	.fade.on {
+		opacity: 1;
+	}
 
 	@media (max-width: 760px) {
-		.wrap { padding: 0; align-items: flex-end; }
+		.wrap {
+			padding: 0;
+			align-items: flex-end;
+		}
 		.sheet {
 			width: 100%;
 			max-height: 94vh;
@@ -311,9 +339,16 @@
 			border-radius: var(--radius) var(--radius) 0 0;
 			border-bottom: 0;
 		}
-		/* taller on touch for a generous drag target, a scrollable body hands touches to native scroll */
-		.chrome { min-height: 64px; padding: 10px 8px 4px; }
-		.body { padding: 4px 16px 24px; }
-		.body::after { height: 24px; margin-top: -24px; }
+		/* taller on touch for a generous pull target, the body can't take it since native scroll owns the touch */
+		.chrome {
+			min-height: 64px;
+			padding: 10px 8px 4px;
+		}
+		.body {
+			padding: 4px 16px 24px;
+		}
+		.fade {
+			height: 32px;
+		}
 	}
 </style>
