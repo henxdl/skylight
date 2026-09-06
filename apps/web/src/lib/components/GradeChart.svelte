@@ -1,4 +1,7 @@
 <script lang="ts">
+	import ChartCursor from '$lib/components/ChartCursor.svelte';
+	import ChartTip from '$lib/components/ChartTip.svelte';
+	import { ChartHover } from '$lib/chart.svelte';
 	import { gradeColor } from '$lib/color';
 	import type { HistoryPoint } from '@skylight/core';
 
@@ -7,7 +10,7 @@
 		baseline = null
 	}: { points: HistoryPoint[]; baseline?: HistoryPoint[] | null } = $props();
 
-	const W = 640, H = 220, L = 38, R = 12, T = 12, B = 26;
+	const W = 640, H = 280, L = 38, R = 14, T = 14, B = 28;
 
 	const all = $derived([...points, ...(baseline ?? [])]);
 	const t = (d: string) => Date.parse(d);
@@ -28,32 +31,51 @@
 	});
 	const short = (iso: string) => new Date(iso + 'T00:00:00Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
 	const last = $derived(points.at(-1));
+
+	// several assignments can land on one date, each is its own hover stop at the same x
+	const hv = new ChartHover(W, H);
+	const hover = $derived(hv.idx != null ? points[hv.idx] : null);
 </script>
 
-<svg viewBox="0 0 {W} {H}" role="img" aria-label="Grade over time" style="width:100%;height:auto;display:block">
-	{#each yTicks as v (v)}
-		<line x1={L} x2={W - R} y1={py(v)} y2={py(v)} stroke="var(--border)" stroke-width="1" />
-		<text x={L - 8} y={py(v) + 4} text-anchor="end" font-size="11" fill="var(--text-3)">{v}</text>
-	{/each}
-	{#each xTicks as d (d)}
-		<text x={px(d)} y={H - 6} text-anchor={d === xTicks.at(-1) && xTicks.length > 1 ? "end" : d === xTicks[0] ? "start" : "middle"} font-size="11" fill="var(--text-3)">{short(d)}</text>
-	{/each}
-	{#if baseline && baseline.length}
-		<path d={path(baseline)} fill="none" stroke="var(--text-3)" stroke-width="1.5" stroke-dasharray="4 4" />
-	{/if}
-	{#if points.length}
-		<path d={path(points)} pathLength="1" class="draw" fill="none" stroke={gradeColor(last?.percent)} stroke-width="2" stroke-linejoin="round" />
-		{#each points as p, i (p.date)}
-			<circle class="pt" style:animation-delay="{0.5 + i * 0.06}s" cx={px(p.date)} cy={py(p.percent)} r="3" fill="var(--surface)" stroke={gradeColor(last?.percent)} stroke-width="1.5">
-				<title>{short(p.date)}: {p.percent.toFixed(1)}%</title>
-			</circle>
+<div class="wrap">
+	<svg
+		bind:this={hv.svg}
+		viewBox="0 0 {W} {H}"
+		role="img"
+		aria-label="Grade over time"
+		style="width:100%;height:auto;display:block;touch-action:pan-y"
+		onpointermove={(e) => hv.move(e, points.map((p) => px(p.date)), points.map((p) => py(p.percent)))}
+		onpointerleave={hv.leave}
+	>
+		{#each yTicks as v (v)}
+			<line x1={L} x2={W - R} y1={py(v)} y2={py(v)} stroke="var(--border)" stroke-width="1" />
+			<text x={L - 8} y={py(v) + 4} text-anchor="end" font-size="11" fill="var(--text-3)">{v}</text>
 		{/each}
-	{:else}
-		<text x={W / 2} y={H / 2} text-anchor="middle" fill="var(--text-3)" font-size="13">No graded assignments yet</text>
+		{#each xTicks as d (d)}
+			<text x={px(d)} y={H - 6} text-anchor={d === xTicks.at(-1) && xTicks.length > 1 ? 'end' : d === xTicks[0] ? 'start' : 'middle'} font-size="11" fill="var(--text-3)">{short(d)}</text>
+		{/each}
+		{#if baseline && baseline.length}
+			<path d={path(baseline)} fill="none" stroke="var(--text-3)" stroke-width="1.5" stroke-dasharray="4 4" />
+		{/if}
+		{#if points.length}
+			<path d={path(points)} pathLength="1" class="draw" fill="none" stroke={gradeColor(last?.percent)} stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round" />
+			{#each points as p, i (i)}
+				<circle class="pt" style:animation-delay="{0.5 + i * 0.06}s" cx={px(p.date)} cy={py(p.percent)} r="3" fill="var(--surface)" stroke={gradeColor(last?.percent)} stroke-width="1.5" />
+			{/each}
+			{#if hover}
+				<ChartCursor x={px(hover.date)} y={py(hover.percent)} top={T} bottom={H - B} color={gradeColor(hover.percent)} />
+			{/if}
+		{:else}
+			<text x={W / 2} y={H / 2} text-anchor="middle" fill="var(--text-3)" font-size="13">No graded assignments yet</text>
+		{/if}
+	</svg>
+	{#if hover}
+		<ChartTip x={hv.x} y={hv.y} flip={hv.flip} value="{hover.percent.toFixed(1)}%" label={short(hover.date)} color={gradeColor(hover.percent)} />
 	{/if}
-</svg>
+</div>
 
 <style>
+	.wrap { position: relative; width: 100%; }
 	.draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 1.1s 0.15s cubic-bezier(0.5, 0, 0.2, 1) forwards; }
 	.pt { animation: pop 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.3) both; transform-box: fill-box; transform-origin: center; }
 </style>
