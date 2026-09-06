@@ -111,6 +111,7 @@ export interface AnalyticsStore {
 	increment(day: string, event: string, detail: string, n?: number): Promise<void>;
 	salt(scope: AnalyticsScope, period: string, fresh: string): Promise<string>;
 	see(scope: AnalyticsScope, period: string, kind: string, code: string): Promise<void>;
+	seeAll(scope: AnalyticsScope, period: string, kind: string, codes: readonly string[]): Promise<void>;
 	countSeen(scope: AnalyticsScope, period: string): Promise<Array<{ kind: string; n: number }>>;
 	openPeriods(): Promise<Array<{ scope: AnalyticsScope; period: string }>>;
 	close(scope: AnalyticsScope, period: string, day: string): Promise<void>;

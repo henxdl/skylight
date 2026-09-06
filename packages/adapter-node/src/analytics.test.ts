@@ -78,6 +78,20 @@ describe('Analytics', () => {
 		expect((await a.report()).live.allTime).toEqual({ student: 3, visitor: 0 });
 	});
 
+	it('seeds accounts that predate the all-time set once, and dedupes later visits against them', async () => {
+		const store = new SqlAnalyticsStore(db);
+		const known = ['alice', 'bob', 'carol'];
+		const b = new Analytics(store, () => now, async () => known);
+		// bob signed up before the all-time set existed and never came back, carol is new today
+		await b.seen('student', 'alice');
+		await b.seen('student', 'carol');
+		expect((await b.report()).live.allTime.student).toBe(3);
+
+		await b.seen('student', 'bob');
+		known.push('dave');
+		expect((await b.report()).live.allTime.student).toBe(3);
+	});
+
 	it('rolls a finished day up to a number, then forgets its codes and its key', async () => {
 		await a.seen('student', 'alice');
 		await a.seen('student', 'bob');

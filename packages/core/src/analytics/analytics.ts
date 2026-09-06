@@ -62,8 +62,24 @@ async function codeFor(key: string, kind: UniqueKind, who: string): Promise<stri
 export class Analytics {
 	constructor(
 		private readonly store: AnalyticsStore,
-		private readonly now: () => number = Date.now
+		private readonly now: () => number = Date.now,
+		// student identities that existed before the all-time set did, seeded in once on first report
+		private readonly known?: () => Promise<readonly string[]>
 	) {}
+
+	// the all-time set only started filling when it shipped, so earlier signups who haven't opened the app
+	// since were missing; every existing account is a student, so seed them (same hmac, later visits dedupe)
+	async #backfill(): Promise<void> {
+		if (!this.known) return;
+		// the salt row doubles as a done marker: only the call that inserts it gets its own value back
+		const mark = randomKey();
+		if ((await this.store.salt('alltime', 'backfill', mark)) !== mark) return;
+		const key = await this.store.salt('alltime', 'all', randomKey());
+		const codes = await Promise.all(
+			(await this.known()).filter(Boolean).map((who) => codeFor(key, 'student', who))
+		);
+		await this.store.seeAll('alltime', 'all', 'student', codes);
+	}
 
 	count(event: string, detail = '', n = 1): Promise<void> {
 		return this.store.increment(periodsAt(this.now()).day, event, detail, n);
@@ -94,6 +110,7 @@ export class Analytics {
 
 	async report(days = 30): Promise<AnalyticsReport> {
 		await this.rollup();
+		await this.#backfill();
 		const now = this.now();
 		const { day, month } = periodsAt(now);
 		const from = periodsAt(now - (days - 1) * 86_400_000).day;

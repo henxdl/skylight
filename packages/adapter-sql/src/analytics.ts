@@ -48,6 +48,17 @@ export class SqlAnalyticsStore implements AnalyticsStore {
 		return this.db.run('INSERT OR IGNORE INTO analytics_seen (scope, period, kind, code) VALUES (?, ?, ?, ?)', [scope, period, kind, code]);
 	}
 
+	async seeAll(scope: AnalyticsScope, period: string, kind: string, codes: readonly string[]): Promise<void> {
+		// chunked so one d1 batch never gets huge
+		for (let i = 0; i < codes.length; i += 50)
+			await this.db.batch(
+				codes.slice(i, i + 50).map((code) => ({
+					sql: 'INSERT OR IGNORE INTO analytics_seen (scope, period, kind, code) VALUES (?, ?, ?, ?)',
+					params: [scope, period, kind, code]
+				}))
+			);
+	}
+
 	countSeen(scope: AnalyticsScope, period: string): Promise<Array<{ kind: string; n: number }>> {
 		return this.db.all('SELECT kind, COUNT(*) AS n FROM analytics_seen WHERE scope = ? AND period = ? GROUP BY kind', [scope, period]);
 	}

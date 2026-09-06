@@ -106,7 +106,10 @@ async function build(pe: PlatformEnv): Promise<Services> {
 			vapid,
 			...(secret('IDENTITY_SECRET') ? { identitySecret: secret('IDENTITY_SECRET')! } : {})
 		}),
-		analytics: new Analytics(analyticsStore),
+		analytics: new Analytics(analyticsStore, Date.now, async () => [
+			...(await sqlStore.listUsersByTier(1)),
+			...(await sqlStore.listUsersByTier(2))
+		].map((u) => u.skywardHash)),
 		feedback: new Feedback(feedbackStore, { usernameOf: async (id) => (await sqlStore.getUser(id))?.email ?? null }),
 		isAdmin: (username) => dev || admins.has(username.toLowerCase()), // dev: everyone's an admin, no setup needed
 		limiter,
