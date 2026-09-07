@@ -1,12 +1,12 @@
 <script lang="ts">
-	import { afterNavigate, goto } from '$app/navigation';
+	import { afterNavigate } from '$app/navigation';
 	import { tick } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
 	import { fade, fly } from 'svelte/transition';
 	import Avatar from '$lib/components/Avatar.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { ms } from '$lib/motion';
-	import { appHref } from '$lib/site';
+	import { gotoApp } from '$lib/navigate';
 	import { app } from '$lib/state.svelte';
 
 	let open = $state(false);
@@ -61,7 +61,7 @@
 			if (app.account) await app.signOutAccount();
 			else app.signOut(true);
 			open = false;
-			await goto(appHref(location.hostname, '/app/login'));
+			await gotoApp(location.hostname, '/app/login');
 		} finally {
 			busy = false;
 		}

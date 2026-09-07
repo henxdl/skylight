@@ -1,11 +1,12 @@
 <script lang="ts">
 	// mounted once in +layout.svelte so it survives every nav the tour itself triggers
 	import { tick, untrack } from 'svelte';
-	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { appHref, appPath } from '$lib/site';
+	import { gotoApp } from '$lib/navigate';
+	import { appPath } from '$lib/site';
 	import { cubicOut } from 'svelte/easing';
 	import { fade, fly } from 'svelte/transition';
+	import Confetti from '$lib/components/Confetti.svelte';
 	import ThemePicker from '$lib/components/ThemePicker.svelte';
 	import Toggle from '$lib/components/Toggle.svelte';
 	import { DEFAULT_GPAS, type DefaultGpa } from '$lib/defaultGpa';
@@ -127,6 +128,7 @@
 	let placed = $state(false);
 	let runId = 0;
 	let raf = 0;
+	let confetti: Confetti;
 
 	const step = $derived(steps[index] ?? steps[0]!); // steps is never empty, this just satisfies ts
 	const progress = $derived(Math.round(((index + 1) / steps.length) * 100));
@@ -208,7 +210,7 @@
 		if (target.path && target.path !== appPath(page.url)) {
 			navigating = true;
 			try {
-				await goto(appHref(location.hostname, target.path));
+				await gotoApp(location.hostname, target.path);
 			} finally {
 				navigating = false;
 			}
@@ -227,7 +229,11 @@
 
 	function next() {
 		if (index < steps.length - 1) void goToStep(index + 1);
-		else void finish();
+		else {
+			// only "Done" on the last step celebrates, Skip and Escape also call finish()
+			confetti.fire();
+			void finish();
+		}
 	}
 	function back() {
 		if (index > 0) void goToStep(index - 1);
@@ -323,6 +329,9 @@
 </script>
 
 <svelte:window onkeydown={onKeydown} />
+
+<!-- outside tutorialOpen so the burst outlives finish() closing the tour -->
+<Confetti bind:this={confetti} />
 
 {#if app.tutorialOpen}
 	<div

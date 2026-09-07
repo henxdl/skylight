@@ -1,11 +1,11 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import { onMount, type Snippet } from 'svelte';
 	import { page } from '$app/state';
 	import CountUp from '$lib/components/CountUp.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { ms } from '$lib/motion';
-	import { appHref, siteHref } from '$lib/site';
+	import { gotoApp } from '$lib/navigate';
+	import { siteHref } from '$lib/site';
 	import { app } from '$lib/state.svelte';
 
 	let { children }: { children: Snippet } = $props();
@@ -27,7 +27,7 @@
 
 	// redirect once the quick "who am I" call resolves, the destination has its own skeleton
 	$effect(() => {
-		if (app.serverMode) void goto(appHref(location.hostname, '/app'), { replaceState: true });
+		if (app.serverMode) void gotoApp(location.hostname, '/app', { replaceState: true });
 	});
 	onMount(() => void app.load());
 
