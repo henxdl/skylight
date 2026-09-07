@@ -1,8 +1,8 @@
 <script lang="ts">
-	// persistent feedback trigger + popup, mounted once in +layout.svelte
+	// persistent trigger + popup mounted once in +layout.svelte, a faster way in than settings
 	import { tick } from 'svelte';
 	import { page } from '$app/state';
-	import { backOut } from 'svelte/easing';
+	import { cubicIn } from 'svelte/easing';
 	import { fade } from 'svelte/transition';
 	import { FEEDBACK_CATEGORIES, FEEDBACK_MAX_LENGTH } from '@skylight/core';
 	import Icon from '$lib/components/Icon.svelte';
@@ -10,33 +10,45 @@
 	import { appPath } from '$lib/site';
 	import { app, apiCall } from '$lib/state.svelte';
 
-	// the app shell's top-right corner is empty, the marketing header isn't
+	// app shell has nothing in the top-right so the trigger sits at the corner,
+	// (site) pages keep it lower to clear the sticky header
 	const inApp = $derived(appPath(page.url).startsWith('/app'));
 
-	// scaleY leads scaleX so it squashes into place, backOut overshoots for the bounce
-	function squish(_node: Element, { duration = 400 }: { duration?: number } = {}) {
+	// damped spring (1 - e^-kt on both axes) so it rings past 1 twice, a single backOut can't
+	const spring = (t: number): number => (t >= 1 ? 1 : 1 - Math.exp(-6 * t) * Math.cos(t * Math.PI * 2.5));
+
+	// scaleY leads scaleX so it squashes into place, the exit is a quick ease so it doesn't wobble out
+	function squish(_node: Element, { duration = 640 }: { duration?: number } = {}) {
 		return {
 			duration: ms(duration),
-			easing: backOut,
+			easing: spring,
 			css: (t: number) => {
-				const sy = 0.55 + 0.45 * t;
-				const sx = 0.82 + 0.18 * t;
-				return `transform: scale(${sx.toFixed(3)}, ${sy.toFixed(3)}); opacity: ${Math.min(t * 2.5, 1)}`;
+				const sy = 0.6 + 0.4 * t;
+				const sx = 0.85 + 0.15 * t;
+				const y = (1 - t) * 18;
+				return `transform: translateY(${y.toFixed(2)}px) scale(${sx.toFixed(4)}, ${sy.toFixed(4)}); opacity: ${Math.min(Math.max(t, 0) * 3, 1)}`;
 			}
 		};
 	}
+	function squishOut(_node: Element, { duration = 240 }: { duration?: number } = {}) {
+		return {
+			duration: ms(duration),
+			easing: cubicIn,
+			css: (t: number) => `transform: translateY(${((1 - t) * 8).toFixed(2)}px) scale(${(0.94 + 0.06 * t).toFixed(4)}); opacity: ${t}`
+		};
+	}
 
-	type Cat = (typeof FEEDBACK_CATEGORIES)[number];
-	const labels: Record<Cat, string> = { bug: 'Bug', idea: 'Idea', other: 'Other' };
+	type FeedbackCategory = (typeof FEEDBACK_CATEGORIES)[number];
+	const feedbackLabels: Record<FeedbackCategory, string> = { bug: 'Bug', idea: 'Idea', other: 'Other' };
 
 	let open = $state(false);
-	let category = $state<Cat>('idea');
+	let category = $state<FeedbackCategory>('idea');
 	let text = $state('');
 	let anon = $state(false);
 	let busy = $state(false);
 	let err = $state('');
 	let sent = $state(false);
-	const ok = $derived(text.trim().length > 0 && !busy);
+	const canSend = $derived(text.trim().length > 0 && !busy);
 	const note = $derived(
 		!app.account
 			? 'Guests always send anonymously. Only your message, its category and the time are kept. No account, username or IP address is saved with it.'
@@ -48,7 +60,7 @@
 	let panel = $state<HTMLDivElement | null>(null);
 	let opener: HTMLElement | null = null;
 
-	function show(e: MouseEvent) {
+	function openPopup(e: MouseEvent) {
 		opener = e.currentTarget as HTMLElement;
 		open = true;
 		sent = false;
@@ -65,7 +77,7 @@
 	}
 
 	async function send() {
-		if (!ok) return;
+		if (!canSend) return;
 		busy = true;
 		err = '';
 		try {
@@ -92,7 +104,7 @@
 	class="trigger"
 	class:inApp
 	type="button"
-	onclick={show}
+	onclick={openPopup}
 	aria-label="Send feedback"
 	title="Send feedback"
 >
@@ -101,7 +113,7 @@
 </button>
 
 {#if open}
-	<div class="popup-backdrop" role="presentation" aria-hidden="true" onclick={close} transition:fade={{ duration: ms(200) }}></div>
+	<div class="popup-backdrop" aria-hidden="true" onclick={close} transition:fade={{ duration: ms(320) }}></div>
 	<div class="wrap">
 		<div
 			class="panel popup-surface"
@@ -110,7 +122,8 @@
 			aria-labelledby="feedback-popup-title"
 			bind:this={panel}
 			tabindex="-1"
-			transition:squish={{ duration: ms(420) }}
+			in:squish={{ duration: 640 }}
+				out:squishOut={{ duration: 240 }}
 		>
 			<div class="head">
 				<div>
@@ -137,7 +150,7 @@
 						<span class="l">Category</span>
 						<select bind:value={category} disabled={busy}>
 							{#each FEEDBACK_CATEGORIES as c (c)}
-								<option value={c}>{labels[c]}</option>
+								<option value={c}>{feedbackLabels[c]}</option>
 							{/each}
 						</select>
 					</label>
@@ -163,7 +176,7 @@
 					<p id="feedback-note" class="faint fine note">{note}</p>
 					{#if err}<p class="err" role="alert">{err}</p>{/if}
 					<div class="actions">
-						<button class="btn primary" type="submit" disabled={!ok}
+						<button class="btn primary" type="submit" disabled={!canSend}
 							>{busy ? 'Sending…' : 'Send feedback'}</button
 						>
 					</div>
@@ -176,7 +189,7 @@
 <style>
 	.trigger {
 		position: fixed;
-		/* clears the landing page's sticky 62px header, .inApp takes the empty corner instead */
+		/* clears the 62px sticky header on marketing pages, .inApp has an empty corner */
 		top: 70px;
 		right: 14px;
 		z-index: 10;
@@ -196,17 +209,20 @@
 		transition:
 			color 0.2s ease,
 			border-color 0.2s ease,
-			transform 0.4s cubic-bezier(0.3, 1.8, 0.4, 1);
+			transform 0.55s cubic-bezier(0.34, 1.7, 0.5, 1);
 	}
-	.trigger.inApp { top: 16px; }
+	.trigger.inApp {
+		top: 16px;
+	}
 	.trigger:hover,
 	.trigger:focus-visible {
 		color: var(--text);
 		border-color: var(--text-3);
-		/* squash-and-stretch, same overshoot feel as the popup's entrance */
+		/* squash-and-stretch as it grows, same overshoot as the popup entrance */
 		transform: scale(1.05, 0.94);
 	}
-	/* icon only until hovered, max-width animates cleanly where width: auto can't; same bezier on every property to stay in lockstep */
+	/* icon only until hovered/focused, max-width animates since the label is auto,
+	   same overshoot curve on every property so they stay in lockstep */
 	.trigger span {
 		max-width: 0;
 		margin-left: 0;
@@ -214,15 +230,24 @@
 		white-space: nowrap;
 		overflow: hidden;
 		transition:
-			max-width 0.45s cubic-bezier(0.3, 1.8, 0.4, 1),
-			margin-left 0.45s cubic-bezier(0.3, 1.8, 0.4, 1),
+			max-width 0.6s cubic-bezier(0.34, 1.7, 0.5, 1),
+			margin-left 0.6s cubic-bezier(0.34, 1.7, 0.5, 1),
 			opacity 0.25s ease;
 	}
 	.trigger:hover span,
-	.trigger:focus-visible span { max-width: 70px; margin-left: 6px; opacity: 1; }
+	.trigger:focus-visible span {
+		max-width: 70px;
+		margin-left: 6px;
+		opacity: 1;
+	}
 	@media (max-width: 700px) {
-		.trigger { top: 60px; right: 10px; }
-		.trigger.inApp { top: 60px; }
+		.trigger {
+			top: 60px;
+			right: 10px;
+		}
+		.trigger.inApp {
+			top: 60px;
+		}
 	}
 
 	.wrap {
@@ -241,15 +266,24 @@
 		padding: 20px 22px;
 		overflow-y: auto;
 	}
-	.panel:focus-visible { outline: 2px solid var(--text-3); outline-offset: 3px; }
+	.panel:focus-visible {
+		outline: 2px solid var(--text-3);
+		outline-offset: 3px;
+	}
 	.head {
 		display: flex;
 		align-items: flex-start;
 		justify-content: space-between;
 		gap: 12px;
 	}
-	h2 { margin: 0; font-size: 1.1rem; }
-	.head p { margin: 3px 0 0; font-size: 0.85rem; }
+	h2 {
+		margin: 0;
+		font-size: 1.1rem;
+	}
+	.head p {
+		margin: 3px 0 0;
+		font-size: 0.85rem;
+	}
 	.close {
 		display: grid;
 		place-items: center;
@@ -262,7 +296,9 @@
 		color: var(--text-2);
 		cursor: pointer;
 	}
-	.close:hover { color: var(--text); }
+	.close:hover {
+		color: var(--text);
+	}
 	.form {
 		display: flex;
 		flex-direction: column;
@@ -298,13 +334,18 @@
 		gap: 9px;
 		font-size: 0.92rem;
 	}
-	.note { margin: -4px 0 0; }
+	.note {
+		margin: -4px 0 0;
+	}
 	.err {
 		margin: 0;
 		color: var(--bad);
 		font-size: 0.85rem;
 	}
-	.sent { margin: 16px 0 0; color: var(--text-2); }
+	.sent {
+		margin: 16px 0 0;
+		color: var(--text-2);
+	}
 	.actions {
 		display: flex;
 		justify-content: flex-end;
