@@ -425,7 +425,9 @@
 					onclick={closeFull}
 					transition:fade={{ duration: ms(200) }}
 				></div>
-				<div class="wrap">
+				<!-- the wrap covers the backdrop, so a click on its own padding is the outside click -->
+				<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -- escape closes it from the window keydown -->
+				<div class="wrap" onclick={(e) => e.target === e.currentTarget && closeFull()}>
 					<div
 						class="panel popup-surface"
 						role="dialog"
