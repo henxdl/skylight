@@ -120,6 +120,11 @@ export class Analytics {
 				if (kind === 'student' || kind === 'visitor') out[kind] = n;
 			return out;
 		};
+		// pre-all-time guests can't be recovered by identity, so the busiest closed month is a floor for the total
+		const allTime = await live('alltime', 'all');
+		for (const r of await this.store.counts('1970-01-01', day))
+			if (r.event === 'unique' && r.detail === 'student:month')
+				allTime.student = Math.max(allTime.student, r.n);
 		return {
 			from,
 			to: day,
@@ -129,7 +134,7 @@ export class Analytics {
 				month,
 				today: await live('day', day),
 				thisMonth: await live('month', month),
-				allTime: await live('alltime', 'all')
+				allTime
 			}
 		};
 	}

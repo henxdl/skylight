@@ -78,6 +78,14 @@ describe('Analytics', () => {
 		expect((await a.report()).live.allTime).toEqual({ student: 3, visitor: 0 });
 	});
 
+	it('never reads all-time under the busiest closed month (guests from before the set existed)', async () => {
+		for (const who of ['a', 'b', 'c', 'd']) await a.seen('student', who);
+		now = at('2026-11-05T15:00:00Z');
+		// september's four are rolled up to a count, only two of them are in the all-time set going forward
+		await a.seen('student', 'e');
+		expect((await a.report()).live.allTime.student).toBeGreaterThanOrEqual(4);
+	});
+
 	it('seeds accounts that predate the all-time set once, and dedupes later visits against them', async () => {
 		const store = new SqlAnalyticsStore(db);
 		const known = ['alice', 'bob', 'carol'];
