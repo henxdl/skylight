@@ -9,8 +9,7 @@
 		type Brief,
 		type ChangeSet
 	} from '@skylight/core';
-	import { goto } from '$app/navigation';
-	import { appHref } from '$lib/site';
+	import { gotoApp } from '$lib/navigate';
 	import AiOverview from '$lib/components/AiOverview.svelte';
 	import Avatar from '$lib/components/Avatar.svelte';
 	import { openCourseSheet } from '$lib/components/ClassDetailSheet.svelte';
@@ -37,6 +36,7 @@
 		prettyCourse,
 		timeAgo,
 		untilLabel,
+		visibleCourses,
 		type Semester
 	} from '$lib/derive';
 
@@ -49,7 +49,7 @@
 	const cols = $derived(SEMESTER_COLUMNS[sem]);
 
 	const rows = $derived(
-		snap.courses
+		visibleCourses(snap)
 			.map((c) => ({
 				c,
 				period: coursePeriod(snap, c),
@@ -64,13 +64,13 @@
 	async function openInGrades(e: MouseEvent, id: string) {
 		if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
 		e.preventDefault();
-		await goto(appHref(location.hostname, '/app/grades'));
+		await gotoApp(location.hostname, '/app/grades');
 		openCourseSheet(id);
 	}
 
 	// right after a rollover the classes are listed but nothing in the new semester is graded yet
 	const awaiting = $derived(rows.length > 0 && rows.every((r) => r.sem == null && r.exam == null));
-	// exam column stays a dash until skyward posts a grade, not worth the width
+	// exam column is a dash until skyward posts a grade, not worth the space before that
 	const hasExam = $derived(rows.some((r) => r.exam != null));
 
 	const graded = $derived(rows.filter((r) => r.sem != null && !CFG.excludedFromGpa(r.c.name)));
@@ -83,7 +83,7 @@
 	const headline = $derived(ranked ?? cumulative);
 	const headlineLabel = $derived(ranked == null ? 'Cumulative average' : `Ranked classes · ${cols.label}`);
 
-	// latest nine-weeks column, shown beside the semester figure on phones
+	// same blend as the semester headline, for the latest nine-weeks column (mobile hero)
 	const nwLatest = (r: (typeof rows)[number]) => r.nw.at(-1) ?? null;
 	const nwGraded = $derived(rows.filter((r) => nwLatest(r) != null && !CFG.excludedFromGpa(r.c.name)));
 	const nwRanked = $derived(mean(nwGraded.filter((r) => CFG.countsForRank(r.c.name)).map((r) => nwLatest(r)!)));
@@ -120,10 +120,10 @@
 	const signed = (d: number | null) => (d == null ? '' : `${d > 0.004 ? '+' : d < -0.004 ? '−' : '±'}${Math.abs(d).toFixed(1)}`);
 	const moved = (r: Row) => r.before != null && r.after != null;
 
-	// rows tied to a course open the grades tab on the right period, highlighting what changed
+	// row that points at a real course: open grades on the period it happened in, highlight the changed items
 	async function goToCourse(row: Row) {
 		if (!row.courseId) return;
-		await goto(appHref(location.hostname, '/app/grades'));
+		await gotoApp(location.hostname, '/app/grades');
 		openCourseSheet(row.courseId, row.period ? { period: row.period, assignmentIds: row.assignmentIds } : undefined);
 	}
 	function onRowClick(ev: MouseEvent, row: Row) {
@@ -163,7 +163,8 @@
 		items.push(...news);
 		return items.sort((x, y) => Date.parse(y.at) - Date.parse(x.at));
 	});
-	// generous slice, the card scrolls internally and fills whatever height it gets
+	// a generous slice, not a tight preview - the card scrolls internally (matches gpa/attendance's
+	// own overflow) so it fills whatever height it's given instead of leaving the rest blank
 	const recentPreview = $derived(recent.slice(0, 6));
 
 	const att = $derived(snap.attendance);
@@ -176,7 +177,7 @@
 			snap.academicHistory ? priorGpaCourses(snap.academicHistory, schoolYearOf(today)) : []
 		)
 	);
-	// ranked falls back to cumulative like the gpa page's headline, not every student has ranked classes
+	// ranked falls back to cumulative like the gpa page, not every student has ranked classes
 	const glanceGpa = $derived(
 		app.defaultGpa === 'ranked'
 			? gpa.ranked.withCurrent ?? gpa.cumulative.withCurrent
@@ -190,7 +191,7 @@
 		return `${Number(m)}/${Number(d)}`;
 	};
 
-	// one point per date any graded assignment changed, so the line shows the semester's shape instead of 1-2 dots
+	// one point per graded assignment, replays every class's history and resamples the average at each change date so the line has a shape
 	const trend = $derived.by(() => {
 		const timelines = snap.courses
 			.filter((c) => !CFG.excludedFromGpa(c.name))
@@ -206,7 +207,7 @@
 		return points;
 	});
 
-	// compact delta+sparkline for the phone hero, the full trend chart has no room there
+	// phone-only compact delta+sparkline, the full trend chart has no room there
 	function heroSparkPoints(pts: readonly { percent: number }[]): string {
 		if (pts.length < 2) return '';
 		const vals = pts.map((p) => p.percent);
@@ -260,51 +261,64 @@
 		}
 	}
 
-	// cursor spotlight + tiny tilt on home's cards only, the .card rules below read --spot-x/--spot-y/--card-rx/--card-ry
+	// cursor spotlight + tiny tilt for home's cards, read by the .card rules below
+	// every card within SPOT_REACH glows so it spills into neighbours, listener is on document to follow the pointer in the margins
+	const SPOT_REACH = 260;
 	let homeEl = $state<HTMLDivElement | null>(null);
 	$effect(() => {
 		const root = homeEl;
 		if (!root || (typeof matchMedia !== 'undefined' && !matchMedia('(hover: hover)').matches)) return;
 		let raf = 0;
-		let active: HTMLElement | null = null;
-		const clear = (el: HTMLElement | null) => {
-			if (!el) return;
+		let px = 0;
+		let py = 0;
+		let lit = new Set<HTMLElement>();
+		const clear = (el: HTMLElement) => {
 			el.classList.remove('spotlit');
 			el.style.removeProperty('--spot-x');
 			el.style.removeProperty('--spot-y');
 			el.style.removeProperty('--card-rx');
 			el.style.removeProperty('--card-ry');
 		};
-		function onMove(e: PointerEvent) {
-			const card = (e.target as Element | null)?.closest<HTMLElement>('.card') ?? null;
-			if (card !== active) {
-				clear(active);
-				active = card;
-				card?.classList.add('spotlit');
-			}
-			if (!card || raf) return;
-			raf = requestAnimationFrame(() => {
-				raf = 0;
-				if (!card.isConnected) return;
+		function paint() {
+			raf = 0;
+			const next = new Set<HTMLElement>();
+			for (const card of root!.querySelectorAll<HTMLElement>('.card')) {
 				const r = card.getBoundingClientRect();
-				const x = ((e.clientX - r.left) / r.width) * 100;
-				const y = ((e.clientY - r.top) / r.height) * 100;
+				// distance from the pointer to the card's box, 0 when inside it
+				const dx = Math.max(r.left - px, 0, px - r.right);
+				const dy = Math.max(r.top - py, 0, py - r.bottom);
+				if (Math.hypot(dx, dy) > SPOT_REACH) continue;
+				next.add(card);
+				card.classList.add('spotlit');
+				const x = ((px - r.left) / r.width) * 100;
+				const y = ((py - r.top) / r.height) * 100;
 				card.style.setProperty('--spot-x', `${x.toFixed(1)}%`);
 				card.style.setProperty('--spot-y', `${y.toFixed(1)}%`);
-				card.style.setProperty('--card-rx', `${((y / 100 - 0.5) * -3).toFixed(2)}deg`);
-				card.style.setProperty('--card-ry', `${((x / 100 - 0.5) * 3).toFixed(2)}deg`);
-			});
+				// tilt only the card actually under the pointer
+				const inside = dx === 0 && dy === 0;
+				card.style.setProperty('--card-rx', inside ? `${((y / 100 - 0.5) * -3).toFixed(2)}deg` : '0deg');
+				card.style.setProperty('--card-ry', inside ? `${((x / 100 - 0.5) * 3).toFixed(2)}deg` : '0deg');
+			}
+			for (const el of lit) if (!next.has(el)) clear(el);
+			lit = next;
+		}
+		function onMove(e: PointerEvent) {
+			px = e.clientX;
+			py = e.clientY;
+			if (!raf) raf = requestAnimationFrame(paint);
 		}
 		function onLeave() {
-			clear(active);
-			active = null;
+			if (raf) cancelAnimationFrame(raf);
+			raf = 0;
+			for (const el of lit) clear(el);
+			lit = new Set();
 		}
-		root.addEventListener('pointermove', onMove, { passive: true });
-		root.addEventListener('pointerleave', onLeave);
+		document.addEventListener('pointermove', onMove, { passive: true });
+		document.documentElement.addEventListener('pointerleave', onLeave);
 		return () => {
-			root.removeEventListener('pointermove', onMove);
-			root.removeEventListener('pointerleave', onLeave);
-			clear(active);
+			document.removeEventListener('pointermove', onMove);
+			document.documentElement.removeEventListener('pointerleave', onLeave);
+			onLeave();
 		};
 	});
 </script>
@@ -339,7 +353,7 @@
 		<div class="card stats">
 			<div class="statcol">
 				<div class="avg">
-					<!-- phones have room for the current nine weeks beside the semester figure -->
+					<!-- phone-only: room to show the current nine weeks beside the semester figure -->
 					<div class="nwfig">
 						<strong class="num" style:color={gradeColor(nwHeadline)}><CountUp value={nwHeadline} suffix="%" /></strong>
 						<span class="avgtext"><span class="cap">{nwLabel}</span></span>
@@ -356,7 +370,7 @@
 					<div><b class="num"><CountUp value={daysLeft} decimals={0} fallback="–" /></b><span>Days left</span></div>
 				</div>
 				<div class="summary-ai"><AiOverview {digest} /></div>
-				<!-- replaces .mini and .trendfull on phones -->
+				<!-- phone-only: replaces .mini and .trendfull, see heroDelta/heroSpark -->
 				<div class="herospark mobile-only">
 					<span class="num herodelta" style:color={heroDeltaColor}>{heroDelta == null ? '' : `${signed(heroDelta)} this period`}</span>
 					{#if heroSpark}
@@ -373,7 +387,7 @@
 		</div>
 	</section>
 
-	<!-- phone-only: no room for the sidebar cards, so glance tiles and a plain class list instead -->
+	<!-- phone-only: gpa/attendance/activity at a glance plus a plain class list, full breakdown is on the grades tab -->
 	<section class="glance mobile-only stagger">
 		<a href="/app/gpa" class="card glancecard">
 			<span class="num big">{glanceGpa == null ? '–' : glanceGpa.toFixed(2)}</span>
@@ -406,7 +420,7 @@
 								{#if app.hasWhatIf(r.c.id)}<em class="tag">what-if</em>{/if}
 								{#if r.c.missingAssignments}<em class="tag miss">{r.c.missingAssignments} missing</em>{/if}
 							</span>
-							{#each r.nw as g, i (cols.nw[i])}<span class="r num sm nwcell" data-label={cols.nw[i]} style:grid-column={3 + i} style:color={gradeColor(g)}>{#if g == null && filling && r.c.grid[cols.nw[i]!]}<i class="skeleton cell"></i>{:else}{fmtPct(g)}{/if}</span>{/each}
+							{#each r.nw as g, i (i)}<span class="r num sm nwcell" data-label={cols.nw[i]} style:grid-column={3 + i} style:color={gradeColor(g)}>{#if g == null && filling && r.c.grid[cols.nw[i]!]}<i class="skeleton cell"></i>{:else}{fmtPct(g)}{/if}</span>{/each}
 							{#if hasExam}<span class="r num sm examcell" data-label="Exam" style:color={gradeColor(r.exam)}>{fmtPct(r.exam)}</span>{/if}
 							<span class="r semcell num" data-label="Sem" style:color={gradeColor(r.sem)}>
 								{#if r.sem == null && filling && cols.nw.some((p) => r.c.grid[p])}<i class="skeleton cell wide"></i>{:else}<b>{fmtPct(r.sem)}</b><i>{letter(r.sem)}</i>{/if}
@@ -416,7 +430,7 @@
 					{/each}
 				</div>
 			</div>
-			<!-- phone-only: the table above doesn't fit, same rows with fewer columns -->
+			<!-- phone-only: same rows as the table above with fewer columns -->
 			<div class="mclasses mobile-only">
 				{#each rows as r (r.c.id)}
 					{@const first = r.nw.find((g) => g != null) ?? null}
@@ -444,7 +458,7 @@
 			<div class="card lift compact">
 				<div class="row"><h2>GPA</h2><a class="faint small" href="/app/gpa">Details</a></div>
 				<div class="gpas">
-					<div><b class="num"><CountUp value={gpa.ranked.finished} decimals={2} /></b><span>Ranked</span></div>
+					<div><b class="num"><CountUp value={(gpa.ranked.withCurrent ?? gpa.ranked.finished)} decimals={2} /></b><span>Ranked</span></div>
 					<div><b class="num"><CountUp value={gpa.cumulative.withCurrent} decimals={2} /></b><span>Cumulative</span></div>
 					<div><b class="num"><CountUp value={gpa.unweighted.withCurrent} decimals={2} /></b><span>Unweighted</span></div>
 				</div>
@@ -506,30 +520,32 @@
 <style>
 	/* 78px = shell + page padding from +layout.svelte .shell/main */
 	.home { display: flex; flex-direction: column; gap: 10px; height: calc(100dvh - 78px); min-height: 0; overflow: hidden; }
-	header { display: flex; align-items: center; gap: 14px; }
+	header { position: relative; display: flex; align-items: center; gap: 14px; }
 	.who { flex: 1; min-width: 0; }
 	h1 { font-size: 1.4rem; }
 	.sub { margin: 3px 0 0; font-size: 0.85rem; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-	.bar { max-width: 260px; margin-top: 8px; }
+	/* out of flow so starting a refresh never pushes the cards down */
+	.bar { position: absolute; top: 50%; right: 0; width: min(260px, 40%); transform: translateY(-50%); }
 	.link { background: none; border: 0; padding: 0; cursor: pointer; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 2px; display: inline-flex; gap: 6px; align-items: center; }
 	.small { font-size: 0.8rem; }
 	.err { color: var(--bad); margin: 6px 0 0; }
 	.notice { margin: 0; padding: 10px 14px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); font-size: 0.9rem; }
 
-	/* home's own cards only (scoped css), the spotlight rides the border and defaults to centered/flat until the pointer touches */
+	/* home's cards only, scoped css keeps it off other pages */
+	/* --spot-x/--spot-y/--card-rx/--card-ry default to centered/flat so a card never looks off before the pointer arrives */
 	.card {
 		position: relative;
 		transform: perspective(900px) rotateX(var(--card-rx, 0deg)) rotateY(var(--card-ry, 0deg));
 		transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.3, 1);
 	}
-	/* padding + mask punch out all but a 1.5px ring at the edge, so the card body never sees the gradient */
+	/* padding/mask pair confines the gradient to a 1.5px ring (content-box xor border-box) */
 	.card:global(.spotlit)::before {
 		content: '';
 		position: absolute;
 		inset: 0;
 		border-radius: inherit;
 		padding: 1.5px;
-		background: radial-gradient(220px circle at var(--spot-x, 50%) var(--spot-y, 50%), var(--text), transparent 70%);
+		background: radial-gradient(260px circle at var(--spot-x, 50%) var(--spot-y, 50%), var(--text), transparent 70%);
 		-webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
 		-webkit-mask-composite: xor;
 		mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
@@ -553,7 +569,7 @@
 	.chip.down { color: var(--bad); background: color-mix(in srgb, var(--bad) 15%, transparent); }
 
 	.top { display: grid; gap: 14px; }
-	/* trend gets its own full-height column beside the stats */
+	/* trend takes the full card height as its own column beside the stats */
 	.stats { padding: 13px 20px; display: flex; align-items: stretch; gap: 22px; }
 	.statcol { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
 	.avg { display: flex; align-items: center; gap: 12px; }
@@ -572,7 +588,7 @@
 	.trendfull .chart { flex: 1; min-height: 0; }
 
 	.row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-	/* only the list scrolls, so the "all activity" link stays at the bottom */
+	/* only the list scrolls so the "all activity" link stays at the bottom */
 	.news { padding: 12px 18px 12px; display: flex; flex-direction: column; overflow-y: hidden; }
 	.news ul { list-style: none; margin: 0; padding: 0; }
 	.news li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 3px 0; border-top: 1px solid var(--border); }
@@ -588,7 +604,7 @@
 	.empty { margin: 12px 0 18px; }
 
 	.preview { list-style: none; margin: 6px 0 0; padding: 0; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
-	/* sticks to the bottom of .news' scrollport, hints at more below */
+	/* .news is what scrolls, so stick to the bottom of its scrollport, hints at more below */
 	.preview::after {
 		content: '';
 		position: sticky;
@@ -607,7 +623,7 @@
 	.grades { display: flex; flex-direction: column; min-height: 0; padding-top: 16px; padding-bottom: 18px; }
 	.table { min-width: 600px; margin-top: 4px; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-x: auto; }
 	.table .thead { flex: none; }
-	/* rows grow into leftover room when there are few courses, shrink back when there isn't any */
+	/* rows flex-grow into spare room when there are few courses, shrink back when there's none */
 	.table .cascade { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
 	.thead, .trow { display: grid; grid-template-columns: 34px minmax(0, 1fr) 76px 76px 76px 92px 22px; gap: 8px; align-items: center; }
 	/* exam column dropped: one fewer 76px track, semcell/go shift down a column */
@@ -616,7 +632,7 @@
 	.trow.no-exam .go { grid-column: 6; }
 	.thead { font-size: 0.75rem; color: var(--text-3); padding: 0 8px 8px; }
 	.trow { position: relative; flex: 1 1 auto; padding: 8px 8px; border-radius: 10px; transition: background-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease; }
-	/* same accent bar + lift as the grades row hover */
+	/* same animated accent bar + lift as the grades tab's row hover, so a class reads the same way whichever list it's clicked from */
 	.trow::before {
 		content: '';
 		position: absolute;
@@ -631,7 +647,7 @@
 		transform-origin: center;
 		transition: opacity 0.2s ease, transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1);
 	}
-	.trow:hover { background: var(--surface-2); transform: translateX(4px); box-shadow: var(--shadow); }
+	.trow:hover { background: var(--surface-2); transform: translateX(4px); box-shadow: 0 8px 20px rgb(0 0 0 / 0.14); }
 	.trow:hover::before { opacity: 1; transform: scaleY(1); }
 	.per { grid-column: 1; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--surface-2); color: var(--text-2); font-size: 0.82rem; font-weight: 650; font-variant-numeric: tabular-nums; }
 	.name { grid-column: 2; min-width: 0; font-size: 1rem; font-weight: 500; }
@@ -650,9 +666,9 @@
 	.tag { font-style: normal; font-size: 0.7rem; margin-left: 8px; padding: 2px 7px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border); }
 	.tag.miss { color: var(--bad); }
 
-	/* recent activity stretches to fill the column, matching the grades table height */
+	/* recent activity stretches to fill the column, matching the grades table's height */
 	.side { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
-	/* overflow-y alone makes overflow-x compute to auto, so sub-pixel overflow would draw a scrollbar */
+	/* overflow-x:hidden is deliberate: a non-visible overflow-y makes overflow-x compute to auto, so a sub-pixel overflow drew a scrollbar */
 	.side > .card { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
 	.note p { margin: 8px 0 12px; }
 	.ok { color: var(--good); display: flex; gap: 8px; align-items: center; font-weight: 500; }
@@ -672,7 +688,7 @@
 		.home { height: auto; min-height: 0; overflow: visible; }
 		.table { overflow-x: visible; }
 		.table .cascade { overflow-y: visible; }
-		/* no fixed .home height here, so let the list take what it needs */
+		/* no fixed height to share out, so don't force an inner scrollbar on a list already capped to 6 */
 		.side > .card { overflow-y: visible; }
 		.preview { overflow-y: visible; }
 		.preview::after { content: none; }
@@ -692,7 +708,7 @@
 	.glancecard .cap { color: var(--text-3); font-size: 0.68rem; letter-spacing: 0.01em; }
 	.dotflag { position: absolute; top: 13px; right: 13px; width: 6px; height: 6px; border-radius: 999px; background: var(--bad); }
 
-	/* no display here, .mclasses carries .mobile-only which sets it for both widths */
+	/* no display here: .mclasses has .mobile-only, redeclaring it would win by source order and defeat the toggle */
 	.mclasses { flex-direction: column; }
 	.mrow { display: flex; align-items: center; gap: 12px; padding: 15px 2px; border-top: 1px solid var(--border); }
 	.mclasses .mrow:first-child { border-top: 0; }
@@ -710,18 +726,21 @@
 	@media (max-width: 700px) {
 		.att-card { display: none; }
 		.side > .compact { display: none; }
-		/* no room for the overview in the phone hero */
+		/* no room on a phone for a one-line summary on top of the hero */
 		.summary-ai { display: none; }
 		.nwfig { display: flex; align-items: center; gap: 7px; padding-right: 14px; margin-right: 2px; border-right: 1px solid var(--border); }
 		.stats { flex-direction: column; gap: 14px; }
-		/* herospark replaces both on phones */
+		/* no room on a phone, .herospark replaces both */
 		.mini { display: none; }
 		.trendfull { display: none; }
 		.mobile-only { display: flex; }
 		.glance { display: grid; }
-		/* .mclasses replaces the dense table */
+		/* dense table gives way to .mclasses, like the grades tab dropping its switcher here */
 		.table { display: none; }
 		header { flex-wrap: wrap; }
+		/* no empty side on a phone, so it hugs the header's bottom edge, label dropped */
+		.bar { top: auto; bottom: -8px; left: 0; right: 0; width: auto; transform: none; }
+		.bar :global(.label) { display: none; }
 		.avg strong { font-size: 1.9rem; }
 		.news li { grid-template-columns: 10px minmax(0, 1fr) auto; }
 		.news .when { display: none; }

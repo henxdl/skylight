@@ -7,7 +7,7 @@
 	import { openCourseSheet } from '$lib/components/ClassDetailSheet.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { gradeColor, letter } from '$lib/color';
-	import { courseGrade, coursePeriod, currentSemester, periodView, prettyCourse } from '$lib/derive';
+	import { courseGrade, coursePeriod, currentSemester, periodView, prettyCourse, visibleCourses } from '$lib/derive';
 	import { ms, reducedMotion } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
 
@@ -79,7 +79,7 @@
 	const trendColor = { up: 'var(--good)', down: 'var(--bad)', flat: 'var(--text-3)' } as const;
 
 	const rows = $derived(
-		snap.courses
+		visibleCourses(snap)
 			.map((c) => {
 				const history = periodView(c, latestNw, app.whatIf[c.id]).history;
 				const trend = trendOf(history);

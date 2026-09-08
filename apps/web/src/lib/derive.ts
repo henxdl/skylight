@@ -135,6 +135,17 @@ export function coursePeriod(snap: Snapshot, course: SnapshotCourse): string | n
 	return periods.length ? periods.join('/') : null;
 }
 
+// skyward sometimes lists a class twice (rescheduled section), one full and one empty,
+// so hide the empty copy when a same-named class has grades
+export function visibleCourses(snap: Snapshot): SnapshotCourse[] {
+	const hasGrades = (c: SnapshotCourse) =>
+		Object.keys(c.periods).length > 0 || Object.values(c.grid).some((g) => g.percent != null);
+	const key = (c: SnapshotCourse) => c.name.trim().toLowerCase();
+	const graded = new Set(snap.courses.filter(hasGrades).map(key));
+	return snap.courses.filter((c) => hasGrades(c) || !graded.has(key(c)));
+}
+
+// time until a timestamp, for the next sync line
 export function untilLabel(iso: string, now = Date.now()): string {
 	const m = Math.round((Date.parse(iso) - now) / 60_000);
 	return m <= 0 ? 'any moment' : m === 1 ? 'in 1 min' : `in ${m} min`;
