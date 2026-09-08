@@ -11,6 +11,8 @@
 
 	const appLink = (path: string) => appHref(page.url.host, path);
 
+	const HEAD = ['A', 'better', 'window', 'for', 'Skyward.'];
+
 	const LEVELS = [
 		{ name: 'Guest', body: "Nothing is saved. Close the tab and it's gone." },
 		{
@@ -31,11 +33,14 @@
 />
 
 <section class="hero">
-	<div class="wash" aria-hidden="true"></div>
+	<div class="lines" aria-hidden="true"></div>
+	<div class="beam" aria-hidden="true"></div>
 
 	<div class="wrap herogrid">
 		<div class="copy">
-			<h1>A better window for Skyward.</h1>
+			<h1>
+				{#each HEAD as w, i (w)}<span class="w" style:--i={i}>{w}</span>{' '}{/each}
+			</h1>
 			<p class="lede">
 				Every class on one screen, a what-if calculator for each one, and a notification when a new
 				grade posts. Sign in with your Plano ISD Skyward login.
@@ -139,17 +144,43 @@
 		overflow: clip;
 		padding: clamp(36px, 6vw, 72px) 0 clamp(52px, 7vw, 84px);
 	}
-	.wash {
+	/* a soft shaft of light onto the card, gray so it works on every theme */
+	.beam {
 		position: absolute;
-		inset: -30% -10% auto;
-		height: 120%;
+		inset: -20% -10% auto 25%;
+		height: 130%;
 		z-index: 0;
 		pointer-events: none;
-		background: radial-gradient(
-			42% 48% at 72% 34%,
-			color-mix(in srgb, var(--good) 11%, transparent),
-			transparent 72%
+		background: linear-gradient(
+			200deg,
+			color-mix(in srgb, var(--text) 8%, transparent),
+			transparent 62%
 		);
+		mask-image: radial-gradient(70% 70% at 70% 30%, #000, transparent);
+		transform-origin: top right;
+		animation: beam 0.9s ease-out both;
+	}
+	@keyframes beam {
+		from {
+			opacity: 0;
+			transform: scaleY(0.6);
+		}
+		to {
+			opacity: 1;
+			transform: none;
+		}
+	}
+	.lines {
+		position: absolute;
+		inset: 0;
+		z-index: 0;
+		pointer-events: none;
+		background-image:
+			linear-gradient(var(--border) 1px, transparent 1px),
+			linear-gradient(90deg, var(--border) 1px, transparent 1px);
+		background-size: 56px 56px;
+		opacity: 0.45;
+		mask-image: radial-gradient(60% 70% at 70% 35%, #000, transparent);
 	}
 
 	.herogrid {
@@ -166,6 +197,13 @@
 		max-width: 44rem;
 	}
 	.copy h1 { margin: 0; max-width: 14ch; }
+	/* css, not gsap, so the headline paints before the motion chunk loads */
+	.w {
+		display: inline-block;
+		animation: rise 0.7s calc(var(--i) * 60ms) cubic-bezier(0.2, 0.7, 0.2, 1) both;
+	}
+	.copy > :not(h1) { animation: rise 0.7s 0.3s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+	.copy > .actions { animation-delay: 0.4s; }
 	.under { font-size: 0.88rem; color: var(--text-2); }
 	.stagewrap { min-width: 0; }
 
