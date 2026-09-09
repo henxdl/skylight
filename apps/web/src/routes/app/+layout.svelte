@@ -156,6 +156,9 @@
 	const FLICK_VELOCITY = 0.35; // px/ms - a quick flick commits regardless of distance
 	const VELOCITY_IDLE_MS = 80; // ms, pausing before release drops stale velocity
 
+	const DESKTOP_SLIDE = 96; // px, how far a desktop tab switch travels
+	let fadeSpan = $state(0); // 0 on phones (full-screen slide, no fade), the slide distance on desktop
+
 	let gestureStartX = 0;
 	let gestureStartY = 0;
 	let gestureAxis: 'h' | 'v' | 'none' | null = null;
@@ -208,24 +211,27 @@
 	// speed to carry the exit, so that half uses a fixed duration instead of swipe's variable one
 	async function slideTab(target: { href: string }, dir: -1 | 1, exitDuration: number, startX: number) {
 		navigating = true;
-		const width = window.innerWidth;
+		// a wide window sliding the whole page across a desktop monitor reads as a glitch, so there
+		// it's a short slide that fades out and back in, the same direction cue at a calmer scale
+		const width = narrow ? window.innerWidth : DESKTOP_SLIDE;
+		fadeSpan = narrow ? 0 : width;
 		swipeX = startX;
 		await tween(startX, dir * width, exitDuration, cubicOut, (v) => (swipeX = v));
 		enterDir = dir;
 		swipeX = -dir * width;
 		await goto(target.href);
-		await tween(swipeX, 0, 320, backOut, (v) => (swipeX = v));
+		await tween(swipeX, 0, narrow ? 320 : 380, narrow ? backOut : cubicOut, (v) => (swipeX = v));
 		enterDir = 0;
+		fadeSpan = 0;
 		navigating = false;
 	}
 
-	// mobile only - the swipe gesture this mirrors is touch-only, and the vertical desktop rail has
-	// no equivalent "which direction" to slide toward, so a click there keeps the plain pageIn rise
+	// direction follows the tab's position in the list, down the desktop rail counts as "forward"
 	async function onTabClick(e: MouseEvent, n: (typeof nav)[number], i: number) {
 		if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-		if (!narrow || navigating || i === activeIdx || activeIdx < 0) return;
+		if (navigating || i === activeIdx || activeIdx < 0) return;
 		e.preventDefault();
-		await slideTab(n, i > activeIdx ? -1 : 1, 200, 0);
+		await slideTab(n, i > activeIdx ? -1 : 1, narrow ? 200 : 170, 0);
 	}
 
 	// don't hijack touches inside something that scrolls sideways (grades table in both view)
@@ -558,6 +564,7 @@
 						class="page"
 						in:pageIn={enterDir === 0 ? { duration: 340 } : { duration: 0 }}
 						style:transform={swipeX ? `translateX(${swipeX}px)` : undefined}
+						style:opacity={fadeSpan && swipeX ? 1 - Math.min(1, Math.abs(swipeX) / fadeSpan) : undefined}
 					>
 						{#if app.snapshot || onSettings || onAdmin}
 							{@render children()}
