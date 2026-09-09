@@ -10,7 +10,13 @@ export async function gotoApp(
 ): Promise<void> {
 	const href = appHref(host, path);
 	if (/^https?:\/\//.test(href)) {
-		location.href = href;
+		const u = new URL(href);
+		// same origin as where we already are (eg. already on app.<domain>) - stay client-side
+		if (u.origin !== location.origin) {
+			location.href = href;
+			return;
+		}
+		await goto(u.pathname + u.search + u.hash, opts);
 		return;
 	}
 	await goto(href, opts);
