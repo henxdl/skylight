@@ -68,6 +68,10 @@ export async function currentSubscription(): Promise<PushSubscription | null> {
 	return reg ? reg.pushManager.getSubscription() : null;
 }
 
+export class PushBlockedError extends Error {
+	override readonly name = 'PushBlockedError';
+}
+
 export async function enablePush(publicKey: string): Promise<void> {
 	if (!pushSupported()) throw new Error('This browser does not support push notifications.');
 	const perm =
@@ -75,7 +79,7 @@ export async function enablePush(publicKey: string): Promise<void> {
 			? 'granted'
 			: await withTimeout(Notification.requestPermission(), 'Waiting for the notification prompt');
 	if (perm !== 'granted')
-		throw new Error(
+		throw new PushBlockedError(
 			'Notifications are blocked. Allow them for this site in your browser settings.'
 		);
 

@@ -11,7 +11,7 @@
 	import { LANDING_TABS, type LandingTab } from '$lib/landing';
 	import { ms } from '$lib/motion';
 	import { desktopSupported } from '$lib/notify';
-	import { currentSubscription, disablePush, enablePush, pushSupported } from '$lib/push';
+	import { currentSubscription, disablePush, enablePush, PushBlockedError, pushSupported } from '$lib/push';
 	import { gotoApp } from '$lib/navigate';
 	import { app, apiCall, type Account } from '$lib/state.svelte';
 	import { showToast } from '$lib/toast.svelte';
@@ -303,7 +303,13 @@
 		}
 		await act('push', async () => {
 			if (want) {
-				await enablePush(app.features.pushPublicKey!);
+				try {
+					await enablePush(app.features.pushPublicKey!);
+				} catch (e) {
+					if (!(e instanceof PushBlockedError)) throw e;
+					showToast(e.message, 'warn');
+					return;
+				}
 				pushOn = true;
 				await app.refreshMe();
 				showToast('Push notifications are on for this browser.');

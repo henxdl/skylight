@@ -41,9 +41,9 @@
 		<!-- local intros only play when their own block re-ran: wrapper on the first toast, inner box on a replacement -->
 		<div class="wrap" in:drop out:fade={{ duration: ms(160) }}>
 			{#key toast.current.id}
-				<div class="toast popup-surface" role="status" aria-live="polite" in:drop>
+				<div class="toast popup-surface" class:warn={toast.current.kind === 'warn'} role={toast.current.kind === 'warn' ? 'alert' : 'status'} aria-live="polite" in:drop>
 					<div class="msg">
-						<Icon name="check" size={16} />
+						<Icon name={toast.current.kind === 'warn' ? 'info' : 'check'} size={16} />
 						<span>{toast.current.text}</span>
 					</div>
 					<div class="track" aria-hidden="true">
@@ -79,6 +79,8 @@
 		padding: 11px 18px 12px;
 		font-size: 0.92rem;
 	}
+	.toast.warn .msg :global(svg) { color: var(--warn); flex: none; }
+	.toast.warn .track span { background: var(--warn); }
 	.track { height: 3px; background: var(--surface-2); }
 	.track span {
 		display: block;
