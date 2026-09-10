@@ -279,7 +279,7 @@
 </div>
 
 <p class="faint small disclaimer">
-	Unofficial. These figures are estimates from your Skyward grades and may not match your school's official GPA or rank.
+	These figures are calculated from your Skyward grades using your district's GPA formula.
 </p>
 
 <div class="card desktop-only">
