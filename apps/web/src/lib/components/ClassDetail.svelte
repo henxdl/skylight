@@ -6,11 +6,12 @@
 	import PctInput from '$lib/components/PctInput.svelte';
 	import PeriodSelect from '$lib/components/PeriodSelect.svelte';
 	import Toggle from '$lib/components/Toggle.svelte';
+	import ToolPopup from '$lib/components/ToolPopup.svelte';
 	import { gradeColor, letter } from '$lib/color';
 	import { app } from '$lib/state.svelte';
 	import { trackFeature } from '$lib/analytics';
-	import { coursePeriod, fmtDate, fmtPct, isNineWeeks, periodLabel, periodView, prettyCourse } from '$lib/derive';
-	import { neededScore, round, type SnapshotAssignment } from '@skylight/core';
+	import { courseGrade, coursePeriod, fmtDate, fmtPct, isNineWeeks, periodLabel, periodView, prettyCourse } from '$lib/derive';
+	import { PLANO_GPA_CONFIG as CFG, basePoints, countsInGpa, neededScore, round, weightedPoints, type SnapshotAssignment } from '@skylight/core';
 
 	let { courseId, highlightIds = null, embedded = false }: { courseId: string; highlightIds?: readonly string[] | null; embedded?: boolean } = $props();
 	const highlightSet = $derived(highlightIds?.length ? new Set(highlightIds) : null);
@@ -85,6 +86,26 @@
 			.sort((a, b) => (b.weight ?? -1) - (a.weight ?? -1) || a.category.localeCompare(b.category));
 	}
 	const groups = $derived(groupByCategory(tableRows, (r) => r.item.category, (r) => r.item.dueDate));
+	// majors and minors read as two separate blocks, anything else (rare) trails after them
+	type Section = { key: string; title: string | null; weight: number | null; groups: Group<Row>[] };
+	const SECTIONS: ReadonlyArray<{ key: string; title: string }> = [
+		{ key: 'major', title: 'Major grades' },
+		{ key: 'minor', title: 'Minor grades' },
+		{ key: 'other', title: 'Other' }
+	];
+	const sectionOf = (cat: string) => (/major/i.test(cat) ? 'major' : /minor/i.test(cat) ? 'minor' : 'other');
+	const sections = $derived.by<Section[]>(() => {
+		const out: Section[] = [];
+		for (const s of SECTIONS) {
+			const gs = groups.filter((g) => sectionOf(g.category) === s.key);
+			if (!gs.length) continue;
+			const ws = gs.map((g) => g.weight).filter((w) => w != null);
+			out.push({ key: s.key, title: s.title, weight: ws.length ? ws.reduce((a, w) => a + w, 0) : null, groups: gs });
+		}
+		if (out.length === 1 && out[0]!.key === 'other') out[0]!.title = null;
+		return out;
+	});
+	const smeta = (s: Section) => (s.weight != null ? `${round(s.weight, 1)}% of grade` : '');
 	const plural = (n: number) => `${n} assignment${n === 1 ? '' : 's'}`;
 	const gmeta = (g: Group<Row>) => [g.weight != null ? `${round(g.weight, 1)}% of grade` : '', plural(g.items.length)].filter(Boolean).join(' · ');
 
@@ -103,10 +124,25 @@
 	}
 
 	let whatIfMode = $state(false);
+	let popup = $state<'hypo' | 'need' | null>(null);
 	$effect(() => {
 		void courseId;
 		void period;
 		whatIfMode = false;
+		popup = null;
+	});
+
+	// gpa value of the shown grade from core's tables, the share is its slice of the plain mean
+	const LEVELS: Record<string, string> = { ap: 'AP', honors: 'Honors', regular: 'Regular' };
+	const gp = $derived.by(() => {
+		const pct = view?.percent;
+		if (!course || pct == null || !app.snapshot) return null;
+		if (!countsInGpa(course)) return { counted: false as const };
+		const lvl = CFG.classify(course.name);
+		const base = basePoints(pct);
+		const pts = weightedPoints(course.name, pct);
+		const n = app.snapshot.courses.filter((c) => countsInGpa(c) && courseGrade(c, period, app.whatIf[c.id]) != null).length;
+		return { counted: true as const, level: LEVELS[lvl] ?? 'Regular', base, bonus: pts - base, pts, n, share: n ? pts / n : null };
 	});
 
 	const categories = $derived(source?.weights?.map((w) => w.category) ?? [...new Set(source?.assignments.map((a) => a.category) ?? [])]);
@@ -166,6 +202,42 @@
 			<p class="muted">{emptyMsg}</p>
 		</div>
 	{:else}
+		{#snippet gpaCard()}
+			{#if gp}
+				<div class="card gpacard">
+					<div class="gphead">
+						<h2>Class GPA</h2>
+						{#if gp.counted}<span class="tag lvl">{gp.level}</span>{/if}
+					</div>
+					{#if gp.counted}
+						<div class="gpmain">
+							<span class="num gpbig">{gp.pts.toFixed(2)}</span>
+							<span class="faint small">weighted points</span>
+						</div>
+						<div class="gprows small">
+							<span class="muted">Base points</span><span class="num r">{gp.base.toFixed(2)}</span>
+							<span class="muted">{gp.level} bonus</span><span class="num r">{gp.bonus ? `+${gp.bonus.toFixed(2)}` : '–'}</span>
+							{#if gp.share != null}
+								<span class="muted">Adds to {periodLabel(period)} GPA</span><span class="num r">{gp.share.toFixed(2)}</span>
+							{/if}
+						</div>
+						{#if gp.n > 1}<p class="faint small gpnote">One of {gp.n} classes averaged into the GPA.</p>{/if}
+					{:else}
+						<p class="muted small">This class isn't counted in your GPA.</p>
+					{/if}
+				</div>
+			{/if}
+		{/snippet}
+
+		{#snippet toolButtons()}
+			{#if editable}
+				<div class="tbtns">
+					<button class="btn" type="button" onclick={() => (popup = 'hypo')}><Icon name="plus" size={16} />Add a hypothetical</button>
+					<button class="btn" type="button" onclick={() => (popup = 'need')}><Icon name="gpa" size={16} />What do I need?</button>
+				</div>
+			{/if}
+		{/snippet}
+
 		<div class="top stagger desktop-only">
 			<div class="card overview">
 				<div class="ohead">
@@ -185,6 +257,7 @@
 				{/if}
 			</div>
 
+			<div class="side">
 			<div class="card summary">
 				<h2>Summary</h2>
 				{#if view.term}
@@ -208,22 +281,41 @@
 					<p class="muted">{periodLabel(period)} is the average of its nine-weeks grades.</p>
 				{/if}
 			</div>
+			{@render gpaCard()}
+			{@render toolButtons()}
+			</div>
 		</div>
 
 		<div class="card desktop-only">
 			<div class="ahead">
 				<h2>Assignments</h2>
-				{#if dirty}<button class="btn" onclick={() => app.resetWhatIf(course.id)}><Icon name="reset" size={16} />Reset what-if</button>{/if}
+				<div class="aacts">
+					{#if editable}<Toggle checked={whatIfMode} label="Try different scores" onchange={(v) => (whatIfMode = v)} />{/if}
+					{#if dirty}<button class="btn" onclick={() => app.resetWhatIf(course.id)}><Icon name="reset" size={16} />Reset what-if</button>{/if}
+				</div>
 			</div>
 
-			{#if editable}
+			{#if editable && whatIfMode}
 				<p class="faint small hint">Change any percent to see how it would move your grade. Nothing here is sent to Skyward or saved.</p>
 			{/if}
 			<table class="at">
 				<thead>
-					<tr><th>Assignment</th><th class="cdue">Due</th><th class="r cpct">Grade</th>{#if editable}<th class="cact"></th>{/if}</tr>
+					<tr><th>Assignment</th><th class="cdue">Due</th><th class="r cpct">Grade</th>{#if editable && whatIfMode}<th class="cact"></th>{/if}</tr>
 				</thead>
-				{#each groups as g (g.category)}
+				{#each sections as sec (sec.key)}
+					{#if sec.title}
+						<tbody class="sec">
+							<tr>
+								<th scope="rowgroup" colspan={editable && whatIfMode ? 4 : 3}>
+									<div class="shead">
+										<span class="sname">{sec.title}</span>
+										{#if sec.weight != null}<span class="swt num">{smeta(sec)}</span>{/if}
+									</div>
+								</th>
+							</tr>
+						</tbody>
+					{/if}
+				{#each sec.groups as g (g.category)}
 					<tbody class="group">
 						<tr class="grp">
 							<th scope="rowgroup" colspan="2">
@@ -231,7 +323,7 @@
 								<span class="gmeta faint">{gmeta(g)}</span>
 							</th>
 							<td class="r num gpct" style:color={gradeColor(g.percent)}>{fmtPct(g.percent)}</td>
-							{#if editable}<td></td>{/if}
+							{#if editable && whatIfMode}<td></td>{/if}
 						</tr>
 						{#each g.items as r (r.item.id)}
 							{@const pct = pctOf(r.item)}
@@ -239,13 +331,13 @@
 								<td class="nm">{r.item.name}{#if !r.original}<em class="tag">added</em>{/if}{#if r.item.noCount}<em class="tag" title="Your teacher marked this No Count, so it is not part of your grade.">no count</em>{/if}</td>
 								<td class="muted num">{fmtDate(r.item.dueDate)}</td>
 								<td class="r pc">
-									{#if editable}
+									{#if editable && whatIfMode}
 										<PctInput value={pct} color={gradeColor(pct)} disabled={r.deleted || !r.original || r.item.noCount} onchange={(p) => { if (r.original) setPct(r.item, p); }} />
 									{:else}
 										<span class="num" style:color={gradeColor(pct)}>{fmtPct(pct)}</span>
 									{/if}
 								</td>
-								{#if editable}
+								{#if editable && whatIfMode}
 									<td class="r acts">
 										{#if r.original}
 											<button class="ico" title={r.deleted ? 'Restore' : 'Exclude from grade'} aria-label={r.deleted ? 'Restore' : 'Exclude from grade'} onclick={() => app.toggleDelete(course.id, period, r.item.id)}>
@@ -261,48 +353,11 @@
 						{/each}
 					</tbody>
 				{/each}
+				{/each}
 			</table>
 			{#if tableRows.length === 0}<p class="muted">No assignments in this period.</p>{/if}
 			{#if !editable}<p class="faint small hint">Pick a nine-weeks period above to edit scores and run what-ifs.</p>{/if}
 		</div>
-
-		{#if editable}
-			<div class="card tools desktop-only">
-				<details class="tool">
-					<summary><h2>What do I need?</h2></summary>
-					<div class="row">
-						<label>Target %<input type="number" min="0" max="200" step="0.1" bind:value={target} oninput={() => trackFeature('solver')} /></label>
-						<label>On a new
-							<select bind:value={needCat}>{#each categories as c (c)}<option value={c}>{c}</option>{/each}</select>
-						</label>
-						<label>Worth (points)<input type="number" min="1" step="1" bind:value={needPossible} oninput={() => trackFeature('solver')} /></label>
-					</div>
-					{#if need}
-						<p class="result">
-							{#if need.status === 'already-met'}
-								You'd stay at or above {target}% even with a zero.
-							{:else if need.status === 'reachable'}
-								You need at least <strong class="num">{round((need.earned / needPossible) * 100, 1)}%</strong> on it.
-							{:else}
-								{target}% isn't reachable with a single {needPossible}-point {needCat} assignment.
-							{/if}
-						</p>
-					{/if}
-				</details>
-				<details class="tool">
-					<summary><h2>Add a hypothetical</h2></summary>
-					<div class="row">
-						<label>Name<input type="text" bind:value={newName} /></label>
-						<label>Category
-							<select bind:value={newCat}>{#each categories as c (c)}<option value={c}>{c}</option>{/each}</select>
-						</label>
-						<label>Percent<input type="number" min="0" step="any" bind:value={newPct} /></label>
-						<label>Worth (points)<input type="number" min="1" step="any" bind:value={newPossible} /></label>
-						<button class="btn" onclick={add} disabled={newPct == null || !newPossible}><Icon name="plus" size={16} />Add</button>
-					</div>
-				</details>
-			</div>
-		{/if}
 
 		<!-- mobile: no chart, percent only, summary below the assignments -->
 		<div class="mobile-only mstack stagger">
@@ -332,7 +387,15 @@
 				{/if}
 			{/if}
 
-			{#each groups as g (g.category)}
+			{#each sections as sec (sec.key)}
+			<div class="msec">
+			{#if sec.title}
+				<div class="msechead">
+					<span class="sname">{sec.title}</span>
+					{#if sec.weight != null}<span class="swt num">{smeta(sec)}</span>{/if}
+				</div>
+			{/if}
+			{#each sec.groups as g (g.category)}
 				<div class="mgroup">
 					<div class="mgrouphead">
 						<span class="gname">{g.category}</span>
@@ -367,6 +430,8 @@
 					</div>
 				</div>
 			{/each}
+			</div>
+			{/each}
 			{#if tableRows.length === 0}<p class="muted">No assignments in this period.</p>{/if}
 
 			<div class="msummary">
@@ -390,7 +455,46 @@
 					{/if}
 				</div>
 			</div>
+			{@render gpaCard()}
+			{@render toolButtons()}
 		</div>
+
+		{#if popup === 'hypo'}
+			<ToolPopup title="Add a hypothetical" onclose={() => (popup = null)}>
+				<form class="tform" onsubmit={(e) => { e.preventDefault(); add(); popup = null; }}>
+					<label>Name<input type="text" bind:value={newName} /></label>
+					<label>Category
+						<select bind:value={newCat}>{#each categories as c (c)}<option value={c}>{c}</option>{/each}</select>
+					</label>
+					<div class="two">
+						<label>Percent<input type="number" min="0" step="any" bind:value={newPct} /></label>
+						<label>Worth (points)<input type="number" min="1" step="any" bind:value={newPossible} /></label>
+					</div>
+					<button class="btn primary" type="submit" disabled={newPct == null || !newPossible}><Icon name="plus" size={16} />Add</button>
+				</form>
+			</ToolPopup>
+		{:else if popup === 'need'}
+			<ToolPopup title="What do I need?" onclose={() => (popup = null)}>
+				<div class="tform">
+					<label>Target %<input type="number" min="0" max="200" step="0.1" bind:value={target} oninput={() => trackFeature('solver')} /></label>
+					<label>On a new
+						<select bind:value={needCat}>{#each categories as c (c)}<option value={c}>{c}</option>{/each}</select>
+					</label>
+					<label>Worth (points)<input type="number" min="1" step="1" bind:value={needPossible} oninput={() => trackFeature('solver')} /></label>
+					{#if need}
+						<p class="result">
+							{#if need.status === 'already-met'}
+								You'd stay at or above {target}% even with a zero.
+							{:else if need.status === 'reachable'}
+								You need at least <strong class="num">{round((need.earned / needPossible) * 100, 1)}%</strong> on it.
+							{:else}
+								{target}% isn't reachable with a single {needPossible}-point {needCat} assignment.
+							{/if}
+						</p>
+					{/if}
+				</div>
+			</ToolPopup>
+		{/if}
 	{/if}
 {/if}
 
@@ -420,16 +524,23 @@
 	.blank { text-align: center; padding: 40px 20px; }
 	.blank h2 { margin: 0 0 6px; font-size: 1.05rem; }
 	.blank p { margin: 0; }
-	.tools { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 28px; margin-top: 16px; align-items: start; }
-	.tool > summary { display: flex; align-items: center; justify-content: space-between; cursor: pointer; list-style: none; padding: 2px 0; }
-	.tool > summary::-webkit-details-marker { display: none; }
-	.tool > summary::after { content: "+"; color: var(--text-3); font-size: 1.2rem; line-height: 1; transition: transform 0.2s ease; }
-	.tool[open] > summary::after { transform: rotate(45deg); }
-	.tool > summary h2 { margin: 0; font-size: 0.95rem; color: var(--text-2); font-weight: 500; }
-	.tool[open] > summary { margin-bottom: 12px; }
-	.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
-	.row label { display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; color: var(--text-2); flex: 1 1 110px; }
-	.result { margin: 12px 0 0; }
+	.side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+	.tbtns { display: flex; flex-wrap: wrap; gap: 8px; }
+	.tbtns .btn { flex: 1 1 auto; white-space: nowrap; }
+	.gpacard { display: flex; flex-direction: column; gap: 10px; }
+	.gphead { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+	.gphead h2 { margin: 0; }
+	.lvl { margin-left: 0; }
+	.gpmain { display: flex; align-items: baseline; gap: 8px; }
+	.gpbig { font-size: 1.8rem; font-weight: 700; line-height: 1; }
+	/* label and value share one grid so the numbers line up in a column */
+	.gprows { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; }
+	.gpnote { margin: 0; }
+	.tform { display: flex; flex-direction: column; gap: 12px; }
+	.tform label { display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; color: var(--text-2); }
+	.tform .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+	.tform .btn { align-self: flex-end; }
+	.result { margin: 0; }
 	.ahead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
 	.hint { margin: 4px 0 12px; }
 
@@ -449,7 +560,20 @@
 	.gname { font-weight: 600; }
 	.gmeta { font-weight: 400; font-size: var(--fs-sm); letter-spacing: var(--ls-sm); margin-left: 10px; }
 	.gpct { font-weight: 600; }
-	tbody.group tr:not(.grp):hover td { background: color-mix(in srgb, var(--text) 4%, transparent); }
+	/* the major/minor split: a full-width band per block with a heavy rule, so the two halves of the
+	   grade read as separate sections and not just two more category headers in one long list */
+	.at tbody.sec th { padding: 26px 0 0; border: 0; }
+	.at tbody.sec:first-of-type th { padding-top: 10px; }
+	.shead, .msechead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 9px 12px; background: var(--surface-2); border: 1px solid var(--border); border-left: 3px solid var(--text-3); border-radius: 8px; }
+	.sname { font-size: var(--fs-base); font-weight: 700; color: var(--text); letter-spacing: var(--ls-md); }
+	.swt { font-size: var(--fs-sm); font-weight: 500; color: var(--text-2); }
+	.msec { display: flex; flex-direction: column; gap: 14px; }
+	/* a soft lift on hover: tinted rounded row, a bar that slides in on the left, the dividing line steps aside */
+	.at tbody.group tr:not(.grp) td { transition: background-color 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease; }
+	.at tbody.group tr:not(.grp):hover td { background: color-mix(in srgb, var(--text) 6%, transparent); border-bottom-color: transparent; }
+	.at tbody.group tr:not(.grp):hover td:first-child { border-top-left-radius: 8px; border-bottom-left-radius: 8px; }
+	.at tbody.group tr:not(.grp):hover td:last-child { border-top-right-radius: 8px; border-bottom-right-radius: 8px; }
+	.at tbody.group tr:not(.grp):not(.highlight):hover td:first-child { box-shadow: inset 3px 0 0 var(--text-2); }
 	tr.edited td:first-child { box-shadow: inset 2px 0 0 var(--text-3); }
 	tr.nocount td:not(:first-child) { opacity: 0.5; }
 	tr.deleted td { opacity: 0.45; text-decoration: line-through; }
@@ -489,6 +613,8 @@
 	.mitem { display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
 	.mitemname { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 	.mitemname > span:first-child { font-size: 0.9rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.mitem { transition: border-color 0.2s ease; }
+	.mitem:hover { border-color: var(--text-3); }
 	.mitemstatic { font-size: 0.95rem; font-weight: 700; flex: none; }
 	.mitem.deleted { opacity: 0.45; text-decoration: line-through; }
 	.mitem.highlight { background: color-mix(in srgb, var(--accent) 10%, transparent); border-color: var(--accent); animation: highlight-flash 1.1s ease-out; }

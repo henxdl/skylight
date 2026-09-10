@@ -48,28 +48,40 @@
 
 	// the body gesture below shares dragY/dragging and the close animation
 	let bodyEl = $state<HTMLDivElement | null>(null);
-	let bodyGestureStartY = 0;
-	let bodyGestureAxis: 'close' | 'none' | null = null;
+	// the pull is measured from where the finger was when the body hit its top
+	let pullX = 0;
+	let pullY: number | null = null;
+	let pulling = false;
 	// bottom fade is a "more below" cue, needs a size check (observers below) and a scroll
 	// listener, size alone left it stuck on once scrolled to the bottom
 	let bodyOverflowing = $state(false);
 	$effect(() => {
 		const el = bodyEl;
 		if (!el) return;
+		// more than the 14px rise-in nudge, or the cue flashes on at load
+		const SLACK = 16;
 		const check = () => {
-			const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
-			bodyOverflowing = el.scrollHeight > el.clientHeight + 1 && !atBottom;
+			bodyOverflowing = el.scrollHeight - el.clientHeight - el.scrollTop > SLACK;
+		};
+		let raf = 0;
+		const soon = () => {
+			cancelAnimationFrame(raf);
+			raf = requestAnimationFrame(check);
 		};
 		check();
-		const ro = new ResizeObserver(check);
+		const ro = new ResizeObserver(soon);
 		ro.observe(el);
-		const mo = new MutationObserver(check);
+		const mo = new MutationObserver(soon);
 		mo.observe(el, { childList: true, subtree: true, characterData: true });
 		el.addEventListener('scroll', check, { passive: true });
+		// the rise-in and highlight animations move rows without any dom or size change
+		el.addEventListener('animationend', soon);
 		return () => {
+			cancelAnimationFrame(raf);
 			ro.disconnect();
 			mo.disconnect();
 			el.removeEventListener('scroll', check);
+			el.removeEventListener('animationend', soon);
 		};
 	});
 
@@ -109,49 +121,101 @@
 		}
 	}
 
-	// swipe-down-to-close from anywhere in the body, not just the thin grabber - but it has to stay
-	// out of the way of plain scrolling - the axis locks on the first move past a small deadzone: if
-	// the body isn't already scrolled to its very top at that instant, this is a scroll, not a
-	// close, and nothing here ever calls preventDefault for the rest of the touch - native scroll
-	// handles it exactly as if these listeners weren't here at all
+	// pull down to close from the body, native scroll owns the touch while scrollTop > 0
 	function onBodyTouchStart(e: TouchEvent) {
 		const t = e.touches[0];
 		if (!t) return;
-		bodyGestureAxis = null;
-		bodyGestureStartY = t.clientY;
+		pulling = false;
+		pullX = t.clientX;
+		pullY = (bodyEl?.scrollTop ?? 0) <= 0 ? t.clientY : null;
 	}
 	function onBodyTouchMove(e: TouchEvent) {
 		const t = e.touches[0];
-		if (!t || bodyGestureAxis === 'none') return;
-		const dy = t.clientY - bodyGestureStartY;
-		if (bodyGestureAxis === null) {
-			if (Math.abs(dy) < 10) return;
-			bodyGestureAxis = dy > 0 && (bodyEl?.scrollTop ?? 0) === 0 ? 'close' : 'none';
+		if (!t) return;
+		if ((bodyEl?.scrollTop ?? 0) > 0) {
+			pullY = null;
+			return;
 		}
-		if (bodyGestureAxis === 'close') {
-			dragging = true;
-			dragY = Math.max(0, dy);
-			e.preventDefault();
+		if (pullY === null) {
+			pullX = t.clientX;
+			pullY = t.clientY;
 		}
+		const dy = t.clientY - pullY;
+		// a mostly sideways drag (chart scrubbing) isn't a pull
+		if (!pulling && (dy < 6 || dy < Math.abs(t.clientX - pullX))) return;
+		if (dy <= 0) {
+			// finger back above where the pull began, hand it to scrolling
+			pulling = false;
+			pullY = t.clientY;
+			dragging = false;
+			dragY = 0;
+			return;
+		}
+		pulling = true;
+		dragging = true;
+		dragY = dy;
+		if (e.cancelable) e.preventDefault();
 	}
 	function onBodyTouchEnd() {
-		const wasClosing = bodyGestureAxis === 'close';
-		bodyGestureAxis = null;
-		if (wasClosing) onDragEnd();
+		const was = pulling;
+		pulling = false;
+		pullY = null;
+		if (was) onDragEnd();
+	}
+
+	// wheel / trackpad at the top: the sheet gives a little with each upward tick and goes once enough
+	// has piled up in one burst. a burst that began while the body was still scrolling (momentum
+	// running into the top) never counts, or a hard flick up would close it by accident
+	const WHEEL_CLOSE = 160; // summed deltaY, about two mouse-wheel notches
+	let wheelAcc = 0;
+	let wheelLast = 0;
+	let wheelFresh = false;
+	let wheelTimer: ReturnType<typeof setTimeout> | undefined;
+	function onBodyWheel(e: WheelEvent) {
+		const el = bodyEl;
+		if (!el || dragging || e.ctrlKey) return;
+		if (e.timeStamp - wheelLast > 300) {
+			wheelAcc = 0;
+			wheelFresh = el.scrollTop <= 0;
+		}
+		wheelLast = e.timeStamp;
+		if (el.scrollTop > 0 || e.deltaY >= 0) {
+			wheelFresh = false;
+			wheelAcc = 0;
+			if (dragY) dragY = 0;
+			return;
+		}
+		if (!wheelFresh) return;
+		wheelAcc -= e.deltaY;
+		if (wheelAcc >= WHEEL_CLOSE) {
+			dragY = typeof window !== 'undefined' ? window.innerHeight : 1000;
+			wheelFresh = false;
+			setTimeout(close, 200);
+			return;
+		}
+		dragY = wheelAcc * 0.35;
+		clearTimeout(wheelTimer);
+		wheelTimer = setTimeout(() => {
+			wheelAcc = 0;
+			dragY = 0;
+		}, 350);
 	}
 	$effect(() => {
 		const el = bodyEl;
 		if (!el) return;
 		const opts = { passive: false };
-		el.addEventListener('touchstart', onBodyTouchStart, opts);
+		el.addEventListener('touchstart', onBodyTouchStart, { passive: true });
 		el.addEventListener('touchmove', onBodyTouchMove, opts);
 		el.addEventListener('touchend', onBodyTouchEnd);
 		el.addEventListener('touchcancel', onBodyTouchEnd);
+		el.addEventListener('wheel', onBodyWheel, { passive: true });
 		return () => {
+			clearTimeout(wheelTimer);
 			el.removeEventListener('touchstart', onBodyTouchStart);
 			el.removeEventListener('touchmove', onBodyTouchMove);
 			el.removeEventListener('touchend', onBodyTouchEnd);
 			el.removeEventListener('touchcancel', onBodyTouchEnd);
+			el.removeEventListener('wheel', onBodyWheel);
 		};
 	});
 
@@ -302,6 +366,8 @@
 		flex: 1 1 auto;
 		min-height: 0;
 		overflow-y: auto;
+		/* no native bounce or chain, the sheet's own pull-down is the overscroll */
+		overscroll-behavior: contain;
 		padding: 4px 28px 28px;
 	}
 	/* outside the scroller, a sticky ::after in .body got pushed up by its bottom padding */
