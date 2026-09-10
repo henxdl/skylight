@@ -77,7 +77,8 @@
 
 	const hv = new ChartHover(W, H);
 	const hover = $derived(hv.idx != null ? points[hv.idx] : null);
-	const hoverPt = $derived(hv.idx != null ? pts[hv.idx] : null);
+	// value read back off the curve at the shown y, not the nearest point's own value
+	const hoverPct = $derived(lo + (1 - (hv.v - T) / (H - T - B)) * (hi - lo));
 </script>
 
 <div class="wrap">
@@ -87,7 +88,7 @@
 	role="img"
 	aria-label="Overall average over time"
 	style="width:100%;height:100%;display:block;touch-action:pan-y"
-	onpointermove={(e) => hv.move(e, pts.map((p) => p.x), pts.map((p) => p.y))}
+	onpointermove={(e) => hv.move(e, pts.map((p) => p.x), pts.map((p) => p.y), true)}
 	onpointerleave={hv.leave}
 >
 	<defs>
@@ -135,8 +136,8 @@
 				/>
 			{/if}
 		{/each}
-		{#if hoverPt && hover}
-			<ChartCursor x={hoverPt.x} y={hoverPt.y} top={T} bottom={baseline} color={gradeColor(hover.percent)} />
+		{#if hover}
+			<ChartCursor x={hv.u} y={hv.v} top={T} bottom={baseline} color={gradeColor(hoverPct)} />
 		{/if}
 	{:else}
 		<text x={W / 2} y={H / 2} text-anchor="middle" fill="var(--text-3)" font-size="12"
@@ -145,7 +146,7 @@
 	{/if}
 </svg>
 {#if hover}
-		<ChartTip x={hv.x} y={hv.y} flip={hv.flip} value="{hover.percent.toFixed(1)}%" label={hover.label} color={gradeColor(hover.percent)} />
+		<ChartTip x={hv.x} y={hv.y} flip={hv.flip} value="{hoverPct.toFixed(1)}%" label={hover.label} color={gradeColor(hoverPct)} />
 	{/if}
 </div>
 

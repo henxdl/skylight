@@ -12,9 +12,6 @@
 </g>
 
 <style>
-	/* smoothly glides between points as the hovered index changes, instead of jumping - the g's own
-	   fade transition only covers mount/unmount (entering/leaving the chart), this covers every
-	   move in between */
-	.hoverline { transition: x1 0.12s ease, x2 0.12s ease; }
-	.hoverdot { transition: cx 0.12s ease, cy 0.12s ease, fill 0.12s ease; }
+	/* x/y already trail the pointer, a transition would double the lag */
+	.hoverdot { transition: fill 0.12s ease; }
 </style>

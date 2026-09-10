@@ -32,9 +32,13 @@
 	const short = (iso: string) => new Date(iso + 'T00:00:00Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
 	const last = $derived(points.at(-1));
 
-	// several assignments can land on one date, each is its own hover stop at the same x
+	// value and date are read back off the shown position on the line, not a nearest point
 	const hv = new ChartHover(W, H);
-	const hover = $derived(hv.idx != null ? points[hv.idx] : null);
+	const hoverOn = $derived(hv.idx != null);
+	const hoverPct = $derived(lo + (1 - (hv.v - T) / (H - T - B)) * (hi - lo));
+	const hoverDate = $derived(
+		new Date(x1 === x0 ? x0 : x0 + ((hv.u - L) / (W - L - R)) * (x1 - x0)).toISOString().slice(0, 10)
+	);
 </script>
 
 <div class="wrap">
@@ -62,15 +66,15 @@
 			{#each points as p, i (i)}
 				<circle class="pt" style:animation-delay="{0.5 + i * 0.06}s" cx={px(p.date)} cy={py(p.percent)} r="3" fill="var(--surface)" stroke={gradeColor(last?.percent)} stroke-width="1.5" />
 			{/each}
-			{#if hover}
-				<ChartCursor x={px(hover.date)} y={py(hover.percent)} top={T} bottom={H - B} color={gradeColor(hover.percent)} />
+			{#if hoverOn}
+				<ChartCursor x={hv.u} y={hv.v} top={T} bottom={H - B} color={gradeColor(hoverPct)} />
 			{/if}
 		{:else}
 			<text x={W / 2} y={H / 2} text-anchor="middle" fill="var(--text-3)" font-size="13">No graded assignments yet</text>
 		{/if}
 	</svg>
-	{#if hover}
-		<ChartTip x={hv.x} y={hv.y} flip={hv.flip} value="{hover.percent.toFixed(1)}%" label={short(hover.date)} color={gradeColor(hover.percent)} />
+	{#if hoverOn}
+		<ChartTip x={hv.x} y={hv.y} flip={hv.flip} value="{hoverPct.toFixed(1)}%" label={short(hoverDate)} color={gradeColor(hoverPct)} />
 	{/if}
 </div>
 

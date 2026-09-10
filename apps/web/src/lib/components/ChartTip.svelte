@@ -31,7 +31,6 @@
 	.tip {
 		position: absolute;
 		z-index: 1;
-		transition: left 0.12s ease, top 0.12s ease;
 		transform: translate(-50%, -100%) translateY(-10px);
 		display: flex;
 		flex-direction: column;
