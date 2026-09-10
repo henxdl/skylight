@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import { gotoApp } from '$lib/navigate';
 	import { appLocation, appPath } from '$lib/site';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { backOut, cubicOut } from 'svelte/easing';
 	import { fade, fly } from 'svelte/transition';
 	import { briefEvent } from '@skylight/core';
@@ -112,6 +112,7 @@
 			a.target ||
 			a.hasAttribute('download') ||
 			a.hasAttribute('data-sheet-link') ||
+			a.hasAttribute('data-tab') ||
 			!/^\/app(\/|$)/.test(a.getAttribute('href') ?? '')
 		)
 			return;
@@ -127,41 +128,35 @@
 			void gotoApp(location.hostname, '/app/login', { replaceState: true });
 	});
 
-	// html has overscroll-behavior:none (see app.css) so native pull-to-refresh never fires on a
-	// touch device - this is the replacement, tracked by hand since it needs touchmove to be
-	// non-passive (so it can hold the page still while dragging) and Svelte's onclick-style
-	// attributes can't express that, only a plain addEventListener call can. a left/right swipe
-	// between tabs shares the same listeners - the two gestures just lock onto whichever axis
-	// the drag actually moves in, the way a native app would
-	let pullY = $state(0);
-	let pullActive = $state(false);
-	let pullRefreshing = $state(false);
-	const PULL_TRIGGER = 64;
-	const PULL_MAX = 100;
-
-	// phone home-screen physics: the page tracks the finger 1:1 (no damping) while dragging, and
-	// release decides by whichever comes first - dragged past a fraction of the screen, or a quick
-	// flick past a velocity threshold, the same way springboard/launcher swipes work - the actual
-	// exit/enter motion is driven frame-by-frame in JS (not a CSS transition) so a flick's momentum
-	// carries straight through into the page-change animation instead of snapping to one transition
-	// then starting an unrelated one
+	// html has overscroll-behavior:none (see app.css), so a touch drag never bounces or refreshes
+	// the page. a left/right drag on a phone swipes between tabs: the page tracks the finger 1:1
+	// (no damping) and release decides by whichever comes first - dragged past a fraction of the
+	// screen, or a quick flick past a velocity threshold, the same way springboard/launcher swipes
+	// work. the commit hands the finger's speed straight to the same spring a tap uses (slideTab)
 	let swipeX = $state(0);
-	let enterDir = $state(0); // set just before a swipe-triggered goto() so the new page starts off-canvas and slides in, instead of fighting that motion with the normal vertical fly-in
-	// true only while a finger is actually down and dragging horizontally - scoped to just the raw
-	// drag, not the commit/settle tween that follows, so the peek panels never have to reconcile
-	// their position with the real exit/enter animation taking over once a swipe is released
+	// true while dragging and until the incoming page mounts, so peek panels cover the gap beside the snapshot
 	let peeking = $state(false);
 	const SWIPE_DEADZONE = 8;
 	const COMMIT_FRACTION = 0.16; // of viewport width
-	const FLICK_VELOCITY = 0.35; // px/ms - a quick flick commits regardless of distance
+	const FLICK_VELOCITY = 0.35; // px/ms, a quick flick commits regardless of distance
 	const VELOCITY_IDLE_MS = 80; // ms, pausing before release drops stale velocity
 
-	const DESKTOP_SLIDE = 96; // px, how far a desktop tab switch travels
-	let fadeSpan = $state(0); // 0 on phones (full-screen slide, no fade), the slide distance on desktop
+	const DESKTOP_GAP = 480; // px between the pair on desktop, sliding a whole monitor across reads as a glitch
+	const SPRING_W = 0.012; // rad/ms, about 350ms to settle
+	const SPRING_Z = 0.82; // damping ratio, under 1 so it lands with a hair of overshoot, not a bounce
+	const SPRING_MAX_MS = 700;
+	const TAP_KICK = 0.0015; // x the gap per ms, a tap has no finger speed so it starts with a small push instead of from rest
+
+	// the incoming page's offset and opacity while a tab switch runs, null otherwise
+	let slide = $state<{ x: number; o: number } | null>(null);
+	// pageKey of the outgoing page while its snapshot stands in for it, so only that page is hidden
+	let held = $state('');
+	let swipeArea = $state<HTMLElement>();
+	let pageEl = $state<HTMLElement>();
 
 	let gestureStartX = 0;
 	let gestureStartY = 0;
-	let gestureAxis: 'h' | 'v' | 'none' | null = null;
+	let gestureAxis: 'h' | 'none' | null = null;
 	let gestureInHScroll = false;
 	let navigating = false;
 	let lastMoveX = 0;
@@ -170,8 +165,8 @@
 
 	// a small settle-in instead of a flat rise: backOut overshoots past its resting position by a
 	// hair before easing back, same bounce language as the feedback popup/trend tooltip elsewhere
-	// in this app now - swipe/tap-triggered tab switches skip this entirely (slideTab below does
-	// its own thing), this is only for everything else: opening a course, settings, admin
+	// in this app now - tab switches skip this entirely (slideTab below does its own thing), this
+	// is only for everything else: opening a course, settings, admin
 	function pageIn(node: Element, { duration = 340 }: { duration?: number } = {}) {
 		if (reducedMotion() || duration === 0) return { duration: 0, css: () => '' };
 		return {
@@ -205,33 +200,114 @@
 		});
 	}
 
-	// shared by a committed swipe and a plain tap on the tab bar: slides the current page out in
-	// `dir`, swaps the route, then slides the new one in from the opposite edge with a small
-	// overshoot on landing - same motion either way, a tap just starts it from 0 with no finger
-	// speed to carry the exit, so that half uses a fixed duration instead of swipe's variable one
-	async function slideTab(target: { href: string }, dir: -1 | 1, exitDuration: number, startX: number) {
+	// damped spring from `from` to `to`, closed form so the frame rate doesn't change the motion,
+	// v0 is the starting speed in px/ms so a flick carries straight into the settle
+	function spring(from: number, to: number, v0: number, set: (v: number) => void): Promise<void> {
+		return new Promise((resolve) => {
+			const k = SPRING_Z * SPRING_W;
+			const wd = SPRING_W * Math.sqrt(1 - SPRING_Z * SPRING_Z);
+			const a = from - to;
+			const b = (v0 + k * a) / wd;
+			const start = performance.now();
+			function frame(now: number) {
+				const t = now - start;
+				const env = Math.exp(-k * t);
+				if (t >= SPRING_MAX_MS || env * (Math.abs(a) + Math.abs(b)) < 0.3) {
+					set(to);
+					resolve();
+					return;
+				}
+				set(to + env * (a * Math.cos(wd * t) + b * Math.sin(wd * t)));
+				requestAnimationFrame(frame);
+			}
+			requestAnimationFrame(frame);
+		});
+	}
+
+	// frozen copy of the page so the outgoing side keeps sliding while the route swaps
+	function snapshotPage(src: HTMLElement, area: HTMLElement): { wrap: HTMLElement; el: HTMLElement } {
+		const box = area.getBoundingClientRect();
+		const wrap = document.createElement('div');
+		wrap.setAttribute('aria-hidden', 'true');
+		wrap.inert = true;
+		// fixed to the visible column, below the nav (z-index 20) and the incoming page (2)
+		wrap.style.cssText = `position:fixed;z-index:1;top:0;bottom:0;left:${box.left}px;width:${box.width}px;overflow:hidden;pointer-events:none`;
+		const el = src.cloneNode(true) as HTMLElement;
+		// reapplies the drag translate to the copy per frame
+		el.style.cssText = `position:absolute;left:0;top:${src.getBoundingClientRect().top}px;width:${box.width}px`;
+		for (const n of el.querySelectorAll('[id]')) n.removeAttribute('id');
+		// a cloned canvas comes out blank
+		const from = src.querySelectorAll('canvas');
+		el.querySelectorAll('canvas').forEach((c, i) => {
+			try {
+				c.getContext('2d')?.drawImage(from[i]!, 0, 0);
+			} catch {
+				/* tainted or detached, the copy just stays blank for the length of the slide */
+			}
+		});
+		wrap.append(el);
+		return { wrap, el };
+	}
+
+	// shared by a committed swipe, a rail click and a bottom bar tap: the outgoing page is held in
+	// place as a snapshot while the route swaps underneath, then both slide as one connected pair on
+	// one spring - old toward the side it leaves on, new in from the side its tab sits on. startX is
+	// where the finger left the page (0 for a tap) and v0 its speed, so a flick keeps its momentum
+	async function slideTab(target: { href: string }, dir: -1 | 1, startX: number, v0: number) {
 		navigating = true;
-		// a wide window sliding the whole page across a desktop monitor reads as a glitch, so there
-		// it's a short slide that fades out and back in, the same direction cue at a calmer scale
-		const width = narrow ? window.innerWidth : DESKTOP_SLIDE;
-		fadeSpan = narrow ? 0 : width;
-		swipeX = startX;
-		await tween(startX, dir * width, exitDuration, cubicOut, (v) => (swipeX = v));
-		enterDir = dir;
-		swipeX = -dir * width;
-		await goto(target.href);
-		await tween(swipeX, 0, narrow ? 320 : 380, narrow ? backOut : cubicOut, (v) => (swipeX = v));
-		enterDir = 0;
-		fadeSpan = 0;
-		navigating = false;
+		const area = swipeArea;
+		const src = pageEl;
+		if (reducedMotion() || !area || !src) {
+			try {
+				await gotoApp(location.hostname, target.href);
+			} finally {
+				swipeX = 0;
+				peeking = false;
+				navigating = false;
+			}
+			return;
+		}
+		// full-width slide on a phone, a shorter one with a fade on desktop where the pair overlaps
+		const gap = narrow ? area.clientWidth : Math.min(area.clientWidth, DESKTOP_GAP);
+		const fade = !narrow;
+		const end = dir * gap;
+		const { wrap, el } = snapshotPage(src, area);
+		const place = (x: number) => {
+			const p = x === end ? 1 : Math.max(0, Math.min(1, (x - startX) / (end - startX)));
+			el.style.transform = `translateX(${x}px)`;
+			if (fade) el.style.opacity = String(1 - p);
+			slide = { x: x - end, o: fade ? Math.min(1, p * 3) : 1 };
+		};
+		shell?.append(wrap);
+		held = pageKey;
+		place(startX);
+		try {
+			await gotoApp(location.hostname, target.href);
+			await tick();
+			peeking = false;
+			swipeX = 0;
+			// only speed in the direction of travel carries over
+			const v = dir * Math.max(v0 * dir, gap * TAP_KICK);
+			await spring(startX, end, v, place);
+		} finally {
+			wrap.remove();
+			slide = null;
+			held = '';
+			swipeX = 0;
+			peeking = false;
+			navigating = false;
+		}
 	}
 
 	// direction follows the tab's position in the list, down the desktop rail counts as "forward"
 	async function onTabClick(e: MouseEvent, n: (typeof nav)[number], i: number) {
 		if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-		if (navigating || i === activeIdx || activeIdx < 0) return;
+		// always taken over, a bare href would reload on the subdomain
 		e.preventDefault();
-		await slideTab(n, i > activeIdx ? -1 : 1, narrow ? 200 : 170, 0);
+		if (navigating || i === activeIdx) return;
+		// coming from settings or admin there's no neighbouring tab to slide from
+		if (activeIdx < 0) await gotoApp(location.hostname, n.href);
+		else await slideTab(n, i > activeIdx ? -1 : 1, 0, 0);
 	}
 
 	// don't hijack touches inside something that scrolls sideways (grades table in both view)
@@ -250,7 +326,7 @@
 
 	function onGestureStart(e: TouchEvent) {
 		const t = e.touches[0];
-		if (!t || pullRefreshing || navigating || page.state?.courseId) return;
+		if (!t || navigating || page.state?.courseId) return;
 		gestureAxis = null;
 		gestureStartX = t.clientX;
 		gestureStartY = t.clientY;
@@ -261,26 +337,15 @@
 	}
 	function onGestureMove(e: TouchEvent) {
 		const t = e.touches[0];
-		// onGestureStart bails out above without touching gestureAxis/gestureStartX/Y whenever a
-		// course sheet is open - which left those at whatever a much earlier, unrelated gesture set
-		// them to. without this same guard here, this function would still run on every touchmove
-		// inside the open sheet, compute dx/dy against those stale coordinates, lock a bogus axis
-		// from essentially garbage numbers, and call preventDefault() - breaking the sheet's own
-		// scroll, or worse, firing a real tab swipe/pull-to-refresh while the sheet is still open
-		if (!t || gestureAxis === 'none' || page.state?.courseId) return;
+		// bail while a course sheet is open, the gesture state is stale there and would lock a bogus axis
+		if (!t || navigating || gestureAxis === 'none' || page.state?.courseId) return;
 		const dx = t.clientX - gestureStartX;
 		const dy = t.clientY - gestureStartY;
 
 		if (gestureAxis === null) {
 			if (Math.abs(dx) < SWIPE_DEADZONE && Math.abs(dy) < SWIPE_DEADZONE) return;
 			gestureAxis =
-				Math.abs(dx) > Math.abs(dy)
-					? !gestureInHScroll && window.innerWidth <= 760
-						? 'h'
-						: 'none'
-					: (document.scrollingElement?.scrollTop ?? 0) === 0
-						? 'v'
-						: 'none';
+				Math.abs(dx) > Math.abs(dy) && !gestureInHScroll && window.innerWidth <= 760 ? 'h' : 'none';
 		}
 
 		if (gestureAxis === 'h') {
@@ -297,115 +362,32 @@
 				lastMoveAt = now;
 			}
 			e.preventDefault();
-		} else if (gestureAxis === 'v') {
-			if (dy <= 0) {
-				pullActive = false;
-				pullY = 0;
-				return;
-			}
-			pullActive = true;
-			// soft, continuous diminishing resistance instead of a hard clamp at PULL_MAX - the pull
-			// never abruptly stops, it just keeps slowing the harder you drag past it
-			pullY = PULL_MAX * (1 - Math.exp((-dy * 0.5) / PULL_MAX));
-			e.preventDefault();
 		}
 	}
 	async function onGestureEnd() {
 		const axis = gestureAxis;
 		gestureAxis = null;
-		peeking = false;
-		// a course sheet opening mid-gesture (rare, but possible) shouldn't let an axis that was
-		// locked before it opened go on to fire a tab navigation or a pull-to-refresh underneath it
-		if (page.state?.courseId) return;
-		if (axis === 'h') {
-			if (performance.now() - lastMoveAt > VELOCITY_IDLE_MS) velocity = 0;
-			const atFirst = activeIdx <= 0;
-			const atLast = activeIdx >= nav.length - 1;
-			const dir = swipeX < 0 ? -1 : swipeX > 0 ? 1 : velocity < 0 ? -1 : velocity > 0 ? 1 : 0;
-			const blocked = (dir === -1 && atLast) || (dir === 1 && atFirst);
-			const committed =
-				!blocked &&
-				dir !== 0 &&
-				(Math.abs(swipeX) > window.innerWidth * COMMIT_FRACTION ||
-					Math.abs(velocity) > FLICK_VELOCITY);
-
-			const target = committed ? (dir === -1 ? nav[activeIdx + 1] : nav[activeIdx - 1]) : undefined;
-			if (target) {
-				const width = window.innerWidth;
-				const remaining = width - Math.abs(swipeX);
-				const exitDuration = Math.max(
-					120,
-					Math.min(220, remaining / Math.max(Math.abs(velocity), 0.5))
-				);
-				await slideTab(target, dir as -1 | 1, exitDuration, swipeX);
-			} else {
-				await tween(swipeX, 0, 220, backOut, (v) => (swipeX = v));
-			}
-		} else if (axis === 'v') await releasePull();
-	}
-
-	// shared by a touch release and the desktop wheel going idle
-	async function releasePull() {
-		pullActive = false;
-		if (pullY >= PULL_TRIGGER) {
-			pullRefreshing = true;
-			pullY = 44;
-			await syncNow();
-			pullRefreshing = false;
-			wheelCool = performance.now() + WHEEL_COOL_MS;
-		}
-		pullY = 0;
-	}
-
-	// desktop: wheel-up at the very top is the same pull, same damping curve, driven by the
-	// accumulated wheel distance since a wheel has no finger to release - it counts as released
-	// once the wheel goes quiet for WHEEL_IDLE_MS
-	const WHEEL_IDLE_MS = 160;
-	const WHEEL_COOL_MS = 500; // swallows the momentum tail of the gesture that just refreshed
-	const WHEEL_SETTLE_MS = 250; // a scroll that only just reached the top is still scrolling, not pulling
-	let wheelAcc = 0;
-	let wheelTimer: ReturnType<typeof setTimeout> | undefined;
-	let wheelCool = 0;
-	let lastScrolledAt = 0;
-
-	// something under the pointer that can still scroll up should get the wheel, not the pull
-	function canScrollUp(el: Element | null): boolean {
-		while (el && el !== document.body) {
-			const style = getComputedStyle(el);
-			if ((style.overflowY === 'auto' || style.overflowY === 'scroll') && el.scrollTop > 0) return true;
-			el = el.parentElement;
-		}
-		return false;
-	}
-	function onWheel(e: WheelEvent) {
-		if (pullRefreshing || navigating || page.state?.courseId || e.ctrlKey) return;
-		const now = performance.now();
-		const top = document.scrollingElement?.scrollTop ?? 0;
-		if (top > 0 || canScrollUp(e.target as Element | null)) {
-			lastScrolledAt = now;
+		// a sheet opening mid-gesture must not fire a tab nav underneath it
+		if (axis !== 'h' || page.state?.courseId || navigating) {
+			if (!navigating) peeking = false;
 			return;
 		}
-		if (now < wheelCool || now - lastScrolledAt < WHEEL_SETTLE_MS) return;
-		// deltaMode 1 is lines, roughly 16px each
-		const dy = -e.deltaY * (e.deltaMode === 1 ? 16 : 1);
-		if (dy <= 0) {
-			// scrolling back down ends the pull right away
-			if (wheelAcc > 0) {
-				wheelAcc = 0;
-				pullActive = false;
-				pullY = 0;
-			}
-			return;
+		if (performance.now() - lastMoveAt > VELOCITY_IDLE_MS) velocity = 0;
+		const atFirst = activeIdx <= 0;
+		const atLast = activeIdx >= nav.length - 1;
+		const dir = swipeX < 0 ? -1 : swipeX > 0 ? 1 : velocity < 0 ? -1 : velocity > 0 ? 1 : 0;
+		const blocked = (dir === -1 && atLast) || (dir === 1 && atFirst);
+		const committed =
+			!blocked &&
+			dir !== 0 &&
+			(Math.abs(swipeX) > window.innerWidth * COMMIT_FRACTION || Math.abs(velocity) > FLICK_VELOCITY);
+
+		const target = committed ? (dir === -1 ? nav[activeIdx + 1] : nav[activeIdx - 1]) : undefined;
+		if (target) await slideTab(target, dir as -1 | 1, swipeX, velocity);
+		else {
+			await tween(swipeX, 0, 220, backOut, (v) => (swipeX = v));
+			peeking = false;
 		}
-		pullActive = true;
-		wheelAcc += dy;
-		pullY = PULL_MAX * (1 - Math.exp((-wheelAcc * 0.5) / PULL_MAX));
-		e.preventDefault();
-		clearTimeout(wheelTimer);
-		wheelTimer = setTimeout(() => {
-			wheelAcc = 0;
-			void releasePull();
-		}, WHEEL_IDLE_MS);
 	}
 	onMount(() => {
 		const opts = { passive: false };
@@ -413,10 +395,7 @@
 		window.addEventListener('touchmove', onGestureMove, opts);
 		window.addEventListener('touchend', onGestureEnd);
 		window.addEventListener('touchcancel', onGestureEnd);
-		window.addEventListener('wheel', onWheel, opts);
 		return () => {
-			clearTimeout(wheelTimer);
-			window.removeEventListener('wheel', onWheel);
 			window.removeEventListener('touchstart', onGestureStart);
 			window.removeEventListener('touchmove', onGestureMove);
 			window.removeEventListener('touchend', onGestureEnd);
@@ -473,6 +452,7 @@
 						aria-current={active(n.href) ? 'page' : undefined}
 						aria-label={n.label}
 						title={n.label}
+						data-tab
 						onclick={(e) => void onTabClick(e, n, i)}
 					>
 						<Icon name={n.icon} />
@@ -498,28 +478,7 @@
 			</div>
 		</nav>
 
-		{#if pullY > 0}
-			<div
-				class="pull-indicator"
-				style:opacity={Math.min(1, pullY / PULL_TRIGGER)}
-				style:transform="translate(-50%, {pullY - 32}px)"
-			>
-				{#if pullRefreshing}
-					<span class="spinner"></span>
-				{:else}
-					<span
-						class="arrow"
-						style:transform="rotate({90 + Math.min(1, pullY / PULL_TRIGGER) * 180}deg)"
-						><Icon name="arrow" size={16} /></span
-					>
-				{/if}
-			</div>
-		{/if}
-
-		<main
-			style:transform={pullY ? `translateY(${pullY}px)` : undefined}
-			style:transition={pullActive ? 'none' : 'transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1)'}
-		>
+		<main>
 			{#if banner}
 				<div
 					class="banner popup-surface"
@@ -538,7 +497,7 @@
 				</div>
 			{/if}
 
-			<div class="swipe-area">
+			<div class="swipe-area" bind:this={swipeArea}>
 				{#if peeking && peekPrev}
 					<div
 						class="peek prev"
@@ -562,9 +521,12 @@
 				{#key pageKey}
 					<div
 						class="page"
-						in:pageIn={enterDir === 0 ? { duration: 340 } : { duration: 0 }}
-						style:transform={swipeX ? `translateX(${swipeX}px)` : undefined}
-						style:opacity={fadeSpan && swipeX ? 1 - Math.min(1, Math.abs(swipeX) / fadeSpan) : undefined}
+						class:sliding={slide}
+						bind:this={pageEl}
+						in:pageIn={{ duration: slide ? 0 : 340 }}
+						style:visibility={held === pageKey ? 'hidden' : undefined}
+						style:transform={slide ? `translateX(${slide.x}px)` : swipeX ? `translateX(${swipeX}px)` : undefined}
+						style:opacity={slide ? slide.o : undefined}
 					>
 						{#if app.snapshot || onSettings || onAdmin}
 							{@render children()}
@@ -746,26 +708,10 @@
 		font-size: 0.85rem;
 		font-weight: 600;
 	}
-	.pull-indicator {
-		position: fixed;
-		left: 50%;
-		top: 14px;
-		z-index: 5;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		width: 34px;
-		height: 34px;
-		border-radius: 50%;
-		background: var(--surface);
-		border: 1px solid var(--border);
-		box-shadow: 0 6px 18px rgb(0 0 0 / 0.15);
-		color: var(--text-2);
-		pointer-events: none;
-	}
-	.arrow {
-		display: inline-flex;
-		transition: transform 0.1s linear;
+	/* above the held snapshot (z-index 1) so the incoming page covers it */
+	.page.sliding {
+		position: relative;
+		z-index: 2;
 	}
 	.first {
 		max-width: 520px;
