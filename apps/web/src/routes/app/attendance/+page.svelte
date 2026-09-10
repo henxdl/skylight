@@ -1,5 +1,9 @@
 <script lang="ts">
+	import { tick } from 'svelte';
+	import { cubicOut } from 'svelte/easing';
+	import { fade, fly } from 'svelte/transition';
 	import {
+		ATTENDANCE_EXEMPTION_CONFIG,
 		classAttendanceSummaries,
 		entriesOn,
 		excusalOf,
@@ -7,6 +11,7 @@
 		weekdayRotationCode
 	} from '@skylight/core';
 	import Icon from '$lib/components/Icon.svelte';
+	import { ms } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
 	import { fmtDate, isoToday, prettyCourse } from '$lib/derive';
 
@@ -30,6 +35,83 @@
 		att ? classAttendanceSummaries(att, schedule).filter((r) => r.covered) : []
 	);
 
+	// every class, not just the exemption-covered ones, so each period can show its own counts
+	const allRows = $derived(
+		att
+			? classAttendanceSummaries(att, schedule, { ...ATTENDANCE_EXEMPTION_CONFIG, covered: () => true })
+			: []
+	);
+
+	interface Entry {
+		id: string;
+		date: string;
+		weekday: string;
+		type: string;
+		reason: string | null;
+		kind: 'excused' | 'unexcused' | 'unspecified';
+	}
+	interface Per {
+		period: string;
+		name: string | null;
+		absences: number | null;
+		tardies: number | null;
+		entries: Entry[];
+	}
+
+	// schedule periods plus any that only show up in the marks, so an old class still has its entries
+	const pers = $derived.by((): Per[] => {
+		if (!att) return [];
+		const byPer = new Map<string, Entry[]>();
+		for (const e of schedule?.entries ?? []) if (!byPer.has(e.period)) byPer.set(e.period, []);
+		for (const d of att.days) {
+			for (const m of d.marks) {
+				const list = byPer.get(m.period) ?? [];
+				list.push({
+					id: d.id,
+					date: d.date,
+					weekday: d.weekday,
+					type: m.type,
+					reason: m.reason,
+					kind: excusalOf(m, att.legend)
+				});
+				byPer.set(m.period, list);
+			}
+		}
+		return [...byPer.entries()]
+			.sort(([a], [b]) => Number(a) - Number(b) || a.localeCompare(b))
+			.map(([period, entries]): Per => {
+				const r = allRows.find((x) => x.periods.includes(period));
+				const first = entries[0];
+				return {
+					period,
+					name: r ? prettyCourse(r.course) : first ? classFor(first.date, period) : null,
+					absences: r?.absences ?? null,
+					tardies: r?.tardies ?? null,
+					entries
+				};
+			});
+	});
+
+	// the entries list is long, so a period's full history opens in a popup instead of sitting inline
+	let open = $state<string | null>(null);
+	const shown = $derived(pers.find((p) => p.period === open) ?? null);
+	let panel = $state<HTMLDivElement | null>(null);
+	let opener: HTMLElement | null = null;
+
+	function openPer(period: string, e: MouseEvent) {
+		opener = e.currentTarget as HTMLElement;
+		open = period;
+		void tick().then(() => panel?.focus());
+	}
+	function closePer() {
+		open = null;
+		opener?.focus();
+		opener = null;
+	}
+	function onKeydown(e: KeyboardEvent) {
+		if (open && e.key === 'Escape') closePer();
+	}
+
 	// phone-only: glance tiles and card lists instead of the tables
 	const mTiles = $derived(
 		att
@@ -43,6 +125,8 @@
 </script>
 
 <svelte:head><title>Attendance · Skylight</title></svelte:head>
+
+<svelte:window onkeydown={onKeydown} />
 
 <div class="htitle">
 	<!-- phone-only: attendance isn't on the bottom nav, so it needs its own way back -->
@@ -62,7 +146,7 @@
 	<div class="desktop-only">
 		{#if !Object.values(att.totals).some((v) => v != null)}
 			<p class="faint small">
-				Skyward isn't showing year-to-date totals right now, so here are the entries themselves.
+				Skyward isn't showing year-to-date totals right now, so here are the classes themselves.
 			</p>
 		{:else}
 			<div class="tiles stagger">
@@ -111,45 +195,6 @@
 				</table>
 			</div>
 		{/if}
-
-		<div class="card entries">
-			<h2>Entries</h2>
-			{#if att.days.length === 0}
-				<p class="muted">Nothing recorded. Perfect attendance so far.</p>
-			{:else}
-				<table>
-					<thead><tr><th>Date</th><th>Period</th><th>Class</th><th>Code</th></tr></thead>
-					<tbody class="cascade">
-						{#each att.days as d (d.id)}
-							{#each d.marks as m, i (m.period)}
-								<tr class:first={i === 0}>
-									<td data-label="Date"
-										>{#if i === 0}{fmtDate(d.date)} <span class="faint">{d.weekday}</span>{/if}</td
-									>
-									<td class="num" data-label="Period">{m.period}</td>
-									<td class="muted" data-label="Class">{classFor(d.date, m.period) ?? '–'}</td>
-									<td data-label="Code">
-										<div class="entry">
-											<span class="code">{m.type}</span>
-											<span class="muted"
-												>{meaning(m.type) ?? ''}{#if m.reason}<span class="faint">
-														· {reason(m.reason)}</span
-													>{/if}</span
-											>
-										</div>
-									</td>
-								</tr>
-							{:else}
-								<tr class="first"
-									><td data-label="Date">{fmtDate(d.date)} <span class="faint">{d.weekday}</span></td
-									><td colspan="3" class="muted" data-label="Status">Recorded</td></tr
-								>
-							{/each}
-						{/each}
-					</tbody>
-				</table>
-			{/if}
-		</div>
 	</div>
 
 	<!-- phone-only: card lists, no column headers to cram in -->
@@ -179,24 +224,84 @@
 				{/each}
 			</div>
 		{/if}
-
-		<h2 class="msect">Recent entries</h2>
-		<div class="card mlist">
-			{#if att.days.length === 0}
-				<p class="muted mempty">Nothing recorded. Perfect attendance so far.</p>
-			{/if}
-			{#each att.days as d (d.id)}
-				{#each d.marks as m (m.period)}
-					{@const kind = excusalOf(m, att.legend)}
-					<div class="mrow">
-						<span class="mdate faint">{d.date.slice(5).replace('-', '/')}</span>
-						<span class="mname mtitle">{meaning(m.type) ?? m.type} · {classFor(d.date, m.period) ?? '–'}</span>
-						<span class="mtag" class:bad={kind === 'unexcused'}>{kind === 'unexcused' ? 'Unexcused' : kind === 'excused' ? 'Excused' : m.reason ? reason(m.reason) : m.type}</span>
-					</div>
-				{/each}
-			{/each}
-		</div>
 	</div>
+	<h2 class="psect">By class period</h2>
+	<div class="card plist">
+		<div class="prow phead" aria-hidden="true">
+			<span class="pnum">Period</span>
+			<span class="pname">Class</span>
+			<span class="num pcount">Absences</span>
+			<span class="num pcount">Tardies</span>
+		</div>
+		{#each pers as p (p.period)}
+			<button class="prow" type="button" onclick={(e) => openPer(p.period, e)}>
+				<span class="pnum num">{p.period}</span>
+				<span class="pname">{p.name ?? '–'}</span>
+				<span class="num pcount">{fmt(p.absences)}</span>
+				<span class="num pcount muted">{fmt(p.tardies)}</span>
+			</button>
+		{:else}
+			<p class="muted pempty">Nothing recorded. Perfect attendance so far.</p>
+		{/each}
+	</div>
+
+	{#if shown}
+		<div
+			class="popup-backdrop"
+			aria-hidden="true"
+			onclick={closePer}
+			transition:fade={{ duration: ms(200) }}
+		></div>
+		<!-- the wrap covers the backdrop, so a click on its own padding is the outside click -->
+		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -- escape closes it from the window keydown -->
+		<div class="wrap" onclick={(e) => e.target === e.currentTarget && closePer()}>
+			<div
+				class="panel popup-surface"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="att-per-title"
+				bind:this={panel}
+				tabindex="-1"
+				transition:fly={{ y: 16, duration: ms(260), easing: cubicOut }}
+			>
+				<div class="ptop">
+					<h2 id="att-per-title">Period {shown.period}{shown.name ? ` · ${shown.name}` : ''}</h2>
+					<button class="close" type="button" onclick={closePer} aria-label="Close"
+						><Icon name="x" size={18} /></button
+					>
+				</div>
+				<div class="scroll">
+					{#if shown.entries.length === 0}
+						<p class="muted">Nothing recorded. Perfect attendance so far.</p>
+					{:else}
+						<table>
+							<thead><tr><th>Date</th><th>Code</th><th>Status</th></tr></thead>
+							<tbody>
+								{#each shown.entries as e (e.id)}
+									<tr>
+										<td>{fmtDate(e.date)} <span class="faint">{e.weekday}</span></td>
+										<td>
+											<div class="entry">
+												<span class="code">{e.type}</span>
+												<span class="muted"
+													>{meaning(e.type) ?? ''}{#if e.reason}<span class="faint">
+															· {reason(e.reason)}</span
+														>{/if}</span
+												>
+											</div>
+										</td>
+										<td class="tag" class:bad={e.kind === 'unexcused'}
+											>{e.kind === 'unexcused' ? 'Unexcused' : e.kind === 'excused' ? 'Excused' : ''}</td
+										>
+									</tr>
+								{/each}
+							</tbody>
+						</table>
+					{/if}
+				</div>
+			</div>
+		</div>
+	{/if}
 {/if}
 
 <style>
@@ -243,9 +348,6 @@
 		font-size: 0.8rem;
 		font-weight: 600;
 	}
-	tr:not(.first) td {
-		border-top-color: transparent;
-	}
 	h2 {
 		margin-bottom: 10px;
 	}
@@ -253,8 +355,7 @@
 		margin-bottom: 16px;
 	}
 	/* default cell spacing left gaps in the row hover */
-	.class-card table,
-	.entries table {
+	.class-card table {
 		border-collapse: collapse;
 	}
 	th.c,
@@ -276,23 +377,19 @@
 		color: var(--bad);
 		background: color-mix(in srgb, var(--bad) 15%, transparent);
 	}
-	.class-card tbody tr,
-	.entries tbody tr {
+	.class-card tbody tr {
 		transition:
 			background-color 0.18s ease,
 			box-shadow 0.18s ease;
 	}
-	.class-card tbody td,
-	.entries tbody td {
+	.class-card tbody td {
 		transition: color 0.18s ease;
 	}
 	/* accent bar on the first cell, a bare <tr> can't reliably host a positioned ::before */
-	.class-card tbody td:first-child,
-	.entries tbody td:first-child {
+	.class-card tbody td:first-child {
 		position: relative;
 	}
-	.class-card tbody td:first-child::before,
-	.entries tbody td:first-child::before {
+	.class-card tbody td:first-child::before {
 		content: '';
 		position: absolute;
 		left: 0;
@@ -308,19 +405,15 @@
 			opacity 0.2s ease,
 			transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1);
 	}
-	.class-card tbody tr:hover,
-	.entries tbody tr:hover {
+	.class-card tbody tr:hover {
 		background: var(--surface-2);
 		box-shadow: var(--shadow);
 	}
-	.class-card tbody tr:hover td:first-child::before,
-	.entries tbody tr:hover td:first-child::before {
+	.class-card tbody tr:hover td:first-child::before {
 		opacity: 1;
 		transform: scaleY(1);
 	}
-	.class-card tbody tr:hover .muted,
-	.entries tbody tr:hover .muted,
-	.entries tbody tr:hover .faint {
+	.class-card tbody tr:hover .muted {
 		color: var(--text);
 	}
 	.mobile-only {
@@ -413,30 +506,125 @@
 		color: var(--warn);
 		background: color-mix(in srgb, var(--warn) 16%, transparent);
 	}
-	.mdate {
-		flex: none;
-		width: 42px;
-		font-size: 0.75rem;
-		font-weight: 700;
+
+	.psect {
+		margin: 16px 0 10px;
 	}
-	.mlist .mname {
-		font-size: 0.8125rem;
-		font-weight: 500;
+	.plist {
+		padding: 0;
+		overflow: hidden;
 	}
-	.mtag {
-		flex: none;
-		font-size: 10.5px;
-		font-weight: 700;
+	.prow {
+		display: grid;
+		grid-template-columns: 64px minmax(0, 1fr) 90px 90px;
+		align-items: center;
+		gap: 12px;
+		width: 100%;
+		padding: 12px 16px;
+		border: 0;
+		border-top: 1px solid var(--border);
+		background: none;
+		color: var(--text);
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+		transition: background-color 0.18s ease;
+	}
+	.prow.phead {
+		border-top: 0;
+		padding: 10px 16px;
+		color: var(--text-3);
+		font-size: var(--fs-xs);
+		cursor: default;
+	}
+	button.prow:hover {
+		background: var(--surface-2);
+	}
+	button.prow:focus-visible {
+		outline: 2px solid var(--text-3);
+		outline-offset: -2px;
+	}
+	.pnum {
+		font-weight: 600;
+	}
+	.pcount {
+		text-align: right;
+	}
+	.pempty {
+		padding: 16px;
+	}
+	.tag {
 		color: var(--text-2);
+		font-size: 0.8rem;
+		font-weight: 600;
 	}
-	.mtag.bad {
+	.tag.bad {
 		color: var(--bad);
 	}
-	.mempty {
-		padding: 16px 14px;
+	.wrap {
+		position: fixed;
+		inset: 0;
+		z-index: 40;
+		display: grid;
+		place-items: center;
+		padding: 24px;
+	}
+	.panel {
+		width: min(640px, 100%);
+		max-height: min(85vh, 760px);
+		display: flex;
+		flex-direction: column;
+		padding: 18px 20px;
+	}
+	.panel:focus-visible {
+		outline: 2px solid var(--text-3);
+		outline-offset: 3px;
+	}
+	.ptop {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		margin-bottom: 10px;
+	}
+	.ptop h2 {
+		margin: 0;
+	}
+	.close {
+		display: grid;
+		place-items: center;
+		flex: none;
+		width: 32px;
+		height: 32px;
+		background: var(--surface-2);
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		color: var(--text-2);
+		cursor: pointer;
+	}
+	.close:hover {
+		color: var(--text);
+	}
+	.scroll {
+		min-height: 0;
+		overflow: auto;
+	}
+	/* header stays put while a long list scrolls under it, so the columns stay labelled */
+	.scroll th {
+		position: sticky;
+		top: 0;
+		background: var(--surface);
 	}
 
 	@media (max-width: 700px) {
+		.prow {
+			grid-template-columns: 40px minmax(0, 1fr) 56px 56px;
+			gap: 8px;
+			padding: 14px;
+		}
+		.wrap {
+			padding: 12px;
+		}
 		/* same sizing as the gpa tab */
 		h1 {
 			font-size: 1.75rem;
