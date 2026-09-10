@@ -1,6 +1,9 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
 	import { fly, slide } from 'svelte/transition';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import { FEEDBACK_CATEGORIES, FEEDBACK_MAX_LENGTH, loginName } from '@skylight/core';
 	import Avatar from '$lib/components/Avatar.svelte';
 	import Field from '$lib/components/Field.svelte';
@@ -8,7 +11,6 @@
 	import ThemePicker from '$lib/components/ThemePicker.svelte';
 	import Toggle from '$lib/components/Toggle.svelte';
 	import { DEFAULT_GPAS, type DefaultGpa } from '$lib/defaultGpa';
-	import { LANDING_TABS, type LandingTab } from '$lib/landing';
 	import { ms } from '$lib/motion';
 	import { desktopSupported } from '$lib/notify';
 	import { currentSubscription, disablePush, enablePush, PushBlockedError, pushSupported } from '$lib/push';
@@ -16,7 +18,7 @@
 	import { app, apiCall, type Account } from '$lib/state.svelte';
 	import { showToast } from '$lib/toast.svelte';
 
-	// phone-only profile row, our data has no school or grade level so it's just name, photo and account line
+	// phone-only profile row, we have no school or grade level so it's name, photo and account line
 	const profile = $derived(app.snapshot?.profile ?? null);
 	const fname = $derived(profile ? `${profile.firstName} ${profile.lastName}`.trim() : '');
 
@@ -81,26 +83,49 @@
 		tier: 'account',
 		delete: 'account',
 		appearance: 'appearance',
-		landing: 'appearance',
+		defaultgpa: 'appearance',
 		notifications: 'alerts',
 		data: 'data',
 		help: 'help',
 		feedback: 'help'
 	};
+	// matches the shell's phone breakpoint, tracked in js so only one layout is in the dom (tour and hash links look up ids)
+	let narrow = $state(typeof matchMedia !== 'undefined' && matchMedia('(max-width: 760px)').matches);
+	$effect(() => {
+		const mq = matchMedia('(max-width: 760px)');
+		const sync = () => (narrow = mq.matches);
+		sync();
+		mq.addEventListener('change', sync);
+		return () => mq.removeEventListener('change', sync);
+	});
+
+	// the open menu lives in the url (?s=alerts) so back and links work, null means the phone list
+	const urlMenu = $derived.by(() => {
+		const id = page.url.searchParams.get('s') ?? SECTION_MENU[page.url.hash.slice(1)];
+		return menus.find((m) => m.id === id)?.id ?? null;
+	});
 	let picked = $state<MenuId | null>(null);
 	const current = $derived(menus.find((m) => m.id === picked)?.id ?? menus[0]?.id ?? 'appearance');
-	// phone-only drill-down, null means the category list is showing
-	let mobilePicked = $state<MenuId | null>(null);
-	function openFromHash() {
-		const target = SECTION_MENU[location.hash.slice(1)];
-		if (!target || !menus.some((m) => m.id === target)) return;
-		picked = target;
-		mobilePicked = target;
-	}
+	// desktop follows the url too, so links like /app/settings#password open the right menu
 	$effect(() => {
-		openFromHash();
-		window.addEventListener('hashchange', openFromHash);
-		return () => window.removeEventListener('hashchange', openFromHash);
+		if (urlMenu) picked = urlMenu;
+	});
+
+	// only a menu we pushed can be popped, one opened by a link or reload has nothing to go back to
+	let pushed = false;
+	function openMenu(id: MenuId) {
+		pushed = true;
+		goto(`?s=${id}`, { keepFocus: true });
+	}
+	function closeMenu() {
+		if (pushed) history.back();
+		else goto(page.url.pathname, { replaceState: true, keepFocus: true });
+	}
+
+	// the tour highlights the alerts card, which only exists once its subpage is open on a phone
+	$effect(() => {
+		if (!app.tutorialOpen || !narrow || untrack(() => urlMenu)) return;
+		goto('?s=alerts', { replaceState: true, noScroll: true, keepFocus: true });
 	});
 
 	const CATEGORY_ICON: Record<MenuId, 'user' | 'sun' | 'bell' | 'lock' | 'info'> = {
@@ -112,11 +137,22 @@
 	};
 	const CATEGORY_DESC: Record<MenuId, string> = {
 		account: 'Skyward login, password, storage',
-		appearance: 'Theme and default tab',
+		appearance: 'Theme and home GPA',
 		alerts: 'Push, desktop and sync alerts',
-		data: 'Export or sign out',
+		data: 'Sync again or sign out',
 		help: 'Tour and feedback'
 	};
+	const GROUPS: ReadonlyArray<{ label: string; ids: readonly MenuId[] }> = [
+		{ label: 'Account', ids: ['account'] },
+		{ label: 'Preferences', ids: ['appearance', 'alerts'] },
+		{ label: 'Data', ids: ['data'] },
+		{ label: 'Support', ids: ['help'] }
+	];
+	const mgroups = $derived(
+		GROUPS.map((g) => ({ label: g.label, items: menus.filter((m) => g.ids.includes(m.id)) })).filter(
+			(g) => g.items.length
+		)
+	);
 
 	let msg = $state<{ kind: 'ok' | 'err'; text: string } | null>(null);
 	let curPw = $state('');
@@ -393,7 +429,7 @@
 	<header class="head">
 		<div class="htitle">
 			<!-- phone-only: settings isn't a bottom tab, so it needs its own way back -->
-			<a href="/app" class="back mobile-only" aria-label="Back to home"><Icon name="back" size={18} /></a>
+			{#if narrow}<a href="/app" class="back" aria-label="Back to home"><Icon name="back" size={18} /></a>{/if}
 			<h1>Settings</h1>
 		</div>
 		{#if app.account}
@@ -402,16 +438,6 @@
 			<p class="muted">Guest mode. Your grades stay in this browser.</p>
 		{/if}
 	</header>
-
-	<div class="mprofile mobile-only">
-		<Avatar photo={profile?.photo ?? null} name={fname} size={46} />
-		<div>
-			<div class="mpname">{fname || 'You'}</div>
-			<div class="muted mpline">
-				{#if app.account}{app.account.username} · {tierNames[app.account.tier]}{:else}Guest mode{/if}
-			</div>
-		</div>
-	</div>
 
 	{#if msg}<p class="banner" class:err={msg.kind === 'err'} role="status">{msg.text}</p>{/if}
 	{#if app.syncError && app.serverMode}
@@ -425,26 +451,9 @@
 			<h2>Appearance</h2>
 			<ThemePicker onpick={() => showToast('Saved.')} />
 		</section>
-		<section class="card" id="landing">
-			<h2>Default tab</h2>
-			<label class="fb-field landing-field">
-				<span class="fb-l">Open to after you sign in</span>
-				<select
-					value={app.landingTab}
-					onchange={(e) => {
-						app.setLandingTab(e.currentTarget.value as LandingTab);
-						showToast('Saved.');
-					}}
-				>
-					{#each LANDING_TABS as t (t.href)}
-						<option value={t.href}>{t.label}</option>
-					{/each}
-				</select>
-			</label>
-		</section>
 		<section class="card" id="defaultgpa">
 			<h2>Default GPA</h2>
-			<label class="fb-field landing-field">
+			<label class="fb-field pick-field">
 				<span class="fb-l">Home screen GPA tile leads with (phone)</span>
 				<select
 					value={app.defaultGpa}
@@ -857,58 +866,84 @@
 		{/if}
 	{/snippet}
 
-	<div class="split desktop-only">
-		<nav class="menus" aria-label="Settings sections">
-			{#each menus as m (m.id)}
-				<button
-					type="button"
-					class="menu-item"
-					aria-current={current === m.id ? 'page' : undefined}
-					onclick={() => (picked = m.id)}
+
+	{#if narrow}
+		<div class="mstage">
+			{#if urlMenu === null}
+				<div
+					class="mlist"
+					in:fly={{ x: -32, duration: ms(260), easing: cubicOut }}
+					out:fly={{ x: -32, duration: ms(200), easing: cubicOut }}
 				>
-					{m.label}
-				</button>
-			{/each}
-		</nav>
-
-		<div class="pane">
-			{#key current}
-				<div class="col stagger">
-					{@render categoryContent(current)}
+					<div class="mprofile">
+						<Avatar photo={profile?.photo ?? null} name={fname} size={46} />
+						<div>
+							<div class="mpname">{fname || 'You'}</div>
+							<div class="muted mpline">
+								{#if app.account}{app.account.username} · {tierNames[app.account.tier]}{:else}Guest mode{/if}
+							</div>
+						</div>
+					</div>
+					{#each mgroups as g (g.label)}
+						<div class="mgroup">
+							<p class="mglabel">{g.label}</p>
+							<div class="mrows">
+								{#each g.items as m (m.id)}
+									<button type="button" class="mcatrow" onclick={() => openMenu(m.id)}>
+										<span class="mcaticon"><Icon name={CATEGORY_ICON[m.id]} size={18} /></span>
+										<span class="mcattext">
+											<span class="mcatlabel">{m.label}</span>
+											<span class="faint mcatdesc">{CATEGORY_DESC[m.id]}</span>
+										</span>
+										<span class="mchev"><Icon name="back" size={16} /></span>
+									</button>
+								{/each}
+							</div>
+						</div>
+					{/each}
 				</div>
-			{/key}
+			{:else}
+				{#key urlMenu}
+					<div
+						class="msub"
+						in:fly={{ x: 32, duration: ms(260), easing: cubicOut }}
+						out:fly={{ x: 32, duration: ms(200), easing: cubicOut }}
+					>
+						<button type="button" class="mback" aria-label="Back to settings" onclick={closeMenu}>
+							<Icon name="back" size={16} />
+							<span>{menus.find((m) => m.id === urlMenu)?.label}</span>
+						</button>
+						<div class="mcolumn stagger">
+							{@render categoryContent(urlMenu)}
+						</div>
+					</div>
+				{/key}
+			{/if}
 		</div>
-	</div>
-
-	<!-- phone-only: top-level category list that drills into one category's content -->
-	<div class="mobile-only msettings">
-		{#if mobilePicked === null}
-			<nav class="mcatlist stagger" aria-label="Settings categories">
+	{:else}
+		<div class="split">
+			<nav class="menus" aria-label="Settings sections">
 				{#each menus as m (m.id)}
-					<button type="button" class="mcatrow" onclick={() => (mobilePicked = m.id)}>
-						<span class="mcaticon"><Icon name={CATEGORY_ICON[m.id]} size={18} /></span>
-						<span class="mcattext">
-							<span class="mcatlabel">{m.label}</span>
-							<span class="faint mcatdesc">{CATEGORY_DESC[m.id]}</span>
-						</span>
-						<Icon name="arrow" size={15} />
+					<button
+						type="button"
+						class="menu-item"
+						aria-current={current === m.id ? 'page' : undefined}
+						onclick={() => (picked = m.id)}
+					>
+						{m.label}
 					</button>
 				{/each}
 			</nav>
-		{:else}
-			{#key mobilePicked}
-				<div class="msubscreen" in:fly={{ x: 16, duration: ms(220), easing: cubicOut }}>
-					<button type="button" class="mback" onclick={() => (mobilePicked = null)}>
-						<Icon name="back" size={16} />
-						<span>{menus.find((m) => m.id === mobilePicked)?.label}</span>
-					</button>
-					<div class="mcolumn stagger">
-						{@render categoryContent(mobilePicked)}
+
+			<div class="pane">
+				{#key current}
+					<div class="col stagger">
+						{@render categoryContent(current)}
 					</div>
-				</div>
-			{/key}
-		{/if}
-	</div>
+				{/key}
+			</div>
+		</div>
+	{/if}
 
 	{#if needBgOpen}
 		<div class="popup-backdrop" aria-hidden="true"></div>
@@ -1307,7 +1342,7 @@
 		color: var(--text-3);
 		margin-left: 6px;
 	}
-	.landing-field select {
+	.pick-field select {
 		max-width: 260px;
 	}
 	.fb-field textarea {
@@ -1434,16 +1469,13 @@
 		font-size: 0.85rem;
 	}
 
-	.mobile-only {
-		display: none;
-	}
 	.htitle {
 		display: flex;
 		align-items: center;
 		gap: 10px;
 	}
 	.back {
-		display: none;
+		display: flex;
 		align-items: center;
 		justify-content: center;
 		width: 28px;
@@ -1465,37 +1497,73 @@
 		font-size: 0.75rem;
 		margin-top: 1px;
 	}
-	/* no display here, .mobile-only on the wrapping div sets it for both widths */
-	.msettings {
-		flex-direction: column;
-		gap: 16px;
+	/* both pages share one grid cell so they can slide past each other */
+	.mstage {
+		display: grid;
+		overflow-x: clip;
 	}
-	.msettings .group {
+	.mstage > * {
+		grid-area: 1 / 1;
+		min-width: 0;
+	}
+	.mstage .group {
 		position: static;
 	}
-	.mcatlist {
+	.mlist {
 		display: flex;
 		flex-direction: column;
-		gap: 8px;
+		gap: 18px;
+	}
+	.mgroup {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+	.mglabel {
+		margin: 0;
+		padding: 0 4px;
+		color: var(--text-3);
+		font-size: 0.75rem;
+		font-weight: 600;
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+	}
+	.mrows {
+		overflow: hidden;
+		border: 1px solid var(--border);
+		border-radius: 12px;
+		background: var(--surface);
 	}
 	.mcatrow {
 		display: flex;
 		align-items: center;
 		gap: 12px;
 		width: 100%;
-		padding: 14px;
-		border: 1px solid var(--border);
-		border-radius: 12px;
-		background: var(--surface);
+		padding: 12px 14px;
+		border: 0;
+		background: none;
 		color: inherit;
 		font: inherit;
 		text-align: left;
 		cursor: pointer;
-		transition: border-color 0.2s ease, background-color 0.2s ease;
+		transition: background-color 0.2s ease;
 	}
-	.mcatrow:hover {
-		border-color: var(--text-3);
+	.mcatrow + .mcatrow {
+		border-top: 1px solid var(--border);
+	}
+	.mcatrow:hover,
+	.mcatrow:active {
 		background: var(--surface-2);
+	}
+	.mcatrow:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: -2px;
+	}
+	.mchev {
+		display: flex;
+		flex: none;
+		color: var(--text-3);
+		transform: rotate(180deg);
 	}
 	.mcaticon {
 		width: 34px;
@@ -1538,19 +1606,18 @@
 	.mback:hover {
 		color: var(--text);
 	}
+	.mback:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 3px;
+		border-radius: 4px;
+	}
 	.mcolumn {
 		display: flex;
 		flex-direction: column;
 		gap: 12px;
 	}
 
-	@media (max-width: 700px) {
-		.desktop-only {
-			display: none;
-		}
-		.mobile-only {
-			display: flex;
-		}
+	@media (max-width: 760px) {
 		.head {
 			gap: 4px;
 			padding: 4px 0 14px;
