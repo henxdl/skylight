@@ -4,7 +4,7 @@
 	import { page } from '$app/state';
 	import { gotoApp } from '$lib/navigate';
 	import { appPath } from '$lib/site';
-	import { cubicOut } from 'svelte/easing';
+	import { bounceOut, cubicOut } from 'svelte/easing';
 	import { fade, fly } from 'svelte/transition';
 	import Confetti from '$lib/components/Confetti.svelte';
 	import ThemePicker from '$lib/components/ThemePicker.svelte';
@@ -87,7 +87,8 @@
 			{
 				title: guestMode || !canPush ? 'Notifications' : 'Background alerts',
 				anchor: '#notifications',
-				path: '/app/settings',
+				// settings only mounts the open menu, so without ?s=alerts there's no #notifications to find
+				path: '/app/settings?s=alerts',
 				notify: true,
 				body:
 					guestMode || !canPush
@@ -137,6 +138,12 @@
 	const GAP = 14;
 
 	const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
+	// a step path may carry a query (settings menus live in ?s=), which has to match too
+	function here(path: string): boolean {
+		const [p = '', q] = path.split('?');
+		return p === appPath(page.url) && (q == null || page.url.search === `?${q}`);
+	}
 
 	async function findAnchor(selector?: string): Promise<Element | null> {
 		if (!selector) return null;
@@ -207,7 +214,7 @@
 		if (!target) return;
 		const id = ++runId;
 		index = i;
-		if (target.path && target.path !== appPath(page.url)) {
+		if (target.path && !here(target.path)) {
 			navigating = true;
 			try {
 				await gotoApp(location.hostname, target.path);
@@ -269,6 +276,9 @@
 			err = e instanceof Error ? e.message : 'Could not turn on notifications.';
 		} finally {
 			busy = false;
+			// the notice grows the card, so re-clamp it onto the screen
+			await tick();
+			scheduleMeasure();
 		}
 	}
 
@@ -397,7 +407,19 @@
 						onchange={toggleNotifications}
 					/>
 				{/if}
-				{#if err}<p class="faint small err">{err}</p>{/if}
+				{#if err}
+					<!-- keyed so a repeat refusal replays the drop-in -->
+					{#key err}
+						<p
+							class="notice"
+							role="alert"
+							in:fly={{ y: -28, duration: ms(650), easing: bounceOut }}
+							out:fade={{ duration: ms(120) }}
+						>
+							{err}
+						</p>
+					{/key}
+				{/if}
 			</div>
 		{/if}
 
@@ -529,7 +551,25 @@
 		color: var(--text);
 	}
 	.small { font-size: 0.8rem; }
-	.small.err { color: var(--bad); margin-top: 6px; }
+	.notice {
+		margin: 10px 0 0;
+		padding: 9px 12px;
+		border-radius: 10px;
+		border: 1px solid var(--warn);
+		background: color-mix(in srgb, var(--warn) 14%, var(--surface-2));
+		color: var(--text);
+		font-size: 0.82rem;
+		line-height: 1.4;
+		/* ring pulses twice after the bounce lands, enough to catch the eye without looping */
+		animation: nudge 0.9s ease-out 0.55s 2;
+	}
+	@keyframes nudge {
+		0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--warn) 55%, transparent); }
+		100% { box-shadow: 0 0 0 12px color-mix(in srgb, var(--warn) 0%, transparent); }
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.notice { animation: none; }
+	}
 	.actions {
 		display: flex;
 		justify-content: space-between;
