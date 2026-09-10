@@ -247,98 +247,110 @@
 <svelte:head><title>Grades · Skylight</title></svelte:head>
 <svelte:window onresize={measurePill} />
 
-<header>
-	<div>
-		<h1>Grades</h1>
-		<p class="muted sub desktop-only">Every class, nine weeks by nine weeks.</p>
-	</div>
-	<div class="seg" role="radiogroup" aria-label="Which semester's columns to show" bind:this={seg}>
-		<span
-			class="glide"
-			class:ready={pillReady}
-			aria-hidden="true"
-			style:width="{pill.w}px"
-			style:transform="translateX({pill.x}px)"
-		></span>
-		{#each [['s1', 'Sem 1'], ['s2', 'Sem 2'], ['both', 'Both']] as const as [v, label] (v)}
-			<button class="btn" role="radio" aria-checked={view === v} onclick={() => setView(v)}
-				>{label}</button
-			>
-		{/each}
-	</div>
-</header>
-
-<div class="card" bind:this={card}>
-	<div
-		class="thead"
-		style:grid-template-columns={rowTemplate}
-		style:min-width="{rowMinWidth}px"
-		style:--cols={tracks}
-	>
-		<span></span><span>Class</span>
-		<span class="vals">
-			<!-- keyed on col.id so only columns appearing animate, not the rows below -->
-			{#each shown as col, ci (col.id)}
-				<span
-					class="r"
-					data-cell="h|{col.id}"
-					data-col={col.id}
-					in:colIn={{ sem: col.sem, delay: Math.min(ci * 24, 180) }}
-					onoutroend={outroEnded}
-					out:colOut={{ sem: col.sem }}>{col.label}</span
+<div class="page">
+	<header>
+		<div>
+			<h1>Grades</h1>
+			<p class="muted sub desktop-only">Every class, nine weeks by nine weeks.</p>
+		</div>
+		<div class="seg" role="radiogroup" aria-label="Which semester's columns to show" bind:this={seg}>
+			<span
+				class="glide"
+				class:ready={pillReady}
+				aria-hidden="true"
+				style:width="{pill.w}px"
+				style:transform="translateX({pill.x}px)"
+			></span>
+			{#each [['s1', 'Sem 1'], ['s2', 'Sem 2'], ['both', 'Both']] as const as [v, label] (v)}
+				<button class="btn" role="radio" aria-checked={view === v} onclick={() => setView(v)}
+					>{label}</button
 				>
 			{/each}
-		</span>
-	</div>
-	<div class="cascade" role="presentation" onkeydown={onKey}>
-		{#each rows as r, ri (r.c.id)}
-			<a
-				class="trow"
-				href="/app/courses/{r.c.id}"
-				data-sheet-link
-				onclick={(e) => openRow(e, r.c.id)}
+		</div>
+	</header>
+
+	<div class="card" bind:this={card}>
+		<div class="scroll">
+			<div
+				class="thead"
 				style:grid-template-columns={rowTemplate}
 				style:min-width="{rowMinWidth}px"
 				style:--cols={tracks}
 			>
-				<span class="per" title="Class period">{r.period ?? '·'}</span>
-				<span class="name">
-					{prettyCourse(r.c.name)}
-					{#if app.hasWhatIf(r.c.id)}<em class="tag">what-if</em>{/if}
-					{#if r.c.missingAssignments}<em class="tag miss">{r.c.missingAssignments} missing</em
-						>{/if}
-					{#if r.spark}
-						<svg class="spark" width="26" height="12" viewBox="0 0 26 12" fill="none" stroke={r.trendColor} stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Trending {r.trend}"><polyline points={r.spark} /></svg>
-					{/if}
-				</span>
-				<div class="vals">
+				<span></span><span>Class</span>
+				<span class="vals">
+					<!-- keyed on col.id so only columns appearing animate, not the rows below -->
 					{#each shown as col, ci (col.id)}
-						{@const v = valueFor(r.c, col.id)}
 						<span
-							class="chip"
-							class:empty={v == null}
-							style:color={gradeColor(v)}
-							aria-label={v == null ? 'No grade' : undefined}
-							in:colIn={{ sem: col.sem, delay: Math.min(ri * 7 + ci * 24, 180), pop: true }}
-							onoutroend={outroEnded}
-							out:colOut={{ sem: col.sem }}
-							data-label={col.label}
-							data-cell="{r.c.id}|{col.id}"
+							class="r"
+							data-cell="h|{col.id}"
 							data-col={col.id}
-							>{#if v == null}<i class="dash" aria-hidden="true"></i>{:else}<b class="letter">{letter(v)}</b>{Math.round(
-									v
-								)}{/if}</span
+							in:colIn={{ sem: col.sem, delay: Math.min(ci * 24, 180) }}
+							onoutroend={outroEnded}
+							out:colOut={{ sem: col.sem }}>{col.label}</span
 						>
 					{/each}
-				</div>
-			</a>
-		{/each}
-		{#if rows.length === 0}<p class="muted empty">No classes yet.</p>{/if}
+				</span>
+			</div>
+			<div class="cascade" role="presentation" onkeydown={onKey}>
+				{#each rows as r, ri (r.c.id)}
+					<a
+						class="trow"
+						href="/app/courses/{r.c.id}"
+						data-sheet-link
+						onclick={(e) => openRow(e, r.c.id)}
+						style:grid-template-columns={rowTemplate}
+						style:min-width="{rowMinWidth}px"
+						style:--cols={tracks}
+					>
+						<span class="per" title="Class period">{r.period ?? '·'}</span>
+						<span class="name">
+							{prettyCourse(r.c.name)}
+							{#if app.hasWhatIf(r.c.id)}<em class="tag">what-if</em>{/if}
+							{#if r.c.missingAssignments}<em class="tag miss">{r.c.missingAssignments} missing</em
+								>{/if}
+							{#if r.spark}
+								<svg class="spark" width="26" height="12" viewBox="0 0 26 12" fill="none" stroke={r.trendColor} stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Trending {r.trend}"><polyline points={r.spark} /></svg>
+							{/if}
+						</span>
+						<div class="vals">
+							{#each shown as col, ci (col.id)}
+								{@const v = valueFor(r.c, col.id)}
+								<span
+									class="chip"
+									class:empty={v == null}
+									style:color={gradeColor(v)}
+									aria-label={v == null ? 'No grade' : undefined}
+									in:colIn={{ sem: col.sem, delay: Math.min(ri * 7 + ci * 24, 180), pop: true }}
+									onoutroend={outroEnded}
+									out:colOut={{ sem: col.sem }}
+									data-label={col.label}
+									data-cell="{r.c.id}|{col.id}"
+									data-col={col.id}
+									>{#if v == null}<i class="dash" aria-hidden="true"></i>{:else}<b class="letter">{letter(v)}</b>{Math.round(
+											v
+										)}{/if}</span
+								>
+							{/each}
+						</div>
+					</a>
+				{/each}
+				{#if rows.length === 0}<p class="muted empty">No classes yet.</p>{/if}
+			</div>
+		</div>
 	</div>
 </div>
 
 <style>
+	/* fixed to the viewport minus shell/page padding (16+16 shell, 6+40 main, 78px like home) so only the rows scroll */
+	.page {
+		display: flex;
+		flex-direction: column;
+		height: max(calc(100dvh - 78px), 420px);
+		min-height: 0;
+	}
 	header {
+		flex: none;
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
@@ -387,7 +399,16 @@
 	}
 
 	.card {
-		overflow-x: auto;
+		flex: 1;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+		overflow: hidden;
+	}
+	.scroll {
+		flex: 1;
+		min-height: 0;
+		overflow: auto;
 	}
 	/* gap between rows, not a border - a border read as a stray line through the row above once rows got taller */
 	.cascade {
@@ -409,6 +430,11 @@
 		color: var(--text-3);
 		padding: 0 10px 12px;
 		white-space: nowrap;
+		/* opaque so rows scroll under it, the header stays frozen */
+		position: sticky;
+		top: 0;
+		z-index: 1;
+		background: var(--surface);
 	}
 	.trow {
 		position: relative;
@@ -489,8 +515,9 @@
 	.tag.miss {
 		color: var(--bad);
 	}
+	/* same centring as the chips beneath, so labels sit over their values */
 	.r {
-		text-align: right;
+		text-align: center;
 	}
 
 	.chip {
@@ -526,9 +553,24 @@
 		text-align: center;
 	}
 
+	/* shell/main padding shrink with the viewport (see +layout.svelte, bottom nav adds 84px) */
+	@media (max-width: 1024px) {
+		.page {
+			height: max(calc(100dvh - 60px), 420px);
+		}
+	}
+	@media (max-width: 760px) {
+		.page {
+			height: max(calc(100dvh - 132px), 420px);
+		}
+	}
 	@media (max-width: 700px) {
 		header {
 			flex-wrap: wrap;
+		}
+		/* chips are right-aligned here, so the labels follow */
+		.thead .r {
+			text-align: right;
 		}
 		.desktop-only {
 			display: none;
