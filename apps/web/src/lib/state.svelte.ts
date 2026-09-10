@@ -2,7 +2,6 @@ import { diffSnapshots, type ChangeSet, type Snapshot, type SnapshotAssignment, 
 import { latestPeriod, selectablePeriods, type CourseWhatIf } from './derive';
 import { trackFeature } from './analytics';
 import { isDefaultGpa, readDefaultGpa, writeDefaultGpa, type DefaultGpa } from './defaultGpa';
-import { isLandingTab, readLandingTab, writeLandingTab, type LandingTab } from './landing';
 import { showDesktop } from './notify';
 import { describeProgress, progressFraction, runSync, type Credentials } from './sync';
 import { applyTheme, paintTheme } from './theme';
@@ -130,7 +129,6 @@ class AppState {
 	desktopAlerts = $state(false);
 	autoCheck = $state(false);
 	whatsNew = $state(true);
-	landingTab = $state<LandingTab>('/app');
 	defaultGpa = $state<DefaultGpa>('cumulative');
 	hasCredentials = $state(false);
 	syncing = $state(false);
@@ -198,7 +196,6 @@ class AppState {
 		}
 		this.meChecked = true;
 		this.#applyWhatsNew();
-		this.#applyLandingTab();
 		this.#applyDefaultGpa();
 
 		if (this.serverMode) {
@@ -256,11 +253,6 @@ class AppState {
 
 	#applyWhatsNew() {
 		this.whatsNew = this.serverMode ? this.#serverSettings?.whatsNew !== false : getRaw('local', K.whatsNew) !== '0';
-	}
-
-	#applyLandingTab() {
-		const fromServer = this.#serverSettings?.landingTab;
-		this.landingTab = this.serverMode && isLandingTab(fromServer) ? fromServer : readLandingTab();
 	}
 
 	#applyDefaultGpa() {
@@ -411,17 +403,7 @@ class AppState {
 		}
 	}
 
-	// kept on this device like theme is, and also on the account so it follows to other browsers
-	setLandingTab(tab: LandingTab) {
-		this.landingTab = tab;
-		writeLandingTab(tab);
-		if (this.serverMode) {
-			this.#serverSettings = { ...(this.#serverSettings ?? {}), landingTab: tab };
-			apiCall('POST', '/app/api/account/settings', { landingTab: tab }).catch(() => {});
-		}
-	}
-
-	// which gpa figure the mobile home glance tile leads with - same device/account split as landingTab
+	// which gpa figure the mobile home tile leads with, on this device and on the account
 	setDefaultGpa(id: DefaultGpa) {
 		this.defaultGpa = id;
 		writeDefaultGpa(id);
@@ -597,7 +579,6 @@ class AppState {
 		drop('session', K.snap);
 		await this.refreshMe().catch(() => {});
 		this.#applyWhatsNew();
-		this.#applyLandingTab();
 		this.#applyDefaultGpa();
 		await this.#refreshTutorialOpen();
 		if (this.serverMode) {

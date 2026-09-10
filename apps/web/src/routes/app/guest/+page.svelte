@@ -41,7 +41,7 @@
 			await app.recordGuestSignIn(username);
 			form.done = true;
 			await shell.playSuccess(submitBtn);
-			await goto(app.landingTab);
+			await goto('/app');
 		});
 	};
 </script>

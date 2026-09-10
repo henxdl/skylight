@@ -1,4 +1,4 @@
-// which gpa figure the mobile home tile leads with, a device default like landing.ts
+// which gpa figure the mobile home tile leads with, a device default like theme.ts
 const KEY = 'skylight:default-gpa';
 
 export const DEFAULT_GPAS = [
