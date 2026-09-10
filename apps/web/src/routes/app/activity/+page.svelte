@@ -331,7 +331,7 @@
 	.wrap {
 		display: flex;
 		flex-direction: column;
-		height: calc(100dvh - 78px);
+		height: max(calc(100dvh - 78px), 420px);
 		min-height: 0;
 		overflow: hidden;
 	}
@@ -621,6 +621,10 @@
 	.mfeed {
 		flex-direction: column;
 		gap: 4px;
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+		overflow-x: hidden;
 	}
 	/* needs its own opaque bg since content scrolls under it once pinned */
 	.mfeed .daylabel {
@@ -665,25 +669,15 @@
 			margin: 0 0 8px;
 		}
 	}
-	@media (max-width: 1100px) {
+	/* title stays put, only the feed scrolls, shell/main padding shrink with the viewport (see +layout.svelte, bottom nav adds 84px) */
+	@media (max-width: 1024px) {
 		.wrap {
-			height: auto;
-			min-height: 0;
-			overflow: visible;
-		}
-		.timeline,
-		.dfeed {
-			overflow-y: visible;
+			height: max(calc(100dvh - 60px), 420px);
 		}
 	}
-	@media (max-height: 760px) and (min-width: 1101px) {
+	@media (max-width: 760px) {
 		.wrap {
-			height: auto;
-			overflow: visible;
-		}
-		.timeline,
-		.dfeed {
-			overflow-y: visible;
+			height: max(calc(100dvh - 132px), 420px);
 		}
 	}
 </style>
