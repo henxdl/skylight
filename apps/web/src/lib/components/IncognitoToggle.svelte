@@ -1,19 +1,35 @@
 <script lang="ts">
 	// persistent top-right toggle mounted in app/+layout.svelte, blurs grade figures until hovered
 	import Icon from '$lib/components/Icon.svelte';
+	import { reducedMotion } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
+
+	// same squash-and-stretch pulse as Toggle.svelte
+	let bump = $state(false);
+	let timer: ReturnType<typeof setTimeout> | null = null;
+	function fire() {
+		app.setIncognito(!app.incognito);
+		if (reducedMotion()) return;
+		bump = true;
+		if (timer) clearTimeout(timer);
+		timer = setTimeout(() => (bump = false), 340);
+	}
 </script>
 
 <button
 	class="trigger"
 	class:on={app.incognito}
+	class:bump
 	type="button"
-	onclick={() => app.setIncognito(!app.incognito)}
+	onclick={fire}
 	aria-pressed={app.incognito}
 	aria-label={app.incognito ? 'Turn off incognito' : 'Turn on incognito'}
 	title={app.incognito ? 'Turn off incognito' : 'Turn on incognito'}
 >
-	<Icon name={app.incognito ? 'eyeoff' : 'eye'} size={16} />
+	<!-- keyed so the eye/eye-off swap pops in instead of snapping -->
+	{#key app.incognito}
+		<i class="iconpop"><Icon name={app.incognito ? 'eyeoff' : 'eye'} size={16} /></i>
+	{/key}
 	<span>Incognito</span>
 </button>
 
@@ -53,6 +69,26 @@
 		background: var(--accent);
 		border-color: var(--accent);
 		color: var(--accent-text);
+	}
+	.iconpop {
+		display: inline-flex;
+		animation: icon-pop 0.32s cubic-bezier(0.3, 1.4, 0.5, 1);
+	}
+	@keyframes icon-pop {
+		0% { transform: scale(0.5) rotate(-8deg); opacity: 0; }
+		60% { transform: scale(1.15) rotate(2deg); opacity: 1; }
+		100% { transform: scale(1) rotate(0deg); }
+	}
+	/* separate property from transform so it layers on the hover scale, same as Toggle's knob */
+	@keyframes trigger-bump {
+		0% { scale: 1 1; }
+		40% { scale: 0.88 1.1; }
+		70% { scale: 1.06 0.96; }
+		100% { scale: 1 1; }
+	}
+	.trigger.bump { animation: trigger-bump 0.34s cubic-bezier(0.3, 1.3, 0.5, 1); }
+	@media (prefers-reduced-motion: reduce) {
+		.trigger.bump, .iconpop { animation: none; }
 	}
 	/* collapsed to the icon by default, same expand-on-hover language as the feedback trigger */
 	.trigger span {
