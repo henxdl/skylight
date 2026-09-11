@@ -20,7 +20,8 @@ const K = {
 	lastSync: 'skylight:last-sync',
 	lastAttempt: 'skylight:last-attempt',
 	desktop: 'skylight:desktop',
-	tutorial: 'skylight:tutorial'
+	tutorial: 'skylight:tutorial',
+	incognito: 'skylight:incognito'
 } as const;
 
 const AUTO_CHECK_MS = 15 * 60 * 1000;
@@ -127,6 +128,8 @@ class AppState {
 
 	remember = $state(false);
 	desktopAlerts = $state(false);
+	// blurs grade/gpa figures until hovered, this device only like remember/desktopAlerts
+	incognito = $state(false);
 	autoCheck = $state(false);
 	whatsNew = $state(true);
 	defaultGpa = $state<DefaultGpa>('cumulative');
@@ -185,6 +188,7 @@ class AppState {
 		this.remember = getRaw('local', K.remember) === '1';
 		this.desktopAlerts =
 			getRaw('local', K.desktop) === '1' && typeof Notification !== 'undefined' && Notification.permission === 'granted';
+		this.incognito = getRaw('local', K.incognito) === '1';
 		this.seenAt = getRaw('local', K.seen) ?? '';
 		this.lastChecked = getRaw('local', K.lastSync) ?? '';
 		this.lastAttempt = getRaw('local', K.lastAttempt) ?? this.lastChecked;
@@ -500,6 +504,11 @@ class AppState {
 		} else {
 			drop('local', K.remember, K.last, K.activity);
 		}
+	}
+
+	setIncognito(on: boolean) {
+		this.incognito = on;
+		write('local', K.incognito, on ? '1' : '0');
 	}
 
 	async setDesktopAlerts(on: boolean): Promise<void> {
