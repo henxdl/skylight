@@ -363,7 +363,7 @@
 	{/if}
 
 	<section class="top stagger">
-		<div class="card stats">
+		<div class="card stats" class:incog={app.incognito}>
 			<div class="statcol">
 				<div class="avg">
 					<!-- phone-only: room to show the current nine weeks beside the semester figure -->
@@ -426,7 +426,7 @@
 				</div>
 				<div class="cascade">
 					{#each rows as r (r.c.id)}
-						<a class="trow" class:no-exam={!hasExam} href="/app/courses/{r.c.id}" role="row" data-sheet-link onclick={(e) => openInGrades(e, r.c.id)}>
+						<a class="trow" class:no-exam={!hasExam} class:incog={app.incognito} href="/app/courses/{r.c.id}" role="row" data-sheet-link onclick={(e) => openInGrades(e, r.c.id)}>
 							<span class="per" title="Class period">{r.period ?? '·'}</span>
 							<span class="name">
 								{prettyCourse(r.c.name)}
@@ -449,7 +449,7 @@
 					{@const first = r.nw.find((g) => g != null) ?? null}
 					{@const last = r.nw.at(-1) ?? null}
 					{@const trend = last != null && first != null && last !== first ? Math.round(last - first) : null}
-					<a class="mrow" href="/app/courses/{r.c.id}" data-sheet-link onclick={(e) => openInGrades(e, r.c.id)}>
+					<a class="mrow" class:incog={app.incognito} href="/app/courses/{r.c.id}" data-sheet-link onclick={(e) => openInGrades(e, r.c.id)}>
 						<span class="per" title="Class period">{r.period ?? '·'}</span>
 						<span class="mname">
 							<span class="mtitle">{prettyCourse(r.c.name)}</span>
@@ -468,7 +468,7 @@
 
 		<aside class="side stagger">
 
-			<div class="card compact">
+			<div class="card compact" class:incog={app.incognito}>
 				<div class="row"><h2>GPA</h2><a class="faint small" href="/app/gpa">Details</a></div>
 				<div class="gpas">
 					<div><b class="num"><CountUp value={(gpa.ranked.withCurrent ?? gpa.ranked.finished)} decimals={2} /></b><span>Ranked</span></div>
@@ -571,6 +571,18 @@
 			transform: none;
 			transition: none;
 		}
+		.trow.incog .r,
+		.mrow.incog .mgrade,
+		.mrow.incog .mtrend,
+		.stats.incog .avg strong,
+		.stats.incog .second,
+		.stats.incog .mini,
+		.stats.incog .herospark .herodelta,
+		.stats.incog .trendfull .row .num,
+		.stats.incog .trendfull .chart,
+		.compact.incog .gpas b {
+			transition: none;
+		}
 	}
 
 	.news li.clickable { margin: 0 -10px; padding-left: 10px; padding-right: 10px; border-radius: 10px; cursor: pointer; transition: background-color 0.2s ease; }
@@ -599,6 +611,31 @@
 	.trendfull { flex: 1; min-width: 0; max-width: 420px; display: flex; flex-direction: column; border-left: 1px solid var(--border); padding-left: 22px; }
 	.trendfull .row { margin-bottom: 4px; }
 	.trendfull .chart { flex: 1; min-height: 0; }
+	/* incognito: the whole hero reads as one group here, not per-figure - there's no per-class
+	   breakdown to blur separately, so the averages, mini stats and the trend chart all go together */
+	.stats.incog .avg strong,
+	.stats.incog .second,
+	.stats.incog .mini,
+	.stats.incog .herospark .herodelta,
+	.stats.incog .trendfull .row .num,
+	.stats.incog .trendfull .chart {
+		filter: blur(7px);
+		transition: filter 0.2s ease;
+	}
+	.stats.incog:hover .avg strong,
+	.stats.incog:hover .second,
+	.stats.incog:hover .mini,
+	.stats.incog:hover .herospark .herodelta,
+	.stats.incog:hover .trendfull .row .num,
+	.stats.incog:hover .trendfull .chart,
+	.stats.incog:focus-within .avg strong,
+	.stats.incog:focus-within .second,
+	.stats.incog:focus-within .mini,
+	.stats.incog:focus-within .herospark .herodelta,
+	.stats.incog:focus-within .trendfull .row .num,
+	.stats.incog:focus-within .trendfull .chart {
+		filter: none;
+	}
 
 	.row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 	/* only the list scrolls so the "all activity" link stays at the bottom */
@@ -667,6 +704,19 @@
 	.examcell { grid-column: 5; }
 	.go { grid-column: 7; display: grid; place-items: center; color: var(--text-3); transition: color 0.2s ease, transform 0.2s ease; }
 	.trow:hover .go { color: var(--text); transform: translateX(2px); }
+	/* incognito: a row's own grade cells blur as one unit (every value cell carries .r), the
+	   period/name/arrow stay legible - :active too, not just hover/focus-within, so a press-and-hold
+	   reveals it on a phone before the tap actually commits to the link */
+	.trow.incog .r {
+		filter: blur(7px);
+		transition: filter 0.2s ease;
+	}
+	.trow.incog:hover .r,
+	.trow.incog:focus .r,
+	.trow.incog:focus-within .r,
+	.trow.incog:active .r {
+		filter: none;
+	}
 	.r { text-align: right; }
 	.sm { font-size: 0.92rem; }
 	.semcell { grid-column: 6; display: flex; align-items: baseline; justify-content: flex-end; gap: 8px; }
@@ -692,6 +742,15 @@
 	.compact .gpas { gap: 6px; margin-top: 6px; }
 	.compact .gpas b { font-size: 0.98rem; line-height: 1.2; }
 	.compact .gpas span { font-size: 0.72rem; line-height: 1.2; }
+	/* incognito: the three gpa figures blur together, the "ranked/cumulative/unweighted" labels don't */
+	.compact.incog .gpas b {
+		filter: blur(7px);
+		transition: filter 0.2s ease;
+	}
+	.compact.incog:hover .gpas b,
+	.compact.incog:focus-within .gpas b {
+		filter: none;
+	}
 	.compact .small { margin: 6px 0 0; line-height: 1.35; }
 	.chart { position: relative; }
 	.chart :global(svg) { position: absolute; inset: 0; }
@@ -731,6 +790,22 @@
 	.mgrade strong { font-size: 0.9375rem; font-weight: 700; }
 	.mgrade span { font-size: 0.66rem; }
 	.mtrend { width: 30px; text-align: right; font-size: 0.75rem; font-weight: 700; }
+	/* incognito, same language as .trow above: grade and trend blur as a unit, name/period don't */
+	.mrow.incog .mgrade,
+	.mrow.incog .mtrend {
+		filter: blur(7px);
+		transition: filter 0.2s ease;
+	}
+	.mrow.incog:hover .mgrade,
+	.mrow.incog:hover .mtrend,
+	.mrow.incog:focus .mgrade,
+	.mrow.incog:focus .mtrend,
+	.mrow.incog:focus-within .mgrade,
+	.mrow.incog:focus-within .mtrend,
+	.mrow.incog:active .mgrade,
+	.mrow.incog:active .mtrend {
+		filter: none;
+	}
 
 	.herospark { align-items: center; gap: 10px; border-top: 1px solid var(--border); padding-top: 12px; }
 	.herodelta { font-size: 0.78rem; font-weight: 700; }

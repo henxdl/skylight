@@ -554,19 +554,18 @@
 		text-align: center;
 	}
 
-	/* incognito: each row's own values blur as one unit, hovering (or focusing) that row reveals just
-	   it - desktop/large view only, a phone has no hover to unblur with and the stacked view is
-	   already compact enough to read at a glance under someone's shoulder */
-	@media (min-width: 701px) {
-		.trow.incog .vals {
-			filter: blur(7px);
-			transition: filter 0.2s ease;
-		}
-		.trow.incog:hover .vals,
-		.trow.incog:focus .vals,
-		.trow.incog:focus-within .vals {
-			filter: none;
-		}
+	/* incognito: each row's own values blur as one unit, hovering (or focusing) that row reveals
+	   just it - :active too, so a press-and-hold reveals it on a phone before the tap actually
+	   commits to opening the course */
+	.trow.incog .vals {
+		filter: blur(7px);
+		transition: filter 0.2s ease;
+	}
+	.trow.incog:hover .vals,
+	.trow.incog:focus .vals,
+	.trow.incog:focus-within .vals,
+	.trow.incog:active .vals {
+		filter: none;
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.trow.incog .vals {
