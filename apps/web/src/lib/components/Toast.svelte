@@ -14,21 +14,15 @@
 		};
 	}
 
-	// driven from script so it still counts down under the global reduced-motion rule; a repeat
-	// save re-runs this with the bar partway down, so it eases back to full first instead of snapping
+	// driven from script so it still counts down under the global reduced-motion rule
 	let remaining = $state(1);
 	$effect(() => {
 		if (!toast.current) return;
-		const from = remaining;
-		const resetDuration = from < 0.999 ? 150 : 0;
+		remaining = 1;
 		const start = performance.now();
 		let raf = 0;
 		const step = (now: number) => {
-			const elapsed = now - start;
-			remaining =
-				elapsed < resetDuration
-					? from + (1 - from) * (elapsed / resetDuration)
-					: Math.max(0, 1 - (elapsed - resetDuration) / TOAST_MS);
+			remaining = Math.max(0, 1 - (now - start) / TOAST_MS);
 			if (remaining > 0) raf = requestAnimationFrame(step);
 		};
 		raf = requestAnimationFrame(step);
