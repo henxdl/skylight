@@ -163,9 +163,22 @@
 		items.push(...news);
 		return items.sort((x, y) => Date.parse(y.at) - Date.parse(x.at));
 	});
-	// a generous slice, not a tight preview - the card scrolls internally (matches gpa/attendance's
-	// own overflow) so it fills whatever height it's given instead of leaving the rest blank
-	const recentPreview = $derived(recent.slice(0, 6));
+	// rows that fit the card's measured height, a flat 6 left tall displays empty or leaned on the inner scroll
+	let newsUl = $state<HTMLUListElement | null>(null);
+	let fit = $state(6);
+	$effect(() => {
+		const ul = newsUl;
+		if (!ul) return;
+		const ro = new ResizeObserver(() => {
+			const row = ul.querySelector('li');
+			// first row skips its border-top, borrow one from a later row for the measurement
+			const rowH = row ? row.getBoundingClientRect().height + 1 : 34;
+			fit = Math.max(3, Math.floor(ul.clientHeight / rowH));
+		});
+		ro.observe(ul);
+		return () => ro.disconnect();
+	});
+	const recentPreview = $derived(recent.slice(0, fit));
 
 	const att = $derived(snap.attendance);
 	const lastAbsence = $derived(att?.days[0] ?? null);
@@ -455,7 +468,7 @@
 
 		<aside class="side stagger">
 
-			<div class="card lift compact">
+			<div class="card compact">
 				<div class="row"><h2>GPA</h2><a class="faint small" href="/app/gpa">Details</a></div>
 				<div class="gpas">
 					<div><b class="num"><CountUp value={(gpa.ranked.withCurrent ?? gpa.ranked.finished)} decimals={2} /></b><span>Ranked</span></div>
@@ -464,7 +477,7 @@
 				</div>
 			</div>
 
-			<div class="card lift att-card compact">
+			<div class="card att-card compact">
 				<div class="row"><h2>Attendance</h2><a class="faint small" href="/app/attendance">Details</a></div>
 				{#if att}
 					<div class="gpas">
@@ -481,7 +494,7 @@
 			</div>
 
 
-			<div class="card news lift">
+			<div class="card news">
 				<div class="row">
 					<h2>Recent activity</h2>
 					{#if app.unread > 0}<a class="unread" href="/app/activity">{app.unread} unread</a>{/if}
@@ -489,7 +502,7 @@
 				{#if recent.length === 0}
 					<p class="muted empty">Nothing yet. New grades, missing work and attendance changes show up here.</p>
 				{:else}
-					<ul class="preview">
+					<ul class="preview" bind:this={newsUl}>
 						{#each recentPreview as n, i (n.at + n.title + i)}
 							<!-- svelte-ignore a11y_no_noninteractive_tabindex -- role/tabindex/keydown all toggle together with courseId -->
 							<li
