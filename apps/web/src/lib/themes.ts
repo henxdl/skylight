@@ -21,7 +21,17 @@ export const THEMES = [
 	{ id: 'forest', label: 'Forest', scheme: 'dark', bar: '#0c1812', swatch: ['#0c1812', '#bfe6b6'] },
 	{ id: 'sunset', label: 'Sunset', scheme: 'dark', bar: '#1a1210', swatch: ['#1a1210', '#ff9d6c'] },
 	{ id: 'rose', label: 'Rose', scheme: 'light', bar: '#fbeef0', swatch: ['#fbeef0', '#b4455f'] },
-	{ id: 'slate', label: 'Slate', scheme: 'dark', bar: '#13161a', swatch: ['#13161a', '#c7d3de'] }
+	{ id: 'slate', label: 'Slate', scheme: 'dark', bar: '#13161a', swatch: ['#13161a', '#c7d3de'] },
+	{ id: 'oled', label: 'OLED', scheme: 'dark', bar: '#000000', swatch: ['#000000', '#d7d7dc'] },
+	{ id: 'indigo', label: 'Indigo', scheme: 'dark', bar: '#0d0b1d', swatch: ['#0d0b1d', '#ab98f5'] },
+	{ id: 'plum', label: 'Plum', scheme: 'dark', bar: '#190d1c', swatch: ['#190d1c', '#e29fe8'] },
+	{ id: 'teal', label: 'Teal', scheme: 'dark', bar: '#081716', swatch: ['#081716', '#6cd6c8'] },
+	{ id: 'cocoa', label: 'Cocoa', scheme: 'dark', bar: '#170f0b', swatch: ['#170f0b', '#d9b488'] },
+	{ id: 'mist', label: 'Mist', scheme: 'light', bar: '#e7eaed', swatch: ['#e7eaed', '#45586a'] },
+	{ id: 'sky', label: 'Sky', scheme: 'light', bar: '#dceaf7', swatch: ['#dceaf7', '#1f6fc1'] },
+	{ id: 'lilac', label: 'Lilac', scheme: 'light', bar: '#f0eaf7', swatch: ['#f0eaf7', '#6c3fa6'] },
+	{ id: 'berry', label: 'Berry', scheme: 'light', bar: '#f7e9ef', swatch: ['#f7e9ef', '#9c2d78'] },
+	{ id: 'snow', label: 'Snow', scheme: 'light', bar: '#ffffff', swatch: ['#ffffff', '#000000'] }
 ] as const;
 
 export type Theme = (typeof THEMES)[number]['id'];
