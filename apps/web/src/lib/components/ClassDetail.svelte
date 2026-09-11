@@ -295,16 +295,13 @@
 				</div>
 			</div>
 
-			{#if editable && whatIfMode}
-				<p class="faint small hint">Change any percent to see how it would move your grade. Nothing here is sent to Skyward or saved.</p>
-			{/if}
-			<table class="at">
+			<table class="at" class:incog={app.incognito} class:split={sections.length > 1}>
 				<thead>
 					<tr><th>Assignment</th><th class="cdue">Due</th><th class="r cpct">Grade</th>{#if editable && whatIfMode}<th class="cact"></th>{/if}</tr>
 				</thead>
 				{#each sections as sec (sec.key)}
 					{#if sec.title}
-						<tbody class="sec">
+						<tbody class="sec" data-sec={sec.key}>
 							<tr>
 								<th scope="rowgroup" colspan={editable && whatIfMode ? 4 : 3}>
 									<div class="shead">
@@ -316,7 +313,7 @@
 						</tbody>
 					{/if}
 				{#each sec.groups as g (g.category)}
-					<tbody class="group">
+					<tbody class="group" data-sec={sec.key}>
 						<tr class="grp">
 							<th scope="rowgroup" colspan="2">
 								<span class="gname">{g.category}</span>
@@ -388,7 +385,7 @@
 			{/if}
 
 			{#each sections as sec (sec.key)}
-			<div class="msec">
+			<div class="msec" class:incog={app.incognito}>
 			{#if sec.title}
 				<div class="msechead">
 					<span class="sname">{sec.title}</span>
@@ -525,16 +522,17 @@
 	.blank h2 { margin: 0 0 6px; font-size: 1.05rem; }
 	.blank p { margin: 0; }
 	.side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-	.tbtns { display: flex; flex-wrap: wrap; gap: 8px; }
-	.tbtns .btn { flex: 1 1 auto; white-space: nowrap; }
-	.gpacard { display: flex; flex-direction: column; gap: 10px; }
+	.tbtns { display: flex; flex-wrap: wrap; gap: 6px; }
+	.tbtns .btn { flex: 1 1 auto; padding: 6px 10px; font-size: 0.82rem; white-space: nowrap; }
+	/* tight, this is a third card in a column that already has the summary and tools */
+	.gpacard { padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
 	.gphead { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-	.gphead h2 { margin: 0; }
+	.gphead h2 { margin: 0; font-size: var(--fs-base); }
 	.lvl { margin-left: 0; }
-	.gpmain { display: flex; align-items: baseline; gap: 8px; }
-	.gpbig { font-size: 1.8rem; font-weight: 700; line-height: 1; }
+	.gpmain { display: flex; align-items: baseline; gap: 6px; }
+	.gpbig { font-size: 1.3rem; font-weight: 700; line-height: 1; }
 	/* label and value share one grid so the numbers line up in a column */
-	.gprows { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; }
+	.gprows { display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; }
 	.gpnote { margin: 0; }
 	.tform { display: flex; flex-direction: column; gap: 12px; }
 	.tform label { display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; color: var(--text-2); }
@@ -568,12 +566,12 @@
 	.sname { font-size: var(--fs-base); font-weight: 700; color: var(--text); letter-spacing: var(--ls-md); }
 	.swt { font-size: var(--fs-sm); font-weight: 500; color: var(--text-2); }
 	.msec { display: flex; flex-direction: column; gap: 14px; }
-	/* a soft lift on hover: tinted rounded row, a bar that slides in on the left, the dividing line steps aside */
-	.at tbody.group tr:not(.grp) td { transition: background-color 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease; }
-	.at tbody.group tr:not(.grp):hover td { background: color-mix(in srgb, var(--text) 6%, transparent); border-bottom-color: transparent; }
+	/* same hover as the grades table rows: flat --surface-2 tint, accent bar slides in on the left */
+	.at tbody.group tr:not(.grp) td { transition: background-color 0.18s ease, box-shadow 0.22s cubic-bezier(0.3, 1.4, 0.5, 1), border-color 0.18s ease; }
+	.at tbody.group tr:not(.grp):hover td { background: var(--surface-2); border-bottom-color: transparent; }
 	.at tbody.group tr:not(.grp):hover td:first-child { border-top-left-radius: 8px; border-bottom-left-radius: 8px; }
 	.at tbody.group tr:not(.grp):hover td:last-child { border-top-right-radius: 8px; border-bottom-right-radius: 8px; }
-	.at tbody.group tr:not(.grp):not(.highlight):hover td:first-child { box-shadow: inset 3px 0 0 var(--text-2); }
+	.at tbody.group tr:not(.grp):not(.highlight):hover td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 	tr.edited td:first-child { box-shadow: inset 2px 0 0 var(--text-3); }
 	tr.nocount td:not(:first-child) { opacity: 0.5; }
 	tr.deleted td { opacity: 0.45; text-decoration: line-through; }
@@ -590,6 +588,24 @@
 	tr:hover .ico, .ico:focus-visible { opacity: 1; }
 	.ico:hover { color: var(--text); background: var(--surface-2); }
 	.tag { font-style: normal; font-size: 0.7rem; margin-left: 8px; padding: 2px 7px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border); }
+
+	/* incognito: no major/minor split means there's only one undifferentiated bucket of categories,
+	   so the whole table blurs as a single unit. a real split blurs each side on its own - hovering
+	   (or tabbing into) a row in "major grades" only reveals that section, not minor's too */
+	.at.incog:not(.split) { filter: blur(7px); transition: filter 0.2s ease; }
+	.at.incog:not(.split):hover,
+	.at.incog:not(.split):focus-within { filter: none; }
+	.at.incog.split tbody[data-sec] { filter: blur(7px); transition: filter 0.2s ease; }
+	.at.incog.split:has(tbody[data-sec='major']:hover) tbody[data-sec='major'],
+	.at.incog.split:has(tbody[data-sec='major']:focus-within) tbody[data-sec='major'],
+	.at.incog.split:has(tbody[data-sec='minor']:hover) tbody[data-sec='minor'],
+	.at.incog.split:has(tbody[data-sec='minor']:focus-within) tbody[data-sec='minor'],
+	.at.incog.split:has(tbody[data-sec='other']:hover) tbody[data-sec='other'],
+	.at.incog.split:has(tbody[data-sec='other']:focus-within) tbody[data-sec='other'] { filter: none; }
+	@media (prefers-reduced-motion: reduce) {
+		.at.incog:not(.split), .at.incog.split tbody[data-sec] { transition: none; }
+	}
+
 	@media (max-width: 900px) {
 		.top { grid-template-columns: minmax(0, 1fr); }
 	}
@@ -618,6 +634,13 @@
 	.mitemstatic { font-size: 0.95rem; font-weight: 700; flex: none; }
 	.mitem.deleted { opacity: 0.45; text-decoration: line-through; }
 	.mitem.highlight { background: color-mix(in srgb, var(--accent) 10%, transparent); border-color: var(--accent); animation: highlight-flash 1.1s ease-out; }
+	/* incognito: each section (or the whole stack, when there's no major/minor split) blurs as one
+	   unit, same as the desktop table */
+	.msec.incog { filter: blur(7px); transition: filter 0.2s ease; }
+	.msec.incog:hover, .msec.incog:focus-within { filter: none; }
+	@media (prefers-reduced-motion: reduce) {
+		.msec.incog { transition: none; }
+	}
 	.msummary h2 { margin: 0 0 8px; }
 	.msumrow { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--border); }
 	.msumrow:first-child { border-top: 0; }

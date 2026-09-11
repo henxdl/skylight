@@ -55,6 +55,8 @@
 	// bottom fade is a "more below" cue, needs a size check (observers below) and a scroll
 	// listener, size alone left it stuck on once scrolled to the bottom
 	let bodyOverflowing = $state(false);
+	// "more above" cue, off at load
+	let bodyScrolledDown = $state(false);
 	$effect(() => {
 		const el = bodyEl;
 		if (!el) return;
@@ -62,6 +64,7 @@
 		const SLACK = 16;
 		const check = () => {
 			bodyOverflowing = el.scrollHeight - el.clientHeight - el.scrollTop > SLACK;
+			bodyScrolledDown = el.scrollTop > SLACK;
 		};
 		let raf = 0;
 		const soon = () => {
@@ -164,32 +167,39 @@
 	}
 
 	// wheel / trackpad at the top: the sheet gives a little with each upward tick and goes once enough
-	// has piled up in one burst. a burst that began while the body was still scrolling (momentum
-	// running into the top) never counts, or a hard flick up would close it by accident
+	// has piled up in one burst. tracked by a state transition (was the body already resting at its
+	// top on the previous tick), not a wall-clock gap between events - a gap-based "is this a fresh
+	// burst" guard sounds right but isn't: trackpad momentum keeps ticks arriving well under 300ms
+	// apart for a while after a finger lifts, so a real pause at the top never opens a fresh-enough
+	// gap and scrolling up again gets silently ignored until something (usually just moving the
+	// cursor, which eats enough wall-clock time on its own) finally lets a gap through
 	const WHEEL_CLOSE = 160; // summed deltaY, about two mouse-wheel notches
 	let wheelAcc = 0;
-	let wheelLast = 0;
-	let wheelFresh = false;
+	// true once a previous tick already found the body resting at scrollTop 0, so this tick's
+	// upward pull counts - the tick that first arrives there doesn't count on its own, or a hard
+	// flick through the content would close the sheet the instant it reaches the top by accident
+	let wheelAtTop = false;
 	let wheelTimer: ReturnType<typeof setTimeout> | undefined;
 	function onBodyWheel(e: WheelEvent) {
 		const el = bodyEl;
 		if (!el || dragging || e.ctrlKey) return;
-		if (e.timeStamp - wheelLast > 300) {
+		const atTop = el.scrollTop <= 0;
+		if (!atTop || e.deltaY >= 0) {
+			wheelAtTop = atTop;
 			wheelAcc = 0;
-			wheelFresh = el.scrollTop <= 0;
-		}
-		wheelLast = e.timeStamp;
-		if (el.scrollTop > 0 || e.deltaY >= 0) {
-			wheelFresh = false;
-			wheelAcc = 0;
+			clearTimeout(wheelTimer);
 			if (dragY) dragY = 0;
 			return;
 		}
-		if (!wheelFresh) return;
+		if (!wheelAtTop) {
+			wheelAtTop = true;
+			wheelAcc = 0;
+			return;
+		}
 		wheelAcc -= e.deltaY;
 		if (wheelAcc >= WHEEL_CLOSE) {
 			dragY = typeof window !== 'undefined' ? window.innerHeight : 1000;
-			wheelFresh = false;
+			wheelAtTop = false;
 			setTimeout(close, 200);
 			return;
 		}
@@ -279,12 +289,13 @@
 				>
 			</div>
 			<div class="bodywrap">
+				<i class="fade top" class:on={bodyScrolledDown} aria-hidden="true"></i>
 				<div class="body" bind:this={bodyEl}>
 					{#key courseId}
 						<ClassDetail {courseId} {highlightIds} embedded />
 					{/key}
 				</div>
-				<i class="fade" class:on={bodyOverflowing} aria-hidden="true"></i>
+				<i class="fade bottom" class:on={bodyOverflowing} aria-hidden="true"></i>
 			</div>
 		</div>
 	</div>
@@ -382,12 +393,19 @@
 		position: absolute;
 		left: 0;
 		right: 0;
-		bottom: 0;
 		height: 40px;
-		background: linear-gradient(to bottom, color-mix(in srgb, var(--surface) 0%, transparent), var(--surface));
 		opacity: 0;
 		transition: opacity 0.2s ease;
 		pointer-events: none;
+	}
+	.fade.bottom {
+		bottom: 0;
+		background: linear-gradient(to bottom, color-mix(in srgb, var(--surface) 0%, transparent), var(--surface));
+	}
+	/* same cue flipped, fades content under the grabber */
+	.fade.top {
+		top: 0;
+		background: linear-gradient(to top, color-mix(in srgb, var(--surface) 0%, transparent), var(--surface));
 	}
 	.fade.on {
 		opacity: 1;
