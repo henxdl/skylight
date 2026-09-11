@@ -48,7 +48,7 @@
 				},
 				{
 					q: 'Is the GPA official?',
-					a: "No, but it's calculated from the district's rules. Independent reports say it's accurate."
+					a: "No. It's calculated from the district's own formula, and it's matched official numbers every time it's been checked. Skyward's record is still the one that counts for anything official, like rank or a scholarship application, and Skylight carries no liability if a number here is ever wrong."
 				},
 				{
 					q: 'Why is my dashboard empty at the start of a semester?',

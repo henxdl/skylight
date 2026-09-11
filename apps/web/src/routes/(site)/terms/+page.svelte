@@ -30,7 +30,8 @@
 			<h2>Nothing here is an official record</h2>
 			<p>
 				Grades and GPA in Skylight are calculated from data read out of Skyward. Check Skyward or
-				your counselor for anything that counts.
+				your counselor for anything that counts, like rank or a scholarship application. Skylight
+				carries no liability for a number here being wrong.
 			</p>
 
 			<h2>Provided as is</h2>
