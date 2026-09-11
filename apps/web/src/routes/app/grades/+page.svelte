@@ -296,6 +296,7 @@
 				{#each rows as r, ri (r.c.id)}
 					<a
 						class="trow"
+						class:incog={app.incognito}
 						href="/app/courses/{r.c.id}"
 						data-sheet-link
 						onclick={(e) => openRow(e, r.c.id)}
@@ -414,7 +415,7 @@
 	.cascade {
 		display: flex;
 		flex-direction: column;
-		gap: 6px;
+		gap: 5px;
 	}
 	.vals {
 		display: contents;
@@ -422,7 +423,7 @@
 	.thead,
 	.trow {
 		display: grid;
-		gap: 16px;
+		gap: 24px;
 		align-items: center;
 	}
 	.thead {
@@ -438,7 +439,7 @@
 	}
 	.trow {
 		position: relative;
-		padding: 18px 10px 18px 16px;
+		padding: 11px 10px 11px 16px;
 		border-radius: 10px;
 		transition:
 			background-color 0.2s ease,
@@ -485,12 +486,12 @@
 	.per {
 		display: grid;
 		place-items: center;
-		width: 34px;
-		height: 34px;
-		border-radius: 9px;
+		width: 28px;
+		height: 28px;
+		border-radius: 8px;
 		background: var(--surface-2);
 		color: var(--text-2);
-		font-size: 0.9rem;
+		font-size: 0.85rem;
 		font-weight: 650;
 		font-variant-numeric: tabular-nums;
 	}
@@ -523,8 +524,8 @@
 	.chip {
 		display: grid;
 		place-items: center;
-		height: 40px;
-		font-size: 1.15rem;
+		height: 30px;
+		font-size: 1.05rem;
 		font-weight: 700;
 		font-variant-numeric: tabular-nums;
 	}
@@ -551,6 +552,26 @@
 	.empty {
 		padding: 24px 8px;
 		text-align: center;
+	}
+
+	/* incognito: each row's own values blur as one unit, hovering (or focusing) that row reveals just
+	   it - desktop/large view only, a phone has no hover to unblur with and the stacked view is
+	   already compact enough to read at a glance under someone's shoulder */
+	@media (min-width: 701px) {
+		.trow.incog .vals {
+			filter: blur(7px);
+			transition: filter 0.2s ease;
+		}
+		.trow.incog:hover .vals,
+		.trow.incog:focus .vals,
+		.trow.incog:focus-within .vals {
+			filter: none;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.trow.incog .vals {
+			transition: none;
+		}
 	}
 
 	/* shell/main padding shrink with the viewport (see +layout.svelte, bottom nav adds 84px) */

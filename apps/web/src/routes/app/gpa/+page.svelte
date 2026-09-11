@@ -269,7 +269,7 @@
 
 <div class="tiles stagger">
 	{#each tiles as t (t.label)}
-		<div class="card tile" title={t.hint}>
+		<div class="card tile" class:incog={app.incognito} title={t.hint}>
 			<span class="tyline faint num">This year <b>{fmt(t.thisYear)}</b></span>
 			<strong class="num"><CountUp value={t.big} decimals={2} /></strong>
 			<span class="label">{t.label}</span>
@@ -279,7 +279,9 @@
 </div>
 
 <p class="faint small disclaimer">
-	These figures are calculated from your Skyward grades using your district's GPA formula.
+	These figures are calculated from your Skyward grades using your district's GPA formula. Skylight
+	carries no liability if one is ever wrong, but they have been consistently and independently
+	accurate.
 </p>
 
 <div class="card desktop-only">
@@ -295,13 +297,21 @@
 					><th class="r">Weighted</th><th class="c">
 						<span class="rankhead">
 							Rank
-							<span class="info" bind:this={infoWrap}>
+							<span
+								class="info"
+								role="group"
+								bind:this={infoWrap}
+								onmouseenter={() => (infoOpen = true)}
+								onmouseleave={() => (infoOpen = false)}
+							>
 								<button
 									class="infobtn"
 									type="button"
 									aria-expanded={infoOpen}
 									aria-label="What counts toward GPA and rank"
-									onclick={() => (infoOpen = !infoOpen)}><Icon name="info" size={15} /></button
+									onclick={() => (infoOpen = !infoOpen)}
+									onfocus={() => (infoOpen = true)}
+									onblur={() => (infoOpen = false)}><Icon name="info" size={15} /></button
 								>
 								{#if infoOpen}
 									<span
@@ -321,7 +331,7 @@
 			</thead>
 			<tbody>
 				{#each counted as c (c.name + c.sem)}
-					<tr>
+					<tr class:incog={app.incognito}>
 						<td>{prettyCourse(c.name)}</td>
 						<td class="muted">{levelLabel(c.name)}</td>
 						<td class="muted"
@@ -386,7 +396,7 @@
 <div class="desktop-only">
 	{#if priorAccYears.length}
 		<h2 class="sect">Academic history</h2>
-		<div class="acc">
+		<div class="acc" class:incog={app.incognito}>
 			{@render yearAccordion(priorAccYears)}
 		</div>
 	{:else if snap && !history}
@@ -399,7 +409,7 @@
 <!-- phone-only: this year folds into the same accordion instead of getting its own card, since
      there's no room for both that and a separate "this year" table -->
 <div class="mobile-only">
-	<div class="acc">
+	<div class="acc" class:incog={app.incognito}>
 		{@render yearAccordion(accYears)}
 	</div>
 </div>
@@ -419,11 +429,18 @@
 		font-size: 0.85rem;
 		max-width: 70ch;
 	}
+	/* frozen while the page scrolls, plain top:0 sticks it to the viewport, padding/margin pair keeps the resting height */
 	.gpahead {
+		position: sticky;
+		top: 0;
+		z-index: 5;
 		display: flex;
 		justify-content: space-between;
 		align-items: flex-end;
 		gap: 16px;
+		background: var(--bg);
+		padding: 8px 0;
+		margin: -8px 0 0;
 	}
 	.subnote {
 		margin: 0 0 16px;
@@ -720,6 +737,57 @@
 	.chead .r,
 	.crow .r {
 		text-align: right;
+	}
+
+	/* incognito: the three headline tiles blur their own numbers as a unit (the label stays legible),
+	   and in the history accordion each year's GPA, each semester's GPA and each course row blur and
+	   reveal on their own hover/focus, same granularity as the course popup's major/minor groups */
+	.tile.incog .tyline,
+	.tile.incog strong,
+	.tile.incog .companion {
+		filter: blur(6px);
+		transition: filter 0.2s ease;
+	}
+	.tile.incog:hover .tyline,
+	.tile.incog:hover strong,
+	.tile.incog:hover .companion,
+	.tile.incog:focus-within .tyline,
+	.tile.incog:focus-within strong,
+	.tile.incog:focus-within .companion {
+		filter: none;
+	}
+	tr.incog .num {
+		filter: blur(6px);
+		transition: filter 0.2s ease;
+	}
+	tr.incog:hover .num,
+	tr.incog:focus-within .num {
+		filter: none;
+	}
+	.acc.incog .ygpa .num,
+	.acc.incog .sgpa,
+	.acc.incog .crow .num {
+		filter: blur(6px);
+		transition: filter 0.2s ease;
+	}
+	.acc.incog .yr:hover .ygpa .num,
+	.acc.incog .yr:focus-within .ygpa .num,
+	.acc.incog .sem:hover .sgpa,
+	.acc.incog .sem:focus-within .sgpa,
+	.acc.incog .crow:hover .num,
+	.acc.incog .crow:focus-within .num {
+		filter: none;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.tile.incog .tyline,
+		.tile.incog strong,
+		.tile.incog .companion,
+		tr.incog .num,
+		.acc.incog .ygpa .num,
+		.acc.incog .sgpa,
+		.acc.incog .crow .num {
+			transition: none;
+		}
 	}
 
 	/* fixed (not sticky) since the nav itself is fixed and the whole page scrolls under it here,
