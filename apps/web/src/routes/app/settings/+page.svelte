@@ -104,13 +104,6 @@
 		const id = page.url.searchParams.get('s') ?? SECTION_MENU[page.url.hash.slice(1)];
 		return menus.find((m) => m.id === id)?.id ?? null;
 	});
-	let picked = $state<MenuId | null>(null);
-	const current = $derived(menus.find((m) => m.id === picked)?.id ?? menus[0]?.id ?? 'appearance');
-	// desktop follows the url too, so links like /app/settings#password open the right menu
-	$effect(() => {
-		if (urlMenu) picked = urlMenu;
-	});
-
 	// only a menu we pushed can be popped, one opened by a link or reload has nothing to go back to
 	let pushed = false;
 	function openMenu(id: MenuId) {
@@ -122,9 +115,10 @@
 		else goto(page.url.pathname, { replaceState: true, keepFocus: true });
 	}
 
-	// the tour highlights the alerts card, which only exists once its subpage is open on a phone
+	// the tour highlights the alerts card, which only exists once its subpage is open - true at
+	// every width now that the top page is always just the menu list
 	$effect(() => {
-		if (!app.tutorialOpen || !narrow || untrack(() => urlMenu)) return;
+		if (!app.tutorialOpen || untrack(() => urlMenu)) return;
 		goto('?s=alerts', { replaceState: true, noScroll: true, keepFocus: true });
 	});
 
@@ -822,7 +816,8 @@
 			{@render tier()}
 			{@render yourData()}
 			{#if app.account}
-				<section class="card wide danger" id="delete">
+				<!-- not .wide: sits next to "your data" so sign out and delete end up side by side -->
+				<section class="card danger" id="delete">
 					<div class="dtext">
 						<h2>Delete everything</h2>
 						<p class="fine">
@@ -867,83 +862,59 @@
 	{/snippet}
 
 
-	{#if narrow}
-		<div class="mstage">
-			{#if urlMenu === null}
-				<div
-					class="mlist"
-					in:fly={{ x: -32, duration: ms(260), easing: cubicOut }}
-					out:fly={{ x: -32, duration: ms(200), easing: cubicOut }}
-				>
-					<div class="mprofile">
-						<Avatar photo={profile?.photo ?? null} name={fname} size={46} />
-						<div>
-							<div class="mpname">{fname || 'You'}</div>
-							<div class="muted mpline">
-								{#if app.account}{app.account.username} · {tierNames[app.account.tier]}{:else}Guest mode{/if}
-							</div>
+	<!-- plain menu list that opens into a subpage at every width -->
+	<div class="mstage">
+		{#if urlMenu === null}
+			<div
+				class="mlist"
+				in:fly={{ x: -32, duration: ms(260), easing: cubicOut }}
+				out:fly={{ x: -32, duration: ms(200), easing: cubicOut }}
+			>
+				<div class="mprofile">
+					<Avatar photo={profile?.photo ?? null} name={fname} size={46} />
+					<div>
+						<div class="mpname">{fname || 'You'}</div>
+						<div class="muted mpline">
+							{#if app.account}{app.account.username} · {tierNames[app.account.tier]}{:else}Guest mode{/if}
 						</div>
 					</div>
-					{#each mgroups as g (g.label)}
-						<div class="mgroup">
-							<p class="mglabel">{g.label}</p>
-							<div class="mrows">
-								{#each g.items as m (m.id)}
-									<button type="button" class="mcatrow" onclick={() => openMenu(m.id)}>
-										<span class="mcaticon"><Icon name={CATEGORY_ICON[m.id]} size={18} /></span>
-										<span class="mcattext">
-											<span class="mcatlabel">{m.label}</span>
-											<span class="faint mcatdesc">{CATEGORY_DESC[m.id]}</span>
-										</span>
-										<span class="mchev"><Icon name="back" size={16} /></span>
-									</button>
-								{/each}
-							</div>
-						</div>
-					{/each}
 				</div>
-			{:else}
-				{#key urlMenu}
-					<div
-						class="msub"
-						in:fly={{ x: 32, duration: ms(260), easing: cubicOut }}
-						out:fly={{ x: 32, duration: ms(200), easing: cubicOut }}
-					>
-						<button type="button" class="mback" aria-label="Back to settings" onclick={closeMenu}>
-							<Icon name="back" size={16} />
-							<span>{menus.find((m) => m.id === urlMenu)?.label}</span>
-						</button>
-						<div class="mcolumn stagger">
-							{@render categoryContent(urlMenu)}
+				{#each mgroups as g (g.label)}
+					<div class="mgroup">
+						<p class="mglabel">{g.label}</p>
+						<div class="mrows">
+							{#each g.items as m (m.id)}
+								<button type="button" class="mcatrow" onclick={() => openMenu(m.id)}>
+									<span class="mcaticon"><Icon name={CATEGORY_ICON[m.id]} size={18} /></span>
+									<span class="mcattext">
+										<span class="mcatlabel">{m.label}</span>
+										<span class="faint mcatdesc">{CATEGORY_DESC[m.id]}</span>
+									</span>
+									<span class="mchev"><Icon name="back" size={16} /></span>
+								</button>
+							{/each}
 						</div>
 					</div>
-				{/key}
-			{/if}
-		</div>
-	{:else}
-		<div class="split">
-			<nav class="menus" aria-label="Settings sections">
-				{#each menus as m (m.id)}
-					<button
-						type="button"
-						class="menu-item"
-						aria-current={current === m.id ? 'page' : undefined}
-						onclick={() => (picked = m.id)}
-					>
-						{m.label}
-					</button>
 				{/each}
-			</nav>
-
-			<div class="pane">
-				{#key current}
-					<div class="col stagger">
-						{@render categoryContent(current)}
-					</div>
-				{/key}
 			</div>
-		</div>
-	{/if}
+		{:else}
+			{#key urlMenu}
+				<div
+					class="msub"
+					in:fly={{ x: 32, duration: ms(260), easing: cubicOut }}
+					out:fly={{ x: 32, duration: ms(200), easing: cubicOut }}
+				>
+					<button type="button" class="mback" aria-label="Back to settings" onclick={closeMenu}>
+						<Icon name="back" size={16} />
+						<span>{menus.find((m) => m.id === urlMenu)?.label}</span>
+					</button>
+					<div class="mcolumn stagger">
+						{@render categoryContent(urlMenu)}
+					</div>
+				</div>
+			{/key}
+		{/if}
+	</div>
 
 	{#if needBgOpen}
 		<div class="popup-backdrop" aria-hidden="true"></div>
@@ -1032,135 +1003,15 @@
 		font-size: 0.9rem;
 	}
 
-	.split {
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-		margin-top: 12px;
+	section.card {
+		padding: 14px 16px;
 	}
-	.menus {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 4px 18px;
-		border-bottom: 1px solid var(--border);
-	}
-	/* plain labels with an underline that draws in on hover and a bar for the open section */
-	.menu-item {
-		position: relative;
-		padding: 8px 0 10px;
-		background: none;
-		border: 0;
-		font: inherit;
-		font-size: 0.95rem;
-		color: var(--text-2);
-		cursor: pointer;
-		transition:
-			color 0.2s ease,
-			transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
-	}
-	.menu-item::after {
-		content: '';
-		position: absolute;
-		left: 0;
-		right: 0;
-		bottom: -1px;
-		height: 2px;
-		border-radius: 2px;
-		background: var(--accent);
-		transform: scaleX(0);
-		transform-origin: left center;
-		transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
-	}
-	.menu-item:hover {
-		color: var(--text);
-		transform: translateY(-2px);
-	}
-	.menu-item:hover::after {
-		transform: scaleX(0.35);
-	}
-	.menu-item[aria-current='page'] {
-		color: var(--text);
-		font-weight: 600;
-	}
-	.menu-item[aria-current='page']::after {
-		transform: scaleX(1);
-	}
-	.menu-item:focus-visible {
-		outline: 2px solid var(--accent);
-		outline-offset: 4px;
-		border-radius: 4px;
-	}
-	.pane {
-		display: flex;
-		flex-direction: column;
-		gap: 16px;
-		min-width: 0;
-	}
-	.col {
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-		min-width: 0;
-	}
-	/* two columns on desktop so short cards sit side by side, .wide ones take the full row */
-	@media (min-width: 1000px) {
-		.col {
-			display: grid;
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-			align-items: start;
-		}
-		.col > .group,
-		.col > .wide {
-			grid-column: 1 / -1;
-		}
+	@media (min-width: 540px) {
 		.opts {
 			flex-direction: row;
 		}
 		.opt {
 			flex: 1 1 0;
-		}
-	}
-	section.card {
-		padding: 14px 16px;
-	}
-	@media (min-width: 780px) {
-		.split {
-			flex-direction: row;
-			align-items: flex-start;
-		}
-		.menus {
-			flex: none;
-			flex-direction: column;
-			flex-wrap: nowrap;
-			gap: 2px;
-			width: 190px;
-			border-bottom: 0;
-			position: sticky;
-			top: 16px;
-		}
-		.menu-item {
-			padding: 9px 0 9px 14px;
-		}
-		.menu-item::after {
-			left: 0;
-			right: auto;
-			top: 50%;
-			bottom: auto;
-			height: 60%;
-			width: 2px;
-			transform: translateY(-50%) scaleY(0);
-		}
-		.menu-item:hover::after {
-			transform: translateY(-50%) scaleY(0.5);
-		}
-		.menu-item[aria-current='page']::after {
-			transform: translateY(-50%) scaleY(1);
-		}
-		.menu-item:hover {
-			transform: translateX(4px);
-		}
-		.pane {
-			flex: 1;
 		}
 	}
 
@@ -1406,11 +1257,11 @@
 		color: var(--text);
 	}
 
+	/* a normal-width card now, not .wide, so it stacks instead of the old side-by-side text+form */
 	.danger {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) minmax(0, 420px);
-		gap: 12px 24px;
-		align-items: start;
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
 		border-color: color-mix(in srgb, var(--bad) 35%, var(--border));
 	}
 	.danger h2 {
@@ -1437,12 +1288,6 @@
 		color: var(--accent-text);
 		border-color: var(--bad);
 	}
-	@media (max-width: 780px) {
-		.danger {
-			grid-template-columns: 1fr;
-		}
-	}
-
 	/* surface/border/radius/shadow come from .popup-surface/.popup-backdrop, this is just layout */
 	.modal-wrap {
 		position: fixed;
@@ -1497,10 +1342,12 @@
 		font-size: 0.75rem;
 		margin-top: 1px;
 	}
-	/* both pages share one grid cell so they can slide past each other */
+	/* both pages share one grid cell so they can slide past each other, capped and centered past phone width */
 	.mstage {
 		display: grid;
 		overflow-x: clip;
+		max-width: 620px;
+		margin: 0 auto;
 	}
 	.mstage > * {
 		grid-area: 1 / 1;

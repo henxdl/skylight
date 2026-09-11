@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { afterNavigate, goto } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { gotoApp } from '$lib/navigate';
 	import { appLocation, appPath } from '$lib/site';
@@ -11,6 +11,7 @@
 	import ClassDetailSheet from '$lib/components/ClassDetailSheet.svelte';
 	import DashboardSkeleton from '$lib/components/DashboardSkeleton.svelte';
 	import Icon from '$lib/components/Icon.svelte';
+	import IncognitoToggle from '$lib/components/IncognitoToggle.svelte';
 	import Toast from '$lib/components/Toast.svelte';
 	import TutorialOverlay from '$lib/components/TutorialOverlay.svelte';
 	import WhatsNewPopup from '$lib/components/WhatsNewPopup.svelte';
@@ -63,6 +64,13 @@
 	const onAdmin = $derived(appPath(page.url).startsWith('/app/admin'));
 	// usage/feedback share one key so switching them doesn't replay the page transition
 	const pageKey = $derived(onAdmin ? '/app/admin' : appPath(page.url));
+
+	// settings/admin have no neighbouring tab to slide from, set before mount so {#key pageKey} sees it
+	let leavingSettings = false;
+	beforeNavigate(({ from }) => {
+		const fromPath = from ? appPath(from.url) : '';
+		leavingSettings = fromPath.startsWith('/app/settings') || fromPath.startsWith('/app/admin');
+	});
 
 	const activeIdx = $derived(nav.findIndex((n) => active(n.href)));
 	// stand-in for the next tab during a swipe, mounting real pages would refetch everything
@@ -163,10 +171,7 @@
 	let lastMoveAt = 0;
 	let velocity = 0; // px/ms
 
-	// a small settle-in instead of a flat rise: backOut overshoots past its resting position by a
-	// hair before easing back, same bounce language as the feedback popup/trend tooltip elsewhere
-	// in this app now - tab switches skip this entirely (slideTab below does its own thing), this
-	// is only for everything else: opening a course, settings, admin
+	// backOut overshoots a hair, same bounce as the feedback popup, tabs and settings/admin use their own
 	function pageIn(node: Element, { duration = 340 }: { duration?: number } = {}) {
 		if (reducedMotion() || duration === 0) return { duration: 0, css: () => '' };
 		return {
@@ -174,6 +179,13 @@
 			easing: backOut,
 			css: (t: number, u: number) => `opacity: ${Math.min(t * 2, 1)}; transform: translateY(${u * 16}px) scale(${1 - u * 0.03})`
 		};
+	}
+
+	// settings/admin coming or going don't read as "moving sideways" (a tab) or "popping up" (a
+	// course card), so neither slideTab's slide nor pageIn's rise/bounce fit - just a quiet fade
+	function settingsFade(_node: Element, { duration = 200 }: { duration?: number } = {}) {
+		if (reducedMotion() || duration === 0) return { duration: 0, css: () => '' };
+		return { duration: ms(duration), easing: cubicOut, css: (t: number) => `opacity: ${t}` };
 	}
 
 	function tween(
@@ -519,11 +531,13 @@
 					</div>
 				{/if}
 				{#key pageKey}
+					{@const settingsEdge = onSettings || onAdmin || leavingSettings}
+					{@const chosenIn = settingsEdge ? settingsFade : pageIn}
 					<div
 						class="page"
 						class:sliding={slide}
 						bind:this={pageEl}
-						in:pageIn={{ duration: slide ? 0 : 340 }}
+						in:chosenIn={settingsEdge ? {} : { duration: slide ? 0 : 340 }}
 						style:visibility={held === pageKey ? 'hidden' : undefined}
 						style:transform={slide ? `translateX(${slide.x}px)` : swipeX ? `translateX(${swipeX}px)` : undefined}
 						style:opacity={slide ? slide.o : undefined}
@@ -557,6 +571,7 @@
 		<ClassDetailSheet />
 	</div>
 
+	<IncognitoToggle />
 	<TutorialOverlay root={shell} />
 	<Toast />
 	<WhatsNewPopup />
