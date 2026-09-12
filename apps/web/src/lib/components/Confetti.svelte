@@ -34,6 +34,23 @@
 		scalar: number; // particle size multiplier
 	}
 
+	// a fixed, saturated palette instead of app.css's tokens - those are tuned to sit quietly
+	// behind text, which read as muddy and washed out for something that's supposed to pop
+	const COLORS = [
+		'#ff4d6d',
+		'#ff8b3d',
+		'#ffd23f',
+		'#a4e048',
+		'#2ed573',
+		'#17c3b2',
+		'#227c9d',
+		'#5b6ee1',
+		'#a66cff',
+		'#ff6fb0',
+		'#ffffff',
+		'#ffe066'
+	] as const;
+
 	const GRAVITY = 0.28;
 	const DRIFT = 2.2; // terminal fall speed once a particle's own launch speed has bled off
 	// a cannon from each bottom corner, firing inward (55°/125°) in five overlapping waves that
@@ -55,14 +72,6 @@
 		if (reducedMotion() || !canvas) return;
 		const ctx = canvas.getContext('2d');
 		if (!ctx) return;
-
-		// resolved once per burst, not per particle - these are plain strings from app.css's
-		// tokens, canvas fillStyle can't take a literal var(...) reference
-		const style = getComputedStyle(document.documentElement);
-		const colors = ['--accent', '--good', '--warn', '--bad']
-			.map((v) => style.getPropertyValue(v).trim())
-			.filter(Boolean);
-		if (!colors.length) return;
 
 		const dpr = Math.min(window.devicePixelRatio || 1, 2);
 		const w = innerWidth;
@@ -92,7 +101,7 @@
 					vwobble: 0.05 + Math.random() * 0.08,
 					tick: 0,
 					life: 150 + Math.random() * 60,
-					color: colors[Math.floor(Math.random() * colors.length)]!,
+					color: COLORS[Math.floor(Math.random() * COLORS.length)]!,
 					shape: Math.floor(Math.random() * 3) as 0 | 1 | 2
 				});
 			}
@@ -134,6 +143,19 @@
 					c.fill();
 				} else if (p.shape === 2) c.fillRect(-p.size / 2, -p.size / 2, p.size, p.size);
 				else c.fillRect(-p.size / 2, -p.size / 5, p.size * 1.4, p.size / 2.5);
+				// a thin lighter stripe down one side, like light catching a fold in real paper -
+				// only while this side is actually facing the "camera", same flip that's already
+				// squashing the shape, so the gloss turns with it instead of painting through it
+				if (flip > 0.2) {
+					c.globalAlpha *= flip * 0.5;
+					c.fillStyle = '#ffffff';
+					if (p.shape === 1) {
+						c.beginPath();
+						c.arc(-p.size * 0.12, -p.size * 0.12, p.size * 0.18, 0, Math.PI * 2);
+						c.fill();
+					} else if (p.shape === 2) c.fillRect(-p.size / 2, -p.size / 2, p.size * 0.3, p.size);
+					else c.fillRect(-p.size / 2, -p.size / 5, p.size * 0.3, p.size / 2.5);
+				}
 				c.restore();
 			}
 			c.globalAlpha = 1;
