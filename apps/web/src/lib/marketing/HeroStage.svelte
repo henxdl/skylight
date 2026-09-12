@@ -23,7 +23,7 @@
 	];
 
 	let stage: HTMLElement;
-	// until this flips, css hides the gsap-owned pieces so the finished card never flashes first
+	// css hides the card until this flips, so the end state never flashes before the timeline
 	let ready = $state(false);
 
 	$effect(() => {
@@ -51,39 +51,44 @@
 			};
 
 			const ctx = gsap.context(() => {
+				gsap.set(q('.enter'), { opacity: 0, y: 70, rotationX: 22, scale: 0.92, transformPerspective: 1200 });
 				gsap.set(q('.line, .tail'), { strokeDashoffset: 1 });
 				gsap.set([...pts, last], { scale: 0, opacity: 0, transformOrigin: '50% 50%' });
-				gsap.set(q('.area, .nrow, .ghost'), { opacity: 0 });
-				gsap.set(q('.nrow'), { y: -8 });
-				gsap.set(q('.notif'), { autoAlpha: 0, y: -24, scale: 0.96 });
+				gsap.set(q('.area, .aura'), { opacity: 0 });
+				gsap.set(q('.ring'), { opacity: 0 });
+				// the new rows collapse to nothing instead of leaving holes, then grow in when they land
+				gsap.set(q('.nrow, .ghost'), { height: 0, paddingTop: 0, paddingBottom: 0, marginBottom: 0, borderWidth: 0, opacity: 0 });
+				gsap.set(q('.notif'), { autoAlpha: 0, y: -40, scale: 0.9, rotation: -3 });
 				show(cur.v);
 
 				const tl = gsap.timeline({
-					delay: 0.3,
+					delay: 0.15,
 					defaults: { ease: 'power3.out' },
-					scrollTrigger: { trigger: stage, start: 'top 85%', once: true },
-					onComplete: () => gsap.set(gs, { clearProps: 'all' })
+					onComplete: () => gsap.set([...gs, q('.enter')[0]!], { clearProps: 'all' })
 				});
-				tl.to(q('.line'), { strokeDashoffset: 0, duration: 1.1, ease: 'power2.inOut' }, 0)
-					.to(pts, { scale: 1, opacity: 1, duration: 0.35, ease: 'back.out(2)', stagger: 0.06 }, 0.3)
-					.to(q('.notif'), { autoAlpha: 1, y: 0, scale: 1, duration: 0.55, ease: 'expo.out' }, 1.1)
-					.to(q('.nrow'), { opacity: 1, y: 0, duration: 0.45 }, 1.5)
-					.fromTo(q('.flash'), { opacity: 1 }, { opacity: 0, duration: 1.2, ease: 'power1.out' }, 1.5)
-					.to(cur, { v: HERO.after, duration: 0.9, ease: 'power2.out', onUpdate: () => show(cur.v) }, 1.6)
-					.to(q('.tail'), { strokeDashoffset: 0, duration: 0.6 }, 1.6)
-					.to(q('.area'), { opacity: 1, duration: 0.8 }, 1.6)
-					.to(last, { scale: 1, opacity: 1, duration: 0.4, ease: 'back.out(2.2)' }, 2)
-					.to(q('.notif'), { autoAlpha: 0, y: -10, duration: 0.35, ease: 'power2.in' }, 2.4)
-					.to(q('.ghost'), { opacity: 1, duration: 0.4 }, 2.6);
+				tl.to(q('.enter'), { opacity: 1, y: 0, rotationX: 0, scale: 1, duration: 1.3, ease: 'expo.out' }, 0)
+					.to(q('.line'), { strokeDashoffset: 0, duration: 1, ease: 'power2.inOut' }, 0.35)
+					.to(pts, { scale: 1, opacity: 1, duration: 0.35, ease: 'back.out(2.4)', stagger: 0.11 }, 0.4)
+					.to(q('.notif'), { autoAlpha: 1, y: 0, scale: 1, rotation: 0, duration: 0.7, ease: 'back.out(1.6)' }, 1.3)
+					.to(q('.nrow'), { height: 'auto', paddingTop: 8, paddingBottom: 8, marginBottom: 6, opacity: 1, duration: 0.5, ease: 'power3.inOut' }, 1.55)
+					.fromTo(q('.flash'), { opacity: 1 }, { opacity: 0, duration: 1.4, ease: 'power1.out' }, 1.85)
+					.to(cur, { v: HERO.after, duration: 1, ease: 'power2.out', onUpdate: () => show(cur.v) }, 1.85)
+					.fromTo(score, { scale: 1 }, { scale: 1.14, duration: 0.25, ease: 'power2.out', yoyo: true, repeat: 1, immediateRender: false }, 1.85)
+					.to(q('.aura'), { opacity: 1, duration: 1.2, ease: 'power2.out' }, 1.85)
+					.to(q('.tail'), { strokeDashoffset: 0, duration: 0.5 }, 1.85)
+					.to(q('.area'), { opacity: 1, duration: 0.9 }, 1.85)
+					.to(last, { scale: 1, opacity: 1, duration: 0.45, ease: 'back.out(3)' }, 2.25)
+					.fromTo(q('.ring'), { opacity: 0.9, attr: { r: 3 } }, { opacity: 0, attr: { r: 22 }, duration: 0.9, ease: 'power2.out', immediateRender: false }, 2.3)
+					.to(q('.ghost'), { height: 'auto', paddingTop: 7, paddingBottom: 7, borderWidth: 1, opacity: 1, duration: 0.5, ease: 'power3.inOut' }, 2.8);
 			}, stage);
 
-			// the stage drifts back as the hero scrolls away, the pointer tilt lives on the inner card
+			// the stage tips back as the hero scrolls away, the pointer tilt lives on the inner card
 			const mm = gsap.matchMedia();
 			mm.add('(min-width: 1000px) and (prefers-reduced-motion: no-preference)', () => {
 				gsap.to(stage, {
-					y: -40,
-					scale: 0.96,
-					rotationX: 6,
+					y: -60,
+					scale: 0.9,
+					rotationX: 14,
 					transformPerspective: 1100,
 					ease: 'none',
 					scrollTrigger: {
@@ -111,71 +116,81 @@
 </script>
 
 <div class="stage" class:ready bind:this={stage}>
-	<div class="mock" use:tilt={{ max: 5 }}>
-		<div class="card sheet">
-			<div class="sheettop">
-				<span class="lamp"></span><span class="lamp"></span><span class="lamp"></span>
-				<span class="crumb">Dashboard / AP Calculus BC</span>
+	<div class="aura" aria-hidden="true"></div>
+	<div class="enter">
+		<div class="mock" use:tilt={{ max: 5 }}>
+			<div class="card sheet">
+				<div class="sheettop">
+					<span class="lamp"></span><span class="lamp"></span><span class="lamp"></span>
+					<span class="crumb">Dashboard / AP Calculus BC</span>
+				</div>
+
+				<div class="body">
+					<div class="hdr">
+						<div>
+							<p class="cname">AP Calculus BC</p>
+							<p class="faint">Period 1 · 9 Weeks 2</p>
+						</div>
+						<div class="score">
+							<strong class="num scoreval">{HERO.after.toFixed(1)}%</strong>
+							<span class="letter">A</span>
+						</div>
+					</div>
+
+					<svg class="chart" viewBox="0 0 360 150" role="img" aria-label="A sample course grade rising from about 93 percent to {HERO.after} percent over the grading period">
+						<g class="grid" aria-hidden="true">
+							<line x1="10" x2="350" y1="36" y2="36" />
+							<line x1="10" x2="350" y1="76" y2="76" />
+							<line x1="10" x2="350" y1="116" y2="116" />
+						</g>
+						<defs>
+							<linearGradient id="hero-fade" x1="0" x2="0" y1="0" y2="1">
+								<stop class="s0" offset="0" />
+								<stop class="s1" offset="1" />
+							</linearGradient>
+						</defs>
+						<path class="area gs" d={AREA} fill="url(#hero-fade)" />
+						<path class="line gs" d={LINE} pathLength="1" />
+						<path class="tail gs" d={TAIL} pathLength="1" />
+						{#each PTS as [x, y], i (i)}
+							<circle class="pt gs" class:new={i === PTS.length - 1} cx={x} cy={y} r="3.2" />
+						{/each}
+						<circle class="ring" cx="350" cy="34" r="3" />
+					</svg>
+
+					<div class="rows">
+						<div class="row nrow gs">
+							<span class="flash" aria-hidden="true"></span>
+							<span class="what">Unit 2 Exam</span>
+							<span class="cat">Major · 60%</span>
+							<span class="pill good">100 / 100</span>
+						</div>
+						<div class="row">
+							<span class="what">Derivative quiz</span>
+							<span class="cat">Minor · 40%</span>
+							<span class="pill">49 / 50</span>
+						</div>
+						<div class="row ghost gs">
+							<span class="what">What-if: next test <span class="res num">{HERO.whatIf.toFixed(1)}</span></span>
+							<span class="cat">Major · 60%</span>
+							<span class="pill dashed">88 / 100</span>
+						</div>
+					</div>
+
+					<div class="terms">
+						<div><span class="faint">9 Weeks 1</span><strong class="num">{HERO.term1.toFixed(1)}</strong></div>
+						<div><span class="faint">9 Weeks 2</span><strong class="num wkval">{HERO.after.toFixed(1)}</strong></div>
+						<div><span class="faint">Sem. exam</span><strong class="faint">–</strong></div>
+						<div><span class="faint">Semester</span><strong class="num">{HERO.semester.toFixed(1)}</strong></div>
+					</div>
+				</div>
 			</div>
 
-			<div class="body">
-				<div class="hdr">
-					<div>
-						<p class="cname">AP Calculus BC</p>
-						<p class="faint">Period 1 · 9 Weeks 2</p>
-					</div>
-					<div class="score">
-						<strong class="num scoreval">{HERO.after.toFixed(1)}%</strong>
-						<span class="letter">A</span>
-					</div>
-				</div>
-
-				<svg class="chart" viewBox="0 0 360 150" role="img" aria-label="A sample course grade rising from about 93 percent to {HERO.after} percent over the grading period">
-					<g class="grid" aria-hidden="true">
-						<line x1="10" x2="350" y1="36" y2="36" />
-						<line x1="10" x2="350" y1="76" y2="76" />
-						<line x1="10" x2="350" y1="116" y2="116" />
-					</g>
-					<path class="area gs" d={AREA} />
-					<path class="line gs" d={LINE} pathLength="1" />
-					<path class="tail gs" d={TAIL} pathLength="1" />
-					{#each PTS as [x, y], i (i)}
-						<circle class="pt gs" cx={x} cy={y} r="3.2" />
-					{/each}
-				</svg>
-
-				<div class="rows">
-					<div class="row nrow gs">
-						<span class="flash" aria-hidden="true"></span>
-						<span class="what">Unit 2 Exam</span>
-						<span class="cat">Major · 60%</span>
-						<span class="pill good">100 / 100</span>
-					</div>
-					<div class="row">
-						<span class="what">Derivative quiz</span>
-						<span class="cat">Minor · 40%</span>
-						<span class="pill">49 / 50</span>
-					</div>
-					<div class="row ghost gs">
-						<span class="what">What-if: next test <span class="res num">{HERO.whatIf.toFixed(1)}</span></span>
-						<span class="cat">Major · 60%</span>
-						<span class="pill dashed">88 / 100</span>
-					</div>
-				</div>
-
-				<div class="terms">
-					<div><span class="faint">9 Weeks 1</span><strong class="num">{HERO.term1.toFixed(1)}</strong></div>
-					<div><span class="faint">9 Weeks 2</span><strong class="num wkval">{HERO.after.toFixed(1)}</strong></div>
-					<div><span class="faint">Sem. exam</span><strong class="faint">–</strong></div>
-					<div><span class="faint">Semester</span><strong class="num">{HERO.semester.toFixed(1)}</strong></div>
-				</div>
+			<div class="notif" aria-hidden="true">
+				<span class="app">Skylight · now</span>
+				<span class="msg">AP Calculus BC: 100 on Unit 2 Exam</span>
+				<span class="avg num">{HERO.before.toFixed(1)} → {HERO.after.toFixed(1)} <span class="up">+{(HERO.after - HERO.before).toFixed(1)}</span></span>
 			</div>
-		</div>
-
-		<div class="notif" aria-hidden="true">
-			<span class="app">Skylight · now</span>
-			<span class="msg">AP Calculus BC: 100 on Unit 2 Exam</span>
-			<span class="avg num">{HERO.before.toFixed(1)} → {HERO.after.toFixed(1)}</span>
 		</div>
 	</div>
 </div>
@@ -186,7 +201,17 @@
 		isolation: isolate;
 	}
 	@media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
-		.stage:not(.ready) .gs { opacity: 0; }
+		.stage:not(.ready) .enter, .stage:not(.ready) .aura { opacity: 0; }
+	}
+	/* green bloom behind the card, it swells when the new grade lands */
+	.aura {
+		position: absolute;
+		inset: 8% -6% -4%;
+		z-index: -1;
+		pointer-events: none;
+		border-radius: 50%;
+		background: radial-gradient(closest-side, color-mix(in srgb, var(--good) 34%, transparent), transparent);
+		filter: blur(50px);
 	}
 
 	.mock {
@@ -196,8 +221,9 @@
 	.sheet {
 		padding: 0;
 		overflow: hidden;
-		box-shadow: 0 30px 70px rgb(0 0 0 / 0.16);
-		animation: rise 0.8s 0.1s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+		box-shadow:
+			0 40px 90px rgb(0 0 0 / 0.28),
+			0 0 0 1px color-mix(in srgb, var(--text) 6%, transparent);
 	}
 	.sheettop {
 		display: flex;
@@ -256,6 +282,8 @@
 		color: var(--good);
 		line-height: 1;
 		font-variant-numeric: tabular-nums;
+		transform-origin: right center;
+		text-shadow: 0 0 24px color-mix(in srgb, var(--good) 45%, transparent);
 	}
 	.letter {
 		width: 30px;
@@ -279,9 +307,8 @@
 		stroke: var(--border);
 		stroke-width: 1;
 	}
-	.area {
-		fill: color-mix(in srgb, var(--text) 8%, transparent);
-	}
+	.s0 { stop-color: color-mix(in srgb, var(--text) 16%, transparent); }
+	.s1 { stop-color: transparent; }
 	.line,
 	.tail {
 		fill: none;
@@ -291,18 +318,27 @@
 		stroke-linejoin: round;
 		stroke-dasharray: 1;
 	}
+	/* the segment the new grade added is green, same as the score */
+	.tail { stroke: var(--good); }
 	.pt {
 		fill: var(--surface);
 		stroke: var(--text);
 		stroke-width: 1.8;
 	}
-
-	.rows {
-		display: grid;
-		gap: 6px;
+	.pt.new { fill: var(--good); stroke: var(--good); }
+	.ring {
+		fill: none;
+		stroke: var(--good);
+		stroke-width: 1.5;
+		opacity: 0;
 	}
+
+	/* margins, not gap, so a row collapsed to zero height takes no room at all */
+	.rows { display: grid; }
+	.row:not(:last-child) { margin-bottom: 6px; }
 	.row {
 		position: relative;
+		overflow: hidden;
 		display: grid;
 		grid-template-columns: 1fr auto auto;
 		align-items: center;
@@ -313,6 +349,7 @@
 		font-size: 0.82rem;
 	}
 	.row.ghost {
+		padding-block: 7px;
 		background: transparent;
 		border: 1px dashed var(--border);
 		color: var(--text-3);
@@ -322,7 +359,7 @@
 		position: absolute;
 		inset: 0;
 		border-radius: inherit;
-		background: color-mix(in srgb, var(--text) 12%, transparent);
+		background: color-mix(in srgb, var(--good) 22%, transparent);
 		opacity: 0;
 		pointer-events: none;
 	}
@@ -371,12 +408,12 @@
 		font-weight: 600;
 	}
 
-	/* hidden until the timeline drops it in, it isn't part of the finished picture */
+	/* hangs off the top corner over the empty title bar, so it never covers the score */
 	.notif {
 		position: absolute;
-		top: 52px;
-		left: 16px;
-		right: 16px;
+		top: -30px;
+		right: -26px;
+		width: min(300px, 78%);
 		z-index: 2;
 		display: grid;
 		gap: 2px;
@@ -384,10 +421,8 @@
 		border-radius: 14px;
 		background: var(--surface);
 		border: 1px solid var(--border);
-		box-shadow: 0 12px 30px rgb(0 0 0 / 0.16);
+		box-shadow: 0 18px 40px rgb(0 0 0 / 0.3);
 		font-size: 0.82rem;
-		opacity: 0;
-		visibility: hidden;
 		pointer-events: none;
 	}
 	.notif .app {
@@ -401,13 +436,18 @@
 		color: var(--text-2);
 		font-variant-numeric: tabular-nums;
 	}
+	.notif .up {
+		margin-left: 4px;
+		color: var(--good);
+		font-weight: 600;
+	}
 
 	@media (max-width: 560px) {
 		.body {
 			padding: 14px 14px 16px;
 		}
 		.notif {
-			left: 8px;
+			top: -26px;
 			right: 8px;
 		}
 		.terms {
