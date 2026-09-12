@@ -26,6 +26,7 @@ export type RiseParams = {
 	children?: boolean;
 	x?: number;
 	scale?: number;
+	blur?: number;
 };
 
 // hides synchronously on mount so there's no flash of the finished state, un-hides if gsap never loads
@@ -49,17 +50,24 @@ export const rise: Action<HTMLElement, RiseParams | undefined> = (node, params) 
 			const ctx = m.gsap.context(() => {
 				m.gsap.fromTo(
 					targets(),
-					{ opacity: 0, y: p.y ?? 22, x: p.x ?? 0, scale: p.scale ?? 1 },
+					{
+						opacity: 0,
+						y: p.y ?? 22,
+						x: p.x ?? 0,
+						scale: p.scale ?? 1,
+						filter: p.blur ? `blur(${p.blur}px)` : 'none'
+					},
 					{
 						opacity: 1,
 						y: 0,
 						x: 0,
 						scale: 1,
-						duration: 0.75,
+						filter: 'none',
+						duration: p.blur ? 1 : 0.75,
 						delay: p.delay ?? 0,
 						ease: 'power2.out',
 						stagger: p.stagger ?? (p.children ? 0.08 : 0),
-						clearProps: 'transform,opacity',
+						clearProps: 'transform,opacity,filter',
 						scrollTrigger: { trigger: node, start: p.start ?? 'top 88%', once: true }
 					}
 				);
