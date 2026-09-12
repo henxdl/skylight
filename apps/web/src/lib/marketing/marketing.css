@@ -245,10 +245,10 @@
 	border-bottom-color: var(--border);
 }
 .site .bar {
-	/* left edge still lines up with the page column, right edge runs flush to the viewport */
+	/* left edge on the page column, right edge runs to the viewport minus room for the scrollbar */
 	width: auto;
 	margin-left: max(16px, (100% - 1080px) / 2);
-	margin-right: 0;
+	margin-right: 12px;
 	display: flex;
 	align-items: center;
 	gap: 14px;
