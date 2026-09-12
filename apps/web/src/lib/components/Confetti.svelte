@@ -11,6 +11,7 @@
 		vx: number;
 		vy: number;
 		size: number;
+		decay: number; // carried per-particle, each burst below bleeds off speed at its own rate
 		tilt: number; // flips the paper over as it falls
 		vtilt: number;
 		wobble: number; // sideways flutter
@@ -27,19 +28,28 @@
 		y: number;
 		angle: number; // degrees, 90 is straight up
 		spread: number;
-		power: number;
+		power: number; // launch speed
 		count: number;
+		decay: number; // velocity *= decay every tick, lower bleeds off faster
+		scalar: number; // particle size multiplier
 	}
 
 	const GRAVITY = 0.28;
-	const DECAY = 0.91; // velocity bleeds off fast so the burst blooms then hangs, then drifts down
-	const DRIFT = 2.2; // terminal fall speed once the launch has died
-	// two cannons from the bottom corners, then a pop from the middle
-	const BURSTS: readonly Burst[] = [
-		{ at: 0, x: 0.1, y: 1, angle: 62, spread: 55, power: 38, count: 70 },
-		{ at: 0, x: 0.9, y: 1, angle: 118, spread: 55, power: 38, count: 70 },
-		{ at: 260, x: 0.5, y: 0.65, angle: 90, spread: 100, power: 30, count: 80 }
+	const DRIFT = 2.2; // terminal fall speed once a particle's own launch speed has bled off
+	// a cannon from each bottom corner, firing inward (55°/125°) in five overlapping waves that
+	// widen and slow as they go, the same shape as the two-sided "side cannons" confetti pattern
+	// everyone's seen: a tight fast burst first, then progressively wider and softer ones
+	const SIDES = [0, 1]; // x: left corner, right corner
+	const WAVES: ReadonlyArray<Omit<Burst, 'x' | 'at'>> = [
+		{ y: 0.9, angle: 55, spread: 26, power: 55, count: 200, decay: 0.94, scalar: 1.5 },
+		{ y: 0.9, angle: 55, spread: 60, power: 40, count: 160, decay: 0.94, scalar: 1 },
+		{ y: 0.9, angle: 55, spread: 100, power: 40, count: 280, decay: 0.91, scalar: 1.2 },
+		{ y: 0.9, angle: 55, spread: 120, power: 25, count: 80, decay: 0.92, scalar: 1.8 },
+		{ y: 0.9, angle: 55, spread: 120, power: 45, count: 80, decay: 0.94, scalar: 1.5 }
 	];
+	const BURSTS: readonly Burst[] = WAVES.flatMap((w) =>
+		SIDES.map((x) => ({ ...w, x, at: 0, angle: x === 0 ? w.angle : 180 - w.angle }))
+	);
 
 	export function fire(): void {
 		if (reducedMotion() || !canvas) return;
@@ -74,7 +84,8 @@
 					y: b.y * h,
 					vx: Math.cos(a) * v,
 					vy: -Math.sin(a) * v,
-					size: 6 + Math.random() * 6,
+					size: (6 + Math.random() * 6) * b.scalar,
+					decay: b.decay,
 					tilt: Math.random() * Math.PI * 2,
 					vtilt: 0.08 + Math.random() * 0.12,
 					wobble: Math.random() * 10,
@@ -96,8 +107,8 @@
 			for (const p of particles) {
 				if (p.tick >= p.life) continue;
 				p.tick++;
-				p.vx *= DECAY;
-				p.vy = p.vy * DECAY + GRAVITY;
+				p.vx *= p.decay;
+				p.vy = p.vy * p.decay + GRAVITY;
 				if (p.vy > DRIFT) p.vy = Math.max(DRIFT, p.vy * 0.9);
 				p.wobble += p.vwobble;
 				p.tilt += p.vtilt;
