@@ -102,6 +102,47 @@
 	const rowTemplate = $derived(`38px minmax(150px,1fr) repeat(${tracks}, 58px)`);
 	const rowMinWidth = $derived(38 + 150 + tracks * 74 + 40);
 
+	// row height fills whatever room .scroll actually has, however many courses there are, instead
+	// of a flat padding that leaves a tall display mostly empty or forces a short one to scroll -
+	// same idea as the home page's recent-activity dynamic-fit, but sizing each row's own padding
+	// instead of how many rows show. CONTENT_H is the tallest cell at rest (the .chip), the real
+	// floor under any padding; PAD_MIN/MAX bound how far a row can squeeze or stretch
+	let scrollEl = $state<HTMLDivElement | null>(null);
+	let theadEl = $state<HTMLDivElement | null>(null);
+	let avail = $state(0);
+	const CONTENT_H = 30;
+	const PAD_MIN = 4;
+	const PAD_MAX = 26;
+	$effect(() => {
+		const el = scrollEl;
+		if (!el) return;
+		const ro = new ResizeObserver(() => (avail = el.clientHeight));
+		ro.observe(el);
+		return () => ro.disconnect();
+	});
+	const rowPad = $derived.by(() => {
+		const n = Math.max(rows.length, 1);
+		const head = theadEl?.getBoundingClientRect().height ?? 34;
+		const gap = (n - 1) * 5; // .cascade's row gap
+		const perRow = (avail - head - gap) / n;
+		return Math.max(PAD_MIN, Math.min(PAD_MAX, (perRow - CONTENT_H) / 2));
+	});
+
+	// a single highlight that glides between rows on hover, instead of each row's own background
+	// popping on and off - position/height come from the hovered row's real rect, measured against
+	// .cascade, and a css transition carries it from the old spot to the new one
+	let cascadeEl = $state<HTMLDivElement | null>(null);
+	let hi = $state({ top: 0, height: 0, on: false });
+	function moveHighlight(el: HTMLElement) {
+		if (!cascadeEl) return;
+		const base = cascadeEl.getBoundingClientRect();
+		const box = el.getBoundingClientRect();
+		hi = { top: box.top - base.top, height: box.height, on: true };
+	}
+	function hideHighlight() {
+		hi = { ...hi, on: false };
+	}
+
 	// sem 1 columns enter and leave from the left, sem 2 from the right, so a column never changes sides
 	const SLIDE = 28;
 	type ColParams = { sem: 1 | 2; delay?: number; pop?: boolean };
@@ -270,9 +311,10 @@
 	</header>
 
 	<div class="card" bind:this={card}>
-		<div class="scroll">
+		<div class="scroll" bind:this={scrollEl}>
 			<div
 				class="thead"
+				bind:this={theadEl}
 				style:grid-template-columns={rowTemplate}
 				style:min-width="{rowMinWidth}px"
 				style:--cols={tracks}
@@ -292,7 +334,20 @@
 					{/each}
 				</span>
 			</div>
-			<div class="cascade" role="presentation" onkeydown={onKey}>
+			<div
+				class="cascade"
+				role="presentation"
+				onkeydown={onKey}
+				bind:this={cascadeEl}
+				onmouseleave={hideHighlight}
+			>
+				<div
+					class="rowhi"
+					class:on={hi.on}
+					style:transform="translateY({hi.top}px)"
+					style:height="{hi.height}px"
+					aria-hidden="true"
+				></div>
 				{#each rows as r, ri (r.c.id)}
 					<a
 						class="trow"
@@ -300,9 +355,11 @@
 						href="/app/courses/{r.c.id}"
 						data-sheet-link
 						onclick={(e) => openRow(e, r.c.id)}
+						onmouseenter={(e) => moveHighlight(e.currentTarget)}
 						style:grid-template-columns={rowTemplate}
 						style:min-width="{rowMinWidth}px"
 						style:--cols={tracks}
+						style:--rpad="{rowPad}px"
 					>
 						<span class="per" title="Class period">{r.period ?? '·'}</span>
 						<span class="name">
@@ -413,9 +470,35 @@
 	}
 	/* gap between rows, not a border - a border read as a stray line through the row above once rows got taller */
 	.cascade {
+		position: relative;
 		display: flex;
 		flex-direction: column;
 		gap: 5px;
+	}
+	/* one shared highlight instead of each row's own hover background - top/height are set in js from
+	   the hovered row's real rect, the transition is what makes it glide between rows */
+	.rowhi {
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: 0;
+		z-index: 0;
+		border-radius: 10px;
+		background: var(--surface-2);
+		opacity: 0;
+		pointer-events: none;
+		transition:
+			transform 0.22s ease,
+			height 0.22s ease,
+			opacity 0.18s ease;
+	}
+	.rowhi.on {
+		opacity: 1;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.rowhi {
+			transition: opacity 0.12s ease;
+		}
 	}
 	.vals {
 		display: contents;
@@ -439,10 +522,10 @@
 	}
 	.trow {
 		position: relative;
-		padding: 11px 10px 11px 16px;
+		z-index: 1;
+		padding: var(--rpad, 11px) 10px var(--rpad, 11px) 16px;
 		border-radius: 10px;
 		transition:
-			background-color 0.2s ease,
 			transform 0.2s ease,
 			box-shadow 0.2s ease;
 	}
@@ -463,7 +546,6 @@
 			transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1);
 	}
 	.trow:hover {
-		background: var(--surface-2);
 		transform: translateX(4px);
 		box-shadow: var(--shadow);
 	}
@@ -554,21 +636,22 @@
 		text-align: center;
 	}
 
-	/* incognito: each row's own values blur as one unit, hovering (or focusing) that row reveals
-	   just it - :active too, so a press-and-hold reveals it on a phone before the tap actually
-	   commits to opening the course */
-	.trow.incog .vals {
+	/* incognito: each row's own value cells blur, hovering (or focusing) that row reveals them -
+	   :active too, so a press-and-hold reveals it on a phone before the tap actually commits to
+	   opening the course. targets .chip directly, not the .vals wrapper around it: .vals is
+	   display:contents at this width, and filter does nothing to a box that was never painted */
+	.trow.incog .chip {
 		filter: blur(7px);
 		transition: filter 0.2s ease;
 	}
-	.trow.incog:hover .vals,
-	.trow.incog:focus .vals,
-	.trow.incog:focus-within .vals,
-	.trow.incog:active .vals {
+	.trow.incog:hover .chip,
+	.trow.incog:focus .chip,
+	.trow.incog:focus-within .chip,
+	.trow.incog:active .chip {
 		filter: none;
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.trow.incog .vals {
+		.trow.incog .chip {
 			transition: none;
 		}
 	}
