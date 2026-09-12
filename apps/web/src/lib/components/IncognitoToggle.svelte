@@ -18,6 +18,7 @@
 
 <button
 	class="trigger"
+	data-keep-sheet
 	class:on={app.incognito}
 	class:bump
 	type="button"
@@ -38,7 +39,8 @@
 		position: fixed;
 		top: 60px;
 		right: 14px;
-		z-index: 10;
+		/* above every popup (39-41) so it works over any of them, under the tour (44+) */
+		z-index: 42;
 		display: inline-flex;
 		align-items: center;
 		height: 34px;
