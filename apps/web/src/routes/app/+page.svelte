@@ -719,7 +719,8 @@
 	}
 	.r { text-align: right; }
 	.sm { font-size: 0.92rem; }
-	.semcell { grid-column: 6; display: flex; align-items: baseline; justify-content: flex-end; gap: 8px; }
+	/* center, not baseline: the letter is much smaller than the percent and floated above its center */
+	.semcell { grid-column: 6; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 	.semcell b { font-size: 1.2rem; }
 	.semcell i { font-style: normal; font-weight: 700; font-size: 0.84rem; width: 1ch; }
 	.avgsk { display: block; width: 140px; height: 34px; border-radius: 10px; }
