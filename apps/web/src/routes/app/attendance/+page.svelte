@@ -1,12 +1,16 @@
 <script lang="ts">
+	import { tick } from 'svelte';
+	import { cubicOut } from 'svelte/easing';
+	import { fade, fly } from 'svelte/transition';
 	import {
 		classAttendanceSummaries,
 		entriesOn,
-		excusalOf,
 		schoolYearOf,
-		weekdayRotationCode
+		weekdayRotationCode,
+		type ClassAttendanceSummary
 	} from '@skylight/core';
 	import Icon from '$lib/components/Icon.svelte';
+	import { ms } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
 	import { fmtDate, isoToday, prettyCourse } from '$lib/derive';
 
@@ -35,6 +39,52 @@
 			: []
 	);
 
+	// every class with an entry, not just the exemption-eligible ones above - the entries list
+	// is organised by period, one row per class, full dated detail moves into a popup per class
+	const allRows = $derived(
+		att
+			? classAttendanceSummaries(att, schedule).sort(
+					(a, b) => Number(a.periods[0] ?? 0) - Number(b.periods[0] ?? 0)
+				)
+			: []
+	);
+
+	interface AttEntry {
+		date: string;
+		weekday: string;
+		period: string;
+		type: string;
+		reasonCode: string | null;
+	}
+	// resolved on open rather than kept around per row, there's no need to hold every class's
+	// full history in memory for a list that only shows counts
+	function entriesFor(course: string): AttEntry[] {
+		if (!att) return [];
+		const out: AttEntry[] = [];
+		for (const d of att.days)
+			for (const m of d.marks)
+				if (classFor(d.date, m.period) === course)
+					out.push({ date: d.date, weekday: d.weekday, period: m.period, type: m.type, reasonCode: m.reason ?? null });
+		return out;
+	}
+
+	let openRow = $state<ClassAttendanceSummary | null>(null);
+	let panel = $state<HTMLDivElement | null>(null);
+	let opener: HTMLElement | null = null;
+	function openEntries(r: ClassAttendanceSummary, e: MouseEvent) {
+		opener = e.currentTarget as HTMLElement;
+		openRow = r;
+		void tick().then(() => panel?.focus());
+	}
+	function closeEntries() {
+		openRow = null;
+		opener?.focus();
+		opener = null;
+	}
+	function onKeydown(e: KeyboardEvent) {
+		if (openRow && e.key === 'Escape') closeEntries();
+	}
+
 	// phone-only: glance tiles and card lists instead of the tables
 	const mTiles = $derived(
 		att
@@ -48,6 +98,8 @@
 </script>
 
 <svelte:head><title>Attendance · Skylight</title></svelte:head>
+
+<svelte:window onkeydown={onKeydown} />
 
 <div class="htitle">
 	<!-- phone-only: attendance isn't on the bottom nav, so it needs its own way back -->
@@ -118,38 +170,25 @@
 		{/if}
 
 		<div class="card entries">
-			<h2>Entries</h2>
+			<h2>Entries by class period</h2>
 			{#if att.days.length === 0}
 				<p class="muted">Nothing recorded. Perfect attendance so far.</p>
 			{:else}
 				<table>
-					<thead><tr><th>Date</th><th>Period</th><th>Class</th><th>Code</th></tr></thead>
+					<thead><tr><th>Period</th><th>Class</th><th class="num">Absences</th><th class="num">Tardies</th><th></th></tr></thead>
 					<tbody class="cascade">
-						{#each att.days as d (d.id)}
-							{#each d.marks as m, i (m.period)}
-								<tr class:first={i === 0}>
-									<td data-label="Date"
-										>{#if i === 0}{fmtDate(d.date)} <span class="faint">{d.weekday}</span>{/if}</td
+						{#each allRows as r (r.course)}
+							<tr>
+								<td class="num muted" data-label="Period">{r.periods.join('/')}</td>
+								<td data-label="Class">{prettyCourse(r.course)}</td>
+								<td class="num" data-label="Absences">{r.absences}</td>
+								<td class="num muted" data-label="Tardies">{r.tardies}</td>
+								<td class="c" data-label="Entries">
+									<button class="btn rowbtn" type="button" onclick={(e) => openEntries(r, e)}
+										>View<Icon name="arrow" size={13} /></button
 									>
-									<td class="num" data-label="Period">{m.period}</td>
-									<td class="muted" data-label="Class">{classFor(d.date, m.period) ?? '–'}</td>
-									<td data-label="Code">
-										<div class="entry">
-											<span class="code">{m.type}</span>
-											<span class="muted"
-												>{meaning(m.type) ?? ''}{#if m.reason}<span class="faint">
-														· {reason(m.reason)}</span
-													>{/if}</span
-											>
-										</div>
-									</td>
-								</tr>
-							{:else}
-								<tr class="first"
-									><td data-label="Date">{fmtDate(d.date)} <span class="faint">{d.weekday}</span></td
-									><td colspan="3" class="muted" data-label="Status">Recorded</td></tr
-								>
-							{/each}
+								</td>
+							</tr>
 						{/each}
 					</tbody>
 				</table>
@@ -185,21 +224,58 @@
 			</div>
 		{/if}
 
-		<h2 class="msect">Recent entries</h2>
+		<h2 class="msect">Entries by class period</h2>
 		<div class="card mlist">
 			{#if att.days.length === 0}
 				<p class="muted mempty">Nothing recorded. Perfect attendance so far.</p>
 			{/if}
-			{#each att.days as d (d.id)}
-				{#each d.marks as m (m.period)}
-					{@const kind = excusalOf(m, att.legend)}
-					<div class="mrow">
-						<span class="mdate faint">{d.date.slice(5).replace('-', '/')}</span>
-						<span class="mname mtitle">{meaning(m.type) ?? m.type} · {classFor(d.date, m.period) ?? '–'}</span>
-						<span class="mtag" class:bad={kind === 'unexcused'}>{kind === 'unexcused' ? 'Unexcused' : kind === 'excused' ? 'Excused' : m.reason ? reason(m.reason) : m.type}</span>
-					</div>
-				{/each}
+			{#each allRows as r (r.course)}
+				<button type="button" class="mrow mrowbtn" onclick={(e) => openEntries(r, e)}>
+					<span class="mdate faint">P{r.periods.join('/')}</span>
+					<span class="mname mtitle">{prettyCourse(r.course)}</span>
+					<span class="mtag">{r.absences} abs · {r.tardies} tdy</span>
+					<Icon name="back" size={14} />
+				</button>
 			{/each}
+		</div>
+	</div>
+{/if}
+
+{#if openRow}
+	<div class="popup-backdrop" aria-hidden="true" onclick={closeEntries} transition:fade={{ duration: ms(200) }}></div>
+	<!-- the wrap covers the backdrop, so a click on its own padding is the outside click -->
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -- escape closes it from the window keydown -->
+	<div class="wrap" onclick={(e) => e.target === e.currentTarget && closeEntries()}>
+		<div
+			class="panel popup-surface"
+			role="dialog"
+			aria-modal="true"
+			aria-labelledby="entries-popup-title"
+			bind:this={panel}
+			tabindex="-1"
+			transition:fly={{ y: 16, duration: ms(260), easing: cubicOut }}
+		>
+			<div class="phead">
+				<h2 id="entries-popup-title">{prettyCourse(openRow.course)}</h2>
+				<button class="close" type="button" onclick={closeEntries} aria-label="Close"
+					><Icon name="x" size={18} /></button
+				>
+			</div>
+			<div class="scroll">
+				{#each entriesFor(openRow.course) as e (e.date + e.period)}
+					<div class="erow">
+						<span class="edate">{fmtDate(e.date)} <span class="faint">{e.weekday}</span></span>
+						<div class="entry">
+							<span class="code">{e.type}</span>
+							<span class="muted"
+								>{meaning(e.type) ?? ''}{#if e.reasonCode}<span class="faint"> · {reason(e.reasonCode)}</span>{/if}</span
+							>
+						</div>
+					</div>
+				{:else}
+					<p class="muted">No entries for this class.</p>
+				{/each}
+			</div>
 		</div>
 	</div>
 {/if}
@@ -324,8 +400,7 @@
 		transform: scaleY(1);
 	}
 	.class-card tbody tr:hover .muted,
-	.entries tbody tr:hover .muted,
-	.entries tbody tr:hover .faint {
+	.entries tbody tr:hover .muted {
 		color: var(--text);
 	}
 	.mobile-only {
@@ -434,11 +509,96 @@
 		font-weight: 700;
 		color: var(--text-2);
 	}
-	.mtag.bad {
-		color: var(--bad);
-	}
 	.mempty {
 		padding: 16px 14px;
+	}
+	/* same shape as .mrow, just a real button so the whole row is one tap target */
+	.mrowbtn {
+		width: 100%;
+		background: none;
+		border: 0;
+		color: inherit;
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+	.mrowbtn :global(svg) {
+		flex: none;
+		color: var(--text-3);
+	}
+
+	.rowbtn {
+		padding: 5px 11px;
+		font-size: 0.82rem;
+		gap: 5px;
+	}
+
+	/* per-class entries popup, same shape as the gpa one */
+	.wrap {
+		position: fixed;
+		inset: 0;
+		z-index: 40;
+		display: grid;
+		place-items: center;
+		padding: 24px;
+	}
+	.panel {
+		width: min(480px, 100%);
+		max-height: min(85vh, 640px);
+		display: flex;
+		flex-direction: column;
+		padding: 18px 20px;
+	}
+	.panel:focus-visible {
+		outline: 2px solid var(--text-3);
+		outline-offset: 3px;
+	}
+	.phead {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 12px;
+		margin-bottom: 10px;
+	}
+	.phead h2 {
+		margin: 0;
+	}
+	.close {
+		display: grid;
+		place-items: center;
+		flex: none;
+		width: 32px;
+		height: 32px;
+		background: var(--surface-2);
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		color: var(--text-2);
+		cursor: pointer;
+	}
+	.close:hover {
+		color: var(--text);
+	}
+	.scroll {
+		min-height: 0;
+		overflow-y: auto;
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+	}
+	.erow {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		padding: 9px 2px;
+		border-top: 1px solid var(--border);
+	}
+	.erow:first-child {
+		border-top: 0;
+	}
+	.edate {
+		flex: none;
+		font-size: 0.85rem;
 	}
 
 	@media (max-width: 700px) {
