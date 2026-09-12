@@ -278,6 +278,24 @@
 	// every card within SPOT_REACH glows so it spills into neighbours, listener is on document to follow the pointer in the margins
 	const SPOT_REACH = 260;
 	let homeEl = $state<HTMLDivElement | null>(null);
+
+	// one highlight shared by every course row that glides to whichever is hovered, instead of each
+	// row's own background popping on and off - same trick as the grades tab, measured against the
+	// scrolling .cascade so it lands right even when the list has been scrolled
+	let cascadeEl = $state<HTMLDivElement | null>(null);
+	let hi = $state({ top: 0, height: 0, on: false, snap: false });
+	function moveHighlight(el: HTMLElement) {
+		if (!cascadeEl) return;
+		const base = cascadeEl.getBoundingClientRect();
+		const box = el.getBoundingClientRect();
+		// coming in from hidden it appears right on the row, only moving between rows glides
+		const snap = !hi.on;
+		hi = { top: box.top - base.top + cascadeEl.scrollTop, height: box.height, on: true, snap };
+		if (snap) requestAnimationFrame(() => requestAnimationFrame(() => (hi.snap = false)));
+	}
+	function hideHighlight() {
+		hi = { ...hi, on: false };
+	}
 	$effect(() => {
 		const root = homeEl;
 		if (!root || (typeof matchMedia !== 'undefined' && !matchMedia('(hover: hover)').matches)) return;
@@ -424,9 +442,10 @@
 				<div class="thead" role="row" class:no-exam={!hasExam}>
 					<span></span><span>Class</span><span class="r">{cols.nw[0]}</span><span class="r">{cols.nw[1]}</span>{#if hasExam}<span class="r">Exam</span>{/if}<span class="r">Sem</span><span></span>
 				</div>
-				<div class="cascade">
+				<div class="cascade" role="presentation" bind:this={cascadeEl} onmouseleave={hideHighlight}>
+					<div class="rowhi" class:on={hi.on} class:snap={hi.snap} style:transform="translateY({hi.top}px)" style:height="{hi.height}px" aria-hidden="true"></div>
 					{#each rows as r (r.c.id)}
-						<a class="trow" class:no-exam={!hasExam} class:incog={app.incognito} href="/app/courses/{r.c.id}" role="row" data-sheet-link onclick={(e) => openInGrades(e, r.c.id)}>
+						<a class="trow" class:no-exam={!hasExam} class:incog={app.incognito} href="/app/courses/{r.c.id}" role="row" data-sheet-link onclick={(e) => openInGrades(e, r.c.id)} onmouseenter={(e) => moveHighlight(e.currentTarget)}>
 							<span class="per" title="Class period">{r.period ?? '·'}</span>
 							<span class="name">
 								{prettyCourse(r.c.name)}
@@ -674,31 +693,21 @@
 	.table { min-width: 600px; margin-top: 4px; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-x: auto; }
 	.table .thead { flex: none; }
 	/* rows flex-grow into spare room when there are few courses, shrink back when there's none */
-	.table .cascade { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
+	.table .cascade { position: relative; flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
 	.thead, .trow { display: grid; grid-template-columns: 34px minmax(0, 1fr) 76px 76px 76px 92px 22px; gap: 8px; align-items: center; }
 	/* exam column dropped: one fewer 76px track, semcell/go shift down a column */
 	.thead.no-exam, .trow.no-exam { grid-template-columns: 34px minmax(0, 1fr) 76px 76px 92px 22px; }
 	.trow.no-exam .semcell { grid-column: 5; }
 	.trow.no-exam .go { grid-column: 6; }
 	.thead { font-size: 0.75rem; color: var(--text-3); padding: 0 8px 8px; }
-	.trow { position: relative; flex: 1 1 auto; padding: 8px 8px; border-radius: 10px; transition: background-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease; }
-	/* same animated accent bar + lift as the grades tab's row hover, so a class reads the same way whichever list it's clicked from */
-	.trow::before {
-		content: '';
-		position: absolute;
-		left: 1px;
-		top: 6px;
-		bottom: 6px;
-		width: 3px;
-		border-radius: 3px;
-		background: var(--accent);
-		opacity: 0;
-		transform: scaleY(0.35);
-		transform-origin: center;
-		transition: opacity 0.2s ease, transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1);
-	}
-	.trow:hover { background: var(--surface-2); transform: translateX(4px); box-shadow: 0 8px 20px rgb(0 0 0 / 0.14); }
-	.trow:hover::before { opacity: 1; transform: scaleY(1); }
+	.trow { position: relative; z-index: 1; flex: 1 1 auto; padding: 8px 8px; border-radius: 10px; }
+	/* shared hover highlight, same as the grades tab's, fill/shadow/accent bar glide together */
+	.rowhi { position: absolute; left: 0; right: 0; top: 0; z-index: 0; border-radius: 10px; background: var(--surface-2); box-shadow: 0 8px 20px rgb(0 0 0 / 0.14); opacity: 0; pointer-events: none; transition: transform 0.28s cubic-bezier(0.3, 1.2, 0.5, 1), height 0.28s cubic-bezier(0.3, 1.2, 0.5, 1), opacity 0.18s ease; }
+	.rowhi.on { opacity: 1; }
+	.rowhi.snap { transition: opacity 0.18s ease; }
+	.rowhi::before { content: ''; position: absolute; left: 1px; top: 6px; bottom: 6px; width: 3px; border-radius: 3px; background: var(--accent); }
+	.trow:focus-visible { outline: 2px solid var(--text-3); outline-offset: -2px; }
+	@media (prefers-reduced-motion: reduce) { .rowhi { transition: opacity 0.12s ease; } }
 	.per { grid-column: 1; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--surface-2); color: var(--text-2); font-size: 0.82rem; font-weight: 650; font-variant-numeric: tabular-nums; }
 	.name { grid-column: 2; min-width: 0; font-size: 1rem; font-weight: 500; }
 	.examcell { grid-column: 5; }

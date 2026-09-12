@@ -132,12 +132,15 @@
 	// popping on and off - position/height come from the hovered row's real rect, measured against
 	// .cascade, and a css transition carries it from the old spot to the new one
 	let cascadeEl = $state<HTMLDivElement | null>(null);
-	let hi = $state({ top: 0, height: 0, on: false });
+	let hi = $state({ top: 0, height: 0, on: false, snap: false });
 	function moveHighlight(el: HTMLElement) {
 		if (!cascadeEl) return;
 		const base = cascadeEl.getBoundingClientRect();
 		const box = el.getBoundingClientRect();
-		hi = { top: box.top - base.top, height: box.height, on: true };
+		// coming in from hidden it appears right on the row, only moving between rows glides
+		const snap = !hi.on;
+		hi = { top: box.top - base.top, height: box.height, on: true, snap };
+		if (snap) requestAnimationFrame(() => requestAnimationFrame(() => (hi.snap = false)));
 	}
 	function hideHighlight() {
 		hi = { ...hi, on: false };
@@ -344,6 +347,7 @@
 				<div
 					class="rowhi"
 					class:on={hi.on}
+					class:snap={hi.snap}
 					style:transform="translateY({hi.top}px)"
 					style:height="{hi.height}px"
 					aria-hidden="true"
@@ -485,15 +489,30 @@
 		z-index: 0;
 		border-radius: 10px;
 		background: var(--surface-2);
+		box-shadow: var(--shadow);
 		opacity: 0;
 		pointer-events: none;
 		transition:
-			transform 0.22s ease,
-			height 0.22s ease,
+			transform 0.28s cubic-bezier(0.3, 1.2, 0.5, 1),
+			height 0.28s cubic-bezier(0.3, 1.2, 0.5, 1),
 			opacity 0.18s ease;
 	}
 	.rowhi.on {
 		opacity: 1;
+	}
+	.rowhi.snap {
+		transition: opacity 0.18s ease;
+	}
+	/* accent bar rides along with the highlight */
+	.rowhi::before {
+		content: '';
+		position: absolute;
+		left: 2px;
+		top: 10px;
+		bottom: 10px;
+		width: 3px;
+		border-radius: 3px;
+		background: var(--accent);
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.rowhi {
@@ -544,14 +563,6 @@
 		transition:
 			opacity 0.2s ease,
 			transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1);
-	}
-	.trow:hover {
-		transform: translateX(4px);
-		box-shadow: var(--shadow);
-	}
-	.trow:hover::before {
-		opacity: 1;
-		transform: scaleY(1);
 	}
 	.trow:focus-visible {
 		outline: 2px solid var(--text-3);
