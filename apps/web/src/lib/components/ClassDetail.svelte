@@ -239,6 +239,7 @@
 		{/snippet}
 
 		<div class="top stagger desktop-only">
+			<div class="main">
 			<div class="card overview">
 				<div class="ohead">
 					<strong style:color={gradeColor(view.percent)}>{letter(view.percent)}</strong>
@@ -257,9 +258,8 @@
 				{/if}
 			</div>
 
-			<!-- a third .top child with just 2 explicit columns and no row defined: grid auto-flow
-			     lands it in row 2, column 1, directly under .overview rather than beside .side -->
 			{@render toolButtons()}
+			</div>
 
 			<div class="side">
 			<div class="card summary">
@@ -510,7 +510,11 @@
 	.sub { margin: 4px 0 0; font-size: 0.85rem; }
 	.link { text-decoration: underline; }
 	.small { font-size: 0.8rem; }
-	.top { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; margin-bottom: 16px; align-items: start; }
+	/* both columns stretch to the row, the last card soaks up the slack */
+	.top { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; margin-bottom: 16px; align-items: stretch; }
+	.main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+	.main > .overview { flex: 1; justify-content: center; }
+	.side > :last-child { flex: 1; }
 	.overview { display: flex; flex-direction: column; gap: 14px; }
 	.ohead { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 	.ohead strong { font-size: 2.6rem; line-height: 1; }
@@ -593,42 +597,23 @@
 	.tag { font-style: normal; font-size: 0.7rem; margin-left: 8px; padding: 2px 7px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border); }
 
 	/* incognito: only the grade cells blur (.gpct, the group total, and .pc, each assignment's own
-	   percent/input), the assignment and category names stay readable either way. no major/minor
-	   split means there's only one undifferentiated bucket, so the whole table's grades reveal
-	   together; a real split reveals each side on its own - hovering (or tabbing into) a row in
-	   "major grades" only reveals that section's numbers, not minor's too */
-	/* transitions sit on the plain .gpct/.pc, always on - toggling .incog itself is a filter
-	   change, and a selector gated on .incog has nothing to transition from the first time it
-	   switches on */
+	   percent/input), names stay readable, and each row reveals on its own hover or focus - not the
+	   whole table or section at once */
 	.gpct,
 	.pc {
 		transition: filter 0.2s ease;
 	}
-	.at.incog:not(.split) .gpct,
-	.at.incog:not(.split) .pc { filter: blur(7px); }
-	.at.incog:not(.split):hover .gpct,
-	.at.incog:not(.split):hover .pc,
-	.at.incog:not(.split):focus-within .gpct,
-	.at.incog:not(.split):focus-within .pc { filter: none; }
-	.at.incog.split tbody[data-sec] .gpct,
-	.at.incog.split tbody[data-sec] .pc { filter: blur(7px); }
-	.at.incog.split:has(tbody[data-sec='major']:hover) tbody[data-sec='major'] .gpct,
-	.at.incog.split:has(tbody[data-sec='major']:hover) tbody[data-sec='major'] .pc,
-	.at.incog.split:has(tbody[data-sec='major']:focus-within) tbody[data-sec='major'] .gpct,
-	.at.incog.split:has(tbody[data-sec='major']:focus-within) tbody[data-sec='major'] .pc,
-	.at.incog.split:has(tbody[data-sec='minor']:hover) tbody[data-sec='minor'] .gpct,
-	.at.incog.split:has(tbody[data-sec='minor']:hover) tbody[data-sec='minor'] .pc,
-	.at.incog.split:has(tbody[data-sec='minor']:focus-within) tbody[data-sec='minor'] .gpct,
-	.at.incog.split:has(tbody[data-sec='minor']:focus-within) tbody[data-sec='minor'] .pc,
-	.at.incog.split:has(tbody[data-sec='other']:hover) tbody[data-sec='other'] .gpct,
-	.at.incog.split:has(tbody[data-sec='other']:hover) tbody[data-sec='other'] .pc,
-	.at.incog.split:has(tbody[data-sec='other']:focus-within) tbody[data-sec='other'] .gpct,
-	.at.incog.split:has(tbody[data-sec='other']:focus-within) tbody[data-sec='other'] .pc { filter: none; }
+	.at.incog .gpct,
+	.at.incog .pc { filter: blur(7px); }
+	.at.incog tr:hover .gpct,
+	.at.incog tr:hover .pc,
+	.at.incog tr:focus-within .gpct,
+	.at.incog tr:focus-within .pc { filter: none; }
 	@media (prefers-reduced-motion: reduce) {
 		.gpct, .pc { transition: none; }
 	}
 
-	@media (max-width: 900px) {
+	@media (max-width: 760px) {
 		.top { grid-template-columns: minmax(0, 1fr); }
 	}
 
@@ -657,14 +642,14 @@
 	.mitem.deleted { opacity: 0.45; text-decoration: line-through; }
 	.mitem.highlight { background: color-mix(in srgb, var(--accent) 10%, transparent); border-color: var(--accent); animation: highlight-flash 1.1s ease-out; }
 	.mitem :global(.pi) { transition: filter 0.2s ease; }
-	/* incognito, same scope as the desktop table: a section's own assignment percents blur (static
-	   or the PctInput's .pi), the assignment and category names don't */
+	/* incognito, same scope as the desktop table: each assignment's own percent blurs (static or the
+	   PctInput's .pi) and reveals with that card's hover/focus, names stay readable */
 	.msec.incog .mitemstatic,
 	.msec.incog :global(.pi) { filter: blur(7px); }
-	.msec.incog:hover .mitemstatic,
-	.msec.incog:hover :global(.pi),
-	.msec.incog:focus-within .mitemstatic,
-	.msec.incog:focus-within :global(.pi) { filter: none; }
+	.msec.incog .mitem:hover .mitemstatic,
+	.msec.incog .mitem:hover :global(.pi),
+	.msec.incog .mitem:focus-within .mitemstatic,
+	.msec.incog .mitem:focus-within :global(.pi) { filter: none; }
 	@media (prefers-reduced-motion: reduce) {
 		.mitemstatic, .mitem :global(.pi) { transition: none; }
 	}
