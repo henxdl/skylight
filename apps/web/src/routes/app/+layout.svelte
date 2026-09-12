@@ -181,11 +181,14 @@
 		};
 	}
 
-	// settings/admin coming or going don't read as "moving sideways" (a tab) or "popping up" (a
-	// course card), so neither slideTab's slide nor pageIn's rise/bounce fit - just a quiet fade
-	function settingsFade(_node: Element, { duration = 200 }: { duration?: number } = {}) {
+	// settings/admin aren't a sideways or popup move, so a quiet fade with a hair of scale
+	function settingsFade(_node: Element, { duration = 260 }: { duration?: number } = {}) {
 		if (reducedMotion() || duration === 0) return { duration: 0, css: () => '' };
-		return { duration: ms(duration), easing: cubicOut, css: (t: number) => `opacity: ${t}` };
+		return {
+			duration: ms(duration),
+			easing: cubicOut,
+			css: (t: number) => `opacity: ${t}; transform: scale(${0.985 + t * 0.015})`
+		};
 	}
 
 	function tween(
