@@ -818,16 +818,18 @@
 		text-align: right;
 	}
 
-	/* incognito: the three headline tiles blur their own numbers as a unit (the label stays legible).
-	   each year's GPA blurs in the row list (.acc); once a year's popup is open, its semester GPAs
-	   and course rows blur and reveal on their own hover/focus too, same granularity as the course
-	   popup's major/minor groups - just moved from the old inline accordion's .acc scope to the
-	   popup's own .scroll scope now that the breakdown lives there instead */
+	/* incognito: the three headline tiles blur their numbers as a unit, labels stay legible */
+	/* year GPAs blur in the row list (.acc), an open popup's semester GPAs and course rows blur and reveal on hover/focus under .scroll */
+	/* transition is on the plain selector, a selector that only exists once .incog is set has nothing to transition from */
+	.tile .tyline,
+	.tile strong,
+	.tile .companion {
+		transition: filter 0.2s ease;
+	}
 	.tile.incog .tyline,
 	.tile.incog strong,
 	.tile.incog .companion {
 		filter: blur(6px);
-		transition: filter 0.2s ease;
 	}
 	.tile.incog:hover .tyline,
 	.tile.incog:hover strong,
@@ -837,26 +839,33 @@
 	.tile.incog:focus-within .companion {
 		filter: none;
 	}
+	tr .num {
+		transition: filter 0.2s ease;
+	}
 	tr.incog .num {
 		filter: blur(6px);
-		transition: filter 0.2s ease;
 	}
 	tr.incog:hover .num,
 	tr.incog:focus-within .num {
 		filter: none;
 	}
+	.acc .ygpa .num {
+		transition: filter 0.2s ease;
+	}
 	.acc.incog .ygpa .num {
 		filter: blur(6px);
-		transition: filter 0.2s ease;
 	}
 	.acc.incog .yr:hover .ygpa .num,
 	.acc.incog .yr:focus-visible .ygpa .num {
 		filter: none;
 	}
+	.scroll .sgpa,
+	.scroll .crow .num {
+		transition: filter 0.2s ease;
+	}
 	.scroll.incog .sgpa,
 	.scroll.incog .crow .num {
 		filter: blur(6px);
-		transition: filter 0.2s ease;
 	}
 	.scroll.incog .sem:hover .sgpa,
 	.scroll.incog .sem:focus-within .sgpa,
@@ -865,13 +874,13 @@
 		filter: none;
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.tile.incog .tyline,
-		.tile.incog strong,
-		.tile.incog .companion,
-		tr.incog .num,
-		.acc.incog .ygpa .num,
-		.scroll.incog .sgpa,
-		.scroll.incog .crow .num {
+		.tile .tyline,
+		.tile strong,
+		.tile .companion,
+		tr .num,
+		.acc .ygpa .num,
+		.scroll .sgpa,
+		.scroll .crow .num {
 			transition: none;
 		}
 	}

@@ -610,6 +610,8 @@
 		font-size: 1.05rem;
 		font-weight: 700;
 		font-variant-numeric: tabular-nums;
+		/* always on, not just under .incog, or the filter and transition switch on in the same frame and snap */
+		transition: filter 0.2s ease;
 	}
 	.chip.empty {
 		opacity: 0.5;
@@ -642,7 +644,6 @@
 	   display:contents at this width, and filter does nothing to a box that was never painted */
 	.trow.incog .chip {
 		filter: blur(7px);
-		transition: filter 0.2s ease;
 	}
 	.trow.incog:hover .chip,
 	.trow.incog:focus .chip,
@@ -651,7 +652,7 @@
 		filter: none;
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.trow.incog .chip {
+		.chip {
 			transition: none;
 		}
 	}

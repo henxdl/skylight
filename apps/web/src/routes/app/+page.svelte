@@ -571,16 +571,16 @@
 			transform: none;
 			transition: none;
 		}
-		.trow.incog .r,
-		.mrow.incog .mgrade,
-		.mrow.incog .mtrend,
-		.stats.incog .avg strong,
-		.stats.incog .second,
-		.stats.incog .mini,
-		.stats.incog .herospark .herodelta,
-		.stats.incog .trendfull .row .num,
-		.stats.incog .trendfull .chart,
-		.compact.incog .gpas b {
+		.r,
+		.mgrade,
+		.mtrend,
+		.avg strong,
+		.second,
+		.mini,
+		.herodelta,
+		.trendfull .row .num,
+		.trendfull .chart,
+		.gpas b {
 			transition: none;
 		}
 	}
@@ -599,18 +599,19 @@
 	.statcol { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
 	.avg { display: flex; align-items: center; gap: 12px; }
 	.nwfig { display: none; }
-	.avg strong { font-size: 2.1rem; font-weight: 700; letter-spacing: -0.03em; line-height: 1; }
+	.avg strong { font-size: 2.1rem; font-weight: 700; letter-spacing: -0.03em; line-height: 1; transition: filter 0.2s ease; }
 	.avgtext { display: flex; flex-direction: column; min-width: 0; }
 	.cap { color: var(--text-2); font-size: 0.85rem; }
-	.second { color: var(--text-3); font-size: 0.78rem; }
-	.mini { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; border-top: 1px solid var(--border); padding-top: 8px; }
-	.mini b, .gpas b { font-size: 1.15rem; font-weight: 650; display: block; }
+	.second { color: var(--text-3); font-size: 0.78rem; transition: filter 0.2s ease; }
+	.mini { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; border-top: 1px solid var(--border); padding-top: 8px; transition: filter 0.2s ease; }
+	.mini b, .gpas b { font-size: 1.15rem; font-weight: 650; display: block; transition: filter 0.2s ease; }
 	.mini span, .gpas span { color: var(--text-3); font-size: 0.76rem; }
 	.summary-ai :global(.ai) { margin-top: 0; padding-top: 6px; }
 	.summary-ai :global(.out span) { -webkit-line-clamp: 1; line-clamp: 1; }
 	.trendfull { flex: 1; min-width: 0; max-width: 420px; display: flex; flex-direction: column; border-left: 1px solid var(--border); padding-left: 22px; }
 	.trendfull .row { margin-bottom: 4px; }
-	.trendfull .chart { flex: 1; min-height: 0; }
+	.trendfull .row .num { transition: filter 0.2s ease; }
+	.trendfull .chart { flex: 1; min-height: 0; transition: filter 0.2s ease; }
 	/* incognito: the whole hero reads as one group here, not per-figure - there's no per-class
 	   breakdown to blur separately, so the averages, mini stats and the trend chart all go together */
 	.stats.incog .avg strong,
@@ -620,7 +621,6 @@
 	.stats.incog .trendfull .row .num,
 	.stats.incog .trendfull .chart {
 		filter: blur(7px);
-		transition: filter 0.2s ease;
 	}
 	.stats.incog:hover .avg strong,
 	.stats.incog:hover .second,
@@ -709,7 +709,6 @@
 	   reveals it on a phone before the tap actually commits to the link */
 	.trow.incog .r {
 		filter: blur(7px);
-		transition: filter 0.2s ease;
 	}
 	.trow.incog:hover .r,
 	.trow.incog:focus .r,
@@ -717,7 +716,7 @@
 	.trow.incog:active .r {
 		filter: none;
 	}
-	.r { text-align: right; }
+	.r { text-align: right; transition: filter 0.2s ease; }
 	.sm { font-size: 0.92rem; }
 	/* center, not baseline: the letter is much smaller than the percent and floated above its center */
 	.semcell { grid-column: 6; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
@@ -746,7 +745,6 @@
 	/* incognito: the three gpa figures blur together, the "ranked/cumulative/unweighted" labels don't */
 	.compact.incog .gpas b {
 		filter: blur(7px);
-		transition: filter 0.2s ease;
 	}
 	.compact.incog:hover .gpas b,
 	.compact.incog:focus-within .gpas b {
@@ -787,15 +785,14 @@
 	.mclasses .mrow:first-child { border-top: 0; }
 	.mname { flex: 1 1 auto; min-width: 0; }
 	.mtitle { display: block; font-size: 0.9375rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-	.mgrade { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+	.mgrade { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; transition: filter 0.2s ease; }
 	.mgrade strong { font-size: 0.9375rem; font-weight: 700; }
 	.mgrade span { font-size: 0.66rem; }
-	.mtrend { width: 30px; text-align: right; font-size: 0.75rem; font-weight: 700; }
+	.mtrend { width: 30px; text-align: right; font-size: 0.75rem; font-weight: 700; transition: filter 0.2s ease; }
 	/* incognito, same language as .trow above: grade and trend blur as a unit, name/period don't */
 	.mrow.incog .mgrade,
 	.mrow.incog .mtrend {
 		filter: blur(7px);
-		transition: filter 0.2s ease;
 	}
 	.mrow.incog:hover .mgrade,
 	.mrow.incog:hover .mtrend,
@@ -809,7 +806,7 @@
 	}
 
 	.herospark { align-items: center; gap: 10px; border-top: 1px solid var(--border); padding-top: 12px; }
-	.herodelta { font-size: 0.78rem; font-weight: 700; }
+	.herodelta { font-size: 0.78rem; font-weight: 700; transition: filter 0.2s ease; }
 	.herospark svg { margin-left: auto; flex: none; }
 
 	@media (max-width: 700px) {
