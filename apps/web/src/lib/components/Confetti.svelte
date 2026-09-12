@@ -1,72 +1,100 @@
 <script lang="ts">
-	// a short canvas burst - mount this once, call fire() whenever something's worth celebrating.
-	// nothing draws until then, and the loop stops itself once every particle is spent
+	// short canvas burst, mount once and call fire(), the loop stops when every particle is spent
+	// motion is ported from tsParticles' confetti bundle (speed/decay/gravity, wobble, roll, tilt, fade)
 	import { reducedMotion } from '$lib/motion';
 
 	let canvas = $state<HTMLCanvasElement | null>(null);
 
+	interface Hsl {
+		h: number;
+		s: number;
+		l: number;
+	}
+
 	interface Particle {
 		x: number;
 		y: number;
-		vx: number;
+		vx: number; // unit-ish direction vector, scaled by speed at move time
 		vy: number;
-		size: number;
-		decay: number; // carried per-particle, each burst below bleeds off speed at its own rate
-		tilt: number; // flips the paper over as it falls
-		vtilt: number;
-		wobble: number; // sideways flutter
-		vwobble: number;
-		tick: number;
-		life: number;
-		color: string;
-		shape: 0 | 1 | 2; // strip, disc, square
+		baseSpeed: number;
+		decay: number;
+		opacity: number;
+		radius: number;
+		shape: 'square' | 'circle';
+		color: Hsl;
+		rotation: number;
+		rotateVel: number;
+		tilt: number;
+		tiltVel: number;
+		tiltSin: number; // random ±1, flips which way the shear leans
+		tiltCos: number;
+		roll: number;
+		rollVel: number;
+		wobble: number;
+		wobbleVel: number;
+		wobbleMove: number;
 	}
 
 	interface Burst {
-		at: number; // ms after fire()
 		x: number; // 0..1 of the viewport
 		y: number;
 		angle: number; // degrees, 90 is straight up
 		spread: number;
-		power: number; // launch speed
+		startVelocity: number;
 		count: number;
-		decay: number; // velocity *= decay every tick, lower bleeds off faster
-		scalar: number; // particle size multiplier
+		decay: number;
+		scalar: number;
 	}
 
-	// a fixed, saturated palette instead of app.css's tokens - those are tuned to sit quietly
-	// behind text, which read as muddy and washed out for something that's supposed to pop
-	const COLORS = [
-		'#ff4d6d',
-		'#ff8b3d',
-		'#ffd23f',
-		'#a4e048',
-		'#2ed573',
-		'#17c3b2',
-		'#227c9d',
-		'#5b6ee1',
-		'#a66cff',
-		'#ff6fb0',
-		'#ffffff',
-		'#ffe066'
-	] as const;
+	const TAU = Math.PI * 2;
+	// per-tick unit is 1/60s, deltas scale every rate so it's time-based
+	const FPS = 60;
+	const MAX_TICKS_PER_SEC = 120; // the engine's own fpsLimit, so a 144hz screen doesn't tick faster
+	const GRAVITY = 9.81; // times the call's gravity of 1
+	const SPEED_FACTOR = 3;
+	const SIZE_FACTOR = 5;
+	const WOBBLE_DISTANCE = 30;
+	const DARKEN = 25; // lightness points the back of a flipped piece loses
+	// 1 -> 0 at 1% per tick
+	const OPACITY_PER_TICK = 0.01;
+	// warmer than the bundle's default rainbow, coral through violet
+	const COLORS = ['#ff595e', '#ff924c', '#ffca3a', '#8ac926', '#2ec4b6', '#1982c4', '#6a4c93', '#ff70a6'];
+	// the bundle's reach runs past a normal window, so shrink it by this factor
+	// (distance goes with 1 / (1 - decay)) without slowing the burst
+	const RANGE = 0.55;
 
-	const GRAVITY = 0.28;
-	const DRIFT = 2.2; // terminal fall speed once a particle's own launch speed has bled off
-	// a cannon from each bottom corner, firing inward (55°/125°) in five overlapping waves that
-	// widen and slow as they go, the same shape as the two-sided "side cannons" confetti pattern
-	// everyone's seen: a tight fast burst first, then progressively wider and softer ones
+	// a cannon in each bottom corner firing inward, five waves getting wider and softer
 	const SIDES = [0, 1]; // x: left corner, right corner
-	const WAVES: ReadonlyArray<Omit<Burst, 'x' | 'at'>> = [
-		{ y: 0.9, angle: 55, spread: 26, power: 55, count: 200, decay: 0.94, scalar: 1.5 },
-		{ y: 0.9, angle: 55, spread: 60, power: 40, count: 160, decay: 0.94, scalar: 1 },
-		{ y: 0.9, angle: 55, spread: 100, power: 40, count: 280, decay: 0.91, scalar: 1.2 },
-		{ y: 0.9, angle: 55, spread: 120, power: 25, count: 80, decay: 0.92, scalar: 1.8 },
-		{ y: 0.9, angle: 55, spread: 120, power: 45, count: 80, decay: 0.94, scalar: 1.5 }
+	const WAVES: ReadonlyArray<Omit<Burst, 'x'>> = [
+		{ y: 0.9, angle: 55, spread: 26, startVelocity: 55, count: 200, decay: 0.94, scalar: 1.5 },
+		{ y: 0.9, angle: 55, spread: 60, startVelocity: 40, count: 160, decay: 0.94, scalar: 1 },
+		{ y: 0.9, angle: 55, spread: 100, startVelocity: 40, count: 280, decay: 0.91, scalar: 1.2 },
+		{ y: 0.9, angle: 55, spread: 120, startVelocity: 25, count: 80, decay: 0.92, scalar: 1.8 },
+		{ y: 0.9, angle: 55, spread: 120, startVelocity: 45, count: 80, decay: 0.94, scalar: 1.5 }
 	];
 	const BURSTS: readonly Burst[] = WAVES.flatMap((w) =>
-		SIDES.map((x) => ({ ...w, x, at: 0, angle: x === 0 ? w.angle : 180 - w.angle }))
+		SIDES.map((x) => ({ ...w, x, angle: x === 0 ? w.angle : 180 - w.angle }))
 	);
+
+	function hexToHsl(hex: string): Hsl {
+		const n = parseInt(hex.slice(1), 16);
+		const r = ((n >> 16) & 255) / 255;
+		const g = ((n >> 8) & 255) / 255;
+		const b = (n & 255) / 255;
+		const max = Math.max(r, g, b);
+		const min = Math.min(r, g, b);
+		const l = (max + min) / 2;
+		const d = max - min;
+		if (d === 0) return { h: 0, s: 0, l: l * 100 };
+		const s = d / (1 - Math.abs(2 * l - 1));
+		const h =
+			max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+		return { h: ((h * 60 + 360) % 360), s: s * 100, l: l * 100 };
+	}
+	const PALETTE = COLORS.map(hexToHsl);
+
+	const rand = (a: number, b: number) => a + Math.random() * (b - a);
+	const sign = () => (Math.random() >= 0.5 ? 1 : -1);
 
 	export function fire(): void {
 		if (reducedMotion() || !canvas) return;
@@ -78,89 +106,110 @@
 		const h = innerHeight;
 		canvas.width = w * dpr;
 		canvas.height = h * dpr;
-		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
+		// narrower windows get a shorter reach
+		const reach = RANGE * Math.min(1, w / 1100);
 		const particles: Particle[] = [];
-		const pending = [...BURSTS];
-		const start = performance.now();
-
-		function spawn(b: Burst) {
+		for (const b of BURSTS) {
+			const decay = 1 - (1 - b.decay) / reach;
+			const dir = (-b.angle * Math.PI) / 180;
+			const half = (b.spread * Math.PI) / 360;
 			for (let i = 0; i < b.count; i++) {
-				const a = ((b.angle + (Math.random() - 0.5) * b.spread) * Math.PI) / 180;
-				const v = b.power * (0.5 + Math.random() * 0.5);
+				const a = dir + rand(-half, half);
+				const len = Math.random();
 				particles.push({
 					x: b.x * w,
 					y: b.y * h,
-					vx: Math.cos(a) * v,
-					vy: -Math.sin(a) * v,
-					size: (6 + Math.random() * 6) * b.scalar,
-					decay: b.decay,
-					tilt: Math.random() * Math.PI * 2,
-					vtilt: 0.08 + Math.random() * 0.12,
-					wobble: Math.random() * 10,
-					vwobble: 0.05 + Math.random() * 0.08,
-					tick: 0,
-					life: 150 + Math.random() * 60,
-					color: COLORS[Math.floor(Math.random() * COLORS.length)]!,
-					shape: Math.floor(Math.random() * 3) as 0 | 1 | 2
+					vx: Math.cos(a) * len,
+					vy: Math.sin(a) * len,
+					baseSpeed: b.startVelocity * SPEED_FACTOR,
+					decay,
+					opacity: 1,
+					radius: SIZE_FACTOR * b.scalar,
+					shape: Math.random() < 0.5 ? 'square' : 'circle',
+					color: PALETTE[Math.floor(Math.random() * PALETTE.length)]!,
+					rotation: rand(0, TAU),
+					rotateVel: (sign() * 60 * Math.random()) / 360,
+					tilt: rand(0, TAU),
+					tiltVel: (sign() * 60 * Math.random()) / 360,
+					tiltSin: sign(),
+					tiltCos: sign(),
+					roll: rand(0, TAU),
+					rollVel: rand(15, 25) / 360,
+					wobble: rand(0, TAU),
+					wobbleVel: rand(-15, 15) / 360,
+					wobbleMove: 1 // range only affects wobble angle speed
 				});
 			}
 		}
 
+		let last = performance.now();
 		function frame(now: number) {
 			const c = ctx!;
-			const t = now - start;
-			while (pending.length && pending[0]!.at <= t) spawn(pending.shift()!);
-			c.clearRect(0, 0, w, h);
-			let alive = pending.length > 0;
-			for (const p of particles) {
-				if (p.tick >= p.life) continue;
-				p.tick++;
-				p.vx *= p.decay;
-				p.vy = p.vy * p.decay + GRAVITY;
-				if (p.vy > DRIFT) p.vy = Math.max(DRIFT, p.vy * 0.9);
-				p.wobble += p.vwobble;
-				p.tilt += p.vtilt;
-				p.x += p.vx + Math.cos(p.wobble) * 1.2;
-				p.y += p.vy;
-				if (p.y > h + 30) {
-					p.tick = p.life;
-					continue;
-				}
-				alive = true;
-				// fades over the last third of its life
-				c.globalAlpha = Math.min(1, (p.life - p.tick) / (p.life / 3));
-				c.fillStyle = p.color;
-				// squashing one axis by cos(tilt) fakes the paper turning over in 3d
-				const flip = Math.cos(p.tilt);
-				c.save();
-				c.translate(p.x, p.y);
-				c.rotate(p.wobble);
-				c.scale(1, flip);
-				if (p.shape === 1) {
-					c.beginPath();
-					c.arc(0, 0, p.size / 2, 0, Math.PI * 2);
-					c.fill();
-				} else if (p.shape === 2) c.fillRect(-p.size / 2, -p.size / 2, p.size, p.size);
-				else c.fillRect(-p.size / 2, -p.size / 5, p.size * 1.4, p.size / 2.5);
-				// a thin lighter stripe down one side, like light catching a fold in real paper -
-				// only while this side is actually facing the "camera", same flip that's already
-				// squashing the shape, so the gloss turns with it instead of painting through it
-				if (flip > 0.2) {
-					c.globalAlpha *= flip * 0.5;
-					c.fillStyle = '#ffffff';
-					if (p.shape === 1) {
-						c.beginPath();
-						c.arc(-p.size * 0.12, -p.size * 0.12, p.size * 0.18, 0, Math.PI * 2);
-						c.fill();
-					} else if (p.shape === 2) c.fillRect(-p.size / 2, -p.size / 2, p.size * 0.3, p.size);
-					else c.fillRect(-p.size / 2, -p.size / 5, p.size * 0.3, p.size / 2.5);
-				}
-				c.restore();
+			const dt = now - last;
+			if (dt < 1000 / MAX_TICKS_PER_SEC) {
+				requestAnimationFrame(frame);
+				return;
 			}
-			c.globalAlpha = 1;
+			last = now;
+			// a long stall (backgrounded tab) shouldn't teleport everything on the next frame
+			const f = (FPS * Math.min(dt, 100)) / 1000;
+
+			c.setTransform(1, 0, 0, 1, 0, 0);
+			c.clearRect(0, 0, canvas!.width, canvas!.height);
+			let alive = false;
+
+			for (const p of particles) {
+				if (p.opacity <= 0) continue;
+				alive = true;
+
+				p.opacity -= OPACITY_PER_TICK * f;
+				p.rotation = (p.rotation + p.rotateVel * f) % TAU;
+				p.tilt = (p.tilt + p.tiltVel * f) % TAU;
+				p.roll = (p.roll + p.rollVel * f) % TAU;
+
+				// wobble nudges position directly, cosine sideways and |sine| down
+				p.wobble = (p.wobble + p.wobbleVel * f) % TAU;
+				const wd = (p.wobbleMove * f * WOBBLE_DISTANCE) / (1000 / FPS);
+				p.x += wd * Math.cos(p.wobble);
+				p.y += wd * Math.abs(Math.sin(p.wobble));
+
+				// gravity nudges the direction, decay bleeds it off, speed folds in the tick delta
+				const speed = p.baseSpeed * f * 0.5;
+				if (speed) p.vy += (GRAVITY * f) / (FPS * speed);
+				p.vx *= p.decay;
+				p.vy *= p.decay;
+				p.x += p.vx * speed;
+				p.y += p.vy * speed;
+
+				if (p.opacity <= 0) continue;
+
+				const back = Math.sin(p.roll) < 0; // vertical roll, so the back is the negative half
+				const l = back ? p.color.l - DARKEN : p.color.l;
+				c.fillStyle = `hsla(${p.color.h}, ${p.color.s}%, ${l}%, ${p.opacity})`;
+
+				const cr = Math.cos(p.rotation);
+				const sr = Math.sin(p.rotation);
+				c.setTransform(
+					cr * dpr,
+					sr * Math.cos(p.tilt) * p.tiltCos * dpr,
+					-sr * Math.sin(p.tilt) * p.tiltSin * dpr,
+					cr * Math.sin(p.roll) * dpr,
+					p.x * dpr,
+					p.y * dpr
+				);
+				c.beginPath();
+				if (p.shape === 'circle') c.arc(0, 0, p.radius, 0, TAU);
+				else {
+					const r = p.radius * Math.SQRT1_2;
+					c.rect(-r, -r, r * 2, r * 2);
+				}
+				c.closePath();
+				c.fill();
+			}
+			c.setTransform(1, 0, 0, 1, 0, 0);
 			if (alive) requestAnimationFrame(frame);
-			else c.clearRect(0, 0, w, h);
+			else c.clearRect(0, 0, canvas!.width, canvas!.height);
 		}
 		requestAnimationFrame(frame);
 	}
