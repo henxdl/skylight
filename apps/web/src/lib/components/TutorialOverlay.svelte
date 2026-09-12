@@ -87,8 +87,8 @@
 			{
 				title: guestMode || !canPush ? 'Notifications' : 'Background alerts',
 				anchor: '#notifications',
-				// settings only mounts the open menu, so without ?s=alerts there's no #notifications to find
-				path: '/app/settings?s=alerts',
+				// settings only mounts the open menu, so #notifications needs ?s=push
+				path: '/app/settings?s=push',
 				notify: true,
 				body:
 					guestMode || !canPush

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { untrack } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
 	import { fly, slide } from 'svelte/transition';
@@ -60,31 +61,57 @@
 	});
 
 	let busy = $state('');
-	type MenuId = 'account' | 'appearance' | 'alerts' | 'data' | 'help';
+	// one menu id per row, each leading to a narrower subpage
+	type MenuId =
+		| 'skyward'
+		| 'password'
+		| 'storage'
+		| 'delete'
+		| 'theme'
+		| 'defaultgpa'
+		| 'push'
+		| 'desktop'
+		| 'sync'
+		| 'data'
+		| 'help';
 	const menus = $derived<{ id: MenuId; label: string }[]>(
 		app.account
 			? [
-					{ id: 'account', label: 'Account' },
-					{ id: 'appearance', label: 'Appearance' },
-					{ id: 'alerts', label: 'Alerts' },
+					{ id: 'skyward', label: 'Skyward login' },
+					{ id: 'password', label: 'Skylight password' },
+					{ id: 'storage', label: 'Storage' },
+					{ id: 'delete', label: 'Delete account' },
+					{ id: 'theme', label: 'Theme' },
+					{ id: 'defaultgpa', label: 'Default GPA' },
+					{ id: 'push', label: 'Push notifications' },
+					{ id: 'desktop', label: 'Desktop notifications' },
+					{ id: 'sync', label: 'Sync' },
+					{ id: 'data', label: 'Your data' },
 					{ id: 'help', label: 'Help' }
 				]
 			: [
-					{ id: 'appearance', label: 'Appearance' },
-					{ id: 'alerts', label: 'Alerts' },
+					{ id: 'theme', label: 'Theme' },
+					{ id: 'defaultgpa', label: 'Default GPA' },
+					{ id: 'push', label: 'Push notifications' },
+					{ id: 'desktop', label: 'Desktop notifications' },
+					{ id: 'sync', label: 'Sync' },
 					{ id: 'data', label: 'Your data' },
 					{ id: 'help', label: 'Help' }
 				]
 	);
-	// which menu holds each section, so links like /app/settings#password open the right one
+	// which menu holds each setting, so links like /app/settings#password open the right one
 	const SECTION_MENU: Record<string, MenuId> = {
-		skyward: 'account',
-		password: 'account',
-		tier: 'account',
-		delete: 'account',
-		appearance: 'appearance',
-		defaultgpa: 'appearance',
-		notifications: 'alerts',
+		skyward: 'skyward',
+		password: 'password',
+		tier: 'storage',
+		delete: 'delete',
+		appearance: 'theme',
+		defaultgpa: 'defaultgpa',
+		notifications: 'push',
+		desktop: 'desktop',
+		remember: 'sync',
+		autocheck: 'sync',
+		whatsnew: 'sync',
 		data: 'data',
 		help: 'help',
 		feedback: 'help'
@@ -99,7 +126,7 @@
 		return () => mq.removeEventListener('change', sync);
 	});
 
-	// the open menu lives in the url (?s=alerts) so back and links work, null means the phone list
+	// the open menu lives in the url (?s=push) so back and links work, null means the phone list
 	const urlMenu = $derived.by(() => {
 		const id = page.url.searchParams.get('s') ?? SECTION_MENU[page.url.hash.slice(1)];
 		return menus.find((m) => m.id === id)?.id ?? null;
@@ -115,30 +142,45 @@
 		else goto(page.url.pathname, { replaceState: true, keepFocus: true });
 	}
 
-	// the tour highlights the alerts card, which only exists once its subpage is open - true at
-	// every width now that the top page is always just the menu list
+	// the tour highlights the push row, which only exists once its subpage is open
 	$effect(() => {
 		if (!app.tutorialOpen || untrack(() => urlMenu)) return;
-		goto('?s=alerts', { replaceState: true, noScroll: true, keepFocus: true });
+		goto('?s=push', { replaceState: true, noScroll: true, keepFocus: true });
 	});
 
-	const CATEGORY_ICON: Record<MenuId, 'user' | 'sun' | 'bell' | 'lock' | 'info'> = {
-		account: 'user',
-		appearance: 'sun',
-		alerts: 'bell',
-		data: 'lock',
+	const CATEGORY_ICON: Record<
+		MenuId,
+		'user' | 'lock' | 'shield' | 'x' | 'sun' | 'gpa' | 'bell' | 'message' | 'refresh' | 'eye' | 'info'
+	> = {
+		skyward: 'user',
+		password: 'lock',
+		storage: 'shield',
+		delete: 'x',
+		theme: 'sun',
+		defaultgpa: 'gpa',
+		push: 'bell',
+		desktop: 'message',
+		sync: 'refresh',
+		data: 'eye',
 		help: 'info'
 	};
 	const CATEGORY_DESC: Record<MenuId, string> = {
-		account: 'Skyward login, password, storage',
-		appearance: 'Theme and home GPA',
-		alerts: 'Push, desktop and sync alerts',
-		data: 'Sync again or sign out',
-		help: 'Tour and feedback'
+		skyward: 'Username and password',
+		password: 'Change your Skylight password',
+		storage: 'What Skylight stores, and for how long',
+		delete: 'Permanently delete your account',
+		theme: 'Pick a color theme',
+		defaultgpa: 'Which GPA leads on the home screen',
+		push: 'Notify this browser of new grades',
+		desktop: 'Alerts while this tab is backgrounded',
+		sync: 'Auto-check and other sync preferences',
+		data: 'Sync again, sign out, or clear data',
+		help: 'Replay the tour, or send feedback'
 	};
 	const GROUPS: ReadonlyArray<{ label: string; ids: readonly MenuId[] }> = [
-		{ label: 'Account', ids: ['account'] },
-		{ label: 'Preferences', ids: ['appearance', 'alerts'] },
+		{ label: 'Account', ids: ['skyward', 'password', 'storage', 'delete'] },
+		{ label: 'Appearance', ids: ['theme', 'defaultgpa'] },
+		{ label: 'Alerts', ids: ['push', 'desktop', 'sync'] },
 		{ label: 'Data', ids: ['data'] },
 		{ label: 'Support', ids: ['help'] }
 	];
@@ -147,6 +189,16 @@
 			(g) => g.items.length
 		)
 	);
+
+	// which accordion rows are open, keyed by the setting's own element id - closed by default
+	let openRows = $state<Record<string, boolean>>({});
+	const toggleRow = (id: string) => (openRows[id] = !openRows[id]);
+	// a direct #hash link (the account menu's "change password" etc.) should open straight to that
+	// setting, not just land on its subpage still collapsed
+	$effect(() => {
+		const h = page.url.hash.slice(1);
+		if (h) openRows[h] = true;
+	});
 
 	let msg = $state<{ kind: 'ok' | 'err'; text: string } | null>(null);
 	let curPw = $state('');
@@ -360,6 +412,19 @@
 			return;
 		});
 
+	// one-line description for the collapsed push row
+	const pushDesc = $derived(
+		!app.features.pushPublicKey
+			? 'Not set up on this server'
+			: !pushOk
+				? isIos && !installed
+					? 'Needs Skylight added to your Home Screen'
+					: "This browser can't receive push"
+				: bgReady
+					? 'Sent when a background check finds a new grade'
+					: 'Needs background alerts to turn on'
+	);
+
 	type FeedbackCategory = (typeof FEEDBACK_CATEGORIES)[number];
 	const feedbackLabels: Record<FeedbackCategory, string> = {
 		bug: 'Bug',
@@ -440,424 +505,422 @@
 		</p>
 	{/if}
 
-	{#snippet appearance()}
-		<section class="card" id="appearance">
-			<h2>Appearance</h2>
-			<ThemePicker onpick={() => showToast('Saved.')} />
-		</section>
-		<section class="card" id="defaultgpa">
-			<h2>Default GPA</h2>
-			<label class="fb-field pick-field">
-				<span class="fb-l">Home screen GPA tile leads with (phone)</span>
-				<select
-					value={app.defaultGpa}
-					onchange={(e) => {
-						app.setDefaultGpa(e.currentTarget.value as DefaultGpa);
-						showToast('Saved.');
-					}}
-				>
-					{#each DEFAULT_GPAS as g (g.id)}
-						<option value={g.id}>{g.label}</option>
-					{/each}
-				</select>
-			</label>
-		</section>
-	{/snippet}
-
-	{#snippet skyward()}
-		<section class="card" id="skyward">
-			<h2>Skyward login</h2>
-			<p class="muted fine">
-				Skylight signs in to Skyward with this. Update it when your Skyward password changes.
-			</p>
-			<form
-				class="form"
-				onsubmit={(e) => {
-					e.preventDefault();
-					saveSkyward();
-				}}
+	<!-- a closed-by-default row that reveals its control on tap - every individual setting on this
+	     page is one of these, so a subpage never dumps every control on screen at once. id is the
+	     setting's own stable id (what the tour and #hash links target), label/desc are what shows
+	     collapsed, danger tints the row for the one destructive action -->
+	{#snippet setting(id: string, label: string, desc: string, body: Snippet, danger = false)}
+		<div class="setting" class:danger {id}>
+			<button
+				type="button"
+				class="shead"
+				aria-expanded={!!openRows[id]}
+				aria-controls="{id}-body"
+				onclick={() => toggleRow(id)}
 			>
-				<div class="pair">
-					<Field label="Skyward username" bind:value={skyUser} disabled={!!busy} />
-					<Field label="Skyward password" type="password" bind:value={skyPw} disabled={!!busy} />
-				</div>
-				<button class="btn" type="submit" disabled={!!busy}
-					>{busy === 'sky' ? 'Checking…' : 'Save & refresh'}</button
+				<span class="stext">
+					<span class="slabel">{label}</span>
+					<span class="faint sdesc">{desc}</span>
+				</span>
+				<span class="schev" class:open={!!openRows[id]} aria-hidden="true"
+					><Icon name="back" size={14} /></span
 				>
-			</form>
-		</section>
-	{/snippet}
-
-	{#snippet password()}
-		<section class="card" id="password">
-			<h2>Skylight password</h2>
-			<p class="muted fine">
-				Your Skylight password, not your Skyward one. Changing it signs out other devices.
-			</p>
-			<form
-				class="form"
-				onsubmit={(e) => {
-					e.preventDefault();
-					changePw();
-				}}
-			>
-				<div class="pair">
-					<Field
-						label="Current password"
-						type="password"
-						bind:value={oldPw}
-						autocomplete="current-password"
-						disabled={!!busy}
-					/>
-					<Field
-						label="New password"
-						hint="8+ characters"
-						type="password"
-						bind:value={newPw}
-						autocomplete="new-password"
-						minlength={8}
-						disabled={!!busy}
-					/>
-				</div>
-				<button class="btn" type="submit" disabled={!!busy}
-					>{busy === 'pw' ? 'Saving…' : 'Change password'}</button
-				>
-			</form>
-		</section>
-	{/snippet}
-
-	{#snippet tier()}
-		<section class="card wide" id="tier">
-			<h2>What Skylight stores</h2>
-			<p class="muted fine">
-				Either way your Skyward login is encrypted. They differ in who can unlock it, and when. You
-				can only be on one at a time.
-			</p>
-			<div class="opts" role="radiogroup" aria-label="What Skylight stores">
-				{#each [1, 2] as const as t (t)}
-					{@const off = t === 2 && !app.features.backgroundSync}
-					{@const selected = (pendingTier ?? currentTier) === t}
-					<button
-						type="button"
-						class="opt"
-						class:sel={selected}
-						class:dim={off}
-						role="radio"
-						aria-checked={selected}
-						disabled={off}
-						onclick={() => pickTier(t)}
-					>
-						<span class="opt-t">
-							<strong>
-								{tierNames[t]}
-								{#if t === currentTier}<em class="badge">Current</em>{/if}
-								{#if off}<em class="faint">(not enabled on this server)</em>{/if}
-							</strong>
-							<small>{tierBlurbs[t]}</small>
-						</span>
-					</button>
-				{/each}
-			</div>
-			{#if pendingTier === 2}
-				<div class="trust-note">
-					<strong>Before you switch:</strong> checking Skyward while you're away means the server has
-					to be able to open your login without you present, so it holds a second key that can do that
-					on its own. If our database and that server key were ever both exposed, a Skyward login could
-					be read from them; with Saved &amp; encrypted alone, your password is the only way in, so that
-					risk doesn't exist. You can switch back here any time, which deletes the extra key.
-				</div>
-			{/if}
-			{#if pendingTier}
+			</button>
+			{#if openRows[id]}
 				<div
-					class="acts"
+					class="sbody"
+					id="{id}-body"
 					in:slide={{ duration: ms(220), easing: cubicOut }}
 					out:slide={{ duration: ms(160) }}
 				>
-					<button class="btn" type="button" onclick={() => (pendingTier = null)}>Cancel</button>
-					<button class="btn primary" type="button" onclick={openTierModal}>Update</button>
+					{@render body()}
 				</div>
 			{/if}
-		</section>
+		</div>
 	{/snippet}
 
-	{#snippet notifications()}
-		<section class="card wide" id="notifications">
-			<h2>Notifications</h2>
-			<p class="muted fine">
-				New or changed grades, attendance, missing work and schedule changes show up on the Activity
-				page.
-			</p>
-
-			<div class="rows">
-				{#if !app.features.pushPublicKey}
-					<p class="faint fine row">
-						Push isn't set up on this server, so you'll see changes when you next open Skylight.
-					</p>
-				{:else if !pushOk}
-					<p class="faint fine row">
-						{#if isIos && !installed}This iPhone can only get push notifications once Skylight is
-							added to your Home Screen. See the steps below.{:else}This browser can't receive push
-							notifications.{/if}
-					</p>
-				{:else}
-					<div class="row">
-						<Toggle
-							label="Push notifications"
-							checked={pushOn}
-							busy={busy === 'push'}
-							disabled={!!busy}
-							onchange={togglePush}
-						>
-							{#if bgReady}Sent to this browser when a background check finds a new grade, even
-								with it closed. Encrypted so the push service can't read it. {app.pushDevices} device{app.pushDevices ===
-								1
-									? ''
-									: 's'} registered.{:else}Alerts you even when Skylight is closed. Needs background
-								alerts.{/if}
-						</Toggle>
-						{#if pushOn}
-							<div class="acts">
-								<button class="btn" onclick={testPush} disabled={!!busy}
-									>{busy === 'pushtest' ? 'Sending…' : 'Send a test notification'}</button
-								>
-							</div>
-						{/if}
-					</div>
-				{/if}
-
-				<div class="row">
-					<Toggle
-						label="Desktop notifications"
-						checked={app.desktopAlerts}
-						busy={deskBusy}
-						disabled={!desktopSupported() || denied}
-						onchange={toggleDesktop}
-					>
-						{#if !desktopSupported()}Not supported by this browser.{:else if denied}Blocked; allow
-							notifications for this site in your browser settings.{:else}Shown when a check finds
-							changes while this tab is in the background.{/if}
-					</Toggle>
-				</div>
-
-				{#if !app.serverMode}
-					<div class="row">
-						<Toggle
-							label="Remember my last sync on this device"
-							checked={app.remember}
-							onchange={toggleRemember}
-						>
-							Lets Skylight spot changes between visits. Stores your grades in this browser, never
-							your password.
-						</Toggle>
-					</div>
-				{/if}
-
-				<div class="row">
-					<Toggle
-						label="Check for new grades while this tab is open"
-						checked={app.autoCheck}
-						disabled={!app.canRefresh}
-						onchange={toggleAutoCheck}
-					>
-						{#if app.canRefresh}
-							{#if app.serverMode}Uses the Skyward login saved on your account, and follows you to any
-								browser.{:else}Your password is held in this tab's memory and cleared when you close
-								it.{/if}
-							{#if nextSyncLabel}
-								<span aria-live="polite">{nextSyncLabel}</span>
-							{:else if app.lastChecked}
-								Last checked {new Date(app.lastChecked).toLocaleTimeString()}.
-							{/if}
-							{#if app.syncError && !app.serverMode}<b class="errtext">{app.syncError}</b>{/if}
-						{:else}
-							To turn this on, <a class="link" href="/app/guest" onclick={() => app.signOut(false)}
-								>sign in again</a
-							> and turn it on there, or create an account that saves your login.
-						{/if}
-					</Toggle>
-				</div>
-
-				<div class="row">
-					<Toggle
-						label="Show what's new when I open Skylight"
-						checked={app.whatsNew}
-						onchange={toggleWhatsNew}
-					>
-						A short popup of the changes since your last visit.
-					</Toggle>
-				</div>
-			</div>
-
-			{#if bgReady}
-				<details class="phone">
-					<summary>Notifications on your phone</summary>
-					{#if isIos}
-						<p>
-							Open Skylight in your browser, tap <em>Share</em> (or the menu button in Chrome), then
-							<em>Add to Home Screen</em>. Open Skylight from the new icon, come back here and turn
-							on push. Apple only allows web notifications for Home Screen web apps (iOS 16.4 or
-							newer).
-						</p>
-					{:else if isAndroid}
-						<p>
-							It works right in Chrome. Turn on push above and allow notifications when asked.
-							Installing Skylight from the browser menu is optional.
-						</p>
-					{:else}
-						<p>Open this site on your phone to set up notifications.</p>
-					{/if}
-					<p class="faint">
-						Skylight checks for new grades every 15 minutes and tells your phone the moment one
-						posts, even with the browser closed.
-					</p>
-				</details>
-			{/if}
-		</section>
+	{#snippet themeBody()}
+		<ThemePicker onpick={() => showToast('Saved.')} />
 	{/snippet}
 
-	{#snippet yourData()}
-		<section class="card" id="data">
-			<h2>Your data</h2>
-			{#if app.account}
-				<p class="muted fine">
-					Your grades are stored on the server, encrypted, and only readable while you are signed in{app
-						.account.tier === 2
-						? ' (and by the background job, which is what lets it check while you are away)'
-						: ''}.
-				</p>
-			{:else}
-				<p class="muted fine">
-					You're in guest mode. Your grades are held in this browser{app.remember
-						? ' (and remembered on this device)'
-						: ' tab only'}; your Skyward password was never stored. Signing out clears everything
-					Skylight holds.
-				</p>
-			{/if}
-			<div class="acts">
-				{#if !app.serverMode}<a class="btn" href="/app/guest"
-						><Icon name="refresh" size={16} />Sync again</a
-					>{/if}
-				<button class="btn" onclick={signOut}
-					>{app.account ? 'Sign out' : 'Sign out & clear data'}</button
-				>
-			</div>
-		</section>
-	{/snippet}
-
-	{#snippet help()}
-		<section class="card" id="help">
-			<h2>Help</h2>
-			<p class="muted fine">Walk through the main screens again, from grades to notifications.</p>
-			<div class="acts">
-				<button class="btn" type="button" onclick={() => app.replayTutorial()}
-					>Replay the tour</button
-				>
-			</div>
-		</section>
-	{/snippet}
-
-	{#snippet feedback()}
-		<section class="card" id="feedback">
-			<h2>Send feedback</h2>
-			<p class="muted fine">A bug, an idea, or anything else you want the admin to read.</p>
-			<form
-				class="form"
-				onsubmit={(e) => {
-					e.preventDefault();
-					sendFeedback();
+	{#snippet defaultGpaBody()}
+		<label class="fb-field pick-field">
+			<span class="fb-l">Home screen GPA tile leads with (phone)</span>
+			<select
+				value={app.defaultGpa}
+				onchange={(e) => {
+					app.setDefaultGpa(e.currentTarget.value as DefaultGpa);
+					showToast('Saved.');
 				}}
 			>
-				<label class="fb-field">
-					<span class="fb-l">Category</span>
-					<select bind:value={fbCategory} disabled={fbBusy}>
-						{#each FEEDBACK_CATEGORIES as c (c)}
-							<option value={c}>{feedbackLabels[c]}</option>
-						{/each}
-					</select>
-				</label>
-				<label class="fb-field">
-					<span class="fb-l">
-						Message <em>{fbText.length}/{FEEDBACK_MAX_LENGTH}</em>
-					</span>
-					<textarea
-						bind:value={fbText}
-						rows="5"
-						maxlength={FEEDBACK_MAX_LENGTH}
-						required
-						disabled={fbBusy}
-						aria-describedby="fb-note"></textarea>
-				</label>
-				{#if app.account}
-					<label class="fb-check">
-						<input
-							type="checkbox"
-							bind:checked={fbAnon}
-							disabled={fbBusy}
-							aria-describedby="fb-note"
-						/>
-						<span>Send anonymously</span>
-					</label>
-				{/if}
-				<p id="fb-note" class="faint fine fb-note">{fbNote}</p>
-				{#if fbErr}<p class="fb-err" role="alert">{fbErr}</p>{/if}
-				<button class="btn primary" type="submit" disabled={!fbCanSend}
-					>{fbBusy ? 'Sending…' : 'Send feedback'}</button
-				>
-			</form>
-		</section>
+				{#each DEFAULT_GPAS as g (g.id)}
+					<option value={g.id}>{g.label}</option>
+				{/each}
+			</select>
+		</label>
 	{/snippet}
 
-	<!-- shared by the desktop pane and the phone drill-down so a category's content is written once -->
-	{#snippet categoryContent(id: MenuId)}
-		{#if id === 'account'}
-			<p class="group">Account</p>
-			{#if app.serverMode}{@render skyward()}{/if}
-			{@render password()}
-			{@render tier()}
-			{@render yourData()}
-			{#if app.account}
-				<!-- not .wide: sits next to "your data" so sign out and delete end up side by side -->
-				<section class="card danger" id="delete">
-					<div class="dtext">
-						<h2>Delete everything</h2>
-						<p class="fine">
-							This permanently deletes your account and everything stored for it. It can't be
-							undone.
-						</p>
-					</div>
-					<form
-						class="dform"
-						onsubmit={(e) => {
-							e.preventDefault();
-							deleteAccount();
-						}}
-					>
-						<Field
-							label="Confirm with your Skylight password"
-							type="password"
-							bind:value={delPw}
-							autocomplete="current-password"
-							disabled={!!busy}
-						/>
-						<button class="btn del" type="submit" disabled={!!busy}
-							>{busy === 'del' ? 'Deleting…' : 'Delete everything'}</button
-						>
-					</form>
-				</section>
-			{/if}
-		{:else if id === 'appearance'}
-			<p class="group">Appearance</p>
-			{@render appearance()}
-		{:else if id === 'alerts'}
-			<p class="group">Alerts</p>
-			{@render notifications()}
-		{:else if id === 'data'}
-			<p class="group">Your data</p>
-			{@render yourData()}
+	{#snippet skywardBody()}
+		<p class="muted fine">
+			Skylight signs in to Skyward with this. Update it when your Skyward password changes.
+		</p>
+		<form
+			class="form"
+			onsubmit={(e) => {
+				e.preventDefault();
+				saveSkyward();
+			}}
+		>
+			<div class="pair">
+				<Field label="Skyward username" bind:value={skyUser} disabled={!!busy} />
+				<Field label="Skyward password" type="password" bind:value={skyPw} disabled={!!busy} />
+			</div>
+			<button class="btn" type="submit" disabled={!!busy}
+				>{busy === 'sky' ? 'Checking…' : 'Save & refresh'}</button
+			>
+		</form>
+	{/snippet}
+
+	{#snippet passwordBody()}
+		<p class="muted fine">
+			Your Skylight password, not your Skyward one. Changing it signs out other devices.
+		</p>
+		<form
+			class="form"
+			onsubmit={(e) => {
+				e.preventDefault();
+				changePw();
+			}}
+		>
+			<div class="pair">
+				<Field
+					label="Current password"
+					type="password"
+					bind:value={oldPw}
+					autocomplete="current-password"
+					disabled={!!busy}
+				/>
+				<Field
+					label="New password"
+					hint="8+ characters"
+					type="password"
+					bind:value={newPw}
+					autocomplete="new-password"
+					minlength={8}
+					disabled={!!busy}
+				/>
+			</div>
+			<button class="btn" type="submit" disabled={!!busy}
+				>{busy === 'pw' ? 'Saving…' : 'Change password'}</button
+			>
+		</form>
+	{/snippet}
+
+	{#snippet storageBody()}
+		<p class="muted fine">
+			Either way your Skyward login is encrypted. They differ in who can unlock it, and when. You
+			can only be on one at a time.
+		</p>
+		<div class="opts" role="radiogroup" aria-label="What Skylight stores">
+			{#each [1, 2] as const as t (t)}
+				{@const off = t === 2 && !app.features.backgroundSync}
+				{@const selected = (pendingTier ?? currentTier) === t}
+				<button
+					type="button"
+					class="opt"
+					class:sel={selected}
+					class:dim={off}
+					role="radio"
+					aria-checked={selected}
+					disabled={off}
+					onclick={() => pickTier(t)}
+				>
+					<span class="opt-t">
+						<strong>
+							{tierNames[t]}
+							{#if t === currentTier}<em class="badge">Current</em>{/if}
+							{#if off}<em class="faint">(not enabled on this server)</em>{/if}
+						</strong>
+						<small>{tierBlurbs[t]}</small>
+					</span>
+				</button>
+			{/each}
+		</div>
+		{#if pendingTier === 2}
+			<div class="trust-note">
+				<strong>Before you switch:</strong> checking Skyward while you're away means the server has
+				to be able to open your login without you present, so it holds a second key that can do that
+				on its own. If our database and that server key were ever both exposed, a Skyward login could
+				be read from them; with Saved &amp; encrypted alone, your password is the only way in, so that
+				risk doesn't exist. You can switch back here any time, which deletes the extra key.
+			</div>
+		{/if}
+		{#if pendingTier}
+			<div
+				class="acts"
+				in:slide={{ duration: ms(220), easing: cubicOut }}
+				out:slide={{ duration: ms(160) }}
+			>
+				<button class="btn" type="button" onclick={() => (pendingTier = null)}>Cancel</button>
+				<button class="btn primary" type="button" onclick={openTierModal}>Update</button>
+			</div>
+		{/if}
+	{/snippet}
+
+	{#snippet deleteBody()}
+		<p class="muted fine">
+			This permanently deletes your account and everything stored for it. It can't be undone.
+		</p>
+		<form
+			class="dform"
+			onsubmit={(e) => {
+				e.preventDefault();
+				deleteAccount();
+			}}
+		>
+			<Field
+				label="Confirm with your Skylight password"
+				type="password"
+				bind:value={delPw}
+				autocomplete="current-password"
+				disabled={!!busy}
+			/>
+			<button class="btn del" type="submit" disabled={!!busy}
+				>{busy === 'del' ? 'Deleting…' : 'Delete everything'}</button
+			>
+		</form>
+	{/snippet}
+
+	{#snippet pushBody()}
+		{#if !app.features.pushPublicKey}
+			<p class="faint fine">
+				Push isn't set up on this server, so you'll see changes when you next open Skylight.
+			</p>
+		{:else if !pushOk}
+			<p class="faint fine">
+				{#if isIos && !installed}This iPhone can only get push notifications once Skylight is
+					added to your Home Screen. See the steps below.{:else}This browser can't receive push
+					notifications.{/if}
+			</p>
 		{:else}
-			<p class="group">Help</p>
-			{@render help()}
-			{@render feedback()}
+			<Toggle
+				label="Push notifications"
+				checked={pushOn}
+				busy={busy === 'push'}
+				disabled={!!busy}
+				onchange={togglePush}
+			>
+				{#if bgReady}Sent to this browser when a background check finds a new grade, even
+					with it closed. Encrypted so the push service can't read it. {app.pushDevices} device{app.pushDevices ===
+					1
+						? ''
+						: 's'} registered.{:else}Alerts you even when Skylight is closed. Needs background
+					alerts.{/if}
+			</Toggle>
+			{#if pushOn}
+				<div class="acts">
+					<button class="btn" onclick={testPush} disabled={!!busy}
+						>{busy === 'pushtest' ? 'Sending…' : 'Send a test notification'}</button
+					>
+				</div>
+			{/if}
+		{/if}
+
+		{#if bgReady}
+			<details class="phone">
+				<summary>Notifications on your phone</summary>
+				{#if isIos}
+					<p>
+						Open Skylight in your browser, tap <em>Share</em> (or the menu button in Chrome), then
+						<em>Add to Home Screen</em>. Open Skylight from the new icon, come back here and turn
+						on push. Apple only allows web notifications for Home Screen web apps (iOS 16.4 or
+						newer).
+					</p>
+				{:else if isAndroid}
+					<p>
+						It works right in Chrome. Turn on push above and allow notifications when asked.
+						Installing Skylight from the browser menu is optional.
+					</p>
+				{:else}
+					<p>Open this site on your phone to set up notifications.</p>
+				{/if}
+				<p class="faint">
+					Skylight checks for new grades every 15 minutes and tells your phone the moment one
+					posts, even with the browser closed.
+				</p>
+			</details>
+		{/if}
+	{/snippet}
+
+	{#snippet desktopBody()}
+		<Toggle
+			label="Desktop notifications"
+			checked={app.desktopAlerts}
+			busy={deskBusy}
+			disabled={!desktopSupported() || denied}
+			onchange={toggleDesktop}
+		>
+			{#if !desktopSupported()}Not supported by this browser.{:else if denied}Blocked; allow
+				notifications for this site in your browser settings.{:else}Shown when a check finds
+				changes while this tab is in the background.{/if}
+		</Toggle>
+	{/snippet}
+
+	{#snippet rememberBody()}
+		<Toggle label="Remember my last sync on this device" checked={app.remember} onchange={toggleRemember}>
+			Lets Skylight spot changes between visits. Stores your grades in this browser, never
+			your password.
+		</Toggle>
+	{/snippet}
+
+	{#snippet autocheckBody()}
+		<Toggle
+			label="Check for new grades while this tab is open"
+			checked={app.autoCheck}
+			disabled={!app.canRefresh}
+			onchange={toggleAutoCheck}
+		>
+			{#if app.canRefresh}
+				{#if app.serverMode}Uses the Skyward login saved on your account, and follows you to any
+					browser.{:else}Your password is held in this tab's memory and cleared when you close
+					it.{/if}
+				{#if nextSyncLabel}
+					<span aria-live="polite">{nextSyncLabel}</span>
+				{:else if app.lastChecked}
+					Last checked {new Date(app.lastChecked).toLocaleTimeString()}.
+				{/if}
+				{#if app.syncError && !app.serverMode}<b class="errtext">{app.syncError}</b>{/if}
+			{:else}
+				To turn this on, <a class="link" href="/app/guest" onclick={() => app.signOut(false)}
+					>sign in again</a
+				> and turn it on there, or create an account that saves your login.
+			{/if}
+		</Toggle>
+	{/snippet}
+
+	{#snippet whatsNewBody()}
+		<Toggle label="Show what's new when I open Skylight" checked={app.whatsNew} onchange={toggleWhatsNew}>
+			A short popup of the changes since your last visit.
+		</Toggle>
+	{/snippet}
+
+	{#snippet yourDataBody()}
+		{#if app.account}
+			<p class="muted fine">
+				Your grades are stored on the server, encrypted, and only readable while you are signed in{app
+					.account.tier === 2
+					? ' (and by the background job, which is what lets it check while you are away)'
+					: ''}.
+			</p>
+		{:else}
+			<p class="muted fine">
+				You're in guest mode. Your grades are held in this browser{app.remember
+					? ' (and remembered on this device)'
+					: ' tab only'}; your Skyward password was never stored. Signing out clears everything
+				Skylight holds.
+			</p>
+		{/if}
+		<div class="acts">
+			{#if !app.serverMode}<a class="btn" href="/app/guest"
+					><Icon name="refresh" size={16} />Sync again</a
+				>{/if}
+			<button class="btn" onclick={signOut}
+				>{app.account ? 'Sign out' : 'Sign out & clear data'}</button
+			>
+		</div>
+	{/snippet}
+
+	{#snippet helpBody()}
+		<p class="muted fine">Walk through the main screens again, from grades to notifications.</p>
+		<button class="btn" type="button" onclick={() => app.replayTutorial()}>Replay the tour</button>
+	{/snippet}
+
+	{#snippet feedbackBody()}
+		<form
+			class="form"
+			onsubmit={(e) => {
+				e.preventDefault();
+				sendFeedback();
+			}}
+		>
+			<label class="fb-field">
+				<span class="fb-l">Category</span>
+				<select bind:value={fbCategory} disabled={fbBusy}>
+					{#each FEEDBACK_CATEGORIES as c (c)}
+						<option value={c}>{feedbackLabels[c]}</option>
+					{/each}
+				</select>
+			</label>
+			<label class="fb-field">
+				<span class="fb-l">
+					Message <em>{fbText.length}/{FEEDBACK_MAX_LENGTH}</em>
+				</span>
+				<textarea
+					bind:value={fbText}
+					rows="5"
+					maxlength={FEEDBACK_MAX_LENGTH}
+					required
+					disabled={fbBusy}
+					aria-describedby="fb-note"></textarea>
+			</label>
+			{#if app.account}
+				<label class="fb-check">
+					<input
+						type="checkbox"
+						bind:checked={fbAnon}
+						disabled={fbBusy}
+						aria-describedby="fb-note"
+					/>
+					<span>Send anonymously</span>
+				</label>
+			{/if}
+			<p id="fb-note" class="faint fine fb-note">{fbNote}</p>
+			{#if fbErr}<p class="fb-err" role="alert">{fbErr}</p>{/if}
+			<button class="btn primary" type="submit" disabled={!fbCanSend}
+				>{fbBusy ? 'Sending…' : 'Send feedback'}</button
+			>
+		</form>
+	{/snippet}
+
+	<!-- shared by the desktop pane and the phone drill-down, each branch is accordion settings closed by default -->
+	{#snippet categoryContent(id: MenuId)}
+		{#if id === 'skyward'}
+			{@render setting('skyward', 'Skyward login', 'Your Skyward username and password', skywardBody)}
+		{:else if id === 'password'}
+			{@render setting('password', 'Skylight password', 'Change the password you sign in with', passwordBody)}
+		{:else if id === 'storage'}
+			{@render setting(
+				'tier',
+				'What Skylight stores',
+				'Choose how your login is kept for background checks',
+				storageBody
+			)}
+		{:else if id === 'delete'}
+			{@render setting('delete', 'Delete everything', 'Permanently delete your account and its data', deleteBody, true)}
+		{:else if id === 'theme'}
+			{@render setting('appearance', 'Theme', 'Pick a color theme', themeBody)}
+		{:else if id === 'defaultgpa'}
+			{@render setting('defaultgpa', 'Default GPA', 'Which GPA leads on the home screen (phone)', defaultGpaBody)}
+		{:else if id === 'push'}
+			{@render setting('notifications', 'Push notifications', pushDesc, pushBody)}
+		{:else if id === 'desktop'}
+			{@render setting(
+				'desktop',
+				'Desktop notifications',
+				'Shown when a check finds changes in the background',
+				desktopBody
+			)}
+		{:else if id === 'sync'}
+			{#if !app.serverMode}
+				{@render setting('remember', 'Remember my last sync', 'Spot changes between visits on this device', rememberBody)}
+			{/if}
+			{@render setting('autocheck', 'Check for new grades', 'While this tab is open', autocheckBody)}
+			{@render setting('whatsnew', "What's new", "Show what's changed when you open Skylight", whatsNewBody)}
+		{:else if id === 'data'}
+			{@render setting('data', 'Your data', 'Sync again, or sign out and clear data', yourDataBody)}
+		{:else}
+			{@render setting('help', 'Replay the tour', 'Walk through the main screens again', helpBody)}
+			{@render setting('feedback', 'Send feedback', 'A bug, an idea, or anything else', feedbackBody)}
 		{/if}
 	{/snippet}
 
@@ -993,19 +1056,23 @@
 </div>
 
 <style>
+	/* frozen while the page scrolls, same as gpa's .gpahead, padding/margin pair keeps the resting height */
 	.head {
+		position: sticky;
+		top: 0;
+		z-index: 5;
 		display: flex;
 		flex-direction: column;
 		gap: 2px;
+		background: var(--bg);
+		padding: 8px 0;
+		margin: -8px 0 0;
 	}
 	.head p {
 		margin: 0;
 		font-size: 0.9rem;
 	}
 
-	section.card {
-		padding: 14px 16px;
-	}
 	@media (min-width: 540px) {
 		.opts {
 			flex-direction: row;
@@ -1015,28 +1082,6 @@
 		}
 	}
 
-	.group {
-		position: sticky;
-		top: 0;
-		z-index: 2;
-		margin: 0;
-		padding: 6px 0;
-		background: var(--bg);
-		scroll-margin-top: 12px;
-		color: var(--text-3);
-		font-size: 0.75rem;
-		font-weight: 600;
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-	}
-
-	section h2 {
-		margin-bottom: 2px;
-		font-size: 1rem;
-	}
-	section p {
-		margin: 0 0 8px;
-	}
 	.fine {
 		font-size: 0.82rem;
 		line-height: 1.5;
@@ -1163,24 +1208,76 @@
 		color: var(--text);
 	}
 
-	/* one divided list instead of a bordered box per toggle, saves the padding and gaps */
-	.rows {
+	/* one accordion row per setting, the body only mounts while open so a subpage never shows every control */
+	.setting {
+		border: 1px solid var(--border);
+		border-radius: 12px;
+		background: var(--surface);
+		overflow: hidden;
+	}
+	.setting.danger {
+		border-color: color-mix(in srgb, var(--bad) 35%, var(--border));
+	}
+	.setting.danger .slabel {
+		color: var(--bad);
+	}
+	.shead {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		width: 100%;
+		padding: 13px 14px;
+		border: 0;
+		background: none;
+		color: inherit;
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+		transition: background-color 0.2s ease;
+	}
+	.shead:hover {
+		background: var(--surface-2);
+	}
+	.shead:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: -2px;
+	}
+	.stext {
+		flex: 1 1 auto;
+		min-width: 0;
 		display: flex;
 		flex-direction: column;
+		gap: 1px;
 	}
-	.row {
-		padding: 10px 0;
+	.slabel {
+		font-size: 0.9375rem;
+		font-weight: 600;
+	}
+	.sdesc {
+		font-size: 0.78rem;
+	}
+	.schev {
+		display: flex;
+		flex: none;
+		color: var(--text-3);
+		transform: rotate(180deg);
+		transition: transform 0.25s cubic-bezier(0.3, 1.25, 0.5, 1);
+	}
+	.schev.open {
+		transform: rotate(270deg);
+	}
+	.sbody {
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+		padding: 2px 14px 16px;
 		border-top: 1px solid var(--border);
+		margin-top: -1px;
 	}
-	.row:last-child {
-		padding-bottom: 0;
-	}
-	.row .acts {
-		margin-top: 8px;
-	}
-	p.row {
+	.sbody p {
 		margin: 0;
 	}
+
 	.fb-field {
 		display: flex;
 		flex-direction: column;
@@ -1232,7 +1329,7 @@
 	}
 
 	.phone {
-		margin-top: 10px;
+		margin-top: -2px;
 		padding-top: 10px;
 		border-top: 1px solid var(--border);
 		font-size: 0.84rem;
@@ -1257,20 +1354,6 @@
 		color: var(--text);
 	}
 
-	/* a normal-width card now, not .wide, so it stacks instead of the old side-by-side text+form */
-	.danger {
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-		border-color: color-mix(in srgb, var(--bad) 35%, var(--border));
-	}
-	.danger h2 {
-		color: var(--bad);
-	}
-	.danger .dtext p {
-		margin: 0;
-		color: var(--text-2);
-	}
 	.dform {
 		display: flex;
 		flex-direction: column;
@@ -1352,9 +1435,6 @@
 	.mstage > * {
 		grid-area: 1 / 1;
 		min-width: 0;
-	}
-	.mstage .group {
-		position: static;
 	}
 	.mlist {
 		display: flex;
@@ -1468,6 +1548,7 @@
 		.head {
 			gap: 4px;
 			padding: 4px 0 14px;
+			margin: -4px 0 0;
 		}
 		.htitle h1 {
 			font-size: 1.3rem;
