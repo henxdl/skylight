@@ -257,6 +257,10 @@
 				{/if}
 			</div>
 
+			<!-- a third .top child with just 2 explicit columns and no row defined: grid auto-flow
+			     lands it in row 2, column 1, directly under .overview rather than beside .side -->
+			{@render toolButtons()}
+
 			<div class="side">
 			<div class="card summary">
 				<h2>Summary</h2>
@@ -282,7 +286,6 @@
 				{/if}
 			</div>
 			{@render gpaCard()}
-			{@render toolButtons()}
 			</div>
 		</div>
 
@@ -589,21 +592,34 @@
 	.ico:hover { color: var(--text); background: var(--surface-2); }
 	.tag { font-style: normal; font-size: 0.7rem; margin-left: 8px; padding: 2px 7px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border); }
 
-	/* incognito: no major/minor split means there's only one undifferentiated bucket of categories,
-	   so the whole table blurs as a single unit. a real split blurs each side on its own - hovering
-	   (or tabbing into) a row in "major grades" only reveals that section, not minor's too */
-	.at.incog:not(.split) { filter: blur(7px); transition: filter 0.2s ease; }
-	.at.incog:not(.split):hover,
-	.at.incog:not(.split):focus-within { filter: none; }
-	.at.incog.split tbody[data-sec] { filter: blur(7px); transition: filter 0.2s ease; }
-	.at.incog.split:has(tbody[data-sec='major']:hover) tbody[data-sec='major'],
-	.at.incog.split:has(tbody[data-sec='major']:focus-within) tbody[data-sec='major'],
-	.at.incog.split:has(tbody[data-sec='minor']:hover) tbody[data-sec='minor'],
-	.at.incog.split:has(tbody[data-sec='minor']:focus-within) tbody[data-sec='minor'],
-	.at.incog.split:has(tbody[data-sec='other']:hover) tbody[data-sec='other'],
-	.at.incog.split:has(tbody[data-sec='other']:focus-within) tbody[data-sec='other'] { filter: none; }
+	/* incognito: only the grade cells blur (.gpct, the group total, and .pc, each assignment's own
+	   percent/input), the assignment and category names stay readable either way. no major/minor
+	   split means there's only one undifferentiated bucket, so the whole table's grades reveal
+	   together; a real split reveals each side on its own - hovering (or tabbing into) a row in
+	   "major grades" only reveals that section's numbers, not minor's too */
+	.at.incog:not(.split) .gpct,
+	.at.incog:not(.split) .pc { filter: blur(7px); transition: filter 0.2s ease; }
+	.at.incog:not(.split):hover .gpct,
+	.at.incog:not(.split):hover .pc,
+	.at.incog:not(.split):focus-within .gpct,
+	.at.incog:not(.split):focus-within .pc { filter: none; }
+	.at.incog.split tbody[data-sec] .gpct,
+	.at.incog.split tbody[data-sec] .pc { filter: blur(7px); transition: filter 0.2s ease; }
+	.at.incog.split:has(tbody[data-sec='major']:hover) tbody[data-sec='major'] .gpct,
+	.at.incog.split:has(tbody[data-sec='major']:hover) tbody[data-sec='major'] .pc,
+	.at.incog.split:has(tbody[data-sec='major']:focus-within) tbody[data-sec='major'] .gpct,
+	.at.incog.split:has(tbody[data-sec='major']:focus-within) tbody[data-sec='major'] .pc,
+	.at.incog.split:has(tbody[data-sec='minor']:hover) tbody[data-sec='minor'] .gpct,
+	.at.incog.split:has(tbody[data-sec='minor']:hover) tbody[data-sec='minor'] .pc,
+	.at.incog.split:has(tbody[data-sec='minor']:focus-within) tbody[data-sec='minor'] .gpct,
+	.at.incog.split:has(tbody[data-sec='minor']:focus-within) tbody[data-sec='minor'] .pc,
+	.at.incog.split:has(tbody[data-sec='other']:hover) tbody[data-sec='other'] .gpct,
+	.at.incog.split:has(tbody[data-sec='other']:hover) tbody[data-sec='other'] .pc,
+	.at.incog.split:has(tbody[data-sec='other']:focus-within) tbody[data-sec='other'] .gpct,
+	.at.incog.split:has(tbody[data-sec='other']:focus-within) tbody[data-sec='other'] .pc { filter: none; }
 	@media (prefers-reduced-motion: reduce) {
-		.at.incog:not(.split), .at.incog.split tbody[data-sec] { transition: none; }
+		.at.incog:not(.split) .gpct, .at.incog:not(.split) .pc,
+		.at.incog.split tbody[data-sec] .gpct, .at.incog.split tbody[data-sec] .pc { transition: none; }
 	}
 
 	@media (max-width: 900px) {
@@ -634,12 +650,16 @@
 	.mitemstatic { font-size: 0.95rem; font-weight: 700; flex: none; }
 	.mitem.deleted { opacity: 0.45; text-decoration: line-through; }
 	.mitem.highlight { background: color-mix(in srgb, var(--accent) 10%, transparent); border-color: var(--accent); animation: highlight-flash 1.1s ease-out; }
-	/* incognito: each section (or the whole stack, when there's no major/minor split) blurs as one
-	   unit, same as the desktop table */
-	.msec.incog { filter: blur(7px); transition: filter 0.2s ease; }
-	.msec.incog:hover, .msec.incog:focus-within { filter: none; }
+	/* incognito, same scope as the desktop table: a section's own assignment percents blur (static
+	   or the PctInput's .pi), the assignment and category names don't */
+	.msec.incog .mitemstatic,
+	.msec.incog :global(.pi) { filter: blur(7px); transition: filter 0.2s ease; }
+	.msec.incog:hover .mitemstatic,
+	.msec.incog:hover :global(.pi),
+	.msec.incog:focus-within .mitemstatic,
+	.msec.incog:focus-within :global(.pi) { filter: none; }
 	@media (prefers-reduced-motion: reduce) {
-		.msec.incog { transition: none; }
+		.msec.incog .mitemstatic, .msec.incog :global(.pi) { transition: none; }
 	}
 	.msummary h2 { margin: 0 0 8px; }
 	.msumrow { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--border); }
