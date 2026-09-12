@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
 	import { fade, fly } from 'svelte/transition';
 	import CountUp from '$lib/components/CountUp.svelte';
@@ -164,26 +165,24 @@
 	);
 	const accYears = $derived<AccYear[]>(currentYear ? [currentYear, ...priorAccYears] : priorAccYears);
 
-	let openYearId = $state<string | null>(null);
-	let accInited = false;
-	$effect(() => {
-		if (accInited || !accYears.length) return;
-		accInited = true;
-		openYearId = accYears[0]!.id;
-	});
-	const toggleYear = (id: string) => (openYearId = openYearId === id ? null : id);
-
-	// a real height expand/collapse instead of a plain fade - scrollHeight is measured at the
-	// node's natural size, which svelte gives us before the first frame on the way in and before
-	// removal on the way out, so both directions animate to/from the same real height
-	function collapse(node: HTMLElement, { duration = 240 }: { duration?: number } = {}) {
-		const height = node.scrollHeight;
-		return {
-			duration: ms(duration),
-			easing: cubicOut,
-			css: (t: number) => `height: ${(t * height).toFixed(1)}px; overflow: hidden;`
-		};
+	// a year row opens its breakdown in a popup, same open/close/focus pattern as the admin "view all" popups
+	let historyYear = $state<AccYear | null>(null);
+	let historyPanel = $state<HTMLDivElement | null>(null);
+	let historyOpener: HTMLElement | null = null;
+	function openYear(y: AccYear, e: MouseEvent) {
+		historyOpener = e.currentTarget as HTMLElement;
+		historyYear = y;
+		void tick().then(() => historyPanel?.focus());
 	}
+	function closeYear() {
+		historyYear = null;
+		historyOpener?.focus();
+		historyOpener = null;
+	}
+	function onKeydown(e: KeyboardEvent) {
+		if (historyYear && e.key === 'Escape') closeYear();
+	}
+
 	// same popover pattern as AccountMenu
 	let infoOpen = $state(false);
 	let infoWrap = $state<HTMLSpanElement | null>(null);
@@ -196,15 +195,15 @@
 		return () => document.removeEventListener('pointerdown', away, true);
 	});
 
-	// phone-only: a fade cue above the fixed bottom nav, same idea as the course popup's own
-	// "more below" cue - gated on actual scroll position (not just whether the page CAN scroll),
-	// since checking only scrollHeight > clientHeight was exactly the bug that left that other cue
-	// stuck on even once already scrolled to the end
+	// top and bottom scroll cues like ClassDetailSheet's, gated on scroll position since scrollHeight > clientHeight alone left the bottom cue stuck on
+	// the whole page scrolls, so read window.scrollY
+	let scrolledPastTop = $state(false);
 	let pageOverflowing = $state(false);
 	$effect(() => {
 		if (typeof window === 'undefined') return;
 		const check = () => {
 			const doc = document.documentElement;
+			scrolledPastTop = window.scrollY > 16;
 			const atBottom = window.scrollY + window.innerHeight >= doc.scrollHeight - 1;
 			const canScroll = doc.scrollHeight > window.innerHeight + 1;
 			pageOverflowing = canScroll && !atBottom;
@@ -255,6 +254,7 @@
 </script>
 
 <svelte:head><title>GPA · Skylight</title></svelte:head>
+<svelte:window onkeydown={onKeydown} />
 
 <div class="gpahead">
 	<div>
@@ -265,6 +265,8 @@
 		</p>
 	</div>
 	<p class="muted faint small subnote">The smaller number counts finished semesters only.</p>
+	<!-- fades the page's own content as it scrolls up underneath the frozen header -->
+	<i class="fade top" class:on={scrolledPastTop} aria-hidden="true"></i>
 </div>
 
 <div class="tiles stagger">
@@ -348,48 +350,19 @@
 	{/if}
 </div>
 
-<!-- shared between the desktop history and the phone list: year card, then fall and spring
-     blocks, then courses. desktop never repeats "this year", the table above already covers it -->
-{#snippet yearAccordion(years: AccYear[])}
+<!-- shared by desktop and phone: a row per year, clicking opens its breakdown in the popup below -->
+{#snippet yearList(years: AccYear[])}
 	{#each years as y (y.id)}
-		<div class="card yr">
-			<button type="button" class="yrow" onclick={() => toggleYear(y.id)} aria-expanded={openYearId === y.id}>
-				<span class="ytitle">
-					<strong>{y.label}</strong>
-					<span class="ysub faint">
-						{#if y.current}In progress{:else if y.school}{y.school}{/if}
-					</span>
+		<button type="button" class="card yr" onclick={(e) => openYear(y, e)}>
+			<span class="ytitle">
+				<strong>{y.label}</strong>
+				<span class="ysub faint">
+					{#if y.current}In progress{:else if y.school}{y.school}{/if}
 				</span>
-				<span class="ygpa"><span class="num">{fmt(y.gpa)}</span><span class="faint">GPA</span></span>
-				<span class="chev" class:open={openYearId === y.id}><Icon name="arrow" size={15} /></span>
-			</button>
-			{#if openYearId === y.id}
-				<div class="sems" transition:collapse>
-					{#each y.semesters as s (s.id)}
-						<section class="sem" aria-label="{s.label} {y.label}">
-							<header class="shead">
-								<span>{s.label}{#if s.current}<em class="inprog">In progress</em>{/if}</span>
-								<span class="num sgpa">{fmt(s.gpa)}</span>
-							</header>
-							<div class="chead">
-								<span>Course</span><span class="c">Rk</span><span class="r">Grade</span><span class="r">Pts</span>
-							</div>
-							{#each s.courses as c (c.name)}
-								<div class="crow" class:off={!c.counted} title={c.counted ? undefined : 'Not counted in GPA'}>
-									<span class="cname">
-										{prettyCourse(c.name)}
-										{#if c.level !== 'Regular'}<em class="levelchip">{c.level}</em>{/if}
-									</span>
-									<span class="c">{c.rank && c.counted ? '✓' : '–'}</span>
-									<span class="r num faint">{fmtPct(c.percent)}</span>
-									<span class="r num" style:color={c.counted ? gradeColor(c.percent) : undefined}>{c.counted ? c.weighted : '–'}</span>
-								</div>
-							{/each}
-						</section>
-					{/each}
-				</div>
-			{/if}
-		</div>
+			</span>
+			<span class="ygpa"><span class="num">{fmt(y.gpa)}</span><span class="faint">GPA</span></span>
+			<span class="chev"><Icon name="arrow" size={15} /></span>
+		</button>
 	{/each}
 {/snippet}
 
@@ -397,7 +370,7 @@
 	{#if priorAccYears.length}
 		<h2 class="sect">Academic history</h2>
 		<div class="acc" class:incog={app.incognito}>
-			{@render yearAccordion(priorAccYears)}
+			{@render yearList(priorAccYears)}
 		</div>
 	{:else if snap && !history}
 		<p class="faint small">
@@ -406,21 +379,68 @@
 	{/if}
 </div>
 
-<!-- phone-only: this year folds into the same accordion instead of getting its own card, since
-     there's no room for both that and a separate "this year" table -->
+<!-- phone-only: this year folds into the same list, no room for a separate table -->
 <div class="mobile-only">
 	<div class="acc" class:incog={app.incognito}>
-		{@render yearAccordion(accYears)}
+		{@render yearList(accYears)}
 	</div>
 </div>
 
-<!-- phone-only: fades the page's own content into the background right above the fixed bottom
-     nav instead of letting it cut off hard against the nav's own edge - fixed, not sticky, since
-     the nav itself is fixed and the whole page scrolls under it on a phone, not some inner
-     scrollport. pageOverflowing already accounts for scroll position, not just content size -
-     see the $effect above for why that distinction matters -->
-{#if pageOverflowing}
-	<div class="navfade mobile-only" aria-hidden="true"></div>
+<!-- fades content into the background above the viewport edge (above the bottom nav on a phone) -->
+<!-- fixed, not sticky, since the whole page scrolls, pageOverflowing accounts for scroll position (see $effect above) -->
+<i class="fade bottom" class:on={pageOverflowing} aria-hidden="true"></i>
+
+{#if historyYear}
+	<div class="popup-backdrop" aria-hidden="true" onclick={closeYear} transition:fade={{ duration: ms(200) }}></div>
+	<!-- the wrap covers the backdrop, so a click on its own padding is the outside click -->
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -- escape closes it from the window keydown -->
+	<div class="wrap" onclick={(e) => e.target === e.currentTarget && closeYear()}>
+		<div
+			class="panel popup-surface"
+			role="dialog"
+			aria-modal="true"
+			aria-labelledby="history-popup-title"
+			bind:this={historyPanel}
+			tabindex="-1"
+			transition:fly={{ y: 16, duration: ms(260), easing: cubicOut }}
+		>
+			<div class="phead">
+				<div>
+					<h2 id="history-popup-title">{historyYear.label}</h2>
+					<p class="faint small ysubtitle">
+						{#if historyYear.current}In progress{:else if historyYear.school}{historyYear.school}{/if}
+					</p>
+				</div>
+				<button class="close" type="button" onclick={closeYear} aria-label="Close"
+					><Icon name="x" size={18} /></button
+				>
+			</div>
+			<div class="scroll" class:incog={app.incognito}>
+				{#each historyYear.semesters as s (s.id)}
+					<section class="sem" aria-label="{s.label} {historyYear.label}">
+						<header class="shead">
+							<span>{s.label}{#if s.current}<em class="inprog">In progress</em>{/if}</span>
+							<span class="num sgpa">{fmt(s.gpa)}</span>
+						</header>
+						<div class="chead">
+							<span>Course</span><span class="c">Rk</span><span class="r">Grade</span><span class="r">Pts</span>
+						</div>
+						{#each s.courses as c (c.name)}
+							<div class="crow" class:off={!c.counted} title={c.counted ? undefined : 'Not counted in GPA'}>
+								<span class="cname">
+									{prettyCourse(c.name)}
+									{#if c.level !== 'Regular'}<em class="levelchip">{c.level}</em>{/if}
+								</span>
+								<span class="c">{c.rank && c.counted ? '✓' : '–'}</span>
+								<span class="r num faint">{fmtPct(c.percent)}</span>
+								<span class="r num" style:color={c.counted ? gradeColor(c.percent) : undefined}>{c.counted ? c.weighted : '–'}</span>
+							</div>
+						{/each}
+					</section>
+				{/each}
+			</div>
+		</div>
+	</div>
 {/if}
 
 <style>
@@ -605,18 +625,27 @@
 		gap: 10px;
 		margin-top: 16px;
 	}
-	.yrow {
+	/* the row is the button, clicking opens the popup so there's no open/closed state here */
+	.yr {
 		display: flex;
 		align-items: center;
 		gap: 10px;
 		width: 100%;
 		padding: 16px 16px;
-		background: none;
-		border: 0;
 		color: inherit;
 		font: inherit;
 		text-align: left;
 		cursor: pointer;
+		transition: border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+	}
+	.yr:hover {
+		border-color: var(--text-3);
+		transform: translateY(-1px);
+		box-shadow: var(--shadow);
+	}
+	.yr:focus-visible {
+		outline: 2px solid var(--text-3);
+		outline-offset: 2px;
 	}
 	.ytitle {
 		flex: 1 1 auto;
@@ -646,23 +675,72 @@
 		font-weight: 700;
 		color: var(--text);
 	}
+	/* plain forward arrow, same "leads somewhere" cue as settings' category rows */
 	.chev {
 		display: flex;
+		flex: none;
 		color: var(--text-3);
-		transition: transform 0.2s ease;
 	}
-	.chev.open {
-		transform: rotate(90deg);
-	}
-	.sems {
+
+	/* year popup, same shape as the admin "view all" popups */
+	.wrap {
+		position: fixed;
+		inset: 0;
+		z-index: 40;
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+		place-items: center;
+		padding: 24px;
+	}
+	.panel {
+		width: min(560px, 100%);
+		max-height: min(85vh, 760px);
+		display: flex;
+		flex-direction: column;
+		padding: 18px 20px;
+	}
+	.panel:focus-visible {
+		outline: 2px solid var(--text-3);
+		outline-offset: 3px;
+	}
+	.phead {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
 		gap: 12px;
-		padding: 0 16px 16px;
+		margin-bottom: 10px;
+	}
+	.phead h2 {
+		margin: 0;
+	}
+	.ysubtitle {
+		margin: 2px 0 0;
+	}
+	.close {
+		display: grid;
+		place-items: center;
+		flex: none;
+		width: 32px;
+		height: 32px;
+		background: var(--surface-2);
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		color: var(--text-2);
+		cursor: pointer;
+	}
+	.close:hover {
+		color: var(--text);
+	}
+	.scroll {
+		min-height: 0;
+		overflow-y: auto;
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+		align-content: start;
+		gap: 10px;
 	}
 	.sem {
 		min-width: 0;
-		padding: 12px 12px 8px;
+		padding: 10px 10px 6px;
 		background: var(--surface-2);
 		border: 1px solid var(--border);
 		border-radius: 12px;
@@ -671,13 +749,13 @@
 		display: flex;
 		justify-content: space-between;
 		align-items: baseline;
-		margin-bottom: 8px;
-		font-size: 0.8rem;
+		margin-bottom: 6px;
+		font-size: 0.78rem;
 		font-weight: 700;
 		color: var(--text-2);
 	}
 	.sgpa {
-		font-size: 0.95rem;
+		font-size: 0.9rem;
 		color: var(--text);
 	}
 	.inprog {
@@ -687,22 +765,23 @@
 		font-weight: 600;
 		color: var(--warn);
 	}
+	/* denser rows, a popup can pack courses tighter since it doesn't compete for page height */
 	.chead,
 	.crow {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) 22px 48px 40px;
+		grid-template-columns: minmax(0, 1fr) 20px 44px 36px;
 		align-items: center;
-		gap: 8px;
+		gap: 6px;
 	}
 	.chead {
-		padding: 0 0 4px;
-		font-size: 0.68rem;
+		padding: 0 0 3px;
+		font-size: 0.64rem;
 		color: var(--text-3);
 		border-bottom: 1px solid var(--border);
 	}
 	.crow {
-		padding: 8px 0;
-		font-size: 0.85rem;
+		padding: 5px 0;
+		font-size: 0.78rem;
 	}
 	.crow + .crow {
 		border-top: 1px solid var(--border);
@@ -739,9 +818,11 @@
 		text-align: right;
 	}
 
-	/* incognito: the three headline tiles blur their own numbers as a unit (the label stays legible),
-	   and in the history accordion each year's GPA, each semester's GPA and each course row blur and
-	   reveal on their own hover/focus, same granularity as the course popup's major/minor groups */
+	/* incognito: the three headline tiles blur their own numbers as a unit (the label stays legible).
+	   each year's GPA blurs in the row list (.acc); once a year's popup is open, its semester GPAs
+	   and course rows blur and reveal on their own hover/focus too, same granularity as the course
+	   popup's major/minor groups - just moved from the old inline accordion's .acc scope to the
+	   popup's own .scroll scope now that the breakdown lives there instead */
 	.tile.incog .tyline,
 	.tile.incog strong,
 	.tile.incog .companion {
@@ -764,18 +845,23 @@
 	tr.incog:focus-within .num {
 		filter: none;
 	}
-	.acc.incog .ygpa .num,
-	.acc.incog .sgpa,
-	.acc.incog .crow .num {
+	.acc.incog .ygpa .num {
 		filter: blur(6px);
 		transition: filter 0.2s ease;
 	}
 	.acc.incog .yr:hover .ygpa .num,
-	.acc.incog .yr:focus-within .ygpa .num,
-	.acc.incog .sem:hover .sgpa,
-	.acc.incog .sem:focus-within .sgpa,
-	.acc.incog .crow:hover .num,
-	.acc.incog .crow:focus-within .num {
+	.acc.incog .yr:focus-visible .ygpa .num {
+		filter: none;
+	}
+	.scroll.incog .sgpa,
+	.scroll.incog .crow .num {
+		filter: blur(6px);
+		transition: filter 0.2s ease;
+	}
+	.scroll.incog .sem:hover .sgpa,
+	.scroll.incog .sem:focus-within .sgpa,
+	.scroll.incog .crow:hover .num,
+	.scroll.incog .crow:focus-within .num {
 		filter: none;
 	}
 	@media (prefers-reduced-motion: reduce) {
@@ -784,32 +870,42 @@
 		.tile.incog .companion,
 		tr.incog .num,
 		.acc.incog .ygpa .num,
-		.acc.incog .sgpa,
-		.acc.incog .crow .num {
+		.scroll.incog .sgpa,
+		.scroll.incog .crow .num {
 			transition: none;
 		}
 	}
 
-	/* fixed (not sticky) since the nav itself is fixed and the whole page scrolls under it here,
-	   not some inner scrollport - sits right where the nav's own 84px reserved space starts, see
-	   .shell in +layout.svelte. no display here: .navfade carries .mobile-only too, which already
-	   sets display for both widths - redeclaring it would defeat the toggle, same reasoning as .acc */
-	.navfade {
+	.fade {
+		pointer-events: none;
+		opacity: 0;
+		transition: opacity 0.2s ease;
+	}
+	.fade.on {
+		opacity: 1;
+	}
+	/* sits where the header's box ends, so it tracks the sticky header's height at every breakpoint */
+	.fade.top {
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: 100%;
+		height: 28px;
+		background: linear-gradient(to bottom, var(--bg), transparent);
+	}
+	/* fixed, not sticky, the whole page scrolls under it, sits above the phone's 84px nav (see .shell in +layout.svelte) */
+	.fade.bottom {
 		position: fixed;
 		left: 0;
 		right: 0;
-		bottom: 84px;
+		bottom: 0;
 		height: 36px;
-		background: linear-gradient(to bottom, transparent, var(--bg));
-		pointer-events: none;
 		z-index: 15;
+		background: linear-gradient(to bottom, transparent, var(--bg));
 	}
-	/* .mobile-only's own switch is at 700px (matching this page's other breakpoints), slightly
-	   narrower than the nav's own 760px switch to a fixed bottom bar - erring toward not showing
-	   the fade a little late (701-760px) rather than showing it before the nav is actually there */
-	@media (min-width: 701px) {
-		.navfade {
-			display: none;
+	@media (max-width: 760px) {
+		.fade.bottom {
+			bottom: 84px;
 		}
 	}
 </style>
