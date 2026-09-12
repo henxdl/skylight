@@ -166,58 +166,55 @@
 		if (was) onDragEnd();
 	}
 
-	// wheel / trackpad at the top: the sheet gives a little with each upward tick and goes once enough
-	// has piled up in one burst. tracked by a state transition (was the body already resting at its
-	// top on the previous tick), not a wall-clock gap between events - a gap-based "is this a fresh
-	// burst" guard sounds right but isn't: trackpad momentum keeps ticks arriving well under 300ms
-	// apart for a while after a finger lifts, so a real pause at the top never opens a fresh-enough
-	// gap and scrolling up again gets silently ignored until something (usually just moving the
-	// cursor, which eats enough wall-clock time on its own) finally lets a gap through
-	const WHEEL_CLOSE = 160; // summed deltaY, about two mouse-wheel notches
+	// wheel/trackpad: only a gesture that started with the body at its top can pull, so momentum
+	// tails after scrolling up don't close it. follows 1:1, closes at enough delta, eases back otherwise
+	const WHEEL_CLOSE = 200; // summed upward delta, about two mouse-wheel notches
+	const WHEEL_GAP = 250; // ms of silence that ends a gesture
 	let wheelAcc = 0;
-	// true once a previous tick already found the body resting at scrollTop 0, so this tick's
-	// upward pull counts - the tick that first arrives there doesn't count on its own, or a hard
-	// flick through the content would close the sheet the instant it reaches the top by accident
-	let wheelAtTop = false;
+	let wheelLastAt = 0;
+	let wheelArmed = false; // this gesture began at the top, so its upward ticks count
+	let wheelClosing = false;
 	let wheelTimer: ReturnType<typeof setTimeout> | undefined;
-	// separate from `dragging` (which onBodyWheel itself reads as "a touch drag owns this, stay out
-	// of the way"): this one just tells the panel's own transform to track the wheel 1:1 instead of
-	// easing toward it, the same way `dragging` does for a touch drag. reusing `dragging` for both
-	// would have this handler's own next tick immediately bail out on its own guard above
+	// tells the panel transform to track the wheel 1:1, reusing dragging would trip our own guard
 	let wheelTracking = $state(false);
+	function wheelRelease() {
+		clearTimeout(wheelTimer);
+		wheelAcc = 0;
+		wheelTracking = false;
+		if (!wheelClosing) dragY = 0;
+	}
 	function onBodyWheel(e: WheelEvent) {
 		const el = bodyEl;
-		if (!el || dragging || e.ctrlKey) return;
-		const atTop = el.scrollTop <= 0;
-		if (!atTop || e.deltaY >= 0) {
-			wheelAtTop = atTop;
+		if (!el || dragging || wheelClosing || e.ctrlKey) return;
+		const now = performance.now();
+		if (now - wheelLastAt > WHEEL_GAP) {
+			// a new gesture, decide once whether it may pull
 			wheelAcc = 0;
+			wheelArmed = el.scrollTop <= 0;
+		}
+		wheelLastAt = now;
+		// line-mode wheels (firefox) report 3 per notch instead of ~100 pixels
+		const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+		if (dy > 0 || el.scrollTop > 0) {
+			// scrolling down or room above, this gesture can't close it even if it reaches the top later
+			wheelArmed = false;
+			if (wheelAcc) wheelRelease();
+			return;
+		}
+		if (!wheelArmed || dy === 0) return;
+		wheelAcc -= dy;
+		if (wheelAcc >= WHEEL_CLOSE) {
+			wheelClosing = true;
 			wheelTracking = false;
 			clearTimeout(wheelTimer);
-			if (dragY) dragY = 0;
-			return;
-		}
-		if (!wheelAtTop) {
-			wheelAtTop = true;
-			wheelAcc = 0;
-			return;
-		}
-		wheelAcc -= e.deltaY;
-		if (wheelAcc >= WHEEL_CLOSE) {
-			wheelTracking = false;
 			dragY = typeof window !== 'undefined' ? window.innerHeight : 1000;
-			wheelAtTop = false;
 			setTimeout(close, 200);
 			return;
 		}
 		wheelTracking = true;
 		dragY = wheelAcc * 0.35;
 		clearTimeout(wheelTimer);
-		wheelTimer = setTimeout(() => {
-			wheelAcc = 0;
-			wheelTracking = false;
-			dragY = 0;
-		}, 350);
+		wheelTimer = setTimeout(wheelRelease, WHEEL_GAP);
 	}
 	$effect(() => {
 		const el = bodyEl;
@@ -246,6 +243,8 @@
 		if (!courseId) return;
 		const outside = (e: PointerEvent) => {
 			if (performance.now() - openedTime < 400) return;
+			// incognito button floats above the sheet so it works without leaving it
+			if ((e.target as Element | null)?.closest?.('[data-keep-sheet]')) return;
 			if (!panel?.contains(e.target as Node)) close();
 		};
 		document.addEventListener('pointerdown', outside, true);
@@ -259,7 +258,18 @@
 		}
 		const isNew = openedAt !== courseId;
 		openedAt = courseId;
-		if (isNew) openedTime = performance.now();
+		if (isNew) {
+			openedTime = performance.now();
+			// a pulled-closed sheet leaves pull state parked offscreen, start clean
+			clearTimeout(wheelTimer);
+			dragY = 0;
+			dragging = false;
+			wheelAcc = 0;
+			wheelArmed = false;
+			wheelLastAt = 0;
+			wheelClosing = false;
+			wheelTracking = false;
+		}
 		const prevOverflow = document.documentElement.style.overflow;
 		document.documentElement.style.overflow = 'hidden';
 		if (isNew) tick().then(() => panel?.focus());
