@@ -180,6 +180,11 @@
 	// flick through the content would close the sheet the instant it reaches the top by accident
 	let wheelAtTop = false;
 	let wheelTimer: ReturnType<typeof setTimeout> | undefined;
+	// separate from `dragging` (which onBodyWheel itself reads as "a touch drag owns this, stay out
+	// of the way"): this one just tells the panel's own transform to track the wheel 1:1 instead of
+	// easing toward it, the same way `dragging` does for a touch drag. reusing `dragging` for both
+	// would have this handler's own next tick immediately bail out on its own guard above
+	let wheelTracking = $state(false);
 	function onBodyWheel(e: WheelEvent) {
 		const el = bodyEl;
 		if (!el || dragging || e.ctrlKey) return;
@@ -187,6 +192,7 @@
 		if (!atTop || e.deltaY >= 0) {
 			wheelAtTop = atTop;
 			wheelAcc = 0;
+			wheelTracking = false;
 			clearTimeout(wheelTimer);
 			if (dragY) dragY = 0;
 			return;
@@ -198,15 +204,18 @@
 		}
 		wheelAcc -= e.deltaY;
 		if (wheelAcc >= WHEEL_CLOSE) {
+			wheelTracking = false;
 			dragY = typeof window !== 'undefined' ? window.innerHeight : 1000;
 			wheelAtTop = false;
 			setTimeout(close, 200);
 			return;
 		}
+		wheelTracking = true;
 		dragY = wheelAcc * 0.35;
 		clearTimeout(wheelTimer);
 		wheelTimer = setTimeout(() => {
 			wheelAcc = 0;
+			wheelTracking = false;
 			dragY = 0;
 		}, 350);
 	}
@@ -273,7 +282,7 @@
 			bind:this={panel}
 			tabindex="-1"
 			style:transform={dragY ? `translateY(${dragY}px)` : null}
-			style:transition={dragging ? 'none' : 'transform 200ms ease'}
+			style:transition={dragging || wheelTracking ? 'none' : 'transform 200ms ease'}
 		>
 			<div
 				class="chrome"
