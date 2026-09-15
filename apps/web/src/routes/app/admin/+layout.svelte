@@ -18,7 +18,8 @@
 <div class="wrap">
 	{#if app.features.admin}<AdminTabs {current} />{/if}
 	{#key current}
-		<div in:fly={{ x: (order[current] === 0 ? -1 : 1) * 18, duration: ms(220), easing: cubicOut }}>
+		<!-- local, or it also plays when the whole admin page fades in and the two animations fight -->
+		<div in:fly|local={{ x: (order[current] === 0 ? -1 : 1) * 18, duration: ms(220), easing: cubicOut }}>
 			{@render children()}
 		</div>
 	{/key}
