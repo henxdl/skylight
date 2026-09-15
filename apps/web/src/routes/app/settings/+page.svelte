@@ -190,16 +190,6 @@
 		)
 	);
 
-	// which accordion rows are open, keyed by the setting's own element id - closed by default
-	let openRows = $state<Record<string, boolean>>({});
-	const toggleRow = (id: string) => (openRows[id] = !openRows[id]);
-	// a direct #hash link (the account menu's "change password" etc.) should open straight to that
-	// setting, not just land on its subpage still collapsed
-	$effect(() => {
-		const h = page.url.hash.slice(1);
-		if (h) openRows[h] = true;
-	});
-
 	let msg = $state<{ kind: 'ok' | 'err'; text: string } | null>(null);
 	let curPw = $state('');
 	let oldPw = $state('');
@@ -505,37 +495,19 @@
 		</p>
 	{/if}
 
-	<!-- a closed-by-default row that reveals its control on tap - every individual setting on this
-	     page is one of these, so a subpage never dumps every control on screen at once. id is the
-	     setting's own stable id (what the tour and #hash links target), label/desc are what shows
-	     collapsed, danger tints the row for the one destructive action -->
+	<!-- one setting on a subpage: label, description, then the control -->
+	<!-- id is its stable id (tour and #hash links), danger tints the destructive action -->
 	{#snippet setting(id: string, label: string, desc: string, body: Snippet, danger = false)}
 		<div class="setting" class:danger {id}>
-			<button
-				type="button"
-				class="shead"
-				aria-expanded={!!openRows[id]}
-				aria-controls="{id}-body"
-				onclick={() => toggleRow(id)}
-			>
+			<div class="shead">
 				<span class="stext">
 					<span class="slabel">{label}</span>
 					<span class="faint sdesc">{desc}</span>
 				</span>
-				<span class="schev" class:open={!!openRows[id]} aria-hidden="true"
-					><Icon name="back" size={14} /></span
-				>
-			</button>
-			{#if openRows[id]}
-				<div
-					class="sbody"
-					id="{id}-body"
-					in:slide={{ duration: ms(220), easing: cubicOut }}
-					out:slide={{ duration: ms(160) }}
-				>
-					{@render body()}
-				</div>
-			{/if}
+			</div>
+			<div class="sbody">
+				{@render body()}
+			</div>
 		</div>
 	{/snippet}
 
@@ -1222,25 +1194,7 @@
 		color: var(--bad);
 	}
 	.shead {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		width: 100%;
-		padding: 13px 14px;
-		border: 0;
-		background: none;
-		color: inherit;
-		font: inherit;
-		text-align: left;
-		cursor: pointer;
-		transition: background-color 0.2s ease;
-	}
-	.shead:hover {
-		background: var(--surface-2);
-	}
-	.shead:focus-visible {
-		outline: 2px solid var(--accent);
-		outline-offset: -2px;
+		padding: 13px 14px 0;
 	}
 	.stext {
 		flex: 1 1 auto;
@@ -1256,23 +1210,11 @@
 	.sdesc {
 		font-size: 0.78rem;
 	}
-	.schev {
-		display: flex;
-		flex: none;
-		color: var(--text-3);
-		transform: rotate(180deg);
-		transition: transform 0.25s cubic-bezier(0.3, 1.25, 0.5, 1);
-	}
-	.schev.open {
-		transform: rotate(270deg);
-	}
 	.sbody {
 		display: flex;
 		flex-direction: column;
 		gap: 12px;
-		padding: 2px 14px 16px;
-		border-top: 1px solid var(--border);
-		margin-top: -1px;
+		padding: 10px 14px 16px;
 	}
 	.sbody p {
 		margin: 0;
