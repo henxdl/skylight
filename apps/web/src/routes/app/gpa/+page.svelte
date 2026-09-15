@@ -618,10 +618,11 @@
 	/* the mobile-only/desktop-only wrapper div around this handles visibility, not this class - so
 	   unlike a couple of other phone-only lists in this app, giving this its own unconditional
 	   display is safe here: there's no competing display on the same element */
+	/* year buttons sit side by side and wrap, instead of one tall column */
 	.acc {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-		align-items: start;
+		grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+		align-items: stretch;
 		gap: 10px;
 		margin-top: 16px;
 	}
@@ -631,7 +632,7 @@
 		align-items: center;
 		gap: 10px;
 		width: 100%;
-		padding: 16px 16px;
+		padding: 14px 16px;
 		color: inherit;
 		font: inherit;
 		text-align: left;
