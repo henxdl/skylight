@@ -618,7 +618,7 @@
 		display: grid;
 		place-items: center;
 		height: 30px;
-		font-size: 1.05rem;
+		font-size: 1.3rem;
 		font-weight: 700;
 		font-variant-numeric: tabular-nums;
 		/* always on, not just under .incog, or the filter and transition switch on in the same frame and snap */
