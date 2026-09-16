@@ -112,7 +112,7 @@
 		border-radius: 999px;
 		background: var(--text-3);
 		/* bigger overshoot than a plain ease, rides past the end before settling */
-		transition: transform 0.44s cubic-bezier(0.34, 1.8, 0.4, 1), width 0.18s ease, background-color 0.25s ease, scale 0.36s cubic-bezier(0.3, 1.4, 0.5, 1);
+		transition: transform 0.3s cubic-bezier(0.34, 1.25, 0.5, 1), width 0.18s ease, background-color 0.25s ease, scale 0.36s cubic-bezier(0.3, 1.4, 0.5, 1);
 	}
 	.sw.on .knob { transform: translateX(21px); background: var(--accent-text); }
 
@@ -121,18 +121,18 @@
 
 	@keyframes tgl-bump {
 		0% { transform: scale(1); }
-		45% { transform: scale(0.9); }
+		45% { transform: scale(0.97); }
 		100% { transform: scale(1); }
 	}
 	.sw.bump { animation: tgl-bump 0.32s cubic-bezier(0.3, 1.3, 0.5, 1); }
 	/* knob squash-and-stretch while sliding, scale is separate from transform so they don't fight */
 	@keyframes knob-bump {
 		0% { scale: 1 1; }
-		40% { scale: 0.74 1.22; }
-		70% { scale: 1.08 0.93; }
+		40% { scale: 0.92 1.06; }
+		70% { scale: 1.03 0.98; }
 		100% { scale: 1 1; }
 	}
-	.knob.bump { animation: knob-bump 0.38s cubic-bezier(0.3, 1.3, 0.5, 1); }
+	.knob.bump { animation: knob-bump 0.3s ease-out; }
 
 	@media (prefers-reduced-motion: reduce) {
 		.sw, .sw.bump, .knob.bump { animation: none; }
