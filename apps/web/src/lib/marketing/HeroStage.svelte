@@ -22,6 +22,19 @@
 		[350, 34]
 	];
 
+	const DRAW = 1.1;
+	const DRAW_AT = 0.35;
+	const DRAW_EASE = 'power1.inOut';
+
+	// how far along LINE each of its points sits, 0..1 (the last point belongs to TAIL)
+	function arrival(): number[] {
+		const seg = PTS.slice(0, -1);
+		const cum = [0];
+		for (let i = 1; i < seg.length; i++) cum.push(cum[i - 1]! + Math.hypot(seg[i]![0]! - seg[i - 1]![0]!, seg[i]![1]! - seg[i - 1]![1]!));
+		const tot = cum.at(-1)!;
+		return cum.map((c) => c / tot);
+	}
+
 	let stage: HTMLElement;
 	// css hides the card until this flips, so the end state never flashes before the timeline
 	let ready = $state(false);
@@ -45,6 +58,14 @@
 			const last = pts.pop()!;
 			const gs = q('.gs');
 			const cur = { v: HERO.before };
+			// each point pops the moment the line head passes it, inverting the ease by bisection
+			const ease = gsap.parseEase(DRAW_EASE);
+			const reach = arrival().map((f) => {
+				let lo = 0;
+				let hi = 1;
+				for (let n = 0; n < 20; n++) (ease((lo + hi) / 2) < f ? (lo = (lo + hi) / 2) : (hi = (lo + hi) / 2));
+				return lo * DRAW;
+			});
 			const show = (v: number) => {
 				score.textContent = `${v.toFixed(1)}%`;
 				wk.textContent = v.toFixed(1);
@@ -52,7 +73,12 @@
 
 			const ctx = gsap.context(() => {
 				gsap.set(q('.enter'), { opacity: 0, y: 70, rotationX: 22, scale: 0.92, transformPerspective: 1200 });
-				gsap.set(q('.line, .tail'), { strokeDashoffset: 1 });
+				// real units, pathLength="1" made chrome step the offset and pop the line in whole
+				for (const el of stage.querySelectorAll<SVGPathElement>('.line, .tail')) {
+					const len = el.getTotalLength();
+					// hidden too, the round cap still paints a dot at a fully offset dash
+					gsap.set(el, { strokeDasharray: len, strokeDashoffset: len, opacity: 0 });
+				}
 				gsap.set([...pts, last], { scale: 0, opacity: 0, transformOrigin: '50% 50%' });
 				gsap.set(q('.area, .aura'), { opacity: 0 });
 				gsap.set(q('.ring'), { opacity: 0 });
@@ -67,14 +93,16 @@
 					onComplete: () => gsap.set([...gs, q('.enter')[0]!], { clearProps: 'all' })
 				});
 				tl.to(q('.enter'), { opacity: 1, y: 0, rotationX: 0, scale: 1, duration: 1.3, ease: 'expo.out' }, 0)
-					.to(q('.line'), { strokeDashoffset: 0, duration: 1, ease: 'power2.inOut' }, 0.35)
-					.to(pts, { scale: 1, opacity: 1, duration: 0.35, ease: 'back.out(2.4)', stagger: 0.11 }, 0.4)
+					.set(q('.line'), { opacity: 1 }, DRAW_AT)
+					.to(q('.line'), { strokeDashoffset: 0, duration: DRAW, ease: DRAW_EASE }, DRAW_AT)
+					.to(pts, { scale: 1, opacity: 1, duration: 0.35, ease: 'back.out(2.4)', stagger: (i) => reach[i]! }, DRAW_AT)
 					.to(q('.notif'), { autoAlpha: 1, y: 0, scale: 1, rotation: 0, duration: 0.7, ease: 'back.out(1.6)' }, 1.3)
 					.to(q('.nrow'), { height: 'auto', paddingTop: 8, paddingBottom: 8, marginBottom: 6, opacity: 1, duration: 0.5, ease: 'power3.inOut' }, 1.55)
 					.fromTo(q('.flash'), { opacity: 1 }, { opacity: 0, duration: 1.4, ease: 'power1.out' }, 1.85)
 					.to(cur, { v: HERO.after, duration: 1, ease: 'power2.out', onUpdate: () => show(cur.v) }, 1.85)
 					.fromTo(score, { scale: 1 }, { scale: 1.14, duration: 0.25, ease: 'power2.out', yoyo: true, repeat: 1, immediateRender: false }, 1.85)
 					.to(q('.aura'), { opacity: 1, duration: 1.2, ease: 'power2.out' }, 1.85)
+					.set(q('.tail'), { opacity: 1 }, 1.85)
 					.to(q('.tail'), { strokeDashoffset: 0, duration: 0.5 }, 1.85)
 					.to(q('.area'), { opacity: 1, duration: 0.9 }, 1.85)
 					.to(last, { scale: 1, opacity: 1, duration: 0.45, ease: 'back.out(3)' }, 2.25)
@@ -150,8 +178,8 @@
 							</linearGradient>
 						</defs>
 						<path class="area gs" d={AREA} fill="url(#hero-fade)" />
-						<path class="line gs" d={LINE} pathLength="1" />
-						<path class="tail gs" d={TAIL} pathLength="1" />
+						<path class="line gs" d={LINE} />
+						<path class="tail gs" d={TAIL} />
 						{#each PTS as [x, y], i (i)}
 							<circle class="pt gs" class:new={i === PTS.length - 1} cx={x} cy={y} r="3.2" />
 						{/each}
@@ -316,7 +344,6 @@
 		stroke-width: 2.6;
 		stroke-linecap: round;
 		stroke-linejoin: round;
-		stroke-dasharray: 1;
 	}
 	/* the segment the new grade added is green, same as the score */
 	.tail { stroke: var(--good); }
