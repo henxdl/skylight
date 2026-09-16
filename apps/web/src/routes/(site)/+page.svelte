@@ -73,7 +73,7 @@
 				Add it to your home screen for notifications on your phone. Off until you turn it on.
 			</p>
 		</div>
-		<div class="splitart" use:rise={{ x: 60, y: 0, scale: 0.94 }}><PhonePush /></div>
+		<div class="splitart"><PhonePush /></div>
 	</div>
 </section>
 
