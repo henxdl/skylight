@@ -195,6 +195,18 @@
 		return () => document.removeEventListener('pointerdown', away, true);
 	});
 
+	// accuracy note is behind an info button by the title, same popover as the rank one
+	let noteOpen = $state(false);
+	let noteWrap = $state<HTMLSpanElement | null>(null);
+	$effect(() => {
+		if (!noteOpen) return;
+		const away = (e: PointerEvent) => {
+			if (!noteWrap?.contains(e.target as Node)) noteOpen = false;
+		};
+		document.addEventListener('pointerdown', away, true);
+		return () => document.removeEventListener('pointerdown', away, true);
+	});
+
 	// top and bottom scroll cues like ClassDetailSheet's, gated on scroll position since scrollHeight > clientHeight alone left the bottom cue stuck on
 	// the whole page scrolls, so read window.scrollY
 	let scrolledPastTop = $state(false);
@@ -258,11 +270,37 @@
 
 <div class="gpahead">
 	<div>
-		<h1>GPA</h1>
-		<p class="muted sub desktop-only">
-			Every semester counts half a credit. Includes any what-if edits you've made, so you can see what a
-			grade would do to your GPA.
-		</p>
+		<h1 class="gpatitle">
+			GPA
+			<span
+				class="info"
+				role="group"
+				bind:this={noteWrap}
+				onmouseenter={() => (noteOpen = true)}
+				onmouseleave={() => (noteOpen = false)}
+			>
+				<button
+					class="infobtn"
+					type="button"
+					aria-expanded={noteOpen}
+					aria-label="About these figures"
+					onclick={() => (noteOpen = !noteOpen)}
+					onfocus={() => (noteOpen = true)}
+					onblur={() => (noteOpen = false)}><Icon name="info" size={16} /></button
+				>
+				{#if noteOpen}
+					<span
+						class="infopop notepop popup-surface"
+						role="note"
+						in:fly={{ y: 6, duration: ms(160), easing: cubicOut }}
+						out:fade={{ duration: ms(100) }}
+					>
+						Skylight carries no liability if these figures are ever wrong, but they have been
+						consistently and independently accurate.
+					</span>
+				{/if}
+			</span>
+		</h1>
 	</div>
 	<p class="muted faint small subnote">The smaller number counts finished semesters only.</p>
 	<!-- fades the page's own content as it scrolls up underneath the frozen header -->
@@ -279,12 +317,6 @@
 		</div>
 	{/each}
 </div>
-
-<p class="faint small disclaimer">
-	These figures are calculated from your Skyward grades using your district's GPA formula. Skylight
-	carries no liability if one is ever wrong, but they have been consistently and independently
-	accurate.
-</p>
 
 <div class="card desktop-only">
 	<h2>This year</h2>
@@ -444,11 +476,6 @@
 {/if}
 
 <style>
-	.sub {
-		margin: 4px 0 16px;
-		font-size: 0.85rem;
-		max-width: 70ch;
-	}
 	/* frozen while the page scrolls, plain top:0 sticks it to the viewport, padding/margin pair keeps the resting height */
 	.gpahead {
 		position: sticky;
@@ -469,8 +496,17 @@
 		flex: none;
 		min-width: 32ch;
 	}
-	.disclaimer {
-		margin: 0 0 16px;
+	.gpatitle {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+	}
+	/* opens down and to the right of the title, not leftward like the rank one in the table */
+	.infopop.notepop {
+		right: auto;
+		left: -8px;
+		font-size: 0.82rem;
+		font-weight: 400;
 	}
 	.tyline {
 		font-size: 0.72rem;
@@ -567,6 +603,9 @@
 			right: auto;
 			left: -180px;
 		}
+		.infopop.notepop {
+			left: -8px;
+		}
 	}
 	.tag {
 		font-style: normal;
@@ -618,10 +657,12 @@
 	/* the mobile-only/desktop-only wrapper div around this handles visibility, not this class - so
 	   unlike a couple of other phone-only lists in this app, giving this its own unconditional
 	   display is safe here: there's no competing display on the same element */
-	/* year buttons sit side by side and wrap, instead of one tall column */
+	/* year buttons sit side by side and wrap, instead of one tall column. 220px is the smallest they
+	   get; auto-fit (not auto-fill) hands the leftover width to the buttons that exist instead of
+	   leaving empty tracks beside them */
 	.acc {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
 		align-items: stretch;
 		gap: 10px;
 		margin-top: 16px;
