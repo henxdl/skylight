@@ -9,6 +9,7 @@
 		type Brief,
 		type ChangeSet
 	} from '@skylight/core';
+	import { tick, untrack } from 'svelte';
 	import { gotoApp } from '$lib/navigate';
 	import AiOverview from '$lib/components/AiOverview.svelte';
 	import Avatar from '$lib/components/Avatar.svelte';
@@ -279,23 +280,76 @@
 	const SPOT_REACH = 260;
 	let homeEl = $state<HTMLDivElement | null>(null);
 
-	// one highlight shared by every course row that glides to whichever is hovered, instead of each
-	// row's own background popping on and off - same trick as the grades tab, measured against the
-	// scrolling .cascade so it lands right even when the list has been scrolled
+	// one highlight shared by the course rows, offsetTop/offsetHeight place it regardless of transforms or scroll
 	let cascadeEl = $state<HTMLDivElement | null>(null);
+	let hiEl = $state<HTMLDivElement | null>(null);
 	let hi = $state({ top: 0, height: 0, on: false, snap: false });
-	function moveHighlight(el: HTMLElement) {
-		if (!cascadeEl) return;
-		const base = cascadeEl.getBoundingClientRect();
-		const box = el.getBoundingClientRect();
-		// coming in from hidden it appears right on the row, only moving between rows glides
-		const snap = !hi.on;
-		hi = { top: box.top - base.top + cascadeEl.scrollTop, height: box.height, on: true, snap };
-		if (snap) requestAnimationFrame(() => requestAnimationFrame(() => (hi.snap = false)));
+	let hiRow: HTMLElement | null = null;
+	let ptr: { x: number; y: number } | null = null;
+	const rowOf = (t: EventTarget | null): HTMLElement | null => {
+		const row = t instanceof Element ? t.closest<HTMLElement>('.trow') : null;
+		return row && cascadeEl?.contains(row) ? row : null;
+	};
+	function placeHighlight(row: HTMLElement) {
+		const appear = !hi.on;
+		hiRow = row;
+		hi.top = row.offsetTop;
+		hi.height = row.offsetHeight;
+		if (!appear) return;
+		// coming in from hidden it lands with no glide
+		hi.snap = true;
+		hi.on = true;
+		void tick().then(() => {
+			void hiEl?.offsetWidth;
+			hi.snap = false;
+		});
 	}
 	function hideHighlight() {
-		hi = { ...hi, on: false };
+		hiRow = null;
+		hi.on = false;
 	}
+	function onHover(e: PointerEvent) {
+		if (e.pointerType === 'touch') return;
+		ptr = { x: e.clientX, y: e.clientY };
+		// the gap between rows has no row under it, keep the current one
+		const row = rowOf(e.target);
+		if (row) placeHighlight(row);
+	}
+	function onLeave() {
+		ptr = null;
+		hideHighlight();
+	}
+	function onFocusIn(e: FocusEvent) {
+		const row = rowOf(e.target);
+		if (row) placeHighlight(row);
+	}
+	function onFocusOut(e: FocusEvent) {
+		if (cascadeEl?.contains(e.relatedTarget as Node | null) || cascadeEl?.matches(':hover')) return;
+		hideHighlight();
+	}
+	// rows moved or resized, or the list scrolled under a still pointer
+	function retarget() {
+		const under = ptr ? rowOf(document.elementFromPoint(ptr.x, ptr.y)) : null;
+		const row = under ?? (hiRow?.isConnected ? hiRow : null);
+		if (row) placeHighlight(row);
+		else if (hiRow) hideHighlight();
+	}
+	$effect(() => {
+		const el = cascadeEl;
+		const sc = el;
+		if (!el || !sc) return;
+		void rows;
+		const ro = new ResizeObserver(() => untrack(retarget));
+		ro.observe(el);
+		for (const row of el.querySelectorAll('.trow')) ro.observe(row);
+		const onScroll = () => untrack(retarget);
+		sc.addEventListener('scroll', onScroll, { passive: true });
+		untrack(retarget);
+		return () => {
+			ro.disconnect();
+			sc.removeEventListener('scroll', onScroll);
+		};
+	});
 	$effect(() => {
 		const root = homeEl;
 		if (!root || (typeof matchMedia !== 'undefined' && !matchMedia('(hover: hover)').matches)) return;
@@ -442,10 +496,10 @@
 				<div class="thead" role="row" class:no-exam={!hasExam}>
 					<span></span><span>Class</span><span class="r">{cols.nw[0]}</span><span class="r">{cols.nw[1]}</span>{#if hasExam}<span class="r">Exam</span>{/if}<span class="r">Sem</span><span></span>
 				</div>
-				<div class="cascade" role="presentation" bind:this={cascadeEl} onmouseleave={hideHighlight}>
-					<div class="rowhi" class:on={hi.on} class:snap={hi.snap} style:transform="translateY({hi.top}px)" style:height="{hi.height}px" aria-hidden="true"></div>
+				<div class="cascade" role="presentation" bind:this={cascadeEl} onpointerover={onHover} onpointermove={onHover} onpointerleave={onLeave} onfocusin={onFocusIn} onfocusout={onFocusOut}>
+					<div class="rowhi" class:on={hi.on} class:snap={hi.snap} bind:this={hiEl} style:transform="translateY({hi.top}px)" style:height="{hi.height}px" aria-hidden="true"></div>
 					{#each rows as r (r.c.id)}
-						<a class="trow" class:no-exam={!hasExam} class:incog={app.incognito} href="/app/courses/{r.c.id}" role="row" data-sheet-link onclick={(e) => openInGrades(e, r.c.id)} onmouseenter={(e) => moveHighlight(e.currentTarget)}>
+						<a class="trow" class:no-exam={!hasExam} class:incog={app.incognito} href="/app/courses/{r.c.id}" role="row" data-sheet-link onclick={(e) => openInGrades(e, r.c.id)}>
 							<span class="per" title="Class period">{r.period ?? '·'}</span>
 							<span class="name">
 								{prettyCourse(r.c.name)}
@@ -702,7 +756,7 @@
 	.thead { font-size: 0.75rem; color: var(--text-3); padding: 0 8px 8px; }
 	.trow { position: relative; z-index: 1; flex: 1 1 auto; padding: 8px 8px; border-radius: 10px; }
 	/* shared hover highlight, same as the grades tab's, fill/shadow/accent bar glide together */
-	.rowhi { position: absolute; left: 0; right: 0; top: 0; z-index: 0; border-radius: 10px; background: var(--surface-2); box-shadow: 0 8px 20px rgb(0 0 0 / 0.14); opacity: 0; pointer-events: none; transition: transform 0.28s cubic-bezier(0.3, 1.2, 0.5, 1), height 0.28s cubic-bezier(0.3, 1.2, 0.5, 1), opacity 0.18s ease; }
+	.rowhi { position: absolute; left: 0; right: 0; top: 0; z-index: 0; border-radius: 10px; background: var(--surface-2); box-shadow: 0 8px 20px rgb(0 0 0 / 0.14); opacity: 0; pointer-events: none; transition: transform 0.25s cubic-bezier(0.25, 0.8, 0.3, 1), height 0.25s cubic-bezier(0.25, 0.8, 0.3, 1), opacity 0.18s ease; }
 	.rowhi.on { opacity: 1; }
 	.rowhi.snap { transition: opacity 0.18s ease; }
 	.rowhi::before { content: ''; position: absolute; left: 1px; top: 6px; bottom: 6px; width: 3px; border-radius: 3px; background: var(--accent); }

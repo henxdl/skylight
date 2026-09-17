@@ -106,13 +106,13 @@
 	// of a flat padding that leaves a tall display mostly empty or forces a short one to scroll -
 	// same idea as the home page's recent-activity dynamic-fit, but sizing each row's own padding
 	// instead of how many rows show. CONTENT_H is the tallest cell at rest (the .chip), the real
-	// floor under any padding; PAD_MIN/MAX bound how far a row can squeeze or stretch
+	// floor under any padding; PAD_MIN squeezes rows when there are many, PAD_MAX is the compact size they never grow past
 	let scrollEl = $state<HTMLDivElement | null>(null);
 	let theadEl = $state<HTMLDivElement | null>(null);
 	let avail = $state(0);
 	const CONTENT_H = 30;
 	const PAD_MIN = 4;
-	const PAD_MAX = 26;
+	const PAD_MAX = 11;
 	$effect(() => {
 		const el = scrollEl;
 		if (!el) return;
@@ -128,23 +128,76 @@
 		return Math.max(PAD_MIN, Math.min(PAD_MAX, (perRow - CONTENT_H) / 2));
 	});
 
-	// a single highlight that glides between rows on hover, instead of each row's own background
-	// popping on and off - position/height come from the hovered row's real rect, measured against
-	// .cascade, and a css transition carries it from the old spot to the new one
+	// one highlight shared by the course rows, offsetTop/offsetHeight place it regardless of transforms or scroll
 	let cascadeEl = $state<HTMLDivElement | null>(null);
+	let hiEl = $state<HTMLDivElement | null>(null);
 	let hi = $state({ top: 0, height: 0, on: false, snap: false });
-	function moveHighlight(el: HTMLElement) {
-		if (!cascadeEl) return;
-		const base = cascadeEl.getBoundingClientRect();
-		const box = el.getBoundingClientRect();
-		// coming in from hidden it appears right on the row, only moving between rows glides
-		const snap = !hi.on;
-		hi = { top: box.top - base.top, height: box.height, on: true, snap };
-		if (snap) requestAnimationFrame(() => requestAnimationFrame(() => (hi.snap = false)));
+	let hiRow: HTMLElement | null = null;
+	let ptr: { x: number; y: number } | null = null;
+	const rowOf = (t: EventTarget | null): HTMLElement | null => {
+		const row = t instanceof Element ? t.closest<HTMLElement>('.trow') : null;
+		return row && cascadeEl?.contains(row) ? row : null;
+	};
+	function placeHighlight(row: HTMLElement) {
+		const appear = !hi.on;
+		hiRow = row;
+		hi.top = row.offsetTop;
+		hi.height = row.offsetHeight;
+		if (!appear) return;
+		// coming in from hidden it lands with no glide
+		hi.snap = true;
+		hi.on = true;
+		void tick().then(() => {
+			void hiEl?.offsetWidth;
+			hi.snap = false;
+		});
 	}
 	function hideHighlight() {
-		hi = { ...hi, on: false };
+		hiRow = null;
+		hi.on = false;
 	}
+	function onHover(e: PointerEvent) {
+		if (e.pointerType === 'touch') return;
+		ptr = { x: e.clientX, y: e.clientY };
+		// the gap between rows has no row under it, keep the current one
+		const row = rowOf(e.target);
+		if (row) placeHighlight(row);
+	}
+	function onLeave() {
+		ptr = null;
+		hideHighlight();
+	}
+	function onFocusIn(e: FocusEvent) {
+		const row = rowOf(e.target);
+		if (row) placeHighlight(row);
+	}
+	function onFocusOut(e: FocusEvent) {
+		if (cascadeEl?.contains(e.relatedTarget as Node | null) || cascadeEl?.matches(':hover')) return;
+		hideHighlight();
+	}
+	// rows moved or resized, or the list scrolled under a still pointer
+	function retarget() {
+		const under = ptr ? rowOf(document.elementFromPoint(ptr.x, ptr.y)) : null;
+		const row = under ?? (hiRow?.isConnected ? hiRow : null);
+		if (row) placeHighlight(row);
+		else if (hiRow) hideHighlight();
+	}
+	$effect(() => {
+		const el = cascadeEl;
+		const sc = scrollEl;
+		if (!el || !sc) return;
+		void rows;
+		const ro = new ResizeObserver(() => untrack(retarget));
+		ro.observe(el);
+		for (const row of el.querySelectorAll('.trow')) ro.observe(row);
+		const onScroll = () => untrack(retarget);
+		sc.addEventListener('scroll', onScroll, { passive: true });
+		untrack(retarget);
+		return () => {
+			ro.disconnect();
+			sc.removeEventListener('scroll', onScroll);
+		};
+	});
 
 	// sem 1 columns enter and leave from the left, sem 2 from the right, so a column never changes sides
 	const SLIDE = 28;
@@ -342,12 +395,17 @@
 				role="presentation"
 				onkeydown={onKey}
 				bind:this={cascadeEl}
-				onmouseleave={hideHighlight}
+				onpointerover={onHover}
+				onpointermove={onHover}
+				onpointerleave={onLeave}
+				onfocusin={onFocusIn}
+				onfocusout={onFocusOut}
 			>
 				<div
 					class="rowhi"
 					class:on={hi.on}
 					class:snap={hi.snap}
+					bind:this={hiEl}
 					style:transform="translateY({hi.top}px)"
 					style:height="{hi.height}px"
 					aria-hidden="true"
@@ -359,7 +417,6 @@
 						href="/app/courses/{r.c.id}"
 						data-sheet-link
 						onclick={(e) => openRow(e, r.c.id)}
-						onmouseenter={(e) => moveHighlight(e.currentTarget)}
 						style:grid-template-columns={rowTemplate}
 						style:min-width="{rowMinWidth}px"
 						style:--cols={tracks}
@@ -479,8 +536,7 @@
 		flex-direction: column;
 		gap: 5px;
 	}
-	/* one shared highlight instead of each row's own hover background - top/height are set in js from
-	   the hovered row's real rect, the transition is what makes it glide between rows */
+	/* one shared highlight, top/height are set in js from the hovered row, the transition makes it glide */
 	.rowhi {
 		position: absolute;
 		left: 0;
@@ -493,8 +549,8 @@
 		opacity: 0;
 		pointer-events: none;
 		transition:
-			transform 0.28s cubic-bezier(0.3, 1.2, 0.5, 1),
-			height 0.28s cubic-bezier(0.3, 1.2, 0.5, 1),
+			transform 0.25s cubic-bezier(0.25, 0.8, 0.3, 1),
+			height 0.25s cubic-bezier(0.25, 0.8, 0.3, 1),
 			opacity 0.18s ease;
 	}
 	.rowhi.on {
