@@ -756,7 +756,7 @@
 	.thead { font-size: 0.75rem; color: var(--text-3); padding: 0 8px 8px; }
 	.trow { position: relative; z-index: 1; flex: 1 1 auto; padding: 8px 8px; border-radius: 10px; }
 	/* shared hover highlight, same as the grades tab's, fill/shadow/accent bar glide together */
-	.rowhi { position: absolute; left: 0; right: 0; top: 0; z-index: 0; border-radius: 10px; background: var(--surface-2); box-shadow: 0 8px 20px rgb(0 0 0 / 0.14); opacity: 0; pointer-events: none; transition: transform 0.25s cubic-bezier(0.25, 0.8, 0.3, 1), height 0.25s cubic-bezier(0.25, 0.8, 0.3, 1), opacity 0.18s ease; }
+	.rowhi { position: absolute; left: 0; right: 0; top: 0; z-index: 0; border-radius: 10px; background: var(--surface-2); box-shadow: 0 8px 20px rgb(0 0 0 / 0.14); opacity: 0; pointer-events: none; animation: none; transition: transform 0.25s cubic-bezier(0.25, 0.8, 0.3, 1), height 0.25s cubic-bezier(0.25, 0.8, 0.3, 1), opacity 0.18s ease; }
 	.rowhi.on { opacity: 1; }
 	.rowhi.snap { transition: opacity 0.18s ease; }
 	.rowhi::before { content: ''; position: absolute; left: 1px; top: 6px; bottom: 6px; width: 3px; border-radius: 3px; background: var(--accent); }

@@ -548,6 +548,8 @@
 		box-shadow: var(--shadow);
 		opacity: 0;
 		pointer-events: none;
+		/* .cascade > * in motion.css uses fill both, which would pin transform and override the js position */
+		animation: none;
 		transition:
 			transform 0.25s cubic-bezier(0.25, 0.8, 0.3, 1),
 			height 0.25s cubic-bezier(0.25, 0.8, 0.3, 1),
