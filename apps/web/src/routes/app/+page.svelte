@@ -283,7 +283,8 @@
 	// one highlight shared by the course rows, offsetTop/offsetHeight place it regardless of transforms or scroll
 	let cascadeEl = $state<HTMLDivElement | null>(null);
 	let hiEl = $state<HTMLDivElement | null>(null);
-	let hi = $state({ top: 0, height: 0, on: false, snap: false });
+	// n bumps when the highlight lands on a new row, replays the bar's opening
+	let hi = $state({ top: 0, height: 0, on: false, snap: false, n: 0 });
 	let hiRow: HTMLElement | null = null;
 	let ptr: { x: number; y: number } | null = null;
 	const rowOf = (t: EventTarget | null): HTMLElement | null => {
@@ -291,7 +292,9 @@
 		return row && cascadeEl?.contains(row) ? row : null;
 	};
 	function placeHighlight(row: HTMLElement) {
+		if (!app.incognito) return;
 		const appear = !hi.on;
+		if (row !== hiRow) hi.n++;
 		hiRow = row;
 		hi.top = row.offsetTop;
 		hi.height = row.offsetHeight;
@@ -308,6 +311,10 @@
 		hiRow = null;
 		hi.on = false;
 	}
+	// sliding highlight is incognito only, normal mode keeps each row's own hover
+	$effect(() => {
+		if (!app.incognito) untrack(hideHighlight);
+	});
 	function onHover(e: PointerEvent) {
 		if (e.pointerType === 'touch') return;
 		ptr = { x: e.clientX, y: e.clientY };
@@ -497,7 +504,9 @@
 					<span></span><span>Class</span><span class="r">{cols.nw[0]}</span><span class="r">{cols.nw[1]}</span>{#if hasExam}<span class="r">Exam</span>{/if}<span class="r">Sem</span><span></span>
 				</div>
 				<div class="cascade" role="presentation" bind:this={cascadeEl} onpointerover={onHover} onpointermove={onHover} onpointerleave={onLeave} onfocusin={onFocusIn} onfocusout={onFocusOut}>
-					<div class="rowhi" class:on={hi.on} class:snap={hi.snap} bind:this={hiEl} style:transform="translateY({hi.top}px)" style:height="{hi.height}px" aria-hidden="true"></div>
+					{#if app.incognito}
+						<div class="rowhi" class:on={hi.on} class:snap={hi.snap} bind:this={hiEl} style:transform="translateY({hi.top}px)" style:height="{hi.height}px" aria-hidden="true">{#key hi.n}<i class="bar"></i>{/key}</div>
+					{/if}
 					{#each rows as r (r.c.id)}
 						<a class="trow" class:no-exam={!hasExam} class:incog={app.incognito} href="/app/courses/{r.c.id}" role="row" data-sheet-link onclick={(e) => openInGrades(e, r.c.id)}>
 							<span class="per" title="Class period">{r.period ?? '·'}</span>
@@ -754,12 +763,16 @@
 	.trow.no-exam .semcell { grid-column: 5; }
 	.trow.no-exam .go { grid-column: 6; }
 	.thead { font-size: 0.75rem; color: var(--text-3); padding: 0 8px 8px; }
-	.trow { position: relative; z-index: 1; flex: 1 1 auto; padding: 8px 8px; border-radius: 10px; }
+	.trow { position: relative; z-index: 1; flex: 1 1 auto; padding: 8px 8px; border-radius: 10px; transition: background-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease; }
+	.trow::before { content: ''; position: absolute; left: 1px; top: 6px; bottom: 6px; width: 3px; border-radius: 3px; background: var(--accent); opacity: 0; transform: scaleY(0.35); transform-origin: center; transition: opacity 0.2s ease, transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1); }
+	.trow:not(.incog):hover { background: var(--surface-2); transform: translateX(4px); box-shadow: 0 8px 20px rgb(0 0 0 / 0.14); }
+	.trow:not(.incog):hover::before { opacity: 1; transform: scaleY(1); }
 	/* shared hover highlight, same as the grades tab's, fill/shadow/accent bar glide together */
 	.rowhi { position: absolute; left: 0; right: 0; top: 0; z-index: 0; border-radius: 10px; background: var(--surface-2); box-shadow: 0 8px 20px rgb(0 0 0 / 0.14); opacity: 0; pointer-events: none; animation: none; transition: transform 0.25s cubic-bezier(0.25, 0.8, 0.3, 1), height 0.25s cubic-bezier(0.25, 0.8, 0.3, 1), opacity 0.18s ease; }
 	.rowhi.on { opacity: 1; }
 	.rowhi.snap { transition: opacity 0.18s ease; }
-	.rowhi::before { content: ''; position: absolute; left: 1px; top: 6px; bottom: 6px; width: 3px; border-radius: 3px; background: var(--accent); }
+	.rowhi .bar { position: absolute; left: 1px; top: 6px; bottom: 6px; width: 3px; border-radius: 3px; background: var(--accent); animation: baropen 0.25s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
+	@keyframes baropen { from { opacity: 0; transform: scaleY(0.35); } to { opacity: 1; transform: scaleY(1); } }
 	.trow:focus-visible { outline: 2px solid var(--text-3); outline-offset: -2px; }
 	@media (prefers-reduced-motion: reduce) { .rowhi { transition: opacity 0.12s ease; } }
 	.per { grid-column: 1; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--surface-2); color: var(--text-2); font-size: 0.82rem; font-weight: 650; font-variant-numeric: tabular-nums; }

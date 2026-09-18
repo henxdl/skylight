@@ -131,7 +131,8 @@
 	// one highlight shared by the course rows, offsetTop/offsetHeight place it regardless of transforms or scroll
 	let cascadeEl = $state<HTMLDivElement | null>(null);
 	let hiEl = $state<HTMLDivElement | null>(null);
-	let hi = $state({ top: 0, height: 0, on: false, snap: false });
+	// n bumps when the highlight lands on a new row, replays the bar's opening
+	let hi = $state({ top: 0, height: 0, on: false, snap: false, n: 0 });
 	let hiRow: HTMLElement | null = null;
 	let ptr: { x: number; y: number } | null = null;
 	const rowOf = (t: EventTarget | null): HTMLElement | null => {
@@ -139,7 +140,9 @@
 		return row && cascadeEl?.contains(row) ? row : null;
 	};
 	function placeHighlight(row: HTMLElement) {
+		if (!app.incognito) return;
 		const appear = !hi.on;
+		if (row !== hiRow) hi.n++;
 		hiRow = row;
 		hi.top = row.offsetTop;
 		hi.height = row.offsetHeight;
@@ -156,6 +159,10 @@
 		hiRow = null;
 		hi.on = false;
 	}
+	// sliding highlight is incognito only, normal mode keeps each row's own hover
+	$effect(() => {
+		if (!app.incognito) untrack(hideHighlight);
+	});
 	function onHover(e: PointerEvent) {
 		if (e.pointerType === 'touch') return;
 		ptr = { x: e.clientX, y: e.clientY };
@@ -401,15 +408,19 @@
 				onfocusin={onFocusIn}
 				onfocusout={onFocusOut}
 			>
-				<div
-					class="rowhi"
-					class:on={hi.on}
-					class:snap={hi.snap}
-					bind:this={hiEl}
-					style:transform="translateY({hi.top}px)"
-					style:height="{hi.height}px"
-					aria-hidden="true"
-				></div>
+				{#if app.incognito}
+					<div
+						class="rowhi"
+						class:on={hi.on}
+						class:snap={hi.snap}
+						bind:this={hiEl}
+						style:transform="translateY({hi.top}px)"
+						style:height="{hi.height}px"
+						aria-hidden="true"
+					>
+						{#key hi.n}<i class="bar"></i>{/key}
+					</div>
+				{/if}
 				{#each rows as r, ri (r.c.id)}
 					<a
 						class="trow"
@@ -562,8 +573,7 @@
 		transition: opacity 0.18s ease;
 	}
 	/* accent bar rides along with the highlight */
-	.rowhi::before {
-		content: '';
+	.rowhi .bar {
 		position: absolute;
 		left: 2px;
 		top: 10px;
@@ -571,6 +581,17 @@
 		width: 3px;
 		border-radius: 3px;
 		background: var(--accent);
+		animation: baropen 0.25s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+	}
+	@keyframes baropen {
+		from {
+			opacity: 0;
+			transform: scaleY(0.35);
+		}
+		to {
+			opacity: 1;
+			transform: scaleY(1);
+		}
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.rowhi {
@@ -603,6 +624,7 @@
 		padding: var(--rpad, 11px) 10px var(--rpad, 11px) 16px;
 		border-radius: 10px;
 		transition:
+			background-color 0.2s ease,
 			transform 0.2s ease,
 			box-shadow 0.2s ease;
 	}
@@ -621,6 +643,15 @@
 		transition:
 			opacity 0.2s ease,
 			transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1);
+	}
+	.trow:not(.incog):hover {
+		background: var(--surface-2);
+		transform: translateX(4px);
+		box-shadow: var(--shadow);
+	}
+	.trow:not(.incog):hover::before {
+		opacity: 1;
+		transform: scaleY(1);
 	}
 	.trow:focus-visible {
 		outline: 2px solid var(--text-3);
