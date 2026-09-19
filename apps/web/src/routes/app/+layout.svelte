@@ -495,6 +495,7 @@
 
 		<main>
 			{#if banner}
+				<div class="bannerlayer">
 				<div
 					class="banner popup-surface"
 					role="status"
@@ -509,6 +510,7 @@
 					<button class="x" aria-label="Dismiss" onclick={() => app.dismissToast()}
 						><Icon name="x" size={16} /></button
 					>
+				</div>
 				</div>
 			{/if}
 
@@ -746,13 +748,24 @@
 	.underline {
 		text-decoration: underline;
 	}
+	/* overlay like the settings toasts, out of flow, wrapper because fly owns the banner's transform */
+	.bannerlayer {
+		position: fixed;
+		top: 16px;
+		left: 0;
+		right: 0;
+		z-index: 60;
+		display: flex;
+		justify-content: center;
+		pointer-events: none;
+	}
 	.banner {
 		display: flex;
 		align-items: center;
 		gap: 12px;
 		padding: 12px 16px;
-		/* right margin keeps the dismiss button clear of the floating feedback and incognito buttons */
-		margin: 0 52px 16px 0;
+		width: min(400px, calc(100vw - 32px));
+		pointer-events: auto;
 	}
 	.banner .text {
 		display: flex;
