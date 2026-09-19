@@ -41,7 +41,7 @@
 
 	// the full entries list is long, so the page only shows the first few days, fades the rest out
 	// and "View all" opens everything in a popup (same shape as the usage page's)
-	const PREVIEW_DAYS = 6;
+	const PREVIEW_DAYS = 5;
 	const cutOff = $derived(att ? att.days.length > PREVIEW_DAYS : false);
 	const previewDays = $derived(att ? att.days.slice(0, PREVIEW_DAYS) : []);
 
@@ -196,6 +196,11 @@
 				<div class="cutwrap" class:cut={cutOff}>
 					{@render entriesTable(previewDays)}
 				</div>
+				{#if cutOff}
+					<button class="btn all" type="button" onclick={openAll}
+						>View all {att.days.length} days<Icon name="arrow" size={13} /></button
+					>
+				{/if}
 			{/if}
 		</div>
 	</div>
@@ -236,7 +241,8 @@
 				>
 			{/if}
 		</div>
-		<div class="card mlist cutwrap" class:cut={cutOff}>
+		<div class="card mcard">
+			<div class="mlist cutwrap" class:cut={cutOff}>
 			{#if att.days.length === 0}
 				<p class="muted mempty">Nothing recorded. Perfect attendance so far.</p>
 			{/if}
@@ -250,6 +256,12 @@
 					</div>
 				{/each}
 			{/each}
+			</div>
+			{#if cutOff}
+				<button class="btn all" type="button" onclick={openAll}
+					>View all {att.days.length} days<Icon name="arrow" size={13} /></button
+				>
+			{/if}
 		</div>
 	</div>
 {/if}
@@ -539,10 +551,13 @@
 	.ehead h2 {
 		margin-bottom: 0;
 	}
-	/* cut off after the first few days with a fade into the card, the rest is behind "View all" */
+	/* capped by height not row count so it reads as cut off at any width, the fade eats the last row */
 	.cutwrap {
 		position: relative;
 		overflow: hidden;
+	}
+	.cutwrap.cut {
+		max-height: 300px;
 	}
 	.cutwrap.cut::after {
 		content: '';
@@ -550,9 +565,29 @@
 		left: 0;
 		right: 0;
 		bottom: 0;
-		height: 64px;
+		height: 110px;
 		background: linear-gradient(to bottom, transparent, var(--surface));
 		pointer-events: none;
+	}
+	.all {
+		width: 100%;
+		justify-content: center;
+		gap: 6px;
+		margin-top: 10px;
+		padding: 7px 12px;
+		font-size: 0.85rem;
+		background: var(--surface-2);
+	}
+	.mcard {
+		padding: 0;
+		overflow: hidden;
+	}
+	.mcard .all {
+		margin: 0;
+		border: 0;
+		border-top: 1px solid var(--border);
+		border-radius: 0;
+		padding: 13px 12px;
 	}
 	.rowbtn {
 		padding: 5px 11px;
