@@ -1137,4 +1137,5 @@
 		.fade.bottom {
 			bottom: 84px;
 		}
-	}</style>
+	}
+</style>
