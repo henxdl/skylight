@@ -751,7 +751,8 @@
 		align-items: center;
 		gap: 12px;
 		padding: 12px 16px;
-		margin-bottom: 16px;
+		/* right margin keeps the dismiss button clear of the floating feedback and incognito buttons */
+		margin: 0 52px 16px 0;
 	}
 	.banner .text {
 		display: flex;
