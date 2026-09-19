@@ -123,7 +123,12 @@
 			const q = gsap.utils.selector(scene);
 			let draw: (t: number) => void = () => {};
 			// a highlight sweeping across the cover glass as the phone turns
-			const glare = (t: number) => screen.style.setProperty('--glare', `${(-60 + 190 * t).toFixed(1)}%`);
+			// the front only comes round in the last ~30% of the scroll, so the sweep runs over that
+			// and leaves a faint glint in the corner at rest
+			const glare = (t: number) => {
+				const k = Math.min(1, Math.max(0, (t - 0.7) / 0.3));
+				screen.style.setProperty('--glare', `${(-40 + 155 * k).toFixed(1)}%`);
+			};
 			let retheme: () => void = () => {};
 			let stop = () => {};
 
@@ -382,8 +387,8 @@
 		flex-direction: column;
 		color: var(--ink);
 		container-type: inline-size;
-		/* where the glare streak sits, rewritten while the phone turns; off the glass at rest */
-		--glare: 130%;
+		/* where the glare streak sits, rewritten while the phone turns; a faint corner glint at rest */
+		--glare: 115%;
 		font-family: -apple-system, 'SF Pro Display', 'SF Pro Text', BlinkMacSystemFont, system-ui, 'Segoe UI', sans-serif;
 		-webkit-font-smoothing: antialiased;
 		isolation: isolate;

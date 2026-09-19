@@ -42,13 +42,16 @@ const LENSES = [
 // barrel outer radius, dark inner bezel, glass, how far it stands proud, radius of the rolled lip
 const LENS = { ro: 0.124, rb: 0.086, ri: 0.072, h: 0.034, lipR: 0.011 };
 // percent of the bezel png's height, from its top
-const BUTTONS: ReadonlyArray<{ side: -1 | 1; top: number; bot: number }> = [
+// action, volume up and down on the left, side button and the flush camera control on the right
+const BUTTONS: ReadonlyArray<{ side: -1 | 1; top: number; bot: number; flush?: boolean }> = [
 	{ side: -1, top: 17, bot: 22 },
 	{ side: -1, top: 25.5, bot: 34.5 },
 	{ side: -1, top: 36, bot: 45 },
 	{ side: 1, top: 27, bot: 40 },
-	{ side: 1, top: 58, bot: 66 }
+	{ side: 1, top: 58, bot: 66, flush: true }
 ];
+// buttons are pills ~0.6mm proud of the rail and about a third of its depth; 1mm = 0.0135 here
+const BTN = { w: 0.018, d: 0.036, proud: 0.008 };
 
 const FINISH = {
 	dark: {
@@ -57,7 +60,9 @@ const FINISH = {
 		panel: 0x2a2a2d,
 		barrel: 0x4c4c53,
 		lip: 0x8a8a92,
-		bezel: '/marketing/iphone-18-pro-black.webp'
+		// bezel minus the area outside the body, apple's painted side buttons turn into flat tabs when
+		// the phone rotates, and the model has real ones
+		bezel: '/marketing/iphone-18-pro-black-face.webp'
 	},
 	light: {
 		blast: 0xc6c6ca,
@@ -65,7 +70,7 @@ const FINISH = {
 		panel: 0xe2e2e4,
 		barrel: 0xcfcfd4,
 		lip: 0xf2f2f5,
-		bezel: '/marketing/iphone-18-pro-silver.webp'
+		bezel: '/marketing/iphone-18-pro-silver-face.webp'
 	}
 };
 
@@ -465,6 +470,13 @@ export async function mountPhone(
 		roughness: 0.6,
 		metalness: 0.4
 	});
+	const sapphireKey = new THREE.MeshPhysicalMaterial({
+		color: 0x15151a,
+		metalness: 0.2,
+		roughness: 0.08,
+		clearcoat: 1,
+		clearcoatRoughness: 0.03
+	});
 	const antenna = new THREE.MeshStandardMaterial({ color: 0x0a0a0b, roughness: 0.7 });
 	const optics = new THREE.MeshStandardMaterial({
 		map: lensTexture(),
@@ -554,8 +566,13 @@ export async function mountPhone(
 	for (const b of BUTTONS) {
 		const top = BEZEL_H / 2 - (b.top / 100) * BEZEL_H;
 		const bot = BEZEL_H / 2 - (b.bot / 100) * BEZEL_H;
-		const m = new THREE.Mesh(new RoundedBoxGeometry(0.03, top - bot, 0.05, 4, 0.012), rail);
-		m.position.set((b.side * BODY.w) / 2 + b.side * 0.004, (top + bot) / 2, 0);
+		// fully rounded across its width, so it reads as a pill from the side
+		const m = new THREE.Mesh(
+			new RoundedBoxGeometry(BTN.w, top - bot, BTN.d, 6, BTN.w / 2 - 0.0005),
+			b.flush ? sapphireKey : rail
+		);
+		const proud = b.flush ? 0.002 : BTN.proud;
+		m.position.set(b.side * (BODY.w / 2 + proud - BTN.w / 2), (top + bot) / 2, 0);
 		phone.add(m);
 	}
 
@@ -855,6 +872,7 @@ export async function mountPhone(
 				lip,
 				recess,
 				antenna,
+				sapphireKey,
 				optics,
 				element,
 				sapphire,
