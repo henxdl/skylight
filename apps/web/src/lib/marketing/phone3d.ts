@@ -151,11 +151,40 @@ function lensTexture(): THREE.CanvasTexture {
 		g.stroke();
 	};
 	arc(130, 3.6, 4.6, 'rgba(150, 110, 255, 0.45)', 10);
-	arc(100, 0.4, 1.3, 'rgba(90, 220, 170, 0.3)', 8);
 	arc(60, 3.9, 4.4, 'rgba(120, 140, 255, 0.35)', 6);
 	const t = new THREE.CanvasTexture(c);
 	t.colorSpace = THREE.SRGBColorSpace;
 	t.anisotropy = 8;
+	return t;
+}
+
+// the flash's fresnel lens: fine silver rings stepping in to a small warm led
+function fresnel(): THREE.CanvasTexture {
+	const c = document.createElement('canvas');
+	c.width = c.height = 256;
+	const g = c.getContext('2d')!;
+	g.fillStyle = '#9a9aa0';
+	g.fillRect(0, 0, 256, 256);
+	for (let r = 128; r > 30; r -= 7) {
+		const ring = g.createRadialGradient(128, 128, r - 7, 128, 128, r);
+		ring.addColorStop(0, '#6e6e74');
+		ring.addColorStop(0.7, '#e6e6ea');
+		ring.addColorStop(1, '#8a8a90');
+		g.fillStyle = ring;
+		g.beginPath();
+		g.arc(128, 128, r, 0, Math.PI * 2);
+		g.fill();
+	}
+	const led = g.createRadialGradient(128, 128, 0, 128, 128, 30);
+	led.addColorStop(0, '#fff4d8');
+	led.addColorStop(0.6, '#d9c89c');
+	led.addColorStop(1, '#7a7468');
+	g.fillStyle = led;
+	g.beginPath();
+	g.arc(128, 128, 30, 0, Math.PI * 2);
+	g.fill();
+	const t = new THREE.CanvasTexture(c);
+	t.colorSpace = THREE.SRGBColorSpace;
 	return t;
 }
 
@@ -166,14 +195,14 @@ function grain(): THREE.CanvasTexture {
 	const g = c.getContext('2d')!;
 	const img = g.createImageData(256, 256);
 	for (let i = 0; i < img.data.length; i += 4) {
-		const v = 200 + Math.random() * 55;
+		const v = 150 + Math.random() * 105;
 		img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
 		img.data[i + 3] = 255;
 	}
 	g.putImageData(img, 0, 0);
 	const t = new THREE.CanvasTexture(c);
 	t.wrapS = t.wrapT = THREE.RepeatWrapping;
-	t.repeat.set(14, 14);
+	t.repeat.set(34, 34);
 	return t;
 }
 
@@ -433,9 +462,7 @@ export async function mountPhone(
 		clearcoat: 1,
 		clearcoatRoughness: 0.02,
 		envMapIntensity: 0.55,
-		iridescence: 0.6,
-		iridescenceIOR: 1.6,
-		iridescenceThicknessRange: [180, 420],
+		specularColor: new THREE.Color(0xb4aaff),
 		// reflections only, added on top like real coated glass, so the lens below stays black
 		blending: THREE.CustomBlending,
 		blendSrc: THREE.OneFactor,
@@ -446,10 +473,22 @@ export async function mountPhone(
 	});
 	// the flash is a frosted diffuser under clear glass
 	const flash = new THREE.MeshPhysicalMaterial({
-		color: 0xf1ede4,
+		map: fresnel(),
+		metalness: 0.85,
+		color: 0xffffff,
 		roughness: 0.7,
 		clearcoat: 1,
 		clearcoatRoughness: 0.03
+	});
+	// coated glass of the front lens element: near black, mirror smooth, the coating's violet-blue sheen
+	const element = new THREE.MeshPhysicalMaterial({
+		color: 0x07070c,
+		roughness: 0.04,
+		clearcoat: 1,
+		clearcoatRoughness: 0.02,
+		// the anti-reflective coating tints what it does reflect violet-blue, as in apple's close-ups
+		specularColor: new THREE.Color(0xa898ff),
+		specularIntensity: 1
 	});
 	const dark = new THREE.MeshPhysicalMaterial({ color: 0x050506, roughness: 0.1, clearcoat: 1 });
 	const front = new THREE.MeshBasicMaterial({
@@ -460,6 +499,8 @@ export async function mountPhone(
 	// cover glass over the html screen: black, so only its reflections are added on top of the page
 	const cover = new THREE.MeshPhysicalMaterial({
 		color: 0x000000,
+		// faint: it's added over the whole screen, a strong reflection washes the lock screen out
+		envMapIntensity: 0.22,
 		roughness: 0.04,
 		metalness: 0,
 		clearcoat: 1,
@@ -472,11 +513,14 @@ export async function mountPhone(
 		depthWrite: false
 	});
 
+	// envMapIntensity is ignored for scene.environment, so weaker-reflection glass gets the map directly
+	cover.envMap = sapphire.envMap = scene.environment;
+
 	const phone = new THREE.Group();
 	scene.add(phone);
 
 	// the body: one rounded slab, its sides are the visible rails
-	phone.add(new THREE.Mesh(slab(rrect(BODY.w, BODY.h, BODY.r), BODY.d, 0.03), [blast, rail]));
+	phone.add(new THREE.Mesh(slab(rrect(BODY.w, BODY.h, BODY.r), BODY.d, 0.042), [blast, rail]));
 
 	// antenna breaks across the rails near each corner
 	for (const sx of [-1, 1])
@@ -578,7 +622,22 @@ export async function mountPhone(
 	const cap = new THREE.Mesh(
 		facing(
 			new THREE.ShapeGeometry(
-				rrect(pw - PLATE.edge * 2, ph - PLATE.edge * 2, pr - PLATE.edge, -pcx, pcy),
+				(() => {
+					const top = rrect(pw - PLATE.edge * 2, ph - PLATE.edge * 2, pr - PLATE.edge, -pcx, pcy);
+					// holes for the lenses (x mirrored, the cap is built facing forward then flipped)
+					for (const l of LENSES)
+						top.holes.push(
+							new THREE.Path().absarc(
+								-backX(l.u),
+								backY(l.v),
+								LENS.ro - 0.004,
+								0,
+								Math.PI * 2,
+								true
+							)
+						);
+					return top;
+				})(),
 				24
 			)
 		),
@@ -635,11 +694,19 @@ export async function mountPhone(
 		[LENS.rb + 0.008, LENS.h],
 		[LENS.rb, LENS.h - 0.006]
 	]);
+	// the well runs down past the plateau's surface, so the optics sit deep like a real camera module
+	const sink = 0.018;
 	const well = turned([
 		[LENS.rb, LENS.h - 0.006],
 		[LENS.rb, LENS.h * 0.5],
-		[LENS.ri, LENS.h * 0.46]
+		[LENS.ri, LENS.h * 0.46],
+		[LENS.ri, -sink]
 	]);
+	// the front lens element: a shallow coated dome on the optics
+	const domeR = (LENS.ri * 0.62) / Math.sin(0.62);
+	const dome = new THREE.SphereGeometry(domeR, 48, 12, 0, Math.PI * 2, 0, 0.62).rotateX(
+		-Math.PI / 2
+	);
 	const disc = (r: number) => facing(new THREE.CircleGeometry(r, 64));
 	for (const l of LENSES) {
 		const x = backX(l.u);
@@ -654,19 +721,21 @@ export async function mountPhone(
 			phone.add(part);
 		}
 		const inner = new THREE.Mesh(disc(LENS.ri), optics);
-		inner.position.set(x, y, zp - LENS.h * 0.4);
+		inner.position.set(x, y, zp + sink);
+		const elem = new THREE.Mesh(dome, element);
+		elem.position.set(x, y, zp + sink + domeR * Math.cos(0.62) - 0.001);
 		const cap = new THREE.Mesh(disc(LENS.rb), sapphire);
 		cap.position.set(x, y, zp - LENS.h * 0.5);
 		cap.renderOrder = 1;
-		phone.add(inner, cap);
+		phone.add(inner, elem, cap);
 	}
 	const dot = (u: number, v: number, r: number, mat: THREE.Material, out = 0.0015) => {
 		const m = new THREE.Mesh(disc(r), mat);
 		m.position.set(backX(u), backY(v), zp - out);
 		phone.add(m);
 	};
-	dot(0.815, 0.089, 0.04, barrelMat, 0.002);
-	dot(0.815, 0.089, 0.03, flash, 0.003);
+	dot(0.815, 0.089, 0.048, barrelMat, 0.002);
+	dot(0.815, 0.089, 0.04, flash, 0.003);
 	dot(0.815, 0.158, 0.006, dark);
 	dot(0.81, 0.225, 0.047, dark, 0.003);
 
@@ -768,6 +837,7 @@ export async function mountPhone(
 				recess,
 				antenna,
 				optics,
+				element,
 				sapphire,
 				flash,
 				dark,

@@ -11,6 +11,41 @@
 		{ course: 'English III', body: '88 on Essay 2 · Class grade 95.4% → 94.9% (−0.50)', when: '1h ago' }
 	];
 
+	// visitor's local time in their locale's format (no am/pm), ticking on the minute
+	// 9:41 until the script runs and in the frame renderer, so frames stay the same
+	let now = $state<Date | null>(null);
+	const time = $derived(
+		now
+			? now
+					.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+					.replace(/\s?[ap]\.?m\.?$/i, '')
+			: '9:41'
+	);
+	const day = $derived(
+		now
+			? now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
+			: 'Thursday, September 18'
+	);
+	$effect(() => {
+		if (dev && location.search.includes('still')) return;
+		let t: ReturnType<typeof setTimeout>;
+		const tick = () => {
+			now = new Date();
+			t = setTimeout(tick, 60_000 - (Date.now() % 60_000) + 50);
+		};
+		tick();
+		return () => clearTimeout(t);
+	});
+
+	// the glass clock refracts the wallpaper, so it needs to know where it sits on it
+	let clock: HTMLElement;
+	let cy = $state(0);
+	$effect(() => {
+		const ro = new ResizeObserver(() => (cy = clock.offsetTop));
+		ro.observe(screen);
+		return () => ro.disconnect();
+	});
+
 	let scene: HTMLElement;
 	let host: HTMLElement;
 	let box: HTMLElement;
@@ -87,6 +122,8 @@
 			const { gsap } = m;
 			const q = gsap.utils.selector(scene);
 			let draw: (t: number) => void = () => {};
+			// a highlight sweeping across the cover glass as the phone turns
+			const glare = (t: number) => screen.style.setProperty('--glare', `${(-60 + 190 * t).toFixed(1)}%`);
 			let retheme: () => void = () => {};
 			let stop = () => {};
 
@@ -134,7 +171,10 @@
 						view.destroy();
 						await useFrames().catch(() => {});
 					} else {
-						draw = (t) => view.pose(poseAt(t));
+						draw = (t) => {
+							view.pose(poseAt(t));
+							glare(t);
+						};
 						retheme = () => view.theme(isLight());
 						stop = () => view.destroy();
 						mode = 'live';
@@ -202,7 +242,7 @@
 				<img class="wall lt" src="/marketing/wall-light.webp" alt="" />
 
 				<div class="status" aria-hidden="true">
-					<span class="st-time">9:41</span>
+					<span class="st-time">{time}</span>
 					<span class="st-icons">
 						<svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1" /><rect x="5" y="5.5" width="3" height="6.5" rx="1" /><rect x="10" y="3" width="3" height="9" rx="1" /><rect x="15" y="0" width="3" height="12" rx="1" /></svg>
 						<svg viewBox="0 0 16 12"><path d="M8 2.2c2.4 0 4.6.9 6.2 2.5l1.2-1.2A10.5 10.5 0 0 0 8 .5 10.5 10.5 0 0 0 .6 3.5l1.2 1.2A8.8 8.8 0 0 1 8 2.2Zm0 3.4c1.5 0 2.9.6 3.9 1.6l1.2-1.2A7.2 7.2 0 0 0 8 3.9a7.2 7.2 0 0 0-5.1 2.1l1.2 1.2c1-1 2.4-1.6 3.9-1.6Zm0 3.4c.6 0 1.2.2 1.6.7L8 11.5 6.4 9.7c.4-.5 1-.7 1.6-.7Z" /></svg>
@@ -212,8 +252,11 @@
 
 				<div class="lock" aria-hidden="true">
 					<svg viewBox="0 0 12 16"><path d="M3 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.6" /><rect x="0.5" y="7" width="11" height="8.5" rx="2" /></svg>
-					<span class="day">Thursday, September 18</span>
-					<span class="clock">9:41</span>
+					<span class="day">{day}</span>
+					<span class="clock" bind:this={clock} style:--cy="{cy}px">
+						<span class="refract">{time}</span>
+						<span class="rim">{time}</span>
+					</span>
 				</div>
 
 				<ul class="pushes">
@@ -233,6 +276,7 @@
 					<span class="round"><svg viewBox="0 0 20 16"><path d="M7 0h6l1.5 2H18a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h3.5Zm3 4.5a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z" /></svg></span>
 				</div>
 				<span class="home" aria-hidden="true"></span>
+				<span class="glare" aria-hidden="true"></span>
 			</div>
 
 			<!-- apple's own bezel png (design resources), screen opening and island line up with .screen -->
@@ -252,6 +296,7 @@
 		/* ios lock screen notification glass over a dark wallpaper */
 		--glass: rgb(128 128 132 / 0.38);
 		--glass-edge: rgb(255 255 255 / 0.22);
+		--wall: url('/marketing/wall-dark.webp');
 		--warm: #ffb27a;
 		--cool: #9cc8ff;
 		position: relative;
@@ -259,6 +304,7 @@
 	}
 	:global(:root[data-theme='light']) .scene,
 	:global(:root[data-theme='paper']) .scene {
+		--wall: url('/marketing/wall-light.webp');
 		--glass: rgb(250 250 252 / 0.55);
 		--glass-edge: rgb(255 255 255 / 0.7);
 		--ink: #000000;
@@ -336,6 +382,8 @@
 		flex-direction: column;
 		color: var(--ink);
 		container-type: inline-size;
+		/* where the glare streak sits, rewritten while the phone turns; off the glass at rest */
+		--glare: 130%;
 		font-family: -apple-system, 'SF Pro Display', 'SF Pro Text', BlinkMacSystemFont, system-ui, 'Segoe UI', sans-serif;
 		-webkit-font-smoothing: antialiased;
 		isolation: isolate;
@@ -415,23 +463,49 @@
 		letter-spacing: 0.005em;
 		color: color-mix(in srgb, var(--ink) 82%, transparent);
 	}
-	/* glass numerals: a bright top edge fading into a translucent body, like the liquid glass clock */
+	/* liquid glass numerals: wallpaper behind the digits, shifted and brightened, with a lit rim */
 	.clock {
+		display: grid;
+		width: 100%;
+		text-align: center;
 		font-size: 30cqw;
 		font-weight: 600;
 		line-height: 0.95;
 		letter-spacing: -0.02em;
 		font-variant-numeric: tabular-nums;
-		background: linear-gradient(180deg, rgb(255 255 255 / 0.98), rgb(255 255 255 / 0.72) 55%, rgb(255 255 255 / 0.86));
+		filter: drop-shadow(0 0.5cqw 1.4cqw rgb(0 0 0 / 0.3));
+	}
+	.clock > span { grid-area: 1 / 1; }
+	.refract {
+		color: transparent;
+		background-image: var(--wall);
+		background-size: 100cqw auto;
+		background-position: 1.2cqw calc(var(--cy) * -1 - 2cqw);
 		background-clip: text;
 		-webkit-background-clip: text;
-		color: transparent;
-		filter: drop-shadow(0 1px 0 rgb(255 255 255 / 0.25)) drop-shadow(0 6px 18px rgb(0 0 0 / 0.28));
+		filter: brightness(2.6) contrast(0.85) saturate(1.2);
+		opacity: 0.92;
+	}
+	.rim {
+		color: rgb(255 255 255 / 0.16);
+		-webkit-text-stroke: 0.4cqw rgb(255 255 255 / 0.85);
+		mask-image: linear-gradient(155deg, #000 5%, rgb(0 0 0 / 0.25) 45%, rgb(0 0 0 / 0.15) 70%, rgb(0 0 0 / 0.7) 100%);
+		filter: drop-shadow(0 0 0.6cqw rgb(255 255 255 / 0.35));
+	}
+	:global(:root[data-theme='light']) .refract,
+	:global(:root[data-theme='paper']) .refract {
+		filter: brightness(0.45) contrast(1.4);
+		opacity: 0.75;
+	}
+	:global(:root[data-theme='light']) .rim,
+	:global(:root[data-theme='paper']) .rim {
+		color: rgb(255 255 255 / 0.2);
+		-webkit-text-stroke-color: rgb(255 255 255 / 0.95);
+		filter: drop-shadow(0 0.15cqw 0.3cqw rgb(0 0 0 / 0.25));
 	}
 	:global(:root[data-theme='light']) .clock,
 	:global(:root[data-theme='paper']) .clock {
-		background-image: linear-gradient(180deg, rgb(0 0 0 / 0.86), rgb(0 0 0 / 0.62) 55%, rgb(0 0 0 / 0.78));
-		filter: drop-shadow(0 1px 0 rgb(255 255 255 / 0.7)) drop-shadow(0 4px 14px rgb(0 0 0 / 0.12));
+		filter: drop-shadow(0 0.4cqw 1cqw rgb(0 0 0 / 0.18));
 	}
 
 	/* ios metrics in points, at 402pt across: 1pt = 0.2488cqw */
@@ -469,17 +543,26 @@
 		mask-composite: exclude;
 		pointer-events: none;
 	}
-	/* 38pt app icon with the ios corner mask; it's the light installed icon whatever the site theme */
+	/* 38pt app icon, ios corner mask, clear liquid glass: frosted tile, white glyph, lit edges */
 	.icon {
-		--accent: #ececee;
-		--accent-text: #0a0a0c;
+		--accent: rgb(255 255 255 / 0.14);
+		--accent-text: #ffffff;
 		display: grid;
 		width: 9.45cqw;
 		height: 9.45cqw;
 		border-radius: 22.4%;
 		overflow: hidden;
-		/* hairline so the light icon still has an edge on light glass, as ios draws it */
-		box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.14);
+		backdrop-filter: blur(10px) saturate(180%) brightness(1.15);
+		-webkit-backdrop-filter: blur(10px) saturate(180%) brightness(1.15);
+		box-shadow:
+			inset 0 0.3cqw 0.4cqw rgb(255 255 255 / 0.45),
+			inset 0 -0.3cqw 0.5cqw rgb(255 255 255 / 0.12),
+			inset 0 0 0 0.5px rgb(255 255 255 / 0.35);
+	}
+	:global(:root[data-theme='light']) .icon,
+	:global(:root[data-theme='paper']) .icon {
+		--accent: rgb(255 255 255 / 0.4);
+		--accent-text: #3a3a3c;
 	}
 	.icon :global(svg) {
 		width: 100%;
@@ -551,6 +634,21 @@
 		margin: 5.47cqw 0 1.99cqw;
 		border-radius: 999px;
 		background: var(--ink);
+	}
+
+	.glare {
+		position: absolute;
+		inset: 0;
+		z-index: 3;
+		pointer-events: none;
+		background: linear-gradient(
+			115deg,
+			transparent calc(var(--glare) - 30%),
+			rgb(255 255 255 / 0.16) calc(var(--glare) - 6%),
+			rgb(255 255 255 / 0.04) var(--glare),
+			transparent calc(var(--glare) + 14%)
+		);
+		mix-blend-mode: screen;
 	}
 
 	/* coloured light spilling on the page behind, it swings with the phone */
