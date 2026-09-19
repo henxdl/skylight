@@ -1,8 +1,7 @@
-// the home page phone in three.js: real materials under studio lights, the html lock screen rides along
-// in css3d behind a depth-only cutout so it shows through the screen opening
+// the home page phone in three.js, the html lock screen sits under the canvas and shows through a
+// depth-only cutout, mapped onto the projected screen corners each frame
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { CSS3DObject, CSS3DRenderer } from 'three/addons/renderers/CSS3DRenderer.js';
 import type { PhonePose } from './phonePose';
 
 export interface PhoneView {
@@ -17,7 +16,7 @@ const PX = 1 / 1350;
 const BODY = { w: 1302 * PX, h: 2717 * PX, r: 240 * PX, d: 0.118 };
 const SCREEN = { w: 1206 * PX, h: 2622 * PX, r: 190 * PX };
 const BEZEL_H = 2760 * PX;
-// css width the html screen is laid out at before css3d scales it into place
+// css width the html screen is laid out at before mapping
 const SCREEN_PX = 600;
 const FOV = 22;
 
@@ -29,9 +28,9 @@ const PLATE = {
 	v0: 0.018,
 	v1: 0.296,
 	r: 0.13,
-	d: 0.036,
-	fillet: 0.014,
-	edge: 0.012
+	d: 0.027,
+	fillet: 0.012,
+	edge: 0.01
 };
 const PANEL = { u0: 0.047, u1: 0.953, v0: 0.326, v1: 0.975, r: 0.1 };
 const LENSES = [
@@ -40,7 +39,7 @@ const LENSES = [
 	{ u: 0.464, v: 0.16 }
 ];
 // barrel outer radius, dark inner bezel, glass, how far it stands proud, radius of the rolled lip
-const LENS = { ro: 0.124, rb: 0.084, ri: 0.07, h: 0.072, lipR: 0.018 };
+const LENS = { ro: 0.124, rb: 0.086, ri: 0.072, h: 0.034, lipR: 0.011 };
 // percent of the bezel png's height, from its top
 const BUTTONS: ReadonlyArray<{ side: -1 | 1; top: number; bot: number }> = [
 	{ side: -1, top: 17, bot: 22 },
@@ -52,16 +51,16 @@ const BUTTONS: ReadonlyArray<{ side: -1 | 1; top: number; bot: number }> = [
 
 const FINISH = {
 	dark: {
-		blast: 0x3a3a3f,
-		rail: 0x34343a,
-		panel: 0x2c2c30,
-		barrel: 0x37373c,
-		lip: 0x5a5a62,
+		blast: 0x4a4a50,
+		rail: 0x55555c,
+		panel: 0x2a2a2d,
+		barrel: 0x4c4c53,
+		lip: 0x8a8a92,
 		bezel: '/marketing/iphone-18-pro-black.webp'
 	},
 	light: {
-		blast: 0xd3d3d7,
-		rail: 0xdcdce0,
+		blast: 0xc6c6ca,
+		rail: 0xd2d2d6,
 		panel: 0xe2e2e4,
 		barrel: 0xcfcfd4,
 		lip: 0xf2f2f5,
@@ -212,35 +211,107 @@ function sweep(
 	return g;
 }
 
-// a product studio for metal and glass to reflect: a big soft panel behind the camera (what flat faces
-// pointing at you see), a bright overhead box, a warm strip on the left and a cool one on the right
+// css matrix3d taking a w x h element onto the quad p0..p3 (tl, tr, br, bl), a plain projective map:
+// preserve-3d containers composite differently in webkit and drifted the screen off the phone
+function quad(w: number, h: number, p: ReadonlyArray<THREE.Vector2>): string {
+	const [p0, p1, p2, p3] = p as [THREE.Vector2, THREE.Vector2, THREE.Vector2, THREE.Vector2];
+	const dx1 = p1.x - p2.x;
+	const dx2 = p3.x - p2.x;
+	const dx3 = p0.x - p1.x + p2.x - p3.x;
+	const dy1 = p1.y - p2.y;
+	const dy2 = p3.y - p2.y;
+	const dy3 = p0.y - p1.y + p2.y - p3.y;
+	const det = dx1 * dy2 - dx2 * dy1;
+	const g = (dx3 * dy2 - dx2 * dy3) / det;
+	const k = (dx1 * dy3 - dx3 * dy1) / det;
+	const a = p1.x - p0.x + g * p1.x;
+	const b = p3.x - p0.x + k * p3.x;
+	const d = p1.y - p0.y + g * p1.y;
+	const e = p3.y - p0.y + k * p3.y;
+	const m = [a / w, d / w, 0, g / w, b / h, e / h, 0, k / h, 0, 0, 1, 0, p0.x, p0.y, 0, 1];
+	return `matrix3d(${m.map((v) => +v.toFixed(8)).join(',')})`;
+}
+
+// feathered softbox: bright core, edges falling to nothing, hard-edged rectangles read as cg
+function softbox(): THREE.CanvasTexture {
+	const c = document.createElement('canvas');
+	c.width = c.height = 128;
+	const g = c.getContext('2d')!;
+	const grad = g.createRadialGradient(64, 64, 8, 64, 64, 64);
+	grad.addColorStop(0, '#ffffff');
+	grad.addColorStop(0.55, '#d8d8d8');
+	grad.addColorStop(1, '#000000');
+	g.fillStyle = grad;
+	g.fillRect(0, 0, 128, 128);
+	return new THREE.CanvasTexture(c);
+}
+
+// a dim studio cyc graded floor to ceiling, lit by large soft boxes: a broad front fill behind the
+// camera, an overhead strip, and two tall side strips only faintly warm and cool. kept near neutral,
+// strong colour casts are another tell of a 3d render
 function studio(renderer: THREE.WebGLRenderer): THREE.Texture {
 	const env = new THREE.Scene();
-	env.background = new THREE.Color(0x050506);
+	const cyc = new THREE.SphereGeometry(20, 32, 16);
+	const tone = new Float32Array(cyc.attributes.position!.count * 3);
+	for (let i = 0; i < cyc.attributes.position!.count; i++) {
+		const y = cyc.attributes.position!.getY(i) / 20;
+		const v = 0.03 + 0.1 * Math.max(0, y) + 0.02 * (1 - Math.abs(y));
+		tone[i * 3] = tone[i * 3 + 1] = tone[i * 3 + 2] = v;
+	}
+	cyc.setAttribute('color', new THREE.BufferAttribute(tone, 3));
+	env.add(
+		new THREE.Mesh(cyc, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide }))
+	);
+	const feather = softbox();
 	const box = (
 		w: number,
 		h: number,
 		color: number,
-		pos: [number, number, number],
-		look: [number, number, number]
+		power: number,
+		pos: [number, number, number]
 	) => {
 		const m = new THREE.Mesh(
 			new THREE.PlaneGeometry(w, h),
-			new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide })
+			new THREE.MeshBasicMaterial({
+				map: feather,
+				color: new THREE.Color(color).multiplyScalar(power),
+				side: THREE.DoubleSide,
+				transparent: true,
+				blending: THREE.AdditiveBlending,
+				depthWrite: false
+			})
 		);
 		m.position.set(...pos);
-		m.lookAt(...look);
+		m.lookAt(0, 0, 0);
 		env.add(m);
 	};
-	box(12, 7, 0x8a8a8e, [0, 1.5, 7], [0, 0, 0]);
-	box(7, 3, 0xffffff, [0, 6, 1.5], [0, 0, 0]);
-	box(1.2, 6, 0xffc89a, [-5, 0.5, 2], [0, 0, 0]);
-	box(1.2, 6, 0xa8ccff, [5, 0.5, -1], [0, 0, 0]);
-	box(4, 1, 0x666666, [0, -4, 3], [0, 0, 0]);
+	box(14, 9, 0xffffff, 0.9, [0, 1, 8]);
+	box(9, 3.5, 0xffffff, 3.2, [0, 7, 1]);
+	box(2.2, 9, 0xfff3e8, 2.4, [-6, 1, 2.5]);
+	box(2.2, 9, 0xeef3ff, 1.8, [6, 0.5, -1.5]);
+	box(6, 2, 0xffffff, 0.35, [0, -6, 2]);
 	const pmrem = new THREE.PMREMGenerator(renderer);
-	const tex = pmrem.fromScene(env, 0.02).texture;
+	const tex = pmrem.fromScene(env, 0.035).texture;
 	pmrem.dispose();
+	feather.dispose();
 	return tex;
+}
+
+// soft dark halo for where a raised part meets a surface: the occlusion a real photo always has there
+function contact(w: number, h: number, r: number, spread: number): THREE.CanvasTexture {
+	const px = 256;
+	const sx = px / (w + spread * 2);
+	const c = document.createElement('canvas');
+	c.width = px;
+	c.height = Math.round((h + spread * 2) * sx);
+	const g = c.getContext('2d')!;
+	g.shadowColor = 'rgba(0, 0, 0, 1)';
+	g.shadowBlur = spread * sx * 0.9;
+	g.fillStyle = '#000';
+	g.beginPath();
+	g.roundRect(spread * sx, spread * sx, w * sx, h * sx, r * sx);
+	g.fill();
+	return new THREE.CanvasTexture(c);
 }
 
 export async function mountPhone(
@@ -256,23 +327,35 @@ export async function mountPhone(
 	});
 	renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 	renderer.setClearColor(0x000000, 0);
-	renderer.toneMapping = THREE.ACESFilmicToneMapping;
-	renderer.toneMappingExposure = 1.2;
+	// khronos pbr neutral: made for product renders, keeps the finish's real colour (aces shifts it)
+	renderer.toneMapping = THREE.NeutralToneMapping;
+	renderer.toneMappingExposure = 1;
+	renderer.shadowMap.enabled = true;
+	renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 	renderer.outputColorSpace = THREE.SRGBColorSpace;
 
-	const css = new CSS3DRenderer();
-	css.domElement.className = 'css3d';
-	host.append(css.domElement, renderer.domElement);
+	// the html screen goes in a flat layer under the canvas
+	const layer = document.createElement('div');
+	layer.className = 'layer';
+	host.append(layer, renderer.domElement);
 
 	const scene = new THREE.Scene();
 	scene.environment = studio(renderer);
 	const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 50);
 
-	const key = new THREE.DirectionalLight(0xfff0e0, 3);
-	key.position.set(-3, 4, 4);
-	const rim = new THREE.DirectionalLight(0x9cc8ff, 1.5);
-	rim.position.set(4, 1, -3);
-	scene.add(key, rim, new THREE.AmbientLight(0xffffff, 0.15));
+	// one soft key that casts shadows, so the barrels and plateau shade the surfaces next to them
+	const key = new THREE.DirectionalLight(0xfffaf4, 1.6);
+	key.position.set(-2.5, 4, 4);
+	key.castShadow = true;
+	key.shadow.mapSize.set(1024, 1024);
+	key.shadow.camera.left = key.shadow.camera.bottom = -1.4;
+	key.shadow.camera.right = key.shadow.camera.top = 1.4;
+	key.shadow.camera.near = 1;
+	key.shadow.camera.far = 12;
+	key.shadow.bias = -0.0004;
+	key.shadow.normalBias = 0.004;
+	key.shadow.radius = 6;
+	scene.add(key);
 
 	const loader = new THREE.TextureLoader();
 	const bezels = await Promise.all(
@@ -284,27 +367,33 @@ export async function mountPhone(
 		})
 	);
 
-	// each finish is its own material, the way the real one is built.
-	// bead-blasted aluminium back surround: very matte, grainy, no coat
+	// anodised aluminium: tinted metal under a sealed clearcoat, the blasted surround rough
+	// under the coat, the plateau, rails and barrels smoother
 	const noise = grain();
 	const blast = new THREE.MeshPhysicalMaterial({
-		metalness: 0.45,
-		roughness: 0.82,
+		metalness: 1,
+		roughness: 0.58,
 		roughnessMap: noise,
 		bumpMap: noise,
-		bumpScale: 0.35
+		bumpScale: 0.25,
+		clearcoat: 0.55,
+		clearcoatRoughness: 0.5
 	});
-	// the camera plateau is anodised: smoother than the back, a soft satin sheen in the body colour
 	const anodised = new THREE.MeshPhysicalMaterial({
-		metalness: 0.8,
-		roughness: 0.3,
-		clearcoat: 0.35,
-		clearcoatRoughness: 0.28,
+		metalness: 1,
+		roughness: 0.42,
+		roughnessMap: noise,
 		bumpMap: noise,
-		bumpScale: 0.06
+		bumpScale: 0.06,
+		clearcoat: 0.8,
+		clearcoatRoughness: 0.3
 	});
-	// the rails are smoother anodised aluminium, so the rounded edges carry a soft highlight
-	const rail = new THREE.MeshPhysicalMaterial({ metalness: 0.9, roughness: 0.38 });
+	const rail = new THREE.MeshPhysicalMaterial({
+		metalness: 1,
+		roughness: 0.34,
+		clearcoat: 0.8,
+		clearcoatRoughness: 0.22
+	});
 	// frosted back glass: no reflection to speak of, a velvety sheen at grazing angles
 	const frosted = new THREE.MeshPhysicalMaterial({
 		metalness: 0,
@@ -315,9 +404,14 @@ export async function mountPhone(
 		sheenRoughness: 0.55,
 		sheenColor: new THREE.Color(0x6a6a72)
 	});
-	// lens barrels: matte outer wall, polished chamfered lip, light-swallowing recess
-	const barrelMat = new THREE.MeshPhysicalMaterial({ metalness: 0.85, roughness: 0.32 });
-	const lip = new THREE.MeshPhysicalMaterial({ metalness: 1, roughness: 0.12 });
+	// lens barrels: anodised wall, a bright diamond-cut chamfer, light-swallowing recess
+	const barrelMat = new THREE.MeshPhysicalMaterial({
+		metalness: 1,
+		roughness: 0.3,
+		clearcoat: 0.8,
+		clearcoatRoughness: 0.2
+	});
+	const lip = new THREE.MeshPhysicalMaterial({ metalness: 1, roughness: 0.1 });
 	const recess = new THREE.MeshStandardMaterial({
 		color: 0x050506,
 		roughness: 0.6,
@@ -326,6 +420,8 @@ export async function mountPhone(
 	const antenna = new THREE.MeshStandardMaterial({ color: 0x0a0a0b, roughness: 0.7 });
 	const optics = new THREE.MeshStandardMaterial({
 		map: lensTexture(),
+		// darkened, the coating tints are a glint on black glass, not a colour of their own
+		color: 0x555555,
 		roughness: 0.5,
 		metalness: 0
 	});
@@ -417,23 +513,41 @@ export async function mountPhone(
 	glass.renderOrder = 2;
 	phone.add(bezel, cut, glass);
 
-	const html = new CSS3DObject(screen);
-	html.scale.setScalar(SCREEN.w / SCREEN_PX);
-	html.position.z = BODY.d / 2 + 0.001;
-	phone.add(html);
-	const was = {
-		w: screen.style.width,
-		h: screen.style.height,
-		l: screen.style.left,
-		t: screen.style.top,
-		parent: screen.parentElement,
-		next: screen.nextSibling
-	};
-	screen.style.width = `${SCREEN_PX}px`;
-	screen.style.height = `${(SCREEN_PX * SCREEN.h) / SCREEN.w}px`;
-	screen.style.left = '0';
-	screen.style.top = '0';
-	screen.style.backfaceVisibility = 'hidden';
+	const was = { parent: screen.parentElement, next: screen.nextSibling, css: screen.style.cssText };
+	const SCREEN_PH = (SCREEN_PX * SCREEN.h) / SCREEN.w;
+	layer.append(screen);
+	Object.assign(screen.style, {
+		position: 'absolute',
+		left: '0',
+		top: '0',
+		width: `${SCREEN_PX}px`,
+		height: `${SCREEN_PH}px`,
+		transformOrigin: '0 0'
+	});
+	// screen corners in model space, on the glass plane
+	const zs = BODY.d / 2 + 0.001;
+	const corners = [
+		new THREE.Vector3(-SCREEN.w / 2, SCREEN.h / 2, zs),
+		new THREE.Vector3(SCREEN.w / 2, SCREEN.h / 2, zs),
+		new THREE.Vector3(SCREEN.w / 2, -SCREEN.h / 2, zs),
+		new THREE.Vector3(-SCREEN.w / 2, -SCREEN.h / 2, zs)
+	];
+	const proj = corners.map(() => new THREE.Vector2());
+	const tmp = new THREE.Vector3();
+	function place() {
+		const w = host.clientWidth;
+		const h = host.clientHeight;
+		phone.updateMatrixWorld();
+		corners.forEach((c, i) => {
+			tmp.copy(c).applyMatrix4(phone.matrixWorld).project(camera);
+			proj[i]!.set(((tmp.x + 1) / 2) * w, ((1 - tmp.y) / 2) * h);
+		});
+		// seen from behind the corners wind the other way, the screen is then out of sight
+		const [a, b, c] = proj as [THREE.Vector2, THREE.Vector2, THREE.Vector2];
+		const front = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) > 0;
+		screen.style.visibility = front ? '' : 'hidden';
+		if (front) screen.style.transform = quad(SCREEN_PX, SCREEN_PH, proj);
+	}
 
 	// back: frosted panel, raised plateau with lenses, flash, mic and lidar
 	const zb = -BODY.d / 2;
@@ -471,8 +585,19 @@ export async function mountPhone(
 		anodised
 	);
 	cap.position.z = zb - PLATE.d;
+	const spread = 0.05;
+	const halo = new THREE.Mesh(
+		facing(new THREE.PlaneGeometry(pw + spread * 2, ph + spread * 2)),
+		new THREE.MeshBasicMaterial({
+			map: contact(pw, ph, pr, spread),
+			transparent: true,
+			opacity: 0.55,
+			depthWrite: false
+		})
+	);
+	halo.position.set(pcx, pcy, zb - 0.0004);
 	const plate = new THREE.Group();
-	plate.add(skirt, cap);
+	plate.add(halo, skirt, cap);
 	const panel = new THREE.Mesh(
 		facing(
 			new THREE.ShapeGeometry(
@@ -545,6 +670,14 @@ export async function mountPhone(
 	dot(0.815, 0.158, 0.006, dark);
 	dot(0.81, 0.225, 0.047, dark, 0.003);
 
+	phone.traverse((o) => {
+		if (!(o instanceof THREE.Mesh)) return;
+		const m = o.material as THREE.Material | THREE.Material[];
+		const solid = (Array.isArray(m) ? m : [m]).every((x) => !x.transparent && x.colorWrite);
+		o.castShadow = solid;
+		o.receiveShadow = solid;
+	});
+
 	function theme(isLight: boolean) {
 		const f = isLight ? FINISH.light : FINISH.dark;
 		blast.color.set(f.blast);
@@ -562,7 +695,6 @@ export async function mountPhone(
 		const w = host.clientWidth;
 		const h = host.clientHeight;
 		renderer.setSize(w, h);
-		css.setSize(w, h);
 		camera.aspect = w / h;
 		// distance that makes the bezel's height match the css box the static phone occupies
 		camera.position.set(
@@ -580,7 +712,7 @@ export async function mountPhone(
 		phone.position.y = -last.y * BEZEL_H;
 		phone.scale.setScalar(last.s);
 		renderer.render(scene, camera);
-		css.render(scene, camera);
+		place();
 	}
 
 	layout();
@@ -616,16 +748,7 @@ export async function mountPhone(
 		},
 		destroy() {
 			ro.disconnect();
-			phone.remove(html);
-			screen.style.width = was.w;
-			screen.style.height = was.h;
-			screen.style.left = was.l;
-			screen.style.top = was.t;
-			screen.style.backfaceVisibility = '';
-			screen.style.transform = '';
-			screen.style.position = '';
-			screen.style.pointerEvents = '';
-			screen.style.userSelect = '';
+			screen.style.cssText = was.css;
 			was.parent?.insertBefore(screen, was.next);
 			scene.traverse((o) => {
 				if (o instanceof THREE.Mesh) o.geometry.dispose();
@@ -652,7 +775,7 @@ export async function mountPhone(
 			scene.environment?.dispose();
 			renderer.dispose();
 			renderer.domElement.remove();
-			css.domElement.remove();
+			layer.remove();
 		}
 	};
 }

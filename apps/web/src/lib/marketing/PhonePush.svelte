@@ -310,7 +310,7 @@
 		display: none;
 	}
 	.host :global(canvas),
-	.host :global(.css3d) {
+	.host :global(.layer) {
 		position: absolute;
 		inset: 0;
 	}
