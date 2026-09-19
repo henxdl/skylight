@@ -2,6 +2,7 @@
 // depth-only cutout, mapped onto the projected screen corners each frame
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import type { PhonePose } from './phonePose';
 
 export interface PhoneView {
@@ -275,54 +276,72 @@ function softbox(): THREE.CanvasTexture {
 	return new THREE.CanvasTexture(c);
 }
 
-// a dim studio cyc graded floor to ceiling, lit by large soft boxes: a broad front fill behind the
-// camera, an overhead strip, and two tall side strips only faintly warm and cool. kept near neutral,
-// strong colour casts are another tell of a 3d render
-function studio(renderer: THREE.WebGLRenderer): THREE.Texture {
+// softbox that's brightest along its top edge and falls away downward, feathered at the sides
+function graded(): THREE.CanvasTexture {
+	const c = document.createElement('canvas');
+	c.width = c.height = 128;
+	const g = c.getContext('2d')!;
+	const v = g.createLinearGradient(0, 0, 0, 128);
+	v.addColorStop(0, '#ffffff');
+	v.addColorStop(0.45, '#5a5a5a');
+	v.addColorStop(1, '#000000');
+	g.fillStyle = v;
+	g.fillRect(0, 0, 128, 128);
+	const h = g.createLinearGradient(0, 0, 128, 0);
+	h.addColorStop(0, 'rgba(0, 0, 0, 1)');
+	h.addColorStop(0.25, 'rgba(0, 0, 0, 0)');
+	h.addColorStop(0.75, 'rgba(0, 0, 0, 0)');
+	h.addColorStop(1, 'rgba(0, 0, 0, 1)');
+	g.fillStyle = h;
+	g.fillRect(0, 0, 128, 128);
+	return new THREE.CanvasTexture(c);
+}
+
+// lit by a real photographed studio (poly haven's studio_small_09, cc0), downsampled and darkened
+// offline so only the softboxes stay bright, synthetic boxes can't fake a real hdr's falloff
+// one feathered strip overhead adds the top light apple's renders lean on
+async function studio(renderer: THREE.WebGLRenderer): Promise<THREE.Texture> {
+	const hdr = await new HDRLoader().loadAsync('/marketing/studio.hdr');
+	hdr.mapping = THREE.EquirectangularReflectionMapping;
 	const env = new THREE.Scene();
-	const cyc = new THREE.SphereGeometry(20, 32, 16);
-	const tone = new Float32Array(cyc.attributes.position!.count * 3);
-	for (let i = 0; i < cyc.attributes.position!.count; i++) {
-		const y = cyc.attributes.position!.getY(i) / 20;
-		const v = 0.03 + 0.1 * Math.max(0, y) + 0.02 * (1 - Math.abs(y));
-		tone[i * 3] = tone[i * 3 + 1] = tone[i * 3 + 2] = v;
-	}
-	cyc.setAttribute('color', new THREE.BufferAttribute(tone, 3));
-	env.add(
-		new THREE.Mesh(cyc, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide }))
-	);
+	env.background = hdr;
+	// turned so the two octaboxes sit front-left and back-right of the phone
+	env.backgroundRotation.set(0, 2.2, 0);
 	const feather = softbox();
-	const box = (
-		w: number,
-		h: number,
-		color: number,
-		power: number,
-		pos: [number, number, number]
-	) => {
-		const m = new THREE.Mesh(
-			new THREE.PlaneGeometry(w, h),
-			new THREE.MeshBasicMaterial({
-				map: feather,
-				color: new THREE.Color(color).multiplyScalar(power),
-				side: THREE.DoubleSide,
-				transparent: true,
-				blending: THREE.AdditiveBlending,
-				depthWrite: false
-			})
-		);
-		m.position.set(...pos);
-		m.lookAt(0, 0, 0);
-		env.add(m);
-	};
-	box(14, 9, 0xffffff, 0.9, [0, 1, 8]);
-	box(9, 3.5, 0xffffff, 3.2, [0, 7, 1]);
-	box(2.2, 9, 0xfff3e8, 2.4, [-6, 1, 2.5]);
-	box(2.2, 9, 0xeef3ff, 1.8, [6, 0.5, -1.5]);
-	box(6, 2, 0xffffff, 0.35, [0, -6, 2]);
+	const top = new THREE.Mesh(
+		new THREE.PlaneGeometry(9, 3.5),
+		new THREE.MeshBasicMaterial({
+			map: feather,
+			color: new THREE.Color(0xffffff).multiplyScalar(6),
+			side: THREE.DoubleSide,
+			transparent: true,
+			blending: THREE.AdditiveBlending,
+			depthWrite: false
+		})
+	);
+	top.position.set(0, 7, 1);
+	top.lookAt(0, 0, 0);
+	env.add(top);
+	// big graded card behind the camera, reflected for the soft top-to-bottom sheen on the back
+	const card = new THREE.Mesh(
+		new THREE.PlaneGeometry(14, 9),
+		new THREE.MeshBasicMaterial({
+			map: graded(),
+			color: new THREE.Color(0xffffff).multiplyScalar(1.6),
+			side: THREE.DoubleSide,
+			transparent: true,
+			blending: THREE.AdditiveBlending,
+			depthWrite: false
+		})
+	);
+	card.position.set(0, 2.5, 8);
+	card.lookAt(0, 0, 0);
+	env.add(card);
 	const pmrem = new THREE.PMREMGenerator(renderer);
-	const tex = pmrem.fromScene(env, 0.035).texture;
+	const tex = pmrem.fromScene(env, 0.02).texture;
 	pmrem.dispose();
 	feather.dispose();
+	hdr.dispose();
 	return tex;
 }
 
@@ -369,7 +388,7 @@ export async function mountPhone(
 	host.append(layer, renderer.domElement);
 
 	const scene = new THREE.Scene();
-	scene.environment = studio(renderer);
+	scene.environment = await studio(renderer);
 	const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 50);
 
 	// one soft key that casts shadows, so the barrels and plateau shade the surfaces next to them
