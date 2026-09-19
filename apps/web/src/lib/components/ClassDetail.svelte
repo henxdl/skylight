@@ -1,5 +1,7 @@
 <script lang="ts">
 	// courseId is a prop, not read from page.params, so the sheet can stay open over any page
+	import { cubicOut } from 'svelte/easing';
+	import { fly } from 'svelte/transition';
 	import CountUp from '$lib/components/CountUp.svelte';
 	import GradeChart from '$lib/components/GradeChart.svelte';
 	import Icon from '$lib/components/Icon.svelte';
@@ -8,6 +10,7 @@
 	import Toggle from '$lib/components/Toggle.svelte';
 	import ToolPopup from '$lib/components/ToolPopup.svelte';
 	import { gradeColor, letter } from '$lib/color';
+	import { ms } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
 	import { trackFeature } from '$lib/analytics';
 	import { courseGrade, coursePeriod, fmtDate, fmtPct, isNineWeeks, periodLabel, periodView, prettyCourse } from '$lib/derive';
@@ -292,8 +295,9 @@
 			<div class="ahead">
 				<h2>Assignments</h2>
 				<div class="aacts">
+					<!-- slides in from the toggle's side -->
+					{#if dirty}<button class="btn" transition:fly={{ x: 16, duration: ms(260), easing: cubicOut }} onclick={() => app.resetWhatIf(course.id)}><Icon name="reset" size={16} />Reset what-if</button>{/if}
 					{#if editable}<Toggle checked={whatIfMode} label="Try different scores" onchange={(v) => (whatIfMode = v)} />{/if}
-					{#if dirty}<button class="btn" onclick={() => app.resetWhatIf(course.id)}><Icon name="reset" size={16} />Reset what-if</button>{/if}
 				</div>
 			</div>
 
@@ -525,6 +529,7 @@
 	.tform .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 	.tform .btn { align-self: flex-end; }
 	.result { margin: 0; }
+	.aacts { display: flex; align-items: center; gap: 12px; }
 	.ahead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
 	.hint { margin: 4px 0 12px; }
 

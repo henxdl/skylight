@@ -55,7 +55,7 @@
 			<line x1={L} x2={W - R} y1={py(v)} y2={py(v)} stroke="var(--border)" stroke-width="1" />
 			<text x={L - 8} y={py(v) + 4} text-anchor="end" font-size="11" fill="var(--text-3)">{v}</text>
 		{/each}
-		{#each xTicks as d (d)}
+		{#each xTicks as d, i (i)}
 			<text x={px(d)} y={H - 6} text-anchor={d === xTicks.at(-1) && xTicks.length > 1 ? 'end' : d === xTicks[0] ? 'start' : 'middle'} font-size="11" fill="var(--text-3)">{short(d)}</text>
 		{/each}
 		{#if baseline && baseline.length}
