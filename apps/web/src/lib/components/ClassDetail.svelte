@@ -105,7 +105,6 @@
 		if (out.length === 1 && out[0]!.key === 'other') out[0]!.title = null;
 		return out;
 	});
-	const smeta = (s: Section) => (s.weight != null ? `${round(s.weight, 1)}% of grade` : '');
 	const plural = (n: number) => `${n} assignment${n === 1 ? '' : 's'}`;
 	const gmeta = (g: Group<Row>) => [g.weight != null ? `${round(g.weight, 1)}% of grade` : '', plural(g.items.length)].filter(Boolean).join(' · ');
 
@@ -302,18 +301,9 @@
 				<thead>
 					<tr><th>Assignment</th><th class="cdue">Due</th><th class="r cpct">Grade</th><th class="cact"></th></tr>
 				</thead>
-				{#each sections as sec (sec.key)}
-					{#if sec.title}
-						<tbody class="sec" data-sec={sec.key}>
-							<tr>
-								<th scope="rowgroup" colspan="4">
-									<div class="shead">
-										<span class="sname">{sec.title}</span>
-										{#if sec.weight != null}<span class="swt num">{smeta(sec)}</span>{/if}
-									</div>
-								</th>
-							</tr>
-						</tbody>
+				{#each sections as sec, si (sec.key)}
+					{#if si > 0}
+						<tbody class="secdiv" aria-hidden="true"><tr><td colspan="4"></td></tr></tbody>
 					{/if}
 				{#each sec.groups as g (g.category)}
 					<tbody class="group" data-sec={sec.key}>
@@ -382,14 +372,8 @@
 				{/if}
 			{/if}
 
-			{#each sections as sec (sec.key)}
-			<div class="msec" class:incog={app.incognito}>
-			{#if sec.title}
-				<div class="msechead">
-					<span class="sname">{sec.title}</span>
-					{#if sec.weight != null}<span class="swt num">{smeta(sec)}</span>{/if}
-				</div>
-			{/if}
+			{#each sections as sec, si (sec.key)}
+			<div class="msec" class:incog={app.incognito} class:divided={si > 0}>
 			{#each sec.groups as g (g.category)}
 				<div class="mgroup">
 					<div class="mgrouphead">
@@ -560,14 +544,9 @@
 	.gname { font-weight: 600; }
 	.gmeta { font-weight: 400; font-size: var(--fs-sm); letter-spacing: var(--ls-sm); margin-left: 10px; }
 	.gpct { font-weight: 600; }
-	/* the major/minor split: a full-width band per block with a heavy rule, so the two halves of the
-	   grade read as separate sections and not just two more category headers in one long list */
-	.at tbody.sec th { padding: 26px 0 0; border: 0; }
-	.at tbody.sec:first-of-type th { padding-top: 10px; }
-	.shead, .msechead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 9px 12px; background: var(--surface-2); border: 1px solid var(--border); border-left: 3px solid var(--text-3); border-radius: 8px; }
-	.sname { font-size: var(--fs-base); font-weight: 700; color: var(--text); letter-spacing: var(--ls-md); }
-	.swt { font-size: var(--fs-sm); font-weight: 500; color: var(--text-2); }
 	.msec { display: flex; flex-direction: column; gap: 14px; }
+	.msec.divided { padding-top: 14px; border-top: 2px solid var(--border); }
+	.secdiv td { padding: 0; border-top: 0; border-bottom: 2px solid var(--border); height: 12px; }
 	/* same hover as the grades table rows: flat --surface-2 tint, accent bar slides in on the left */
 	.at tbody.group tr:not(.grp) td { transition: background-color 0.18s ease, border-color 0.18s ease; }
 	.at tbody.group tr:not(.grp):hover td { background: var(--surface-2); border-bottom-color: transparent; }
