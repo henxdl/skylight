@@ -4,6 +4,7 @@
 	import { fade, fly } from 'svelte/transition';
 	import CountUp from '$lib/components/CountUp.svelte';
 	import Icon from '$lib/components/Icon.svelte';
+	import PctInput from '$lib/components/PctInput.svelte';
 	import { gradeColor } from '$lib/color';
 	import { ms } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
@@ -35,7 +36,7 @@
 				.map((sem) => ({
 					name: c.name,
 					sem,
-					percent: courseGrade(c, sem, app.whatIf[c.id]),
+					percent: courseGrade(c, sem, app.whatIf[c.id], app.overall[c.id]),
 					credit: 0.5,
 					finished: semesterFinished(c, sem, today)
 				}))
@@ -179,8 +180,32 @@
 		historyOpener?.focus();
 		historyOpener = null;
 	}
+	// overall what-if: type a nine-weeks or exam percent per class and the semester grades and gpa follow
+	let wiOpen = $state(false);
+	let wiPanel = $state<HTMLDivElement | null>(null);
+	let wiOpener: HTMLElement | null = null;
+	function openWi(e: MouseEvent) {
+		wiOpener = e.currentTarget as HTMLElement;
+		wiOpen = true;
+		void tick().then(() => wiPanel?.focus());
+	}
+	function closeWi() {
+		wiOpen = false;
+		wiOpener?.focus();
+		wiOpener = null;
+	}
+	const WI_COLS = ['NW1', 'NW2', 'SE1', 'S1', 'NW3', 'NW4', 'SE2', 'S2'] as const;
+	const wiRows = $derived(
+		(snap?.courses ?? []).filter((c) => countsInGpa(c)).map((c) => {
+			const base = (id: string): number | null =>
+				id.startsWith('SE') ? (c.grid[id]?.percent ?? null) : courseGrade(c, id, app.whatIf[c.id]);
+			return { c, base };
+		})
+	);
 	function onKeydown(e: KeyboardEvent) {
-		if (historyYear && e.key === 'Escape') closeYear();
+		if (e.key !== 'Escape') return;
+		if (wiOpen) closeWi();
+		else if (historyYear) closeYear();
 	}
 
 	// same popover pattern as AccountMenu
@@ -268,6 +293,7 @@
 <svelte:head><title>GPA · Skylight</title></svelte:head>
 <svelte:window onkeydown={onKeydown} />
 
+<div class="gpapage">
 <div class="gpahead">
 	<div>
 		<h1 class="gpatitle">
@@ -300,6 +326,9 @@
 					</span>
 				{/if}
 			</span>
+			<button class="btn wibtn" type="button" onclick={openWi}>
+				What-if{#if app.hasOverall()}<i class="wion" aria-hidden="true"></i>{/if}
+			</button>
 		</h1>
 	</div>
 	<p class="muted faint small subnote">The smaller number counts finished semesters only.</p>
@@ -398,7 +427,7 @@
 	{/each}
 {/snippet}
 
-<div class="desktop-only">
+<div class="desktop-only histbox">
 	{#if priorAccYears.length}
 		<h2 class="sect">Academic history</h2>
 		<div class="acc" class:incog={app.incognito}>
@@ -421,6 +450,68 @@
 <!-- fades content into the background above the viewport edge (above the bottom nav on a phone) -->
 <!-- fixed, not sticky, since the whole page scrolls, pageOverflowing accounts for scroll position (see $effect above) -->
 <i class="fade bottom" class:on={pageOverflowing} aria-hidden="true"></i>
+</div>
+
+{#if wiOpen}
+	<div class="popup-backdrop" aria-hidden="true" onclick={closeWi} transition:fade={{ duration: ms(200) }}></div>
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -- escape closes it from the window keydown -->
+	<div class="wrap" onclick={(e) => e.target === e.currentTarget && closeWi()}>
+		<div
+			class="panel wide popup-surface"
+			role="dialog"
+			aria-modal="true"
+			aria-labelledby="wi-popup-title"
+			bind:this={wiPanel}
+			tabindex="-1"
+			transition:fly={{ y: 16, duration: ms(260), easing: cubicOut }}
+		>
+			<div class="phead">
+				<div>
+					<h2 id="wi-popup-title">What-if</h2>
+					<p class="faint small ysubtitle">
+						Type a nine-weeks or exam grade and the semester grades and GPA above update. Nothing is saved.
+					</p>
+				</div>
+				<button class="close" type="button" onclick={closeWi} aria-label="Close"><Icon name="x" size={18} /></button>
+			</div>
+			<div class="wiscroll">
+				<table class="witbl">
+					<thead>
+						<tr>
+							<th>Class</th>
+							{#each WI_COLS as id (id)}<th class="r" class:sem={id.startsWith('S') && !id.startsWith('SE')}>{id}</th>{/each}
+						</tr>
+					</thead>
+					<tbody>
+						{#each wiRows as r (r.c.id)}
+							<tr>
+								<td class="cname">{prettyCourse(r.c.name)}</td>
+								{#each WI_COLS as id (id)}
+									{#if id === 'S1' || id === 'S2'}
+										{@const v = courseGrade(r.c, id, app.whatIf[r.c.id], app.overall[r.c.id])}
+										{@const was = courseGrade(r.c, id, app.whatIf[r.c.id])}
+										<td class="r num sem" class:moved={v != null && was != null && Math.abs(v - was) >= 0.005} style:color={gradeColor(v)}>{fmtPct(v)}</td>
+									{:else}
+										<td class="r">
+											<PctInput
+												label="{prettyCourse(r.c.name)} {id}"
+												value={app.overall[r.c.id]?.[id] ?? r.base(id)}
+												onchange={(v) => app.setOverall(r.c.id, id, v)}
+											/>
+										</td>
+									{/if}
+								{/each}
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+			<div class="wifoot">
+				<button class="btn" type="button" disabled={!app.hasOverall()} onclick={() => app.resetOverall()}><Icon name="reset" size={15} />Reset</button>
+			</div>
+		</div>
+	</div>
+{/if}
 
 {#if historyYear}
 	<div class="popup-backdrop" aria-hidden="true" onclick={closeYear} transition:fade={{ duration: ms(200) }}></div>
@@ -487,11 +578,12 @@
 		gap: 16px;
 		background: var(--bg);
 		padding: 8px 0;
-		margin: -8px 0 0;
+		margin: -8px 0 16px;
 	}
 	.subnote {
-		margin: 0 0 16px;
-		padding: 6px 12px;
+		margin: 0;
+		/* right padding clears the floating feedback and incognito buttons */
+		padding: 6px 52px 6px 12px;
 		text-align: right;
 		flex: none;
 		min-width: 32ch;
@@ -629,7 +721,8 @@
 		.subnote {
 			min-width: 0;
 			margin: 0 0 14px;
-			padding: 0;
+			padding: 0 52px 0 0;
+			text-align: left;
 		}
 		.tiles {
 			grid-template-columns: repeat(3, 1fr);
@@ -654,12 +747,27 @@
 		}
 	}
 
-	/* the mobile-only/desktop-only wrapper div around this handles visibility, not this class - so
-	   unlike a couple of other phone-only lists in this app, giving this its own unconditional
-	   display is safe here: there's no competing display on the same element */
-	/* year buttons sit side by side and wrap, instead of one tall column. 220px is the smallest they
-	   get; auto-fit (not auto-fill) hands the leftover width to the buttons that exist instead of
-	   leaving empty tracks beside them */
+	/* visibility is handled by the mobile-only/desktop-only wrapper, so an unconditional display is safe here */
+	/* year buttons side by side and wrapping, 220px minimum, auto-fit (not auto-fill) so leftover width goes to existing buttons */
+	/* page is at least a viewport tall (78px of shell padding like grades), history buttons stretch to the bottom */
+	@media (min-width: 701px) {
+		.gpapage {
+			display: flex;
+			flex-direction: column;
+			min-height: max(calc(100dvh - 78px), 420px);
+		}
+	}
+	@media (min-width: 701px) {
+		.histbox {
+			flex: 1;
+			display: flex;
+			flex-direction: column;
+		}
+		.histbox .acc {
+			flex: 1;
+			grid-auto-rows: minmax(64px, 1fr);
+		}
+	}
 	.acc {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -771,6 +879,71 @@
 	}
 	.close:hover {
 		color: var(--text);
+	}
+	.panel.wide {
+		width: min(1000px, 100%);
+	}
+	.wibtn {
+		margin-left: 8px;
+		padding: 5px 12px;
+		font-size: 0.85rem;
+		font-weight: 500;
+		position: relative;
+	}
+	.wion {
+		width: 6px;
+		height: 6px;
+		border-radius: 999px;
+		background: var(--accent);
+		position: absolute;
+		top: 4px;
+		right: 4px;
+	}
+	.wiscroll {
+		min-height: 0;
+		overflow: auto;
+	}
+	.witbl {
+		width: 100%;
+		border-collapse: collapse;
+		font-size: 0.9rem;
+	}
+	.witbl th {
+		position: sticky;
+		top: 0;
+		background: var(--surface);
+		color: var(--text-3);
+		font-size: 0.78rem;
+		font-weight: 500;
+		text-align: left;
+		padding: 0 6px 8px;
+		z-index: 1;
+	}
+	.witbl th.r,
+	.witbl td.r {
+		text-align: right;
+	}
+	.witbl td {
+		padding: 4px 6px;
+		border-top: 1px solid var(--border);
+		white-space: nowrap;
+	}
+	.witbl .cname {
+		min-width: 150px;
+		font-weight: 500;
+	}
+	.witbl .sem {
+		font-weight: 650;
+		background: var(--surface-2);
+	}
+	.witbl td.moved {
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
+	.wifoot {
+		display: flex;
+		justify-content: flex-end;
+		padding-top: 12px;
 	}
 	.scroll {
 		min-height: 0;

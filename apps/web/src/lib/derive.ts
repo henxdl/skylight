@@ -43,23 +43,30 @@ export function latestPeriod(snap: Snapshot): string {
 	return withData.at(-1) ?? snap.gridPeriods[0] ?? 'NW1';
 }
 
-export function periodView(course: SnapshotCourse, period: string, wi: CourseWhatIf = {}): PeriodView {
+// whole-grade what-ifs from the gpa page, keyed by period id (NW1, SE1)
+export type PeriodOverrides = Record<string, number>;
+
+export function periodView(course: SnapshotCourse, period: string, wi: CourseWhatIf = {}, ov: PeriodOverrides = {}): PeriodView {
 	if (isNineWeeks(period)) {
 		const p = course.periods[period];
-		if (!p) return { percent: null, term: null, items: [], history: [] };
+		const typed = ov[period];
+		if (!p) return { percent: typed ?? null, term: null, items: [], history: [] };
 		const items = applyWhatIf(p.assignments, wi[period] ?? {});
 		const term = computeTermGrade(items, p.weights);
-		return { percent: term.percent, term, items, history: gradeHistory(items, p.weights) };
+		return { percent: typed ?? term.percent, term, items, history: gradeHistory(items, p.weights) };
 	}
 	const inputs: Record<string, number | null> = {};
 	const items: SnapshotAssignment[] = [];
-	for (const p of Object.keys(course.periods)) {
-		const v = periodView(course, p, wi);
+	// a nine-weeks with no assignments yet can still be filled in by an override
+	for (const p of new Set([...Object.keys(course.periods), ...Object.keys(ov).filter(isNineWeeks)])) {
+		const v = periodView(course, p, wi, ov);
 		inputs[p] = v.percent;
 		const rule = PLANO_PERIOD_RULES.derived.find((d) => d.id === period);
 		if (rule && flatten(rule.average).includes(p)) items.push(...v.items);
 	}
-	const percent = rollUpPeriods({ ...inputs, ...examInputs(course.grid, PLANO_PERIOD_RULES) }, PLANO_PERIOD_RULES)[period] ?? null;
+	const exams = examInputs(course.grid, PLANO_PERIOD_RULES);
+	for (const k of Object.keys(exams)) if (ov[k] != null) exams[k] = ov[k]!;
+	const percent = rollUpPeriods({ ...inputs, ...exams }, PLANO_PERIOD_RULES)[period] ?? null;
 	return { percent, term: null, items, history: [] };
 }
 function flatten(ids: readonly string[]): string[] {
@@ -69,8 +76,8 @@ function flatten(ids: readonly string[]): string[] {
 	});
 }
 
-export function courseGrade(course: SnapshotCourse, period: string, wi?: CourseWhatIf): number | null {
-	return periodView(course, period, wi).percent;
+export function courseGrade(course: SnapshotCourse, period: string, wi?: CourseWhatIf, ov?: PeriodOverrides): number | null {
+	return periodView(course, period, wi, ov).percent;
 }
 
 // plano is on central time, so "today" has to be the district's date, not wherever the browser is

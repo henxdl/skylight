@@ -1,5 +1,5 @@
 import { diffSnapshots, type ChangeSet, type Snapshot, type SnapshotAssignment, type SyncProgress, type WhatIf } from '@skylight/core';
-import { latestPeriod, selectablePeriods, type CourseWhatIf } from './derive';
+import { latestPeriod, selectablePeriods, type CourseWhatIf, type PeriodOverrides } from './derive';
 import { trackFeature } from './analytics';
 import { isDefaultGpa, readDefaultGpa, writeDefaultGpa, type DefaultGpa } from './defaultGpa';
 import { showDesktop } from './notify';
@@ -111,6 +111,8 @@ class AppState {
 	snapshot = $state<Snapshot | null>(null);
 	period = $state<string>('NW1');
 	whatIf = $state<Record<string, CourseWhatIf>>({});
+	// typed-in nine-weeks and exam percents from the gpa what-if, by course id then period id
+	overall = $state<Record<string, PeriodOverrides>>({});
 	ready = $state(false);
 	// true once the quick "who am I" call resolves, before the snapshot pull, so auth pages redirect early
 	meChecked = $state(false);
@@ -301,6 +303,7 @@ class AppState {
 		}
 		this.snapshot = next;
 		this.whatIf = {};
+		this.overall = {};
 		this.period = selectablePeriods(next).includes(this.period) ? this.period : latestPeriod(next);
 	}
 
@@ -612,6 +615,7 @@ class AppState {
 		this.forgetCredentials();
 		this.snapshot = null;
 		this.whatIf = {};
+		this.overall = {};
 		this.toast = null;
 		drop('session', K.snap);
 		if (forgetDevice) {
@@ -665,6 +669,20 @@ class AppState {
 	removeHypothetical(courseId: string, period: string, id: string) {
 		const wi = this.#wi(courseId, period);
 		wi.added = wi.added.filter((a) => a.id !== id);
+	}
+
+	setOverall(courseId: string, period: string, percent: number | null) {
+		const c = (this.overall[courseId] ??= {});
+		if (percent == null) delete c[period];
+		else c[period] = percent;
+	}
+
+	resetOverall() {
+		this.overall = {};
+	}
+
+	hasOverall(): boolean {
+		return Object.values(this.overall).some((c) => Object.keys(c).length > 0);
 	}
 
 	resetWhatIf(courseId: string) {
