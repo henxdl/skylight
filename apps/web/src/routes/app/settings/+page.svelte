@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { version } from '../../../../package.json';
 	import type { Snippet } from 'svelte';
 	import { untrack } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
@@ -1025,6 +1026,8 @@
 			</div>
 		</div>
 	{/if}
+
+	<p class="ver faint">Skylight v{version} · Copyright 2026 henxdl</p>
 </div>
 
 <style>
@@ -1039,6 +1042,11 @@
 		background: var(--bg);
 		padding: 8px 0;
 		margin: -8px 0 0;
+	}
+	.ver {
+		margin: 28px 0 8px;
+		text-align: center;
+		font-size: 0.8rem;
 	}
 	.head p {
 		margin: 0;

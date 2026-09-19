@@ -102,17 +102,13 @@
 	const rowTemplate = $derived(`38px minmax(150px,1fr) repeat(${tracks}, 58px)`);
 	const rowMinWidth = $derived(38 + 150 + tracks * 74 + 40);
 
-	// row height fills whatever room .scroll actually has, however many courses there are, instead
-	// of a flat padding that leaves a tall display mostly empty or forces a short one to scroll -
-	// same idea as the home page's recent-activity dynamic-fit, but sizing each row's own padding
-	// instead of how many rows show. CONTENT_H is the tallest cell at rest (the .chip), the real
-	// floor under any padding; PAD_MIN squeezes rows when there are many, PAD_MAX is the compact size they never grow past
+	// row padding fills whatever room .scroll has, like the home activity fit but sizing padding instead of row count
+	// CONTENT_H is the tallest cell at rest (.chip), PAD_MIN squeezes many rows, no max so a few courses stretch
 	let scrollEl = $state<HTMLDivElement | null>(null);
 	let theadEl = $state<HTMLDivElement | null>(null);
 	let avail = $state(0);
-	const CONTENT_H = 30;
-	const PAD_MIN = 4;
-	const PAD_MAX = 11;
+	const CONTENT_H = 48;
+	const PAD_MIN = 2;
 	$effect(() => {
 		const el = scrollEl;
 		if (!el) return;
@@ -125,7 +121,7 @@
 		const head = theadEl?.getBoundingClientRect().height ?? 34;
 		const gap = (n - 1) * 5; // .cascade's row gap
 		const perRow = (avail - head - gap) / n;
-		return Math.max(PAD_MIN, Math.min(PAD_MAX, (perRow - CONTENT_H) / 2));
+		return Math.max(PAD_MIN, (perRow - CONTENT_H) / 2);
 	});
 
 	// one highlight shared by the course rows, offsetTop/offsetHeight place it regardless of transforms or scroll

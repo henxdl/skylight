@@ -698,7 +698,8 @@
 	}
 	.swipe-area {
 		position: relative;
-		overflow-x: hidden;
+		/* clip, not hidden: hidden makes this the scroll container and breaks sticky headers inside */
+		overflow-x: clip;
 		overflow-y: visible;
 	}
 	/* content pinned toward the edge sliding into view, centered would sit outside the visible sliver */
