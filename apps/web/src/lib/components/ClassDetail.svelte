@@ -323,10 +323,10 @@
 								<td class="muted num">{fmtDate(r.item.dueDate)}</td>
 								<td class="r pc">
 									<span class="pcw" class:on>
+										<PctInput ghost={!on} value={pct} color={gradeColor(pct)} disabled={r.deleted || !r.original || r.item.noCount} onchange={(p) => { if (r.original) setPct(r.item, p); }} />
 										<button class="xb" type="button" tabindex={on ? 0 : -1} aria-hidden={!on} title={r.original ? (r.deleted ? 'Restore' : 'Exclude from grade') : 'Remove'} aria-label={r.original ? (r.deleted ? 'Restore' : 'Exclude from grade') : 'Remove'} onclick={() => (r.original ? app.toggleDelete(course.id, period, r.item.id) : app.removeHypothetical(course.id, period, r.item.id))}>
 											<Icon name={r.deleted ? 'plus' : 'x'} size={14} />
 										</button>
-										<PctInput ghost={!on} value={pct} color={gradeColor(pct)} disabled={r.deleted || !r.original || r.item.noCount} onchange={(p) => { if (r.original) setPct(r.item, p); }} />
 									</span>
 								</td>
 								<td class="r acts">
@@ -556,10 +556,9 @@
 	.at tbody.group tr:not(.grp) td:first-child { position: relative; }
 	.at tbody.group tr:not(.grp) td:first-child::before { content: ''; position: absolute; left: 2px; top: 8px; bottom: 8px; width: 3px; border-radius: 3px; background: var(--accent); opacity: 0; transform: scaleY(0.35); transition: opacity 0.2s ease, transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1); }
 	.at tbody.group tr:not(.grp):not(.highlight):hover td:first-child::before { opacity: 1; transform: scaleY(1); }
-	/* the percent is always the same input, just dressed as plain text until try-different-scores is on:
-	   it slides left (ease in out, overshooting at the end), then the box and the x fade in, so the row never changes height */
-	.pcw { display: inline-flex; align-items: center; gap: 4px; transform: translateX(0); transition: transform 0.4s cubic-bezier(0.65, 0, 0.35, 1.5); }
-	.pcw.on { transform: translateX(-12px); }
+	/* plain text until what-if is on, the x starts off the cell edge so the row height never changes */
+	.pcw { display: inline-flex; align-items: center; gap: 4px; transform: translateX(24px); transition: transform 0.7s cubic-bezier(0.3, 2.4, 0.5, 1); }
+	.pcw.on { transform: none; }
 	.pcw :global(input) { padding: 2px 8px; }
 	.xb { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; background: none; border: 0; border-radius: 6px; color: var(--text-3); cursor: pointer; opacity: 0; pointer-events: none; transition: opacity 0.2s ease, color 0.2s ease; }
 	.pcw.on .xb { opacity: 1; pointer-events: auto; transition: opacity 0.25s ease 0.3s, color 0.2s ease; }
