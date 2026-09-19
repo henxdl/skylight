@@ -45,13 +45,26 @@
 	const cutOff = $derived(att ? att.days.length > PREVIEW_DAYS : false);
 	const previewDays = $derived(att ? att.days.slice(0, PREVIEW_DAYS) : []);
 
+	// one popup for both views: `cls` null means every entry, a name means just that class
 	let allOpen = $state(false);
+	let cls = $state<string | null>(null);
 	let panel = $state<HTMLDivElement | null>(null);
 	let opener: HTMLElement | null = null;
-	function openAll(e: MouseEvent) {
-		opener = e.currentTarget as HTMLElement;
+	function show(from: HTMLElement | null, name: string | null) {
+		opener = from;
+		cls = name;
 		allOpen = true;
 		void tick().then(() => panel?.focus());
+	}
+	function openAll(e: MouseEvent) {
+		show(e.currentTarget as HTMLElement, null);
+	}
+	function openClass(e: MouseEvent, name: string) {
+		show(e.currentTarget as HTMLElement, name);
+	}
+	// whole row is clickable, the button inside is what keyboard and focus return use
+	function openRow(e: MouseEvent, name: string) {
+		show((e.currentTarget as HTMLElement).querySelector('button'), name);
 	}
 	function closeAll() {
 		allOpen = false;
@@ -61,6 +74,16 @@
 	function onKeydown(e: KeyboardEvent) {
 		if (allOpen && e.key === 'Escape') closeAll();
 	}
+
+	// days trimmed to this class's marks, newest first
+	const shownDays = $derived.by(() => {
+		if (!att) return [];
+		if (cls === null) return att.days;
+		return att.days
+			.map((d) => ({ ...d, marks: d.marks.filter((m) => classFor(d.date, m.period) === cls) }))
+			.filter((d) => d.marks.length > 0);
+	});
+	const shownCount = $derived(shownDays.reduce((n, d) => n + d.marks.length, 0));
 
 	// phone-only: glance tiles and card lists instead of the tables
 	const mTiles = $derived(
@@ -79,18 +102,23 @@
 <svelte:window onkeydown={onKeydown} />
 
 <!-- same table inline (first few days) and in the popup (all) -->
-{#snippet entriesTable(days: NonNullable<typeof att>['days'])}
+{#snippet entriesTable(days: NonNullable<typeof att>['days'], link = false)}
 	<table>
 		<thead><tr><th>Date</th><th>Period</th><th>Class</th><th>Code</th></tr></thead>
 		<tbody class="cascade">
 			{#each days as d (d.id)}
 				{#each d.marks as m, i (m.period)}
+					{@const cn = classFor(d.date, m.period)}
 					<tr class:first={i === 0}>
 						<td data-label="Date"
 							>{#if i === 0}{fmtDate(d.date)} <span class="faint">{d.weekday}</span>{/if}</td
 						>
 						<td class="num" data-label="Period">{m.period}</td>
-						<td class="muted" data-label="Class">{classFor(d.date, m.period) ?? '–'}</td>
+						<td class="muted" data-label="Class"
+							>{#if link && cn}<button class="cname" type="button" onclick={(e) => openClass(e, cn)}
+									>{cn}</button
+								>{:else}{cn ?? '–'}{/if}</td
+						>
 						<td data-label="Code">
 							<div class="entry">
 								<span class="code">{m.type}</span>
@@ -111,6 +139,25 @@
 			{/each}
 		</tbody>
 	</table>
+{/snippet}
+
+<!-- phone row, a button inline and plain in the popup -->
+{#snippet mrow(d: NonNullable<typeof att>['days'][number], m: NonNullable<typeof att>['days'][number]['marks'][number], link: boolean)}
+	{@const kind = excusalOf(m, att!.legend)}
+	{@const cn = classFor(d.date, m.period)}
+	{#if link && cn}
+		<button class="mrow" type="button" onclick={(e) => openClass(e, cn)}>
+			<span class="mdate faint">{d.date.slice(5).replace('-', '/')}</span>
+			<span class="mname mtitle">{meaning(m.type) ?? m.type} · {cn}</span>
+			<span class="mtag" class:bad={kind === 'unexcused'}>{kind === 'unexcused' ? 'Unexcused' : kind === 'excused' ? 'Excused' : m.reason ? reason(m.reason) : m.type}</span>
+		</button>
+	{:else}
+		<div class="mrow">
+			<span class="mdate faint">{d.date.slice(5).replace('-', '/')}</span>
+			<span class="mname mtitle">{meaning(m.type) ?? m.type} · {cn ?? '–'}</span>
+			<span class="mtag" class:bad={kind === 'unexcused'}>{kind === 'unexcused' ? 'Unexcused' : kind === 'excused' ? 'Excused' : m.reason ? reason(m.reason) : m.type}</span>
+		</div>
+	{/if}
 {/snippet}
 
 <div class="htitle">
@@ -164,8 +211,11 @@
 					>
 					<tbody>
 						{#each classRows as r (r.course)}
-							<tr>
-								<td data-label="Class">{prettyCourse(r.course)}</td>
+							<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -- the button in the first cell is the keyboard path -->
+							<tr class="go" onclick={(e) => openRow(e, prettyCourse(r.course))}>
+								<td data-label="Class"
+									><button class="cname" type="button">{prettyCourse(r.course)}</button></td
+								>
 								<td class="num muted" data-label="Period">{r.periods.join('/')}</td>
 								<td class="num" data-label="Absences">{r.absences}</td>
 								<td class="num muted" data-label="Tardies">{r.tardies}</td>
@@ -194,7 +244,7 @@
 				<p class="muted">Nothing recorded. Perfect attendance so far.</p>
 			{:else}
 				<div class="cutwrap" class:cut={cutOff}>
-					{@render entriesTable(previewDays)}
+					{@render entriesTable(previewDays, true)}
 				</div>
 				{#if cutOff}
 					<button class="btn all" type="button" onclick={openAll}
@@ -222,13 +272,13 @@
 			<h2 class="msect">Exam exemption eligibility</h2>
 			<div class="card mlist">
 				{#each classRows as r (r.course)}
-					<div class="mrow">
-						<div class="mname">
+					<button class="mrow" type="button" onclick={(e) => openClass(e, prettyCourse(r.course))}>
+						<span class="mname">
 							<span class="mtitle">{prettyCourse(r.course)}</span>
 							<span class="faint mcap">{r.absences} absence{r.absences === 1 ? '' : 's'} this semester</span>
-						</div>
+						</span>
 						<span class="mchip" class:ok={r.exempt} class:bad={!r.exempt}>{r.exempt ? 'Eligible' : 'Not exempt'}</span>
-					</div>
+						</button>
 				{/each}
 			</div>
 		{/if}
@@ -248,12 +298,7 @@
 			{/if}
 			{#each previewDays as d (d.id)}
 				{#each d.marks as m (m.period)}
-					{@const kind = excusalOf(m, att.legend)}
-					<div class="mrow">
-						<span class="mdate faint">{d.date.slice(5).replace('-', '/')}</span>
-						<span class="mname mtitle">{meaning(m.type) ?? m.type} · {classFor(d.date, m.period) ?? '–'}</span>
-						<span class="mtag" class:bad={kind === 'unexcused'}>{kind === 'unexcused' ? 'Unexcused' : kind === 'excused' ? 'Excused' : m.reason ? reason(m.reason) : m.type}</span>
-					</div>
+					{@render mrow(d, m, true)}
 				{/each}
 			{/each}
 			</div>
@@ -281,25 +326,27 @@
 			transition:fly={{ y: 16, duration: ms(260), easing: cubicOut }}
 		>
 			<div class="phead">
-				<h2 id="entries-popup-title">All entries</h2>
+				<h2 id="entries-popup-title">
+					{cls ?? 'All entries'}
+					<span class="faint count">{shownCount} {shownCount === 1 ? 'entry' : 'entries'}</span>
+				</h2>
 				<button class="close" type="button" onclick={closeAll} aria-label="Close"
 					><Icon name="x" size={18} /></button
 				>
 			</div>
 			<div class="scroll entries">
-				<div class="desktop-only">{@render entriesTable(att.days)}</div>
-				<div class="mobile-only mlist">
-					{#each att.days as d (d.id)}
-						{#each d.marks as m (m.period)}
-							{@const kind = excusalOf(m, att.legend)}
-							<div class="mrow">
-								<span class="mdate faint">{d.date.slice(5).replace('-', '/')}</span>
-								<span class="mname mtitle">{meaning(m.type) ?? m.type} · {classFor(d.date, m.period) ?? '–'}</span>
-								<span class="mtag" class:bad={kind === 'unexcused'}>{kind === 'unexcused' ? 'Unexcused' : kind === 'excused' ? 'Excused' : m.reason ? reason(m.reason) : m.type}</span>
-							</div>
+				{#if shownDays.length === 0}
+					<p class="muted mempty">No attendance entries for this class.</p>
+				{:else}
+					<div class="desktop-only">{@render entriesTable(shownDays)}</div>
+					<div class="mobile-only mlist">
+						{#each shownDays as d (d.id)}
+							{#each d.marks as m (m.period)}
+								{@render mrow(d, m, false)}
+							{/each}
 						{/each}
-					{/each}
-				</div>
+					</div>
+				{/if}
 			</div>
 		</div>
 	</div>
@@ -518,6 +565,50 @@
 	.mchip.bad {
 		color: var(--warn);
 		background: color-mix(in srgb, var(--warn) 16%, transparent);
+	}
+	/* real buttons so the rows are keyboard reachable, reset to read like the plain rows */
+	.mlist button.mrow {
+		width: 100%;
+		background: none;
+		border: 0;
+		border-top: 1px solid var(--border);
+		color: inherit;
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+		transition: background-color 0.2s ease;
+	}
+	.mlist button.mrow:hover {
+		background: var(--surface-2);
+	}
+	.mlist button.mrow:focus-visible {
+		outline: 2px solid var(--text-3);
+		outline-offset: -2px;
+	}
+	.cname {
+		padding: 0;
+		background: none;
+		border: 0;
+		color: inherit;
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+	.cname:hover {
+		text-decoration: underline;
+	}
+	.cname:focus-visible {
+		outline: 2px solid var(--text-3);
+		outline-offset: 3px;
+		border-radius: 4px;
+	}
+	.go {
+		cursor: pointer;
+	}
+	.count {
+		margin-left: 8px;
+		font-size: 0.8rem;
+		font-weight: 500;
 	}
 	.mdate {
 		flex: none;
