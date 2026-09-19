@@ -130,7 +130,7 @@
 					const view = await mountPhone(host, box, screen, isLight());
 					if (dead) return view.destroy();
 					if (view.slow) {
-						if (dev) console.warn('phone: gpu too slow, using frames');
+						console.info('phone: gpu too slow, using frames');
 						view.destroy();
 						await useFrames().catch(() => {});
 					} else {
@@ -140,7 +140,7 @@
 						mode = 'live';
 					}
 				} catch (e) {
-					if (dev) console.warn('phone: 3d failed, using frames', e);
+					console.warn('phone: 3d failed, using frames', e instanceof Error ? e.name : typeof e, e instanceof Error ? e.message.slice(0, 200) : '');
 					await useFrames().catch(() => {});
 				}
 			}

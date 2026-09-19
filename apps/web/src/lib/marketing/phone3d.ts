@@ -722,13 +722,18 @@ export async function mountPhone(
 	renderer.compile(scene, camera);
 	draw();
 	gl.finish();
-	const t0 = performance.now();
-	for (let i = 0; i < 4; i++) {
-		last = { ry: -180 + i * 45, rx: 8, rz: 6, y: 0.1, s: 0.9 };
+	// median of a few timed frames, so one spike from the page still loading doesn't count as a slow gpu
+	const times: number[] = [];
+	for (let i = 0; i < 6; i++) {
+		last = { ry: -180 + i * 36, rx: 8, rz: 6, y: 0.1, s: 0.9 };
+		const t0 = performance.now();
 		draw();
 		gl.finish();
+		times.push(performance.now() - t0);
 	}
-	const slow = (performance.now() - t0) / 4 > 14;
+	const ms = times.sort((a, b) => a - b)[3]!;
+	if (import.meta.env.DEV) console.info(`phone: ${ms.toFixed(1)}ms a frame`);
+	const slow = ms > 20;
 
 	const ro = new ResizeObserver(() => {
 		layout();
