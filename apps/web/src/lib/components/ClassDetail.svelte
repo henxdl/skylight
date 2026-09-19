@@ -300,13 +300,13 @@
 
 			<table class="at" class:incog={app.incognito} class:split={sections.length > 1}>
 				<thead>
-					<tr><th>Assignment</th><th class="cdue">Due</th><th class="r cpct">Grade</th>{#if editable && whatIfMode}<th class="cact"></th>{/if}</tr>
+					<tr><th>Assignment</th><th class="cdue">Due</th><th class="r cpct">Grade</th><th class="cact"></th></tr>
 				</thead>
 				{#each sections as sec (sec.key)}
 					{#if sec.title}
 						<tbody class="sec" data-sec={sec.key}>
 							<tr>
-								<th scope="rowgroup" colspan={editable && whatIfMode ? 4 : 3}>
+								<th scope="rowgroup" colspan="4">
 									<div class="shead">
 										<span class="sname">{sec.title}</span>
 										{#if sec.weight != null}<span class="swt num">{smeta(sec)}</span>{/if}
@@ -323,32 +323,27 @@
 								<span class="gmeta faint">{gmeta(g)}</span>
 							</th>
 							<td class="r num gpct" style:color={gradeColor(g.percent)}>{fmtPct(g.percent)}</td>
-							{#if editable && whatIfMode}<td></td>{/if}
+							<td></td>
 						</tr>
 						{#each g.items as r (r.item.id)}
 							{@const pct = pctOf(r.item)}
+							{@const on = editable && whatIfMode}
 							<tr data-assignment-id={r.original?.id} class:deleted={r.deleted} class:edited={r.edited && editable} class:nocount={r.item.noCount} class:highlight={!!r.original && highlightSet?.has(r.original.id)}>
 								<td class="nm">{r.item.name}{#if !r.original}<em class="tag">added</em>{/if}{#if r.item.noCount}<em class="tag" title="Your teacher marked this No Count, so it is not part of your grade.">no count</em>{/if}</td>
 								<td class="muted num">{fmtDate(r.item.dueDate)}</td>
 								<td class="r pc">
-									{#if editable && whatIfMode}
-										<PctInput value={pct} color={gradeColor(pct)} disabled={r.deleted || !r.original || r.item.noCount} onchange={(p) => { if (r.original) setPct(r.item, p); }} />
-									{:else}
-										<span class="num" style:color={gradeColor(pct)}>{fmtPct(pct)}</span>
+									<span class="pcw" class:on>
+										<button class="xb" type="button" tabindex={on ? 0 : -1} aria-hidden={!on} title={r.original ? (r.deleted ? 'Restore' : 'Exclude from grade') : 'Remove'} aria-label={r.original ? (r.deleted ? 'Restore' : 'Exclude from grade') : 'Remove'} onclick={() => (r.original ? app.toggleDelete(course.id, period, r.item.id) : app.removeHypothetical(course.id, period, r.item.id))}>
+											<Icon name={r.deleted ? 'plus' : 'x'} size={14} />
+										</button>
+										<PctInput ghost={!on} value={pct} color={gradeColor(pct)} disabled={r.deleted || !r.original || r.item.noCount} onchange={(p) => { if (r.original) setPct(r.item, p); }} />
+									</span>
+								</td>
+								<td class="r acts">
+									{#if r.edited && editable && whatIfMode && r.original}
+										<button class="ico" title="Revert to actual" aria-label="Revert to actual" onclick={() => app.revertEdit(course.id, period, r.item.id)}><Icon name="reset" size={16} /></button>
 									{/if}
 								</td>
-								{#if editable && whatIfMode}
-									<td class="r acts">
-										{#if r.original}
-											<button class="ico" title={r.deleted ? 'Restore' : 'Exclude from grade'} aria-label={r.deleted ? 'Restore' : 'Exclude from grade'} onclick={() => app.toggleDelete(course.id, period, r.item.id)}>
-												<Icon name={r.deleted ? 'plus' : 'x'} size={16} />
-											</button>
-											{#if r.edited}<button class="ico" title="Revert to actual" aria-label="Revert to actual" onclick={() => app.revertEdit(course.id, period, r.item.id)}><Icon name="reset" size={16} /></button>{/if}
-										{:else}
-											<button class="ico" title="Remove" aria-label="Remove" onclick={() => app.removeHypothetical(course.id, period, r.item.id)}><Icon name="x" size={16} /></button>
-										{/if}
-									</td>
-								{/if}
 							</tr>
 						{/each}
 					</tbody>
@@ -553,7 +548,7 @@
 	.at { table-layout: fixed; }
 	.at th.cdue { width: 96px; }
 	.at th.cpct { width: 120px; }
-	.at th.cact { width: 72px; }
+	.at th.cact { width: 40px; }
 	.at td { border-top: 0; border-bottom: 1px solid var(--border); padding: 7px 10px; }
 	.at tbody.group tr:last-child td { border-bottom: 0; }
 	.nm { overflow-wrap: anywhere; }
@@ -574,11 +569,22 @@
 	.swt { font-size: var(--fs-sm); font-weight: 500; color: var(--text-2); }
 	.msec { display: flex; flex-direction: column; gap: 14px; }
 	/* same hover as the grades table rows: flat --surface-2 tint, accent bar slides in on the left */
-	.at tbody.group tr:not(.grp) td { transition: background-color 0.18s ease, box-shadow 0.22s cubic-bezier(0.3, 1.4, 0.5, 1), border-color 0.18s ease; }
+	.at tbody.group tr:not(.grp) td { transition: background-color 0.18s ease, border-color 0.18s ease; }
 	.at tbody.group tr:not(.grp):hover td { background: var(--surface-2); border-bottom-color: transparent; }
 	.at tbody.group tr:not(.grp):hover td:first-child { border-top-left-radius: 8px; border-bottom-left-radius: 8px; }
 	.at tbody.group tr:not(.grp):hover td:last-child { border-top-right-radius: 8px; border-bottom-right-radius: 8px; }
-	.at tbody.group tr:not(.grp):not(.highlight):hover td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+	/* bar opens from the middle with a little overshoot */
+	.at tbody.group tr:not(.grp) td:first-child { position: relative; }
+	.at tbody.group tr:not(.grp) td:first-child::before { content: ''; position: absolute; left: 2px; top: 8px; bottom: 8px; width: 3px; border-radius: 3px; background: var(--accent); opacity: 0; transform: scaleY(0.35); transition: opacity 0.2s ease, transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1); }
+	.at tbody.group tr:not(.grp):not(.highlight):hover td:first-child::before { opacity: 1; transform: scaleY(1); }
+	/* the percent is always the same input, just dressed as plain text until try-different-scores is on:
+	   it slides left (ease in out, overshooting at the end), then the box and the x fade in, so the row never changes height */
+	.pcw { display: inline-flex; align-items: center; gap: 4px; transform: translateX(0); transition: transform 0.4s cubic-bezier(0.65, 0, 0.35, 1.5); }
+	.pcw.on { transform: translateX(-12px); }
+	.pcw :global(input) { padding: 2px 8px; }
+	.xb { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; background: none; border: 0; border-radius: 6px; color: var(--text-3); cursor: pointer; opacity: 0; pointer-events: none; transition: opacity 0.2s ease, color 0.2s ease; }
+	.pcw.on .xb { opacity: 1; pointer-events: auto; transition: opacity 0.25s ease 0.3s, color 0.2s ease; }
+	.xb:hover { color: var(--text); background: var(--surface-2); }
 	tr.edited td:first-child { box-shadow: inset 2px 0 0 var(--text-3); }
 	tr.nocount td:not(:first-child) { opacity: 0.5; }
 	tr.deleted td { opacity: 0.45; text-decoration: line-through; }

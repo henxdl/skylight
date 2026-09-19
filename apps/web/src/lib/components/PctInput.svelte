@@ -7,8 +7,9 @@
 		label = 'Percent',
 		disabled = false,
 		color,
+		ghost = false,
 		onchange
-	}: { value: number | null; label?: string; disabled?: boolean; color?: string; onchange: (next: number | null) => void } = $props();
+	}: { value: number | null; label?: string; disabled?: boolean; color?: string; ghost?: boolean; onchange: (next: number | null) => void } = $props();
 
 	// a stray extra zero shouldn't wreck the grade
 	const MAX_PCT = 999;
@@ -25,8 +26,8 @@
 	}
 </script>
 
-<span class="pi" class:off={disabled} style:color>
-	<input class="num" type="number" min="0" max={MAX_PCT} step="any" inputmode="decimal" aria-label={label} placeholder="–" value={shown} {disabled} {oninput} onblur={() => (draft = null)} />
+<span class="pi" class:off={disabled && !ghost} class:ghost style:color>
+	<input class="num" type="number" min="0" max={MAX_PCT} step="any" inputmode="decimal" aria-label={label} placeholder="–" value={shown} disabled={disabled && !ghost} readonly={ghost} tabindex={ghost ? -1 : undefined} {oninput} onblur={() => (draft = null)} />
 	<span class="faint">%</span>
 </span>
 
@@ -34,5 +35,9 @@
 	.pi { display: inline-flex; align-items: center; gap: 4px; }
 	.pi.off { opacity: 0.5; }
 	input { width: 72px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-2); color: inherit; font: inherit; text-align: right; transition: border-color 0.2s ease; }
-	input:hover:not(:disabled) { border-color: var(--text-3); }
+	/* ghost: plain text in the same box so toggling never resizes the row */
+	.ghost input { border-color: transparent; background: transparent; pointer-events: none; appearance: textfield; -moz-appearance: textfield; transition: border-color 0.2s ease, background-color 0.2s ease; }
+	.ghost input::-webkit-inner-spin-button, .ghost input::-webkit-outer-spin-button { -webkit-appearance: none; }
+	.pi:not(.ghost) input { transition: border-color 0.25s ease 0.3s, background-color 0.25s ease 0.3s; }
+	input:hover:not(:disabled):not([readonly]) { border-color: var(--text-3); }
 </style>
