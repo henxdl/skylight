@@ -5,7 +5,7 @@
 	import { backOut, cubicOut } from 'svelte/easing';
 	import { fade } from 'svelte/transition';
 	import { openCourseSheet } from '$lib/components/ClassDetailSheet.svelte';
-	import Icon from '$lib/components/Icon.svelte';
+	import OverallWhatIf from '$lib/components/OverallWhatIf.svelte';
 	import { gradeColor, letter } from '$lib/color';
 	import { courseGrade, coursePeriod, currentSemester, periodView, prettyCourse, visibleCourses } from '$lib/derive';
 	import { ms, reducedMotion } from '$lib/motion';
@@ -51,8 +51,11 @@
 	let tracks = $state(untrack(() => shown.length));
 
 	function valueFor(course: SnapshotCourse, col: ColId): number | null {
-		if (FROM_GRID.has(col)) return course.grid[col]?.percent ?? null;
-		return courseGrade(course, col, app.whatIf[course.id]);
+		const ov = app.overall[course.id];
+		// exams and final are skyward's own unless an overall what-if is typed for this class
+		if (FROM_GRID.has(col) && !ov) return course.grid[col]?.percent ?? null;
+		if (col.startsWith('SE')) return ov?.[col] ?? course.grid[col]?.percent ?? null;
+		return courseGrade(course, col, app.whatIf[course.id], ov);
 	}
 
 	// phones show one nine-weeks column, so each row gets that column's history as a sparkline
@@ -350,7 +353,7 @@
 <div class="page">
 	<header>
 		<div>
-			<h1>Grades</h1>
+			<h1 class="title">Grades<OverallWhatIf /></h1>
 			<p class="muted sub desktop-only">Every class, nine weeks by nine weeks.</p>
 		</div>
 		<div class="seg" role="radiogroup" aria-label="Which semester's columns to show" bind:this={seg}>
@@ -482,10 +485,16 @@
 		justify-content: space-between;
 		gap: 12px;
 		flex-wrap: wrap;
+		/* right padding clears the floating feedback and incognito buttons */
+		padding-right: 52px;
 		margin-bottom: 16px;
 	}
 	h1 {
 		margin: 0;
+	}
+	.title {
+		display: flex;
+		align-items: center;
 	}
 	.sub {
 		margin: 2px 0 0;
