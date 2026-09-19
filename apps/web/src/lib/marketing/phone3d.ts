@@ -1,7 +1,6 @@
 // the home page phone in three.js, the html lock screen sits under the canvas and shows through a
 // depth-only cutout, mapped onto the projected screen corners each frame
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import type { PhonePose } from './phonePose';
 
@@ -50,8 +49,8 @@ const BUTTONS: ReadonlyArray<{ side: -1 | 1; top: number; bot: number; flush?: b
 	{ side: 1, top: 27, bot: 40 },
 	{ side: 1, top: 58, bot: 66, flush: true }
 ];
-// buttons are pills ~0.6mm proud of the rail and about a third of its depth; 1mm = 0.0135 here
-const BTN = { w: 0.018, d: 0.036, proud: 0.008 };
+// buttons stand ~0.7mm proud of the rail and take about a third of its depth; 1mm = 0.0135 here
+const BTN = { w: 0.016, d: 0.04, proud: 0.009, edge: 0.005 };
 
 const FINISH = {
 	dark: {
@@ -563,17 +562,41 @@ export async function mountPhone(
 			phone.add(side, end);
 		}
 
+	// side-on a button is a stadium, its rounded edge catches the light; a plain box read as a plank
+	const stadium = (d: number, len: number, w: number, edge: number, hole?: THREE.Path) => {
+		const sh = rrect(d, len, d / 2);
+		if (hole) sh.holes.push(hole);
+		const g = slab(sh, w, edge);
+		g.rotateY(Math.PI / 2);
+		return g;
+	};
 	for (const b of BUTTONS) {
 		const top = BEZEL_H / 2 - (b.top / 100) * BEZEL_H;
 		const bot = BEZEL_H / 2 - (b.bot / 100) * BEZEL_H;
-		// fully rounded across its width, so it reads as a pill from the side
-		const m = new THREE.Mesh(
-			new RoundedBoxGeometry(BTN.w, top - bot, BTN.d, 6, BTN.w / 2 - 0.0005),
-			b.flush ? sapphireKey : rail
+		const len = top - bot;
+		const y = (top + bot) / 2;
+		if (!b.flush) {
+			const m = new THREE.Mesh(stadium(BTN.d, len, BTN.w, BTN.edge), rail);
+			m.position.set(b.side * (BODY.w / 2 + BTN.proud - BTN.w / 2), y, 0);
+			phone.add(m);
+			continue;
+		}
+		// the camera control: a sapphire inlay sitting in a metal surround that's barely proud
+		const inset = 0.004;
+		const ring = new THREE.Mesh(
+			stadium(
+				BTN.d + 0.006,
+				len + 0.006,
+				BTN.w,
+				0.0015,
+				rrect(BTN.d - inset, len - inset, (BTN.d - inset) / 2)
+			),
+			rail
 		);
-		const proud = b.flush ? 0.002 : BTN.proud;
-		m.position.set(b.side * (BODY.w / 2 + proud - BTN.w / 2), (top + bot) / 2, 0);
-		phone.add(m);
+		ring.position.set(b.side * (BODY.w / 2 + 0.002 - BTN.w / 2), y, 0);
+		const key = new THREE.Mesh(stadium(BTN.d - inset, len - inset, BTN.w, 0.002), sapphireKey);
+		key.position.set(b.side * (BODY.w / 2 + 0.001 - BTN.w / 2), y, 0);
+		phone.add(ring, key);
 	}
 
 	// front: apple's bezel png, a depth-only cutout where the html screen shows, cover glass on top
