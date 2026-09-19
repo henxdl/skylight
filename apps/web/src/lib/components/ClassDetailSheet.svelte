@@ -173,6 +173,8 @@
 	let wheelAcc = 0;
 	let wheelLastAt = 0;
 	let wheelArmed = false; // this gesture began at the top, so its upward ticks count
+	let wheelMovedAt = 0; // last tick that still scrolled the content
+	let wheelPrevAbs = 0;
 	let wheelClosing = false;
 	let wheelTimer: ReturnType<typeof setTimeout> | undefined;
 	// tells the panel transform to track the wheel 1:1, reusing dragging would trip our own guard
@@ -187,7 +189,8 @@
 		const el = bodyEl;
 		if (!el || dragging || wheelClosing || e.ctrlKey) return;
 		const now = performance.now();
-		if (now - wheelLastAt > WHEEL_GAP) {
+		const gap = now - wheelLastAt;
+		if (gap > WHEEL_GAP) {
 			// a new gesture, decide once whether it may pull
 			wheelAcc = 0;
 			wheelArmed = el.scrollTop <= 0;
@@ -195,11 +198,20 @@
 		wheelLastAt = now;
 		// line-mode wheels (firefox) report 3 per notch instead of ~100 pixels
 		const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+		const prev = wheelPrevAbs;
+		wheelPrevAbs = Math.abs(dy);
 		if (dy > 0 || el.scrollTop > 0) {
+			wheelMovedAt = now;
 			// scrolling down or room above, this gesture can't close it even if it reaches the top later
 			wheelArmed = false;
 			if (wheelAcc) wheelRelease();
 			return;
+		}
+		// wheel notches arrive under WHEEL_GAP apart, so re-arm on a short beat or a growing push
+		// (a trackpad's momentum tail decays instead)
+		if (!wheelArmed && dy < 0 && now - wheelMovedAt > 60 && (gap > 80 || -dy > prev + 2)) {
+			wheelArmed = true;
+			wheelAcc = 0;
 		}
 		if (!wheelArmed || dy === 0) return;
 		wheelAcc -= dy;

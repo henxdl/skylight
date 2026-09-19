@@ -127,6 +127,28 @@
 		return () => mq.removeEventListener('change', sync);
 	});
 
+	// top and bottom scroll cues like the gpa page, whole page scrolls so read window.scrollY and gate the bottom one on being short of the end
+	let scrolledPastTop = $state(false);
+	let pageOverflowing = $state(false);
+	$effect(() => {
+		const check = () => {
+			const doc = document.documentElement;
+			scrolledPastTop = window.scrollY > 16;
+			const atBottom = window.scrollY + window.innerHeight >= doc.scrollHeight - 1;
+			pageOverflowing = doc.scrollHeight > window.innerHeight + 1 && !atBottom;
+		};
+		check();
+		window.addEventListener('scroll', check, { passive: true });
+		window.addEventListener('resize', check);
+		const ro = new ResizeObserver(check);
+		ro.observe(document.body);
+		return () => {
+			window.removeEventListener('scroll', check);
+			window.removeEventListener('resize', check);
+			ro.disconnect();
+		};
+	});
+
 	// the open menu lives in the url (?s=push) so back and links work, null means the phone list
 	const urlMenu = $derived.by(() => {
 		const id = page.url.searchParams.get('s') ?? SECTION_MENU[page.url.hash.slice(1)];
@@ -487,6 +509,8 @@
 		{:else}
 			<p class="muted">Guest mode. Your grades stay in this browser.</p>
 		{/if}
+		<!-- fades the page's own content as it scrolls up underneath the frozen header -->
+		<i class="fade top" class:on={scrolledPastTop} aria-hidden="true"></i>
 	</header>
 
 	{#if msg}<p class="banner" class:err={msg.kind === 'err'} role="status">{msg.text}</p>{/if}
@@ -1027,14 +1051,17 @@
 		</div>
 	{/if}
 
-	<p class="ver faint">Skylight v{version} · Copyright 2026 henxdl</p>
+	{#if urlMenu === null}<p class="ver faint">Skylight v{version} · Copyright 2026 henxdl</p>{/if}
+	<i class="fade bottom" class:on={pageOverflowing} aria-hidden="true"></i>
 </div>
 
 <style>
 	/* frozen while the page scrolls, same as gpa's .gpahead, padding/margin pair keeps the resting height */
 	.head {
 		position: sticky;
-		top: 0;
+		/* resting spot (6px main padding + 16px shell - 8px pull-up) so it sticks without moving, shadow paints the strip above */
+		top: 14px;
+		box-shadow: 0 -14px 0 var(--bg);
 		z-index: 5;
 		display: flex;
 		flex-direction: column;
@@ -1042,6 +1069,37 @@
 		background: var(--bg);
 		padding: 8px 0;
 		margin: -8px 0 0;
+	}
+	.fade {
+		pointer-events: none;
+		opacity: 0;
+		transition: opacity 0.2s ease;
+	}
+	.fade.on {
+		opacity: 1;
+	}
+	.fade.top {
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: 100%;
+		height: 28px;
+		background: linear-gradient(to bottom, var(--bg), transparent);
+	}
+	/* fixed, not sticky, the whole page scrolls under it, sits above the phone's 84px bottom nav */
+	.fade.bottom {
+		position: fixed;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		height: 36px;
+		z-index: 15;
+		background: linear-gradient(to bottom, transparent, var(--bg));
+	}
+	@media (max-width: 760px) {
+		.fade.bottom {
+			bottom: 84px;
+		}
 	}
 	.ver {
 		margin: 28px 0 8px;
