@@ -1127,9 +1127,14 @@
 		z-index: 15;
 		background: linear-gradient(to bottom, transparent, var(--bg));
 	}
+	/* desktop has no fades, the frozen header and plain page edge read fine there */
+	@media (min-width: 761px) {
+		.fade {
+			display: none;
+		}
+	}
 	@media (max-width: 760px) {
 		.fade.bottom {
 			bottom: 84px;
 		}
-	}
-</style>
+	}</style>
