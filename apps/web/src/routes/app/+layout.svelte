@@ -136,11 +136,8 @@
 			void gotoApp(location.hostname, '/app/login', { replaceState: true });
 	});
 
-	// html has overscroll-behavior:none (see app.css), so a touch drag never bounces or refreshes
-	// the page. a left/right drag on a phone swipes between tabs: the page tracks the finger 1:1
-	// (no damping) and release decides by whichever comes first - dragged past a fraction of the
-	// screen, or a quick flick past a velocity threshold, the same way springboard/launcher swipes
-	// work. the commit hands the finger's speed straight to the same spring a tap uses (slideTab)
+	// html has overscroll-behavior:none (see app.css), so a drag never bounces or refreshes
+	// phone swipe tracks the finger 1:1, release commits on distance or flick velocity into slideTab's ease-out
 	let swipeX = $state(0);
 	// true while dragging and until the incoming page mounts, so peek panels cover the gap beside the snapshot
 	let peeking = $state(false);
@@ -150,15 +147,23 @@
 	const VELOCITY_IDLE_MS = 80; // ms, pausing before release drops stale velocity
 
 	const DESKTOP_GAP = 480; // px between the pair on desktop, sliding a whole monitor across reads as a glitch
-	const SPRING_W = 0.012; // rad/ms, about 350ms to settle
-	const SPRING_Z = 0.82; // damping ratio, under 1 so it lands with a hair of overshoot, not a bounce
-	const SPRING_MAX_MS = 700;
-	const TAP_KICK = 0.0015; // x the gap per ms, a tap has no finger speed so it starts with a small push instead of from rest
+	// plain ease-out, no overshoot: it starts fast and just decelerates into place
+	const SLIDE_MIN_MS = 130;
+	const SLIDE_MAX_MS = 210; // ms, a tap across the full gap
+	const SLIDE_SLOPE = 3; // cubicOut starts at 3x distance/duration, used to match a flick's speed
 
 	// the incoming page's offset and opacity while a tab switch runs, null otherwise
 	let slide = $state<{ x: number; o: number } | null>(null);
 	// pageKey of the outgoing page while its snapshot stands in for it, so only that page is hidden
 	let held = $state('');
+	interface SlideRun {
+		href: string;
+		key: string; // pageKey it started from, tells whether the incoming page has mounted yet
+		x: number; // outgoing snapshot's current offset
+		end: number;
+		wrap: HTMLElement | null;
+		anim: { stop?: () => void };
+	}
 	let swipeArea = $state<HTMLElement>();
 	let pageEl = $state<HTMLElement>();
 
@@ -167,6 +172,8 @@
 	let gestureAxis: 'h' | 'none' | null = null;
 	let gestureInHScroll = false;
 	let navigating = false;
+	// tab switch in flight, so a new click or swipe can take it over
+	let run: SlideRun | null = null;
 	let lastMoveX = 0;
 	let lastMoveAt = 0;
 	let velocity = 0; // px/ms
@@ -191,12 +198,14 @@
 		};
 	}
 
+	// h.stop cancels the pending frame and resolves early, so an interrupted slide leaks nothing
 	function tween(
 		from: number,
 		to: number,
 		duration: number,
 		easing: (t: number) => number,
-		set: (v: number) => void
+		set: (v: number) => void,
+		h?: { stop?: () => void }
 	): Promise<void> {
 		return new Promise((resolve) => {
 			if (duration <= 0 || from === to) {
@@ -205,37 +214,19 @@
 				return;
 			}
 			const start = performance.now();
+			let id = 0;
+			if (h)
+				h.stop = () => {
+					cancelAnimationFrame(id);
+					resolve();
+				};
 			function frame(now: number) {
 				const t = Math.min(1, (now - start) / duration);
 				set(from + (to - from) * easing(t));
-				if (t < 1) requestAnimationFrame(frame);
+				if (t < 1) id = requestAnimationFrame(frame);
 				else resolve();
 			}
-			requestAnimationFrame(frame);
-		});
-	}
-
-	// damped spring from `from` to `to`, closed form so the frame rate doesn't change the motion,
-	// v0 is the starting speed in px/ms so a flick carries straight into the settle
-	function spring(from: number, to: number, v0: number, set: (v: number) => void): Promise<void> {
-		return new Promise((resolve) => {
-			const k = SPRING_Z * SPRING_W;
-			const wd = SPRING_W * Math.sqrt(1 - SPRING_Z * SPRING_Z);
-			const a = from - to;
-			const b = (v0 + k * a) / wd;
-			const start = performance.now();
-			function frame(now: number) {
-				const t = now - start;
-				const env = Math.exp(-k * t);
-				if (t >= SPRING_MAX_MS || env * (Math.abs(a) + Math.abs(b)) < 0.3) {
-					set(to);
-					resolve();
-					return;
-				}
-				set(to + env * (a * Math.cos(wd * t) + b * Math.sin(wd * t)));
-				requestAnimationFrame(frame);
-			}
-			requestAnimationFrame(frame);
+			id = requestAnimationFrame(frame);
 		});
 	}
 
@@ -264,21 +255,42 @@
 		return { wrap, el };
 	}
 
-	// shared by a committed swipe, a rail click and a bottom bar tap: the outgoing page is held in
-	// place as a snapshot while the route swaps underneath, then both slide as one connected pair on
-	// one spring - old toward the side it leaves on, new in from the side its tab sits on. startX is
-	// where the finger left the page (0 for a tap) and v0 its speed, so a flick keeps its momentum
+	// ends the running switch where it is, the caller decides what the visible page does next
+	function dropRun() {
+		if (!run) return;
+		run.anim.stop?.();
+		run.wrap?.remove();
+		run = null;
+		slide = null;
+		held = '';
+		swipeX = 0;
+		peeking = false;
+		navigating = false;
+	}
+
+	// shared by swipe, rail click and tab tap: old page held as a snapshot, both slide as a pair on one ease-out
+	// startX is where the finger left (0 for a tap), v0 its speed, a call mid-switch takes over from where it is
 	async function slideTab(target: { href: string }, dir: -1 | 1, startX: number, v0: number) {
+		const prev = run;
+		if (prev) {
+			// once the incoming page has mounted it's the visible one, sitting at x - end
+			startX = pageKey !== prev.key ? prev.x - prev.end : prev.x;
+			v0 = 0;
+			prev.anim.stop?.();
+			prev.wrap?.remove();
+		}
+		const mine: SlideRun = { href: target.href, key: pageKey, x: startX, end: 0, wrap: null, anim: {} };
+		run = mine;
 		navigating = true;
 		const area = swipeArea;
 		const src = pageEl;
 		if (reducedMotion() || !area || !src) {
 			try {
 				await gotoApp(location.hostname, target.href);
+			} catch (e) {
+				if (run === mine) throw e;
 			} finally {
-				swipeX = 0;
-				peeking = false;
-				navigating = false;
+				if (run === mine) dropRun();
 			}
 			return;
 		}
@@ -286,8 +298,11 @@
 		const gap = narrow ? area.clientWidth : Math.min(area.clientWidth, DESKTOP_GAP);
 		const fade = !narrow;
 		const end = dir * gap;
+		mine.end = end;
 		const { wrap, el } = snapshotPage(src, area);
+		mine.wrap = wrap;
 		const place = (x: number) => {
+			mine.x = x;
 			const p = x === end ? 1 : Math.max(0, Math.min(1, (x - startX) / (end - startX)));
 			el.style.transform = `translateX(${x}px)`;
 			if (fade) el.style.opacity = String(1 - p);
@@ -298,19 +313,21 @@
 		place(startX);
 		try {
 			await gotoApp(location.hostname, target.href);
+			if (run !== mine) return;
 			await tick();
+			if (run !== mine) return;
 			peeking = false;
 			swipeX = 0;
-			// only speed in the direction of travel carries over
-			const v = dir * Math.max(v0 * dir, gap * TAP_KICK);
-			await spring(startX, end, v, place);
+			// only speed in the direction of travel carries over, a tap has none and takes the base duration
+			const dist = Math.abs(end - startX);
+			const v = Math.max(v0 * dir, 0);
+			const base = SLIDE_MIN_MS + (SLIDE_MAX_MS - SLIDE_MIN_MS) * Math.min(1, dist / gap);
+			const dur = v > 0 ? Math.max(SLIDE_MIN_MS, Math.min(base, (SLIDE_SLOPE * dist) / v)) : base;
+			await tween(startX, end, ms(dur), cubicOut, place, mine.anim);
+		} catch (e) {
+			if (run === mine) throw e;
 		} finally {
-			wrap.remove();
-			slide = null;
-			held = '';
-			swipeX = 0;
-			peeking = false;
-			navigating = false;
+			if (run === mine) dropRun();
 		}
 	}
 
@@ -319,10 +336,12 @@
 		if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
 		// always taken over, a bare href would reload on the subdomain
 		e.preventDefault();
-		if (navigating || i === activeIdx) return;
+		// already heading there is a no-op, otherwise a mid-switch click retargets from where it's at
+		if (run ? n.href === run.href : i === activeIdx) return;
+		const from = run ? nav.findIndex((t) => t.href === run!.href) : activeIdx;
 		// coming from settings or admin there's no neighbouring tab to slide from
-		if (activeIdx < 0) await gotoApp(location.hostname, n.href);
-		else await slideTab(n, i > activeIdx ? -1 : 1, 0, 0);
+		if (from < 0) await gotoApp(location.hostname, n.href);
+		else await slideTab(n, i > from ? -1 : 1, 0, 0);
 	}
 
 	// don't hijack touches inside something that scrolls sideways (grades table in both view)
@@ -341,7 +360,16 @@
 
 	function onGestureStart(e: TouchEvent) {
 		const t = e.touches[0];
-		if (!t || navigating || page.state?.courseId) return;
+		if (!t || page.state?.courseId) return;
+		if (navigating) {
+			// route still swapping, nothing visible to grab yet
+			if (!run || pageKey === run.key) {
+				gestureAxis = 'none';
+				return;
+			}
+			// incoming page is mounted and sliding in, finish it on the spot so the drag starts clean
+			dropRun();
+		}
 		gestureAxis = null;
 		gestureStartX = t.clientX;
 		gestureStartY = t.clientY;
@@ -419,12 +447,22 @@
 	});
 </script>
 
+{#snippet boot()}
+	<div class="boot" role="status" aria-label="Loading" out:fade={{ duration: ms(200) }}>
+		<span class="spinner bootspin"></span>
+	</div>
+{/snippet}
+
 <svelte:head>
 	<meta name="robots" content="noindex, nofollow" />
 </svelte:head>
 
 {#if onAuth}
-	{@render children()}
+	{#if app.ready}
+		{@render children()}
+	{:else}
+		{@render boot()}
+	{/if}
 {:else if app.snapshot || app.serverMode || app.signingIn}
 	<div class="shell" bind:this={shell} in:fade={{ duration: ms(350) }}>
 		<nav aria-label="Main">
@@ -580,9 +618,25 @@
 	<TutorialOverlay root={shell} />
 	<Toast />
 	<WhatsNewPopup />
+{:else if !app.ready}
+	{@render boot()}
 {/if}
 
 <style>
+	/* fixed over everything so no half-loaded page peeks out, covers the auth pages too */
+	.boot {
+		position: fixed;
+		inset: 0;
+		z-index: 50;
+		display: grid;
+		place-items: center;
+		background: var(--bg);
+		color: var(--text-3);
+	}
+	.bootspin { width: 22px; height: 22px; border-width: 2.5px; }
+	@media (prefers-reduced-motion: reduce) {
+		.bootspin { animation-duration: 2.4s; }
+	}
 	.shell {
 		display: grid;
 		grid-template-columns: 76px 1fr;
