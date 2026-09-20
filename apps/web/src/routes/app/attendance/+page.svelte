@@ -39,11 +39,20 @@
 			: []
 	);
 
-	// the full entries list is long, so the page only shows the first few days, fades the rest out
-	// and "View all" opens everything in a popup (same shape as the usage page's)
-	const PREVIEW_DAYS = 5;
-	const cutOff = $derived(att ? att.days.length > PREVIEW_DAYS : false);
-	const previewDays = $derived(att ? att.days.slice(0, PREVIEW_DAYS) : []);
+	// only the first few rows show, the rest fades and "View all" opens a popup, counted in marks not days since a few full days is already long
+	const PREVIEW_ROWS = 8;
+	const previewDays = $derived.by(() => {
+		if (!att) return [];
+		const out: typeof att.days = [];
+		let rows = 0;
+		for (const d of att.days) {
+			if (out.length && rows + d.marks.length > PREVIEW_ROWS) break;
+			out.push(d);
+			rows += d.marks.length;
+		}
+		return out;
+	});
+	const cutOff = $derived(att ? previewDays.length < att.days.length : false);
 
 	// one popup for both views: `cls` null means every entry, a name means just that class
 	let allOpen = $state(false);
