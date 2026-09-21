@@ -296,7 +296,7 @@
 				<h2>Assignments</h2>
 				<div class="aacts">
 					<!-- slides in from the toggle's side -->
-					{#if dirty}<button class="btn" transition:fly={{ x: 16, duration: ms(260), easing: cubicOut }} onclick={() => app.resetWhatIf(course.id)}><Icon name="reset" size={16} />Reset what-if</button>{/if}
+					{#if dirty}<button class="btn" transition:fly={{ x: 16, duration: ms(260), easing: cubicOut }} onclick={() => app.resetWhatIf(course.id)}><Icon name="reset" size={14} />Reset</button>{/if}
 					{#if editable}<Toggle checked={whatIfMode} label="Try different scores" onchange={(v) => (whatIfMode = v)} />{/if}
 				</div>
 			</div>
@@ -530,6 +530,9 @@
 	.tform .btn { align-self: flex-end; }
 	.result { margin: 0; }
 	.aacts { display: flex; align-items: center; gap: 12px; }
+	/* compact so the header row isn't taller than the toggle alone */
+	.aacts .btn { padding: 3px 10px; gap: 6px; font-size: 0.85rem; line-height: 1.3; }
+	.ahead { min-height: 34px; }
 	.ahead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
 	.hint { margin: 4px 0 12px; }
 
