@@ -6,9 +6,21 @@
 
 	// same title/body shape describeEvent sends, so the mock reads like a real push
 	const PUSHES = [
-		{ course: 'AP Calculus BC', body: '100 on Unit 2 Exam · Class grade 97.8% → 98.7% (+0.90)', when: 'now' },
-		{ course: 'AP Physics 1', body: '96 on Lab report · Class grade 87.4% → 88.2% (+0.80)', when: '4m ago' },
-		{ course: 'English III', body: '88 on Essay 2 · Class grade 95.4% → 94.9% (−0.50)', when: '1h ago' }
+		{
+			course: 'AP Calculus BC',
+			body: '100 on Unit 2 Exam · Class grade 97.8% → 98.7% (+0.90)',
+			when: 'now'
+		},
+		{
+			course: 'AP Physics 1',
+			body: '96 on Lab report · Class grade 87.4% → 88.2% (+0.80)',
+			when: '4m ago'
+		},
+		{
+			course: 'English III',
+			body: '88 on Essay 2 · Class grade 95.4% → 94.9% (−0.50)',
+			when: '1h ago'
+		}
 	];
 
 	// visitor's local time in their locale's format (no am/pm), ticking on the minute
@@ -79,7 +91,11 @@
 	})();
 
 	// fills the frame slots for the current theme as they decode; resolves once the first pass is in
-	function loadFrames(light: boolean, slots: (HTMLImageElement | undefined)[], onFrame: () => void): Promise<void> {
+	function loadFrames(
+		light: boolean,
+		slots: (HTMLImageElement | undefined)[],
+		onFrame: () => void
+	): Promise<void> {
 		const dir = light ? 'light' : 'dark';
 		let next = 0;
 		let first: () => void = () => {};
@@ -105,7 +121,10 @@
 	}
 
 	// the loaded frame closest to i, so a gap that hasn't arrived yet just shows its neighbour
-	function nearest(slots: (HTMLImageElement | undefined)[], i: number): HTMLImageElement | undefined {
+	function nearest(
+		slots: (HTMLImageElement | undefined)[],
+		i: number
+	): HTMLImageElement | undefined {
 		for (let d = 0; d < FRAMES; d++) {
 			const im = slots[i - d] ?? slots[i + d];
 			if (im) return im;
@@ -152,7 +171,7 @@
 				draw = (t) => {
 					last = t;
 					done = t >= 0.999;
-					if (!queued) (queued = true), requestAnimationFrame(paint);
+					if (!queued) ((queued = true), requestAnimationFrame(paint));
 				};
 				await loadFrames(isLight(), slots, () => draw(last));
 				if (dead) return;
@@ -171,7 +190,8 @@
 					if (dead) return;
 					const view = await mountPhone(host, box, screen, isLight());
 					if (dead) return view.destroy();
-					if (view.slow) {
+					// the frame capture renders live however slow the machine is while it's busy
+					if (view.slow && !(dev && location.search.includes('still'))) {
 						console.info('phone: gpu too slow, using frames');
 						view.destroy();
 						await useFrames().catch(() => {});
@@ -185,7 +205,11 @@
 						mode = 'live';
 					}
 				} catch (e) {
-					console.warn('phone: 3d failed, using frames', e instanceof Error ? e.name : typeof e, e instanceof Error ? e.message.slice(0, 200) : '');
+					console.warn(
+						'phone: 3d failed, using frames',
+						e instanceof Error ? e.name : typeof e,
+						e instanceof Error ? e.message.slice(0, 200) : ''
+					);
 					await useFrames().catch(() => {});
 				}
 			}
@@ -237,10 +261,21 @@
 	});
 </script>
 
-<div class="scene" class:live={mode === 'live'} class:frames={mode === 'frames'} class:done bind:this={scene}>
+<div
+	class="scene"
+	class:live={mode === 'live'}
+	class:frames={mode === 'frames'}
+	class:done
+	bind:this={scene}
+>
 	<div class="host" bind:this={host} aria-hidden="true"></div>
 	<canvas class="seq" bind:this={seq} aria-hidden="true"></canvas>
-	<div class="phone" bind:this={box} role="img" aria-label="An iPhone lock screen showing three Skylight notifications. The first reads 'AP Calculus BC: 100 on Unit 2 Exam, class grade 97.8% to 98.7%, up 0.90'">
+	<div
+		class="phone"
+		bind:this={box}
+		role="img"
+		aria-label="An iPhone lock screen showing three Skylight notifications. The first reads 'AP Calculus BC: 100 on Unit 2 Exam, class grade 97.8% to 98.7%, up 0.90'"
+	>
 		<div class="face front">
 			<div class="screen" bind:this={screen}>
 				<img class="wall dk" src="/marketing/wall-dark.webp" alt="" />
@@ -249,14 +284,39 @@
 				<div class="status" aria-hidden="true">
 					<span class="st-time">{time}</span>
 					<span class="st-icons">
-						<svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1" /><rect x="5" y="5.5" width="3" height="6.5" rx="1" /><rect x="10" y="3" width="3" height="9" rx="1" /><rect x="15" y="0" width="3" height="12" rx="1" /></svg>
-						<svg viewBox="0 0 16 12"><path d="M8 2.2c2.4 0 4.6.9 6.2 2.5l1.2-1.2A10.5 10.5 0 0 0 8 .5 10.5 10.5 0 0 0 .6 3.5l1.2 1.2A8.8 8.8 0 0 1 8 2.2Zm0 3.4c1.5 0 2.9.6 3.9 1.6l1.2-1.2A7.2 7.2 0 0 0 8 3.9a7.2 7.2 0 0 0-5.1 2.1l1.2 1.2c1-1 2.4-1.6 3.9-1.6Zm0 3.4c.6 0 1.2.2 1.6.7L8 11.5 6.4 9.7c.4-.5 1-.7 1.6-.7Z" /></svg>
+						<svg viewBox="0 0 18 12"
+							><rect x="0" y="8" width="3" height="4" rx="1" /><rect
+								x="5"
+								y="5.5"
+								width="3"
+								height="6.5"
+								rx="1"
+							/><rect x="10" y="3" width="3" height="9" rx="1" /><rect
+								x="15"
+								y="0"
+								width="3"
+								height="12"
+								rx="1"
+							/></svg
+						>
+						<svg viewBox="0 0 16 12"
+							><path
+								d="M8 2.2c2.4 0 4.6.9 6.2 2.5l1.2-1.2A10.5 10.5 0 0 0 8 .5 10.5 10.5 0 0 0 .6 3.5l1.2 1.2A8.8 8.8 0 0 1 8 2.2Zm0 3.4c1.5 0 2.9.6 3.9 1.6l1.2-1.2A7.2 7.2 0 0 0 8 3.9a7.2 7.2 0 0 0-5.1 2.1l1.2 1.2c1-1 2.4-1.6 3.9-1.6Zm0 3.4c.6 0 1.2.2 1.6.7L8 11.5 6.4 9.7c.4-.5 1-.7 1.6-.7Z"
+							/></svg
+						>
 						<span class="batt"><span class="lvl"></span></span>
 					</span>
 				</div>
 
 				<div class="lock" aria-hidden="true">
-					<svg viewBox="0 0 12 16"><path d="M3 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.6" /><rect x="0.5" y="7" width="11" height="8.5" rx="2" /></svg>
+					<svg viewBox="0 0 12 16"
+						><path
+							d="M3 7V5a3 3 0 0 1 6 0v2"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="1.6"
+						/><rect x="0.5" y="7" width="11" height="8.5" rx="2" /></svg
+					>
 					<span class="day">{day}</span>
 					<span class="clock" bind:this={clock} style:--cy="{cy}px">
 						<span class="refract">{time}</span>
@@ -269,7 +329,9 @@
 						<li class="push">
 							<span class="icon"><Logo size={34} /></span>
 							<span class="txt">
-								<span class="top"><strong>{p.course}</strong><span class="when">{p.when}</span></span>
+								<span class="top"
+									><strong>{p.course}</strong><span class="when">{p.when}</span></span
+								>
 								<span class="body">{p.body}</span>
 							</span>
 						</li>
@@ -277,8 +339,25 @@
 				</ul>
 
 				<div class="dock" aria-hidden="true">
-					<span class="round"><svg viewBox="0 0 12 20"><path d="M1.5 0h9v3.5L8 7.2V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7.2L1.5 3.5Z" /></svg></span>
-					<span class="round"><svg viewBox="0 0 20 16"><path d="M7 0h6l1.5 2H18a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h3.5Zm3 4.5a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z" /></svg></span>
+					<!-- traced after sf symbols' flashlight.off.fill and camera.fill -->
+					<span class="round"
+						><svg class="torch" viewBox="0 0 12 24"
+							><path
+								d="M1 0h10a1 1 0 0 1 1 1v2.2c0 .5-.2 1-.5 1.4L9.5 7.5h-7L.5 4.6C.2 4.2 0 3.7 0 3.2V1a1 1 0 0 1 1-1Z"
+							/><path
+								fill-rule="evenodd"
+								d="M4.1 8.5h3.8a1.6 1.6 0 0 1 1.6 1.6v12.3A1.6 1.6 0 0 1 7.9 24H4.1a1.6 1.6 0 0 1-1.6-1.6V10.1a1.6 1.6 0 0 1 1.6-1.6ZM6 11.6a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8Z"
+							/></svg
+						></span
+					>
+					<span class="round"
+						><svg class="cam" viewBox="0 0 24 18"
+							><path
+								fill-rule="evenodd"
+								d="M8.3 0h7.4c.7 0 1.3.4 1.6 1l.9 1.6H21a3 3 0 0 1 3 3V15a3 3 0 0 1-3 3H3a3 3 0 0 1-3-3V5.6a3 3 0 0 1 3-3h2.8L6.7 1c.3-.6.9-1 1.6-1ZM12 5.1a4.9 4.9 0 1 0 0 9.8 4.9 4.9 0 0 0 0-9.8Zm0 1.5a3.4 3.4 0 1 1 0 6.8 3.4 3.4 0 0 1 0-6.8Z"
+							/></svg
+						></span
+					>
 				</div>
 				<span class="home" aria-hidden="true"></span>
 				<span class="glare" aria-hidden="true"></span>
@@ -315,8 +394,12 @@
 		--ink: #000000;
 		--ink-2: rgb(0 0 0 / 0.5);
 	}
-	.lt { display: none; }
-	.wall.lt { display: none; }
+	.lt {
+		display: none;
+	}
+	.wall.lt {
+		display: none;
+	}
 	:global(:root[data-theme='light']) .lt,
 	:global(:root[data-theme='paper']) .lt {
 		display: block;
@@ -367,12 +450,22 @@
 	}
 	/* live: the html screen has moved into the 3d view, the flat bezel steps aside (visibility, so the
 	   theme rules that swap black and silver bezels with display don't bring it back) */
-	.live .bezel { visibility: hidden; }
+	.live .bezel {
+		visibility: hidden;
+	}
 	/* frames: the sequence shows the turn, then hands back to the flat front for the pushes */
-	.frames .seq { display: block; }
-	.frames .phone { visibility: hidden; }
-	.frames.done .seq { display: none; }
-	.frames.done .phone { visibility: visible; }
+	.frames .seq {
+		display: block;
+	}
+	.frames .phone {
+		visibility: hidden;
+	}
+	.frames.done .seq {
+		display: none;
+	}
+	.frames.done .phone {
+		visibility: visible;
+	}
 
 	/* screen opening in the png: x 72..1278, y 69..2691, corners ~190px */
 	.screen {
@@ -389,7 +482,9 @@
 		container-type: inline-size;
 		/* where the glare streak sits, rewritten while the phone turns; a faint corner glint at rest */
 		--glare: 115%;
-		font-family: -apple-system, 'SF Pro Display', 'SF Pro Text', BlinkMacSystemFont, system-ui, 'Segoe UI', sans-serif;
+		font-family:
+			-apple-system, 'SF Pro Display', 'SF Pro Text', BlinkMacSystemFont, system-ui, 'Segoe UI',
+			sans-serif;
 		-webkit-font-smoothing: antialiased;
 		isolation: isolate;
 	}
@@ -480,7 +575,9 @@
 		font-variant-numeric: tabular-nums;
 		filter: drop-shadow(0 0.5cqw 1.4cqw rgb(0 0 0 / 0.3));
 	}
-	.clock > span { grid-area: 1 / 1; }
+	.clock > span {
+		grid-area: 1 / 1;
+	}
 	.refract {
 		color: transparent;
 		background-image: var(--wall);
@@ -494,7 +591,13 @@
 	.rim {
 		color: rgb(255 255 255 / 0.16);
 		-webkit-text-stroke: 0.4cqw rgb(255 255 255 / 0.85);
-		mask-image: linear-gradient(155deg, #000 5%, rgb(0 0 0 / 0.25) 45%, rgb(0 0 0 / 0.15) 70%, rgb(0 0 0 / 0.7) 100%);
+		mask-image: linear-gradient(
+			155deg,
+			#000 5%,
+			rgb(0 0 0 / 0.25) 45%,
+			rgb(0 0 0 / 0.15) 70%,
+			rgb(0 0 0 / 0.7) 100%
+		);
 		filter: drop-shadow(0 0 0.6cqw rgb(255 255 255 / 0.35));
 	}
 	:global(:root[data-theme='light']) .refract,
@@ -541,7 +644,13 @@
 		inset: 0;
 		border-radius: inherit;
 		padding: 1px;
-		background: linear-gradient(160deg, var(--glass-edge), transparent 40%, transparent 70%, color-mix(in srgb, var(--glass-edge) 50%, transparent));
+		background: linear-gradient(
+			160deg,
+			var(--glass-edge),
+			transparent 40%,
+			transparent 70%,
+			color-mix(in srgb, var(--glass-edge) 50%, transparent)
+		);
 		mask:
 			linear-gradient(#000 0 0) content-box,
 			linear-gradient(#000 0 0);
@@ -616,20 +725,51 @@
 		justify-content: space-between;
 		padding: 4.98cqw 11.44cqw 0;
 	}
+	/* liquid glass like the notifications, lit rim brightest top left and bottom right */
 	.round {
+		position: relative;
 		width: 12.44cqw;
 		height: 12.44cqw;
 		display: grid;
 		place-items: center;
 		border-radius: 50%;
 		background: var(--glass);
-		backdrop-filter: blur(24px) saturate(180%);
-		-webkit-backdrop-filter: blur(24px) saturate(180%);
+		backdrop-filter: blur(24px) saturate(180%) brightness(1.08);
+		-webkit-backdrop-filter: blur(24px) saturate(180%) brightness(1.08);
+		box-shadow:
+			inset 0 0.4cqw 0.6cqw rgb(255 255 255 / 0.22),
+			inset 0 -0.3cqw 0.6cqw rgb(255 255 255 / 0.08),
+			0 0.5cqw 1.5cqw rgb(0 0 0 / 0.12);
 	}
+	.round::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+		padding: 1px;
+		background: linear-gradient(
+			135deg,
+			var(--glass-edge),
+			transparent 35%,
+			transparent 65%,
+			var(--glass-edge)
+		);
+		mask:
+			linear-gradient(#000 0 0) content-box,
+			linear-gradient(#000 0 0);
+		mask-composite: exclude;
+		pointer-events: none;
+	}
+	/* glyphs sit at about 40% of the 50pt button, the size ios draws them */
 	.round svg {
 		fill: var(--ink);
-		width: 5cqw;
 		height: auto;
+	}
+	.torch {
+		width: 2.6cqw;
+	}
+	.cam {
+		width: 5.7cqw;
 	}
 	/* 134 x 5pt home indicator, 8pt above the bottom edge */
 	.home {
@@ -664,8 +804,16 @@
 		z-index: -1;
 		pointer-events: none;
 		background:
-			radial-gradient(35% 30% at 20% 40%, color-mix(in srgb, var(--warm) 14%, transparent), transparent 70%),
-			radial-gradient(35% 30% at 80% 55%, color-mix(in srgb, var(--cool) 14%, transparent), transparent 70%);
+			radial-gradient(
+				35% 30% at 20% 40%,
+				color-mix(in srgb, var(--warm) 14%, transparent),
+				transparent 70%
+			),
+			radial-gradient(
+				35% 30% at 80% 55%,
+				color-mix(in srgb, var(--cool) 14%, transparent),
+				transparent 70%
+			);
 		filter: blur(10px);
 	}
 
