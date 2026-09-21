@@ -22,6 +22,14 @@
 		'Background checks every 15 minutes, if you turn them on.'
 	];
 
+	// made-up classes, only here to show what the blur looks like
+	const CHIPS = [
+		{ name: 'AP Calculus', pct: '91.5' },
+		{ name: 'English III', pct: '88.2' },
+		{ name: 'Physics', pct: '94.0' },
+		{ name: 'US History', pct: '86.7' }
+	];
+
 	const REST = [
 		{ title: 'Attendance', body: 'Absences and tardies, by class and by day.' },
 		{ title: 'Schedule', body: 'Your classes by period, with teachers.' },
@@ -82,7 +90,31 @@
 	</div>
 </section>
 
-<section class="band tint">
+<section class="band tint" id="incognito">
+	<div class="wrap two">
+		<div class="copy" use:rise>
+			<h2>Incognito mode</h2>
+			<p class="lede">
+				Blurs every grade in the app, so you can open Skylight around other people. Hover over a
+				row to see just that one.
+			</p>
+			<p class="small">
+				Turn it on with the eye button at the top right. It only changes what's on your screen, and
+				the setting stays in your browser.
+			</p>
+		</div>
+		<div class="grs card" aria-hidden="true" use:rise={{ x: 24, y: 0 }}>
+			{#each CHIPS as c, i (c.name)}
+				<div class="gr" class:shown={i === 1}>
+					<span>{c.name}</span>
+					<b class="num">{c.pct}</b>
+				</div>
+			{/each}
+		</div>
+	</div>
+</section>
+
+<section class="band">
 	<div class="wrap">
 		<h2 class="resthead" use:rise>Everything else</h2>
 		<dl class="rest" use:rise={{ children: true, y: 16 }}>
@@ -135,6 +167,24 @@
 		margin-top: 3px;
 	}
 	.head { margin-bottom: 0; }
+
+	.grs { display: grid; gap: 4px; padding: 10px 22px; }
+	.gr {
+		display: flex;
+		justify-content: space-between;
+		gap: 16px;
+		padding: 14px 0;
+	}
+	.gr + .gr { border-top: 1px solid var(--border); }
+	.gr span { color: var(--text-2); }
+	.gr b {
+		font-weight: 600;
+		filter: blur(7px);
+		user-select: none;
+		transition: filter 0.2s ease;
+	}
+	/* one row revealed, same as hovering a row in the app */
+	.gr.shown b, .gr:hover b { filter: none; }
 
 	.resthead { margin-bottom: 24px; }
 	.rest {

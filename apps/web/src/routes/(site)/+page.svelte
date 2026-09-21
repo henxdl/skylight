@@ -98,6 +98,9 @@
 				Sorted by period, with both nine weeks and the semester side by side. GPA, attendance and
 				your schedule are in there too.
 			</p>
+			<p class="small">
+				Opening it around other people? <a class="u" href="/features#incognito">Incognito mode</a> blurs every grade.
+			</p>
 			<div class="actions">
 				<a class="btn" href="/features">See everything it does <Icon name="arrow" size={16} /></a>
 			</div>
