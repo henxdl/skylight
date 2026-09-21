@@ -120,6 +120,20 @@
 
 	const signed = (d: number | null) => (d == null ? '' : `${d > 0.004 ? '+' : d < -0.004 ? '−' : '±'}${Math.abs(d).toFixed(1)}`);
 	const moved = (r: Row) => r.before != null && r.after != null;
+	// splits a change line so incognito blurs only the numbers, anchored to describe.ts wording so "Quiz 4" stays put
+	const NUMS = /^(\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)?)(?= on | missing| grades| new grades)|(?<=re-scored )\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)?|(?<= → )\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)?$|(?<=was )\d+$/g;
+	function numParts(r: Row): Array<{ t: string; n: boolean }> {
+		if (r.kind !== 'grade' && r.kind !== 'missing') return [{ t: r.line, n: false }];
+		const out: Array<{ t: string; n: boolean }> = [];
+		let at = 0;
+		for (const m of r.line.matchAll(NUMS)) {
+			if (m.index > at) out.push({ t: r.line.slice(at, m.index), n: false });
+			out.push({ t: m[0], n: true });
+			at = m.index + m[0].length;
+		}
+		if (at < r.line.length) out.push({ t: r.line.slice(at), n: false });
+		return out;
+	}
 
 	// row that points at a real course: open grades on the period it happened in, highlight the changed items
 	async function goToCourse(row: Row) {
@@ -589,13 +603,14 @@
 							<!-- svelte-ignore a11y_no_noninteractive_tabindex -- role/tabindex/keydown all toggle together with courseId -->
 							<li
 								class:clickable={!!n.courseId}
+								class:incog={app.incognito}
 								role={n.courseId ? 'link' : undefined}
 								tabindex={n.courseId ? 0 : undefined}
 								onclick={(ev) => onRowClick(ev, n)}
 								onkeydown={(ev) => onRowKeydown(ev, n)}
 							>
 								<span class="dot" class:up={(n.delta ?? 0) > 0.004} class:down={(n.delta ?? 0) < -0.004}></span>
-								<span class="t"><strong>{n.title}</strong><span class="line">{n.line}</span></span>
+								<span class="t"><strong>{n.title}</strong><span class="line">{#each numParts(n) as g, gi (gi)}{#if g.n}<span class="blr">{g.t}</span>{:else}{g.t}{/if}{/each}</span></span>
 								<span class="chipcell">{#if moved(n)}<em class="chip" class:up={(n.delta ?? 0) > 0.004} class:down={(n.delta ?? 0) < -0.004}>{signed(n.delta)}</em>{/if}</span>
 								<span class="when faint">{timeAgo(n.at)}</span>
 							</li>
@@ -671,6 +686,32 @@
 	.news li.clickable:hover, .news li.clickable:focus-visible { background: var(--surface-2); }
 	.news li.clickable:focus-visible { outline: 2px solid var(--text-3); outline-offset: -2px; }
 
+	/* incognito: numbers in an activity row get the same decoy, the up/down tint goes neutral so blur doesn't leak direction */
+	.news li.incog .blr, .news li.incog .chip {
+		position: relative;
+		display: inline-block;
+		transition: filter 0.2s ease, color 0.2s ease, background-color 0.2s ease;
+	}
+	.news li.incog .blr::after, .news li.incog .chip::after {
+		content: '100';
+		position: absolute;
+		inset: 0;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		color: var(--decoy);
+		font-weight: 700;
+		opacity: 0;
+		pointer-events: none;
+		transition: opacity 0.2s ease;
+	}
+	.news li.incog:not(:is(:hover, :focus, :focus-within, :active)) .blr, .news li.incog:not(:is(:hover, :focus, :focus-within, :active)) .chip {
+		filter: blur(10px);
+		color: transparent !important;
+	}
+	.news li.incog:not(:is(:hover, :focus, :focus-within, :active)) .chip { background: var(--surface-2); }
+	.news li.incog:not(:is(:hover, :focus, :focus-within, :active)) .dot { background: var(--text-3); box-shadow: none; }
+	.news li.incog:not(:is(:hover, :focus, :focus-within, :active)) .blr::after, .news li.incog:not(:is(:hover, :focus, :focus-within, :active)) .chip::after { opacity: 1; }
 	.chip { font-style: normal; font-size: 0.78rem; font-weight: 650; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); font-variant-numeric: tabular-nums; }
 	.chip.up { color: var(--good); background: color-mix(in srgb, var(--good) 15%, transparent); }
 	.chip.down { color: var(--bad); background: color-mix(in srgb, var(--bad) 15%, transparent); }
@@ -694,30 +735,6 @@
 	.trendfull .row { margin-bottom: 4px; }
 	.trendfull .row .num { transition: filter 0.2s ease; }
 	.trendfull .chart { flex: 1; min-height: 0; transition: filter 0.2s ease; }
-	/* incognito: the whole hero reads as one group here, not per-figure - there's no per-class
-	   breakdown to blur separately, so the averages, mini stats and the trend chart all go together */
-	.stats.incog .avg strong,
-	.stats.incog .second,
-	.stats.incog .mini,
-	.stats.incog .herospark .herodelta,
-	.stats.incog .trendfull .row .num,
-	.stats.incog .trendfull .chart {
-		filter: blur(7px);
-	}
-	.stats.incog:hover .avg strong,
-	.stats.incog:hover .second,
-	.stats.incog:hover .mini,
-	.stats.incog:hover .herospark .herodelta,
-	.stats.incog:hover .trendfull .row .num,
-	.stats.incog:hover .trendfull .chart,
-	.stats.incog:focus-within .avg strong,
-	.stats.incog:focus-within .second,
-	.stats.incog:focus-within .mini,
-	.stats.incog:focus-within .herospark .herodelta,
-	.stats.incog:focus-within .trendfull .row .num,
-	.stats.incog:focus-within .trendfull .chart {
-		filter: none;
-	}
 
 	.row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 	/* only the list scrolls so the "all activity" link stays at the bottom */
@@ -783,15 +800,102 @@
 	/* incognito: a row's own grade cells blur as one unit (every value cell carries .r), the
 	   period/name/arrow stay legible - :active too, not just hover/focus-within, so a press-and-hold
 	   reveals it on a phone before the tap actually commits to the link */
-	.trow.incog .r {
-		filter: blur(7px);
+	/* incognito: a blurred value never has the real one under it. the real content stays in the
+	   box (so widths don't jump) but goes invisible, and a fixed dark "100" is drawn in its place,
+	   so every blur is the same green smear whatever the grade, digit count or colour. hovering,
+	   focusing or pressing swaps them back, same 0.2s as the blur. rows blur at 10px, the overall
+	   figures (hero, gpa tile) at 18px. color is !important only to beat the inline grade colour,
+	   and only while hidden, so reveal falls back to it and can transition */
+	.home { --decoy: color-mix(in srgb, var(--good) 55%, black); }
+	.trow.incog .r,
+	.mrow.incog .mgrade,
+	.mrow.incog .mtrend,
+	.stats.incog .avg strong,
+	.stats.incog .second,
+	.stats.incog .mini b,
+	.stats.incog .herospark .herodelta,
+	.stats.incog .trendfull .row .num,
+	.compact.incog .gpas b {
+		position: relative;
+		transition: filter 0.2s ease, color 0.2s ease;
 	}
-	.trow.incog:hover .r,
-	.trow.incog:focus .r,
-	.trow.incog:focus-within .r,
-	.trow.incog:active .r {
-		filter: none;
+	.trow.incog .r::after,
+	.mrow.incog .mgrade::after,
+	.mrow.incog .mtrend::after,
+	.stats.incog .avg strong::after,
+	.stats.incog .second::after,
+	.stats.incog .mini b::after,
+	.stats.incog .herospark .herodelta::after,
+	.stats.incog .trendfull .row .num::after,
+	.compact.incog .gpas b::after {
+		content: '100';
+		position: absolute;
+		inset: 0;
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		color: var(--decoy);
+		font-weight: 700;
+		opacity: 0;
+		pointer-events: none;
+		transition: opacity 0.2s ease;
 	}
+	.stats.incog .avg strong::after,
+	.stats.incog .second::after,
+	.stats.incog .mini b::after,
+	.stats.incog .herospark .herodelta::after,
+	.stats.incog .trendfull .row .num::after,
+	.compact.incog .gpas b::after {
+		justify-content: flex-start;
+	}
+	.trow.incog .r > *,
+	.mrow.incog .mgrade > * {
+		transition: opacity 0.2s ease;
+	}
+	.trow.incog:not(:is(:hover, :focus, :focus-within, :active)) .r,
+	.mrow.incog:not(:is(:hover, :focus, :focus-within, :active)) .mgrade,
+	.mrow.incog:not(:is(:hover, :focus, :focus-within, :active)) .mtrend {
+		filter: blur(10px);
+		color: transparent !important;
+	}
+	.stats.incog:not(:is(:hover, :focus-within)) .avg strong,
+	.stats.incog:not(:is(:hover, :focus-within)) .second,
+	.stats.incog:not(:is(:hover, :focus-within)) .mini b,
+	.stats.incog:not(:is(:hover, :focus-within)) .herospark .herodelta,
+	.stats.incog:not(:is(:hover, :focus-within)) .trendfull .row .num,
+	.compact.incog:not(:is(:hover, :focus-within)) .gpas b {
+		filter: blur(18px);
+		color: transparent !important;
+	}
+	.trow.incog:not(:is(:hover, :focus, :focus-within, :active)) .r::after,
+	.mrow.incog:not(:is(:hover, :focus, :focus-within, :active)) .mgrade::after,
+	.mrow.incog:not(:is(:hover, :focus, :focus-within, :active)) .mtrend::after,
+	.stats.incog:not(:is(:hover, :focus-within)) .avg strong::after,
+	.stats.incog:not(:is(:hover, :focus-within)) .second::after,
+	.stats.incog:not(:is(:hover, :focus-within)) .mini b::after,
+	.stats.incog:not(:is(:hover, :focus-within)) .herospark .herodelta::after,
+	.stats.incog:not(:is(:hover, :focus-within)) .trendfull .row .num::after,
+	.compact.incog:not(:is(:hover, :focus-within)) .gpas b::after {
+		opacity: 1;
+	}
+	.trow.incog:not(:is(:hover, :focus, :focus-within, :active)) .r > *,
+	.mrow.incog:not(:is(:hover, :focus, :focus-within, :active)) .mgrade > * {
+		opacity: 0;
+	}
+	.stats.incog .trendfull .chart::after {
+		content: '';
+		position: absolute;
+		inset: 8px 0;
+		border-radius: 8px;
+		background: var(--decoy);
+		opacity: 0;
+		pointer-events: none;
+		transition: opacity 0.2s ease;
+	}
+	.stats.incog .trendfull .chart > :global(*) { transition: opacity 0.2s ease; }
+	.stats.incog:not(:is(:hover, :focus-within)) .trendfull .chart { filter: blur(18px); }
+	.stats.incog:not(:is(:hover, :focus-within)) .trendfull .chart::after { opacity: 0.7; }
+	.stats.incog:not(:is(:hover, :focus-within)) .trendfull .chart > :global(*) { opacity: 0; }
 	.r { text-align: right; transition: filter 0.2s ease; }
 	.sm { font-size: 0.92rem; }
 	/* center, not baseline: the letter is much smaller than the percent and floated above its center */
@@ -818,14 +922,6 @@
 	.compact .gpas { gap: 6px; margin-top: 6px; }
 	.compact .gpas b { font-size: 0.98rem; line-height: 1.2; }
 	.compact .gpas span { font-size: 0.72rem; line-height: 1.2; }
-	/* incognito: the three gpa figures blur together, the "ranked/cumulative/unweighted" labels don't */
-	.compact.incog .gpas b {
-		filter: blur(7px);
-	}
-	.compact.incog:hover .gpas b,
-	.compact.incog:focus-within .gpas b {
-		filter: none;
-	}
 	.compact .small { margin: 6px 0 0; line-height: 1.35; }
 	.chart { position: relative; }
 	.chart :global(svg) { position: absolute; inset: 0; }
@@ -865,21 +961,6 @@
 	.mgrade strong { font-size: 0.9375rem; font-weight: 700; }
 	.mgrade span { font-size: 0.66rem; }
 	.mtrend { width: 30px; text-align: right; font-size: 0.75rem; font-weight: 700; transition: filter 0.2s ease; }
-	/* incognito, same language as .trow above: grade and trend blur as a unit, name/period don't */
-	.mrow.incog .mgrade,
-	.mrow.incog .mtrend {
-		filter: blur(7px);
-	}
-	.mrow.incog:hover .mgrade,
-	.mrow.incog:hover .mtrend,
-	.mrow.incog:focus .mgrade,
-	.mrow.incog:focus .mtrend,
-	.mrow.incog:focus-within .mgrade,
-	.mrow.incog:focus-within .mtrend,
-	.mrow.incog:active .mgrade,
-	.mrow.incog:active .mtrend {
-		filter: none;
-	}
 
 	.herospark { align-items: center; gap: 10px; border-top: 1px solid var(--border); padding-top: 12px; }
 	.herodelta { font-size: 0.78rem; font-weight: 700; transition: filter 0.2s ease; }

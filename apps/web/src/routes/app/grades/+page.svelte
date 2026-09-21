@@ -110,21 +110,36 @@
 	let scrollEl = $state<HTMLDivElement | null>(null);
 	let theadEl = $state<HTMLDivElement | null>(null);
 	let avail = $state(0);
+	let headH = $state(34);
+	let narrow = $state(false);
 	const CONTENT_H = 48;
 	const PAD_MIN = 2;
+	const BOTH_W = 38 + 150 + 9 * 74 + 40; // rowMinWidth with every column showing
+	const BAR_H = 15; // classic horizontal scrollbar, overlay ones just leave a little slack
 	$effect(() => {
 		const el = scrollEl;
-		if (!el) return;
-		const ro = new ResizeObserver(() => (avail = el.clientHeight));
+		const th = theadEl;
+		if (!el || !th) return;
+		// offsetHeight, not clientHeight: a horizontal scrollbar eats clientHeight and made rows shorter in sem 1 / both
+		// the thead is measured live too
+		const measure = () => {
+			avail = el.offsetHeight;
+			headH = th.offsetHeight;
+			// whether the 9-column view needs a horizontal bar, same in every view so row height never depends on it
+			narrow = el.clientWidth < BOTH_W;
+		};
+		const ro = new ResizeObserver(measure);
 		ro.observe(el);
+		ro.observe(th);
+		measure();
 		return () => ro.disconnect();
 	});
 	const rowPad = $derived.by(() => {
 		const n = Math.max(rows.length, 1);
-		const head = theadEl?.getBoundingClientRect().height ?? 34;
 		const gap = (n - 1) * 5; // .cascade's row gap
-		const perRow = (avail - head - gap) / n;
-		return Math.max(PAD_MIN, (perRow - CONTENT_H) / 2);
+		// 4px margin and whole-pixel row heights so rounding can't push the total past the card
+		const perRow = (avail - 4 - (narrow ? BAR_H : 0) - headH - gap) / n;
+		return Math.max(PAD_MIN, Math.floor(perRow - CONTENT_H) / 2);
 	});
 
 	// one highlight shared by the course rows, offsetTop/offsetHeight place it regardless of transforms or scroll
@@ -743,18 +758,51 @@
 		text-align: center;
 	}
 
-	/* incognito: each row's own value cells blur, hovering (or focusing) that row reveals them -
-	   :active too, so a press-and-hold reveals it on a phone before the tap actually commits to
-	   opening the course. targets .chip directly, not the .vals wrapper around it: .vals is
-	   display:contents at this width, and filter does nothing to a box that was never painted */
-	.trow.incog .chip {
-		filter: blur(7px);
+	/* incognito: a blurred chip never has the real grade under it. the real content stays in the
+	   box (so widths don't jump) but goes invisible, and a fixed dark "100" is drawn in its place,
+	   so every blur is the same green smear whatever the grade, digit count or colour. hovering,
+	   focusing or pressing that row swaps them back, :active too so a press-and-hold reveals it on a
+	   phone before the tap commits. targets .chip directly, not the .vals wrapper: .vals is
+	   display:contents at this width, and filter does nothing to a box that was never painted.
+	   color is !important only to beat the inline grade colour, and only while hidden, so reveal
+	   falls back to it and can transition */
+	.page {
+		--decoy: color-mix(in srgb, var(--good) 55%, black);
 	}
-	.trow.incog:hover .chip,
-	.trow.incog:focus .chip,
-	.trow.incog:focus-within .chip,
-	.trow.incog:active .chip {
-		filter: none;
+	.trow.incog .chip {
+		position: relative;
+		transition:
+			filter 0.2s ease,
+			color 0.2s ease;
+	}
+	.trow.incog .chip::after {
+		content: '100';
+		position: absolute;
+		inset: 0;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		color: var(--decoy);
+		opacity: 0;
+		pointer-events: none;
+		transition: opacity 0.2s ease;
+	}
+	.trow.incog .chip > * {
+		transition: opacity 0.2s ease;
+	}
+	.trow.incog:not(:is(:hover, :focus, :focus-within, :active)) .chip {
+		filter: blur(10px);
+		color: transparent !important;
+	}
+	/* empty cells dim to 0.5 at rest, which would tell a blank from a grade through the blur */
+	.trow.incog:not(:is(:hover, :focus, :focus-within, :active)) .chip.empty {
+		opacity: 1;
+	}
+	.trow.incog:not(:is(:hover, :focus, :focus-within, :active)) .chip::after {
+		opacity: 1;
+	}
+	.trow.incog:not(:is(:hover, :focus, :focus-within, :active)) .chip > * {
+		opacity: 0;
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.chip {
