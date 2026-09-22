@@ -42,6 +42,19 @@
 		return `${d > 0.004 ? '+' : d < -0.004 ? '−' : '±'}${Math.abs(d).toFixed(1)}`;
 	};
 
+	// the sentence embeds scores ("18/20 on Quiz 3"), so split around the item name (may hold digits) and blur only the numeric runs
+	function lineParts(line: string, name: string | undefined): { t: string; n: boolean }[] {
+		const seg = (str: string) =>
+			str
+				.split(/(\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)?)/)
+				.map((t, i) => ({ t, n: i % 2 === 1 }))
+				.filter((p) => p.t);
+		// several items: the sentence is only a count ("3 new grades"), nothing to hide
+		const at = name ? line.indexOf(name) : -1;
+		if (!name || at < 0) return [{ t: line, n: false }];
+		return [...seg(line.slice(0, at)), { t: name, n: false }, ...seg(line.slice(at + name.length))];
+	}
+
 	const moved = (b: { before: number | null; after: number | null }) =>
 		b.before != null && b.after != null;
 
@@ -98,6 +111,7 @@
 	// timeline tracks the day section in view, rootMargin pulls the trigger line near the top so it flips as that day's header crosses
 	let activeKey = $state<string | null>(null);
 	let feedEl = $state<HTMLDivElement | null>(null);
+	let mfeedEl = $state<HTMLDivElement | null>(null);
 	$effect(() => {
 		const el = feedEl;
 		if (!el || groups.length === 0) return;
@@ -116,12 +130,40 @@
 		for (const it of items) obs.observe(it);
 		return () => obs.disconnect();
 	});
+
+	// top and bottom scroll cues, the feed scrolls inside a fixed-height .wrap so read its scroll, not window.scrollY
+	// only one of the desktop/phone feeds is displayed
+	let scrolledPastTop = $state(false);
+	let pageOverflowing = $state(false);
+	$effect(() => {
+		void groups;
+		const els = [feedEl, mfeedEl].filter((x): x is HTMLDivElement => x != null);
+		if (!els.length) return;
+		const check = () => {
+			const el = els.find((x) => x.offsetParent !== null);
+			if (!el) return;
+			scrolledPastTop = el.scrollTop > 16;
+			pageOverflowing =
+				el.scrollHeight > el.clientHeight + 1 && el.scrollTop + el.clientHeight < el.scrollHeight - 1;
+		};
+		check();
+		for (const el of els) el.addEventListener('scroll', check, { passive: true });
+		window.addEventListener('resize', check);
+		const ro = new ResizeObserver(check);
+		for (const el of els) ro.observe(el);
+		return () => {
+			for (const el of els) el.removeEventListener('scroll', check);
+			window.removeEventListener('resize', check);
+			ro.disconnect();
+		};
+	});
 </script>
 
 <svelte:head><title>Activity · Skylight</title></svelte:head>
 
 <div class="wrap">
-	<h1>Activity</h1>
+	<div class="pghead">
+		<h1>Activity</h1>
 	<p class="muted sub sub-desktop">
 		Grade, attendance and schedule changes since your last sync.
 		{#if !app.remember}
@@ -133,6 +175,7 @@
 		{#if !app.remember}<a class="link" href="/app/settings">Remember this device</a> to keep
 			them.{/if}
 	</p>
+	</div>
 
 	{#if app.activity.length === 0}
 		<div class="card empty">
@@ -142,14 +185,16 @@
 	{:else}
 		{#snippet daySection(sets: typeof app.activity)}
 			{#each sets as set (set.at)}
-				<section class="card" class:new={isNew(set.at)}>
+				<section class="card" class:new={isNew(set.at)} class:incog={app.incognito}>
 					<header>
 						<h2>
 							{when(set.at)}{#if isNew(set.at)}<em class="tag">new</em>{/if}
 						</h2>
 						{#if set.gpaBefore != null && set.gpaAfter != null && Math.abs(set.gpaAfter - set.gpaBefore) >= 0.0005}
 							<span class="num small" style:color={tone(set.gpaBefore, set.gpaAfter)}
-								>GPA {set.gpaBefore.toFixed(2)} → {set.gpaAfter.toFixed(2)}</span
+								>GPA <span class="gv"
+									>{set.gpaBefore.toFixed(2)} → {set.gpaAfter.toFixed(2)}</span
+								></span
 							>
 						{/if}
 					</header>
@@ -169,17 +214,19 @@
 								<div class="head">
 									<div class="t">
 										<strong>{b.title}</strong>
-										{#if e.type === 'grade' || e.type === 'missing'}<span class="line"
-												>{b.line}</span
-											>{/if}
+										{#if e.type === 'grade'}<span class="line"
+												>{#each lineParts(b.line, e.items.length === 1 ? e.items[0]?.name : undefined) as p, k (k)}{#if p.n}<span
+															class="gv">{p.t}</span
+														>{:else}{p.t}{/if}{/each}</span
+											>{:else if e.type === 'missing'}<span class="line">{b.line}</span>{/if}
 									</div>
 									{#if moved(b)}
 										<span class="move num">
-											<span class="faint">{fmtPct(b.before)}</span>
+											<span class="faint gv">{fmtPct(b.before)}</span>
 											<Icon name="arrow" size={14} />
-											<b style:color={gradeColor(b.after)}>{fmtPct(b.after)}</b>
+											<b class="gv" style:color={gradeColor(b.after)}>{fmtPct(b.after)}</b>
 											<em
-												class="chip"
+												class="chip gv"
 												class:up={(b.delta ?? 0) > 0.004}
 												class:down={(b.delta ?? 0) < -0.004}>{signed(b.before, b.after)}</em
 											>
@@ -192,7 +239,7 @@
 										{#each e.items as it, j (j)}
 											<li>
 												<span class="nm">{it.name} <span class="faint">· {it.category}</span></span>
-												<span class="num" style:color={gradeColor((it.earned / it.possible) * 100)}>
+												<span class="num gv" style:color={gradeColor((it.earned / it.possible) * 100)}>
 													{#if it.previous}{fmtPts(it.previous.earned)}/{fmtPts(
 															it.previous.possible
 														)} →
@@ -204,13 +251,15 @@
 									{#if e.finalAfter != null && e.before != null && e.after != null}
 										<p class="foot num">
 											{periodLabel(e.period)}
-											{fmtPct(e.before, 2)} → {fmtPct(e.after, 2)}
-											<span style:color={tone(e.before, e.after)}>({signed(e.before, e.after)})</span>
+											<span class="gv">{fmtPct(e.before, 2)} → {fmtPct(e.after, 2)}</span>
+											<span class="gv" style:color={tone(e.before, e.after)}
+												>({signed(e.before, e.after)})</span
+											>
 										</p>
 									{/if}
 									{#if e.letterBefore !== e.letterAfter}
 										<p class="foot letter" style:color={tone(e.finalBefore, e.finalAfter)}>
-											Letter {e.letterBefore} → {e.letterAfter}
+											Letter <span class="gv">{e.letterBefore} → {e.letterAfter}</span>
 										</p>
 									{/if}
 								{:else if e.type === 'attendance'}
@@ -264,12 +313,16 @@
 				{/each}
 			</nav>
 			<div class="dfeed stagger" bind:this={feedEl}>
+				<i class="fade top" class:on={scrolledPastTop} aria-hidden="true"></i>
 				{@render feedAll()}
+				<i class="fade bottom" class:on={pageOverflowing} aria-hidden="true"></i>
 			</div>
 		</div>
 
-		<div class="mfeed mobile-only stagger">
+		<div class="mfeed mobile-only stagger" bind:this={mfeedEl}>
+			<i class="fade top" class:on={scrolledPastTop} aria-hidden="true"></i>
 			{@render feedAll()}
+			<i class="fade bottom" class:on={pageOverflowing} aria-hidden="true"></i>
 		</div>
 
 		<!-- phone-only: on-demand jump control, see feedAll for the sticky dates -->
@@ -333,12 +386,26 @@
 		flex-direction: column;
 		height: max(calc(100dvh - 78px), 420px);
 		min-height: 0;
-		overflow: hidden;
+		/* clip, not hidden: hidden makes .wrap a scroll container and the sticky header would stick to it */
+		overflow: clip;
 	}
-	h1,
-	.sub,
+	/* frozen when a short viewport lets the page scroll, top is its resting y (shell + main padding), shadow paints the strip above */
+	.pghead {
+		position: sticky;
+		top: 22px;
+		box-shadow: 0 -22px 0 var(--bg);
+		background: var(--bg);
+		z-index: 5;
+		flex: none;
+	}
 	.empty {
 		flex: none;
+	}
+	@media (max-width: 760px) {
+		.pghead {
+			top: 18px;
+			box-shadow: 0 -18px 0 var(--bg);
+		}
 	}
 	/* the one direct child of .wrap allowed to grow, timeline and feed scroll independently inside it */
 	.dlayout {
@@ -420,6 +487,53 @@
 		overflow-y: auto;
 		overflow-x: hidden;
 		padding-right: 4px;
+	}
+	/* zero-height sticky anchors in the feed's scrollport, the gradients hang off them */
+	.fade {
+		position: sticky;
+		display: block;
+		height: 0;
+		z-index: 4;
+		pointer-events: none;
+		opacity: 0;
+		animation: none; /* .stagger's rise would pin opacity at 1 on its direct children */
+		transition: opacity 0.2s ease;
+	}
+	.fade.on {
+		opacity: 1;
+	}
+	.fade::before {
+		content: '';
+		position: absolute;
+		left: 0;
+		right: 0;
+	}
+	.fade.top {
+		top: 0;
+	}
+	/* cancels the desktop feed's flex gap so the anchors add no height */
+	.dfeed .fade.top {
+		margin-bottom: -4px;
+	}
+	.dfeed .fade.bottom {
+		margin-top: -4px;
+	}
+	.fade.top::before {
+		top: 0;
+		height: 28px;
+		background: linear-gradient(to bottom, var(--bg), transparent);
+	}
+	.fade.bottom {
+		bottom: 0;
+	}
+	.fade.bottom::before {
+		bottom: 0;
+		height: 36px;
+		background: linear-gradient(to bottom, transparent, var(--bg));
+	}
+	/* below the sticky day label on a phone, which paints its own opaque bg */
+	.mfeed .fade.top::before {
+		top: 38px;
 	}
 	.daygroup {
 		margin-bottom: 20px;
@@ -539,6 +653,41 @@
 	}
 	.letter {
 		font-weight: 600;
+	}
+	/* incognito: only grade values blur (names, dates and counts stay readable), each card reveals on
+	   its own hover, focus or press. while blurred the real text goes transparent and a fixed dark
+	   green "100" sits under the blur instead, so neither the digits nor the colour show through */
+	/* the transition sits on the plain selector, always on, so toggling incognito animates too */
+	.gv {
+		transition:
+			filter 0.2s ease,
+			color 0.2s ease,
+			background-color 0.2s ease;
+	}
+	.card.incog:not(:hover):not(:focus-within):not(:active) .gv {
+		filter: blur(10px);
+		position: relative;
+		color: transparent !important;
+	}
+	/* the up/down tint would give the direction away through the blur */
+	.card.incog:not(:hover):not(:focus-within):not(:active) .chip.gv {
+		background: var(--surface-2);
+	}
+	.card.incog:not(:hover):not(:focus-within):not(:active) .gv::after {
+		content: '100';
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: 50%;
+		transform: translateY(-50%);
+		line-height: 1;
+		text-align: center;
+		color: color-mix(in srgb, var(--good) 55%, black);
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.gv {
+			transition: none;
+		}
 	}
 	.tag {
 		font-style: normal;
