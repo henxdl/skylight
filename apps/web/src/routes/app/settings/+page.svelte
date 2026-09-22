@@ -65,6 +65,7 @@
 	// one menu id per row, each leading to a narrower subpage
 	type MenuId =
 		| 'skyward'
+		| 'username'
 		| 'password'
 		| 'storage'
 		| 'delete'
@@ -79,7 +80,8 @@
 		app.account
 			? [
 					{ id: 'skyward', label: 'Skyward login' },
-					{ id: 'password', label: 'Skylight password' },
+					{ id: 'username', label: 'Skylight username' },
+						{ id: 'password', label: 'Skylight password' },
 					{ id: 'storage', label: 'Storage' },
 					{ id: 'delete', label: 'Delete account' },
 					{ id: 'theme', label: 'Theme' },
@@ -103,10 +105,12 @@
 	// which menu holds each setting, so links like /app/settings#password open the right one
 	const SECTION_MENU: Record<string, MenuId> = {
 		skyward: 'skyward',
+		username: 'username',
 		password: 'password',
 		tier: 'storage',
 		delete: 'delete',
 		appearance: 'theme',
+		hideavatar: 'theme',
 		defaultgpa: 'defaultgpa',
 		notifications: 'push',
 		desktop: 'desktop',
@@ -154,6 +158,14 @@
 		const id = page.url.searchParams.get('s') ?? SECTION_MENU[page.url.hash.slice(1)];
 		return menus.find((m) => m.id === id)?.id ?? null;
 	});
+	// switching menus doesn't remount, so the old scroll offset would leave the new menu's top under the fade
+	$effect(() => {
+		void urlMenu;
+		untrack(() => {
+			window.scrollTo(0, 0);
+			scrolledPastTop = false;
+		});
+	});
 	// only a menu we pushed can be popped, one opened by a link or reload has nothing to go back to
 	let pushed = false;
 	function openMenu(id: MenuId) {
@@ -176,6 +188,7 @@
 		'user' | 'lock' | 'shield' | 'x' | 'sun' | 'gpa' | 'bell' | 'message' | 'refresh' | 'eye' | 'info'
 	> = {
 		skyward: 'user',
+		username: 'user',
 		password: 'lock',
 		storage: 'shield',
 		delete: 'x',
@@ -189,6 +202,7 @@
 	};
 	const CATEGORY_DESC: Record<MenuId, string> = {
 		skyward: 'Username and password',
+		username: 'Change the name you sign in with',
 		password: 'Change your Skylight password',
 		storage: 'What Skylight stores, and for how long',
 		delete: 'Permanently delete your account',
@@ -197,15 +211,16 @@
 		push: 'Notify this browser of new grades',
 		desktop: 'Alerts while this tab is backgrounded',
 		sync: 'Auto-check and other sync preferences',
-		data: 'Sync again, sign out, or clear data',
+		data: 'What Skylight holds, and syncing again',
 		help: 'Replay the tour, or send feedback'
 	};
 	const GROUPS: ReadonlyArray<{ label: string; ids: readonly MenuId[] }> = [
-		{ label: 'Account', ids: ['skyward', 'password', 'storage', 'delete'] },
+		{ label: 'Account', ids: ['skyward', 'username', 'password', 'storage'] },
 		{ label: 'Appearance', ids: ['theme', 'defaultgpa'] },
 		{ label: 'Alerts', ids: ['push', 'desktop', 'sync'] },
 		{ label: 'Data', ids: ['data'] },
-		{ label: 'Support', ids: ['help'] }
+		{ label: 'Support', ids: ['help'] },
+		{ label: 'Delete account', ids: ['delete'] }
 	];
 	const mgroups = $derived(
 		GROUPS.map((g) => ({ label: g.label, items: menus.filter((m) => g.ids.includes(m.id)) })).filter(
@@ -217,6 +232,8 @@
 	let curPw = $state('');
 	let oldPw = $state('');
 	let newPw = $state('');
+	let newUser = $state('');
+	let userPw = $state('');
 	let skyUser = $state('');
 	let skyPw = $state('');
 	let delPw = $state('');
@@ -241,7 +258,7 @@
 			msg = { kind: 'err', text: e instanceof Error ? e.message : 'Something went wrong.' };
 		} finally {
 			busy = '';
-			oldPw = newPw = skyPw = delPw = curPw = '';
+			oldPw = newPw = skyPw = delPw = curPw = userPw = '';
 		}
 	}
 
@@ -266,6 +283,13 @@
 			app.syncError = '';
 			await app.sync();
 			return 'Skyward login saved and grades refreshed.';
+		});
+
+	const changeUser = () =>
+		act('user', async () => {
+			await app.changeUsername(loginName(newUser), userPw);
+			newUser = '';
+			return 'Username changed.';
 		});
 
 	const changePw = () =>
@@ -540,6 +564,19 @@
 		<ThemePicker onpick={() => showToast('Saved.')} />
 	{/snippet}
 
+	{#snippet hideAvatarBody()}
+		<Toggle
+			label="Hide profile picture"
+			checked={app.hideAvatar}
+			onchange={(v) => {
+				app.setHideAvatar(v);
+				showToast('Saved.');
+			}}
+		>
+			Show your initial instead of your Skyward photo everywhere in the app.
+		</Toggle>
+	{/snippet}
+
 	{#snippet defaultGpaBody()}
 		<label class="fb-field pick-field">
 			<span class="fb-l">Home screen GPA tile leads with (phone)</span>
@@ -574,6 +611,31 @@
 			</div>
 			<button class="btn" type="submit" disabled={!!busy}
 				>{busy === 'sky' ? 'Checking…' : 'Save & refresh'}</button
+			>
+		</form>
+	{/snippet}
+
+	{#snippet usernameBody()}
+		<p class="muted fine">The name you sign in to Skylight with, not your Skyward username.</p>
+		<form
+			class="form"
+			onsubmit={(e) => {
+				e.preventDefault();
+				changeUser();
+			}}
+		>
+			<div class="pair">
+				<Field label="New username" bind:value={newUser} autocomplete="username" disabled={!!busy} />
+				<Field
+					label="Current password"
+					type="password"
+					bind:value={userPw}
+					autocomplete="current-password"
+					disabled={!!busy}
+				/>
+			</div>
+			<button class="btn" type="submit" disabled={!!busy}
+				>{busy === 'user' ? 'Saving…' : 'Change username'}</button
 			>
 		</form>
 	{/snippet}
@@ -817,14 +879,11 @@
 				Skylight holds.
 			</p>
 		{/if}
-		<div class="acts">
-			{#if !app.serverMode}<a class="btn" href="/app/guest"
-					><Icon name="refresh" size={16} />Sync again</a
-				>{/if}
-			<button class="btn" onclick={signOut}
-				>{app.account ? 'Sign out' : 'Sign out & clear data'}</button
-			>
-		</div>
+		{#if !app.serverMode}
+			<div class="acts">
+				<a class="btn" href="/app/guest"><Icon name="refresh" size={16} />Sync again</a>
+			</div>
+		{/if}
 	{/snippet}
 
 	{#snippet helpBody()}
@@ -883,6 +942,10 @@
 	{#snippet categoryContent(id: MenuId)}
 		{#if id === 'skyward'}
 			{@render setting('skyward', 'Skyward login', 'Your Skyward username and password', skywardBody)}
+		{:else if id === 'username'}
+			{#if app.account}
+				{@render setting('username', 'Skylight username', `Signed in as ${app.account.username}`, usernameBody)}
+			{/if}
 		{:else if id === 'password'}
 			{@render setting('password', 'Skylight password', 'Change the password you sign in with', passwordBody)}
 		{:else if id === 'storage'}
@@ -896,6 +959,7 @@
 			{@render setting('delete', 'Delete everything', 'Permanently delete your account and its data', deleteBody, true)}
 		{:else if id === 'theme'}
 			{@render setting('appearance', 'Theme', 'Pick a color theme', themeBody)}
+			{@render setting('hideavatar', 'Hide profile picture', 'Show your initial instead of your photo', hideAvatarBody)}
 		{:else if id === 'defaultgpa'}
 			{@render setting('defaultgpa', 'Default GPA', 'Which GPA leads on the home screen (phone)', defaultGpaBody)}
 		{:else if id === 'push'}
@@ -932,19 +996,20 @@
 			>
 				<div class="mprofile">
 					<Avatar photo={profile?.photo ?? null} name={fname} size={46} />
-					<div>
+					<div class="mpwho">
 						<div class="mpname">{fname || 'You'}</div>
 						<div class="muted mpline">
 							{#if app.account}{app.account.username} · {tierNames[app.account.tier]}{:else}Guest mode{/if}
 						</div>
 					</div>
+					<button type="button" class="btn mpout" onclick={signOut}>Sign out</button>
 				</div>
 				{#each mgroups as g (g.label)}
 					<div class="mgroup">
 						<p class="mglabel">{g.label}</p>
 						<div class="mrows">
 							{#each g.items as m (m.id)}
-								<button type="button" class="mcatrow" onclick={() => openMenu(m.id)}>
+								<button type="button" class="mcatrow" class:danger={m.id === 'delete'} onclick={() => openMenu(m.id)}>
 									<span class="mcaticon"><Icon name={CATEGORY_ICON[m.id]} size={18} /></span>
 									<span class="mcattext">
 										<span class="mcatlabel">{m.label}</span>
@@ -1421,9 +1486,24 @@
 		flex: none;
 	}
 	.mprofile {
+		display: flex;
 		align-items: center;
 		gap: 12px;
 		padding: 10px 0 2px;
+	}
+	.mpwho {
+		flex: 1 1 auto;
+		min-width: 0;
+	}
+	/* compact so it stays on the profile row at phone width */
+	.mpout {
+		flex: none;
+		padding: 6px 12px;
+		font-size: 0.82rem;
+	}
+	.mcatrow.danger .mcatlabel,
+	.mcatrow.danger .mcaticon {
+		color: var(--bad);
 	}
 	.mpname {
 		font-size: 0.9375rem;
@@ -1435,6 +1515,8 @@
 	}
 	/* both pages share one grid cell so they can slide past each other, capped and centered past phone width */
 	.mstage {
+		/* content starts below the header's fade so the first label isn't faded at scroll 0 */
+		padding-top: 24px;
 		display: grid;
 		overflow-x: clip;
 		max-width: 620px;
