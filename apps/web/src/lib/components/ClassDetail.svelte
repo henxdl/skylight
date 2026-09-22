@@ -588,10 +588,8 @@
 	.ico:hover { color: var(--text); background: var(--surface-2); }
 	.tag { font-style: normal; font-size: 0.7rem; margin-left: 8px; padding: 2px 7px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border); }
 
-	/* incognito: only the grade cells blur (.gpct, the group total, and .pc, each assignment's own
-	   percent/input), names stay readable, and each row reveals on its own hover or focus - not the
-	   whole table or section at once. while blurred the real text is transparent and a fixed dark
-	   green "100" sits under the blur instead, so neither the digits nor the colour show through */
+	/* incognito: only grade cells blur, each row reveals on its own hover/focus; real text is
+	   transparent over a fixed "99" in gradeColor(99) so neither digits nor colour leak */
 	.gpct,
 	.pc {
 		transition: filter 0.2s ease;
@@ -600,19 +598,19 @@
 	.at.incog .pc,
 	.at.incog .pc :global(*) { transition: filter 0.2s ease, color 0.2s ease; }
 	.at.incog tr:not(:hover):not(:focus-within) :is(.gpct, .pc) {
-		filter: blur(10px);
+		filter: blur(7px);
 		position: relative;
 		color: transparent !important;
 	}
 	.at.incog tr:not(:hover):not(:focus-within) .pc :global(*) { color: transparent !important; }
 	.at.incog tr:not(:hover):not(:focus-within) :is(.gpct, .pc)::after {
-		content: '100';
+		content: '99';
 		position: absolute;
 		top: 50%;
 		right: 10px;
 		transform: translateY(-50%);
 		line-height: 1;
-		color: color-mix(in srgb, var(--good) 55%, black);
+		color: hsl(127 var(--grade-s, 60%) var(--grade-l, 42%));
 	}
 	.at.incog tr:not(:hover):not(:focus-within) .pc::after { right: 24px; }
 	@media (prefers-reduced-motion: reduce) {
@@ -647,25 +645,24 @@
 	.mitemstatic { font-size: 0.95rem; font-weight: 700; flex: none; }
 	.mitem.deleted { opacity: 0.45; text-decoration: line-through; }
 	.mitem.highlight { background: color-mix(in srgb, var(--accent) 10%, transparent); border-color: var(--accent); animation: highlight-flash 1.1s ease-out; }
-	/* incognito, same scope as the desktop table: each assignment's own percent blurs (static or the
-	   PctInput's .pi) and reveals with that card's hover/focus, names stay readable. same decoy as
-	   the table: real text goes transparent and a fixed green "100" shows under the blur */
+	/* incognito on cards, same decoy "99" as the table */
 	.mitem :global(.pi), .mitemstatic { transition: filter 0.2s ease; }
 	.msec.incog .mitemstatic, .msec.incog :global(.pi), .msec.incog :global(.pi *) { transition: filter 0.2s ease, color 0.2s ease; }
 	.msec.incog .mitem:not(:hover):not(:focus-within) :is(.mitemstatic, :global(.pi)) {
-		filter: blur(10px);
+		filter: blur(7px);
 		position: relative;
 		color: transparent !important;
 	}
 	.msec.incog .mitem:not(:hover):not(:focus-within) :global(.pi *) { color: transparent !important; }
-	.msec.incog .mitem:not(:hover):not(:focus-within) :is(.mitemstatic, :global(.pi))::after {
-		content: '100';
+	.msec.incog .mitem:not(:hover):not(:focus-within) .mitemstatic::after,
+	.msec.incog .mitem:not(:hover):not(:focus-within) :global(.pi)::after {
+		content: '99';
 		position: absolute;
 		top: 50%;
 		right: 0;
 		transform: translateY(-50%);
 		line-height: 1;
-		color: color-mix(in srgb, var(--good) 55%, black);
+		color: hsl(127 var(--grade-s, 60%) var(--grade-l, 42%));
 	}
 	.msec.incog .mitem:not(:hover):not(:focus-within) :global(.pi)::after { right: 22px; }
 	@media (prefers-reduced-motion: reduce) {
