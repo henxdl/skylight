@@ -21,7 +21,8 @@ const K = {
 	lastAttempt: 'skylight:last-attempt',
 	desktop: 'skylight:desktop',
 	tutorial: 'skylight:tutorial',
-	incognito: 'skylight:incognito'
+	incognito: 'skylight:incognito',
+	hideAvatar: 'skylight:hide-avatar'
 } as const;
 
 const AUTO_CHECK_MS = 15 * 60 * 1000;
@@ -132,6 +133,8 @@ class AppState {
 	desktopAlerts = $state(false);
 	// blurs grade/gpa figures until hovered, this device only like remember/desktopAlerts
 	incognito = $state(false);
+	// swaps the skyward profile photo for the initial, also this device only
+	hideAvatar = $state(false);
 	autoCheck = $state(false);
 	whatsNew = $state(true);
 	defaultGpa = $state<DefaultGpa>('cumulative');
@@ -191,6 +194,7 @@ class AppState {
 		this.desktopAlerts =
 			getRaw('local', K.desktop) === '1' && typeof Notification !== 'undefined' && Notification.permission === 'granted';
 		this.incognito = getRaw('local', K.incognito) === '1';
+		this.hideAvatar = getRaw('local', K.hideAvatar) === '1';
 		this.seenAt = getRaw('local', K.seen) ?? '';
 		this.lastChecked = getRaw('local', K.lastSync) ?? '';
 		this.lastAttempt = getRaw('local', K.lastAttempt) ?? this.lastChecked;
@@ -514,6 +518,11 @@ class AppState {
 		write('local', K.incognito, on ? '1' : '0');
 	}
 
+	setHideAvatar(v: boolean) {
+		this.hideAvatar = v;
+		write('local', K.hideAvatar, v ? '1' : '0');
+	}
+
 	async setDesktopAlerts(on: boolean): Promise<void> {
 		if (on && typeof Notification !== 'undefined') {
 			const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
@@ -599,6 +608,13 @@ class AppState {
 			await this.pull(false);
 		}
 		this.#openSession();
+	}
+
+	async changeUsername(username: string, password: string): Promise<void> {
+		const r = await apiCall<{ user: Account }>('POST', '/app/api/account/username', { username, password });
+		this.account = r.user;
+		// only overwrite the cached login name if one was cached
+		if (this.lastUsername) this.lastUsername = r.user.username;
 	}
 
 	async signOutAccount() {
