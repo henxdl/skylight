@@ -71,6 +71,7 @@
 		| 'delete'
 		| 'theme'
 		| 'defaultgpa'
+		| 'avatar'
 		| 'push'
 		| 'desktop'
 		| 'sync'
@@ -86,6 +87,7 @@
 					{ id: 'delete', label: 'Delete account' },
 					{ id: 'theme', label: 'Theme' },
 					{ id: 'defaultgpa', label: 'Default GPA' },
+					{ id: 'avatar', label: 'Profile picture' },
 					{ id: 'push', label: 'Push notifications' },
 					{ id: 'desktop', label: 'Desktop notifications' },
 					{ id: 'sync', label: 'Sync' },
@@ -95,6 +97,7 @@
 			: [
 					{ id: 'theme', label: 'Theme' },
 					{ id: 'defaultgpa', label: 'Default GPA' },
+					{ id: 'avatar', label: 'Profile picture' },
 					{ id: 'push', label: 'Push notifications' },
 					{ id: 'desktop', label: 'Desktop notifications' },
 					{ id: 'sync', label: 'Sync' },
@@ -110,7 +113,7 @@
 		tier: 'storage',
 		delete: 'delete',
 		appearance: 'theme',
-		hideavatar: 'theme',
+		hideavatar: 'avatar',
 		defaultgpa: 'defaultgpa',
 		notifications: 'push',
 		desktop: 'desktop',
@@ -194,6 +197,7 @@
 		delete: 'x',
 		theme: 'sun',
 		defaultgpa: 'gpa',
+		avatar: 'user',
 		push: 'bell',
 		desktop: 'message',
 		sync: 'refresh',
@@ -208,6 +212,7 @@
 		delete: 'Permanently delete your account',
 		theme: 'Pick a color theme',
 		defaultgpa: 'Which GPA leads on the home screen',
+		avatar: 'Show your initial instead of your photo',
 		push: 'Notify this browser of new grades',
 		desktop: 'Alerts while this tab is backgrounded',
 		sync: 'Auto-check and other sync preferences',
@@ -216,7 +221,7 @@
 	};
 	const GROUPS: ReadonlyArray<{ label: string; ids: readonly MenuId[] }> = [
 		{ label: 'Account', ids: ['skyward', 'username', 'password', 'storage'] },
-		{ label: 'Appearance', ids: ['theme', 'defaultgpa'] },
+		{ label: 'Appearance', ids: ['theme', 'defaultgpa', 'avatar'] },
 		{ label: 'Alerts', ids: ['push', 'desktop', 'sync'] },
 		{ label: 'Data', ids: ['data'] },
 		{ label: 'Support', ids: ['help'] },
@@ -959,7 +964,8 @@
 			{@render setting('delete', 'Delete everything', 'Permanently delete your account and its data', deleteBody, true)}
 		{:else if id === 'theme'}
 			{@render setting('appearance', 'Theme', 'Pick a color theme', themeBody)}
-			{@render setting('hideavatar', 'Hide profile picture', 'Show your initial instead of your photo', hideAvatarBody)}
+		{:else if id === 'avatar'}
+			{@render setting('hideavatar', 'Hide profile picture', 'Show your initial instead of your photo, everywhere in the app', hideAvatarBody)}
 		{:else if id === 'defaultgpa'}
 			{@render setting('defaultgpa', 'Default GPA', 'Which GPA leads on the home screen (phone)', defaultGpaBody)}
 		{:else if id === 'push'}
