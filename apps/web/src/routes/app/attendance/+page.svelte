@@ -442,9 +442,26 @@
 	.cols.solo {
 		grid-template-columns: 1fr;
 	}
+	/* exemption by class on the left, entries on the right */
+	.class-card {
+		order: -1;
+		display: flex;
+		flex-direction: column;
+	}
+	/* class rows share the card's height so a few classes stand tall instead of leaving it empty */
 	.cscroll {
+		flex: 1;
 		overflow-y: auto;
 		min-height: 0;
+		display: flex;
+		flex-direction: column;
+	}
+	.cscroll table {
+		flex: 1;
+		height: 100%;
+	}
+	.cscroll tbody tr {
+		height: 72px;
 	}
 	/* default cell spacing left gaps in the row hover */
 	.class-card table,
