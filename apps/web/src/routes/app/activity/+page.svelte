@@ -654,10 +654,9 @@
 	.letter {
 		font-weight: 600;
 	}
-	/* incognito: only grade values blur (names, dates and counts stay readable), each card reveals on
-	   its own hover, focus or press. while blurred the real text goes transparent and a fixed dark
-	   green "100" sits under the blur instead, so neither the digits nor the colour show through */
-	/* the transition sits on the plain selector, always on, so toggling incognito animates too */
+	/* incognito: only grade values blur, a card reveals on hover, focus or press */
+	/* real text goes transparent and a fixed "99" in the 99% colour sits under the blur */
+	/* transition is on the plain selector so toggling incognito animates too */
 	.gv {
 		transition:
 			filter 0.2s ease,
@@ -665,7 +664,7 @@
 			background-color 0.2s ease;
 	}
 	.card.incog:not(:hover):not(:focus-within):not(:active) .gv {
-		filter: blur(10px);
+		filter: blur(7px);
 		position: relative;
 		color: transparent !important;
 	}
@@ -674,7 +673,7 @@
 		background: var(--surface-2);
 	}
 	.card.incog:not(:hover):not(:focus-within):not(:active) .gv::after {
-		content: '100';
+		content: '99';
 		position: absolute;
 		left: 0;
 		right: 0;
@@ -682,7 +681,7 @@
 		transform: translateY(-50%);
 		line-height: 1;
 		text-align: center;
-		color: color-mix(in srgb, var(--good) 55%, black);
+		color: hsl(127 var(--grade-s, 60%) var(--grade-l, 42%));
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.gv {
