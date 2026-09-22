@@ -54,6 +54,22 @@
 	});
 	const cutOff = $derived(att ? previewDays.length < att.days.length : false);
 
+	// desktop renders every day and the column height cuts it, so hidden rows are measured not counted
+	let elist = $state<HTMLDivElement | null>(null);
+	let clipped = $state(false);
+	function measure() {
+		if (elist) clipped = elist.scrollHeight > elist.clientHeight + 1;
+	}
+	$effect(() => {
+		if (!elist) return;
+		void att;
+		const ro = new ResizeObserver(measure);
+		ro.observe(elist);
+		if (elist.firstElementChild) ro.observe(elist.firstElementChild);
+		measure();
+		return () => ro.disconnect();
+	});
+
 	// one popup for both views: `cls` null means every entry, a name means just that class
 	let allOpen = $state(false);
 	let cls = $state<string | null>(null);
@@ -169,6 +185,7 @@
 	{/if}
 {/snippet}
 
+<div class="page">
 <div class="htitle">
 	<!-- phone-only: attendance isn't on the bottom nav, so it needs its own way back -->
 	<a href="/app" class="back" aria-label="Back to home"><Icon name="back" size={18} /></a>
@@ -184,7 +201,7 @@
 {:else}
 	<p class="muted sub">{schoolYearOf(isoToday())} school year.</p>
 
-	<div class="desktop-only">
+	<div class="desktop-only dpage">
 		{#if !Object.values(att.totals).some((v) => v != null)}
 			<p class="faint small">
 				Skyward isn't showing year-to-date totals right now, so here are the entries themselves.
@@ -208,9 +225,34 @@
 			</div>
 		{/if}
 
+		<div class="cols" class:solo={classRows.length === 0}>
+		<div class="card entries">
+			<div class="ehead">
+				<h2>Entries</h2>
+				{#if clipped}
+					<button class="btn rowbtn" type="button" onclick={openAll}
+						>View all<Icon name="arrow" size={13} /></button
+					>
+				{/if}
+			</div>
+			{#if att.days.length === 0}
+				<p class="muted">Nothing recorded. Perfect attendance so far.</p>
+			{:else}
+				<div class="cutwrap prev" class:cut={clipped} bind:this={elist}>
+					{@render entriesTable(att.days, true)}
+				</div>
+				{#if clipped}
+					<button class="btn all" type="button" onclick={openAll}
+						>View all {att.days.length} days<Icon name="arrow" size={13} /></button
+					>
+				{/if}
+			{/if}
+		</div>
+
 		{#if classRows.length > 0}
 			<div class="card class-card">
 				<h2>Exemption by attendance</h2>
+				<div class="cscroll">
 				<table>
 					<thead
 						><tr
@@ -237,30 +279,9 @@
 						{/each}
 					</tbody>
 				</table>
+				</div>
 			</div>
 		{/if}
-
-		<div class="card entries">
-			<div class="ehead">
-				<h2>Entries</h2>
-				{#if cutOff}
-					<button class="btn rowbtn" type="button" onclick={openAll}
-						>View all<Icon name="arrow" size={13} /></button
-					>
-				{/if}
-			</div>
-			{#if att.days.length === 0}
-				<p class="muted">Nothing recorded. Perfect attendance so far.</p>
-			{:else}
-				<div class="cutwrap" class:cut={cutOff}>
-					{@render entriesTable(previewDays, true)}
-				</div>
-				{#if cutOff}
-					<button class="btn all" type="button" onclick={openAll}
-						>View all {att.days.length} days<Icon name="arrow" size={13} /></button
-					>
-				{/if}
-			{/if}
 		</div>
 	</div>
 
@@ -319,6 +340,7 @@
 		</div>
 	</div>
 {/if}
+</div>
 
 {#if allOpen && att}
 	<div class="popup-backdrop" aria-hidden="true" onclick={closeAll} transition:fade={{ duration: ms(200) }}></div>
@@ -369,16 +391,17 @@
 	.tiles {
 		display: grid;
 		grid-template-columns: repeat(4, 1fr);
-		gap: 16px;
-		margin-bottom: 16px;
+		gap: 12px;
+		margin-bottom: 12px;
 	}
 	.tile {
 		display: flex;
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		gap: 6px;
-		min-height: 110px;
+		gap: 4px;
+		min-height: 84px;
+		padding-block: 12px;
 	}
 	.tile strong {
 		font-size: 1.9rem;
@@ -411,8 +434,17 @@
 	h2 {
 		margin-bottom: 10px;
 	}
-	.class-card {
-		margin-bottom: 16px;
+	.cols {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 12px;
+	}
+	.cols.solo {
+		grid-template-columns: 1fr;
+	}
+	.cscroll {
+		overflow-y: auto;
+		min-height: 0;
 	}
 	/* default cell spacing left gaps in the row hover */
 	.class-card table,
@@ -746,6 +778,96 @@
 		display: flex;
 		flex-direction: column;
 		gap: 4px;
+	}
+	@media (min-width: 701px) {
+		/* 78px = shell + page padding from +layout.svelte */
+		.page {
+			display: flex;
+			flex-direction: column;
+			height: max(calc(100dvh - 78px), 420px);
+			min-height: 0;
+		}
+		.htitle,
+		.sub,
+		.tiles {
+			flex: none;
+		}
+		.sub {
+			margin: 2px 0 10px;
+		}
+		.dpage {
+			flex: 1;
+			min-height: 0;
+			display: flex;
+			flex-direction: column;
+		}
+		.cols {
+			flex: 1;
+			min-height: 0;
+		}
+		.entries,
+		.class-card {
+			display: flex;
+			flex-direction: column;
+			min-height: 0;
+			overflow: hidden;
+			padding-block: 14px;
+		}
+		.entries .prev {
+			flex: 1;
+			min-height: 0;
+			margin-top: 8px;
+		}
+		.entries .prev.cut {
+			max-height: none;
+		}
+		/* fixed layout so a long class name or reason truncates and each mark stays one line */
+		.prev table {
+			table-layout: fixed;
+			width: 100%;
+		}
+		.prev th:nth-child(1) {
+			width: 27%;
+		}
+		.prev th:nth-child(2) {
+			width: 13%;
+		}
+		.prev th:nth-child(3) {
+			width: 28%;
+		}
+		.prev td,
+		.prev th,
+		.cscroll td,
+		.cscroll th {
+			padding: 5px 8px;
+			font-size: 0.8rem;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+		.prev .entry {
+			min-width: 0;
+		}
+		.prev .entry .muted {
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+		.prev .code {
+			width: 40px;
+			font-size: 0.72rem;
+		}
+		.cscroll {
+			flex: 1;
+		}
+		.cols .all {
+			margin-top: 8px;
+		}
+	}
+	@media (min-width: 701px) and (max-width: 900px) {
+		.cols {
+			grid-template-columns: 1fr;
+			grid-auto-rows: minmax(0, 1fr);
+		}
 	}
 	@media (max-width: 700px) {
 		/* same sizing as the gpa tab */
