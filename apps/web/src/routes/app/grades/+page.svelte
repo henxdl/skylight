@@ -758,16 +758,11 @@
 		text-align: center;
 	}
 
-	/* incognito: a blurred chip never has the real grade under it. the real content stays in the
-	   box (so widths don't jump) but goes invisible, and a fixed dark "100" is drawn in its place,
-	   so every blur is the same green smear whatever the grade, digit count or colour. hovering,
-	   focusing or pressing that row swaps them back, :active too so a press-and-hold reveals it on a
-	   phone before the tap commits. targets .chip directly, not the .vals wrapper: .vals is
-	   display:contents at this width, and filter does nothing to a box that was never painted.
-	   color is !important only to beat the inline grade colour, and only while hidden, so reveal
-	   falls back to it and can transition */
+	/* incognito: real content stays in the box (widths don't jump) but goes invisible, a fixed "99" is drawn instead */
+	/* :active reveals too so press-and-hold works on a phone, targets .chip because .vals is display:contents here and filter skips unpainted boxes */
+	/* color is !important only to beat the inline grade colour, and only while hidden so reveal can transition */
 	.page {
-		--decoy: color-mix(in srgb, var(--good) 55%, black);
+		--decoy: hsl(127 var(--grade-s, 60%) var(--grade-l, 42%)); /* what gradeColor(99) gives */
 	}
 	.trow.incog .chip {
 		position: relative;
@@ -776,7 +771,7 @@
 			color 0.2s ease;
 	}
 	.trow.incog .chip::after {
-		content: '100';
+		content: '99';
 		position: absolute;
 		inset: 0;
 		display: flex;
@@ -791,7 +786,7 @@
 		transition: opacity 0.2s ease;
 	}
 	.trow.incog:not(:is(:hover, :focus, :focus-within, :active)) .chip {
-		filter: blur(10px);
+		filter: blur(7px);
 		color: transparent !important;
 	}
 	/* empty cells dim to 0.5 at rest, which would tell a blank from a grade through the blur */

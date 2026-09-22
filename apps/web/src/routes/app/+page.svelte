@@ -693,7 +693,7 @@
 		transition: filter 0.2s ease, color 0.2s ease, background-color 0.2s ease;
 	}
 	.news li.incog .blr::after, .news li.incog .chip::after {
-		content: '100';
+		content: '99';
 		position: absolute;
 		inset: 0;
 		display: flex;
@@ -706,7 +706,7 @@
 		transition: opacity 0.2s ease;
 	}
 	.news li.incog:not(:is(:hover, :focus, :focus-within, :active)) .blr, .news li.incog:not(:is(:hover, :focus, :focus-within, :active)) .chip {
-		filter: blur(10px);
+		filter: blur(7px);
 		color: transparent !important;
 	}
 	.news li.incog:not(:is(:hover, :focus, :focus-within, :active)) .chip { background: var(--surface-2); }
@@ -797,16 +797,10 @@
 	.examcell { grid-column: 5; }
 	.go { grid-column: 7; display: grid; place-items: center; color: var(--text-3); transition: color 0.2s ease, transform 0.2s ease; }
 	.trow:hover .go { color: var(--text); transform: translateX(2px); }
-	/* incognito: a row's own grade cells blur as one unit (every value cell carries .r), the
-	   period/name/arrow stay legible - :active too, not just hover/focus-within, so a press-and-hold
-	   reveals it on a phone before the tap actually commits to the link */
-	/* incognito: a blurred value never has the real one under it. the real content stays in the
-	   box (so widths don't jump) but goes invisible, and a fixed dark "100" is drawn in its place,
-	   so every blur is the same green smear whatever the grade, digit count or colour. hovering,
-	   focusing or pressing swaps them back, same 0.2s as the blur. rows blur at 10px, the overall
-	   figures (hero, gpa tile) at 18px. color is !important only to beat the inline grade colour,
-	   and only while hidden, so reveal falls back to it and can transition */
-	.home { --decoy: color-mix(in srgb, var(--good) 55%, black); }
+	/* incognito: a row's grade cells (.r) blur as one unit, :active too so press-and-hold reveals on a phone */
+	/* incognito: real content stays in the box (widths don't jump) but goes invisible, a fixed "99" is drawn instead */
+	/* color is !important only to beat the inline grade colour, and only while hidden so reveal can transition */
+	.home { --decoy: hsl(127 var(--grade-s, 60%) var(--grade-l, 42%)); } /* what gradeColor(99) gives */
 	.trow.incog .r,
 	.mrow.incog .mgrade,
 	.mrow.incog .mtrend,
@@ -828,7 +822,7 @@
 	.stats.incog .herospark .herodelta::after,
 	.stats.incog .trendfull .row .num::after,
 	.compact.incog .gpas b::after {
-		content: '100';
+		content: '99';
 		position: absolute;
 		inset: 0;
 		display: flex;
@@ -855,7 +849,7 @@
 	.trow.incog:not(:is(:hover, :focus, :focus-within, :active)) .r,
 	.mrow.incog:not(:is(:hover, :focus, :focus-within, :active)) .mgrade,
 	.mrow.incog:not(:is(:hover, :focus, :focus-within, :active)) .mtrend {
-		filter: blur(10px);
+		filter: blur(7px);
 		color: transparent !important;
 	}
 	.stats.incog:not(:is(:hover, :focus-within)) .avg strong,
@@ -864,7 +858,7 @@
 	.stats.incog:not(:is(:hover, :focus-within)) .herospark .herodelta,
 	.stats.incog:not(:is(:hover, :focus-within)) .trendfull .row .num,
 	.compact.incog:not(:is(:hover, :focus-within)) .gpas b {
-		filter: blur(18px);
+		filter: blur(7px);
 		color: transparent !important;
 	}
 	.trow.incog:not(:is(:hover, :focus, :focus-within, :active)) .r::after,
@@ -882,19 +876,24 @@
 	.mrow.incog:not(:is(:hover, :focus, :focus-within, :active)) .mgrade > * {
 		opacity: 0;
 	}
+	/* the decoy is a flat line at the 100 level (OverallChart's T=10 of H=120), no shape to read */
+	.stats.incog .trendfull .chart { position: relative; }
 	.stats.incog .trendfull .chart::after {
 		content: '';
 		position: absolute;
-		inset: 8px 0;
-		border-radius: 8px;
+		left: 0;
+		right: 0;
+		top: calc(100% * 10 / 120);
+		height: 3px;
+		border-radius: 999px;
 		background: var(--decoy);
 		opacity: 0;
 		pointer-events: none;
 		transition: opacity 0.2s ease;
 	}
 	.stats.incog .trendfull .chart > :global(*) { transition: opacity 0.2s ease; }
-	.stats.incog:not(:is(:hover, :focus-within)) .trendfull .chart { filter: blur(18px); }
-	.stats.incog:not(:is(:hover, :focus-within)) .trendfull .chart::after { opacity: 0.7; }
+	.stats.incog:not(:is(:hover, :focus-within)) .trendfull .chart { filter: blur(7px); }
+	.stats.incog:not(:is(:hover, :focus-within)) .trendfull .chart::after { opacity: 1; }
 	.stats.incog:not(:is(:hover, :focus-within)) .trendfull .chart > :global(*) { opacity: 0; }
 	.r { text-align: right; transition: filter 0.2s ease; }
 	.sm { font-size: 0.92rem; }
