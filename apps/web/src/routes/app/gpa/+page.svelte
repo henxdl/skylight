@@ -893,92 +893,57 @@
 	/* incognito: the three headline tiles blur their numbers as a unit, labels stay legible */
 	/* year GPAs blur in the row list (.acc), an open popup's semester GPAs and course rows blur and reveal on hover/focus under .scroll */
 	/* transition is on the plain selector, a selector that only exists once .incog is set has nothing to transition from */
-	/* while blurred the real text goes transparent and a fixed dark green "100" sits under the blur
-	   instead, so neither the digits nor the colour of the real value show through. row values blur
-	   at 10px, overall figures (tiles, year and semester gpas) at 18px */
 	.tile .tyline,
 	.tile strong,
-	.tile .companion,
-	tr .num,
-	.acc .ygpa .num,
+	.tile .companion {
+		transition: filter 0.2s ease;
+	}
+	.tile.incog .tyline,
+	.tile.incog strong,
+	.tile.incog .companion {
+		filter: blur(14px);
+	}
+	.tile.incog:hover .tyline,
+	.tile.incog:hover strong,
+	.tile.incog:hover .companion,
+	.tile.incog:focus-within .tyline,
+	.tile.incog:focus-within strong,
+	.tile.incog:focus-within .companion {
+		filter: none;
+	}
+	tr .num {
+		transition: filter 0.2s ease;
+	}
+	tr.incog .num {
+		filter: blur(14px);
+	}
+	tr.incog:hover .num,
+	tr.incog:focus-within .num {
+		filter: none;
+	}
+	.acc .ygpa .num {
+		transition: filter 0.2s ease;
+	}
+	.acc.incog .ygpa .num {
+		filter: blur(14px);
+	}
+	.acc.incog .yr:hover .ygpa .num,
+	.acc.incog .yr:focus-visible .ygpa .num {
+		filter: none;
+	}
 	.scroll .sgpa,
 	.scroll .crow .num {
 		transition: filter 0.2s ease;
 	}
-	.incog .tyline b,
-	.incog strong,
-	.incog .companion,
-	.incog .num,
-	.incog .sgpa { transition: filter 0.2s ease, color 0.2s ease; }
-	.tile.incog:not(:hover):not(:focus-within) .tyline { filter: blur(18px); }
-	.tile.incog:not(:hover):not(:focus-within) :is(.tyline b, strong, .companion) {
-		filter: blur(18px);
-		position: relative;
-		color: transparent !important;
+	.scroll.incog .sgpa,
+	.scroll.incog .crow .num {
+		filter: blur(14px);
 	}
-	.tile.incog:not(:hover):not(:focus-within) :is(.tyline b, strong, .companion)::after {
-		content: '100';
-		position: absolute;
-		left: 0;
-		right: 0;
-		top: 50%;
-		transform: translateY(-50%);
-		line-height: 1;
-		text-align: inherit;
-		color: color-mix(in srgb, var(--good) 55%, black);
-	}
-	tr.incog:not(:hover):not(:focus-within) .num {
-		filter: blur(10px);
-		position: relative;
-		color: transparent !important;
-	}
-	tr.incog:not(:hover):not(:focus-within) .num::after {
-		content: '100';
-		position: absolute;
-		left: 0;
-		right: 0;
-		top: 50%;
-		transform: translateY(-50%);
-		line-height: 1;
-		text-align: inherit;
-		color: color-mix(in srgb, var(--good) 55%, black);
-	}
-	.acc.incog .yr:not(:hover):not(:focus-visible) .ygpa .num {
-		filter: blur(18px);
-		position: relative;
-		color: transparent !important;
-	}
-	.acc.incog .yr:not(:hover):not(:focus-visible) .ygpa .num::after {
-		content: '100';
-		position: absolute;
-		left: 0;
-		right: 0;
-		top: 50%;
-		transform: translateY(-50%);
-		line-height: 1;
-		color: color-mix(in srgb, var(--good) 55%, black);
-	}
-	.scroll.incog .sem:not(:hover):not(:focus-within) .sgpa {
-		filter: blur(18px);
-		position: relative;
-		color: transparent !important;
-	}
-	.scroll.incog .sem:not(:hover):not(:focus-within) .sgpa::after,
-	.scroll.incog .crow:not(:hover):not(:focus-within) .num::after {
-		content: '100';
-		position: absolute;
-		left: 0;
-		right: 0;
-		top: 50%;
-		transform: translateY(-50%);
-		line-height: 1;
-		text-align: inherit;
-		color: color-mix(in srgb, var(--good) 55%, black);
-	}
-	.scroll.incog .crow:not(:hover):not(:focus-within) .num {
-		filter: blur(10px);
-		position: relative;
-		color: transparent !important;
+	.scroll.incog .sem:hover .sgpa,
+	.scroll.incog .sem:focus-within .sgpa,
+	.scroll.incog .crow:hover .num,
+	.scroll.incog .crow:focus-within .num {
+		filter: none;
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.tile .tyline,
