@@ -97,7 +97,9 @@
 			},
 			{
 				title: "What's new",
-				path: '/app/settings',
+				anchor: '#whatsnew',
+				// like push above, the row only exists once its submenu (sync) is open
+				path: '/app/settings?s=sync',
 				whatsNew: true,
 				body: 'When you open Skylight, a short popup can list what changed since your last visit. Turn it off here, or any time in Settings.'
 			},
