@@ -277,6 +277,34 @@ describe('changing things', () => {
 		expect(await (await svc.vault((await svc.resolve(again.cookie))!)).loadCredentials()).toEqual(SKYWARD);
 	});
 
+	it('changes the username, keeping the session and the data, and frees the old name', async () => {
+		const { cookie } = await svc.signup({ username: 'a@b.co', password: PW, tier: 1, skyward: SKYWARD });
+		const ctx = (await svc.resolve(cookie))!;
+		const next = await svc.changeUsername(ctx, PW, '  New.Name ');
+		expect(next.email).toBe('new.name');
+
+		const after = (await svc.resolve(cookie))!;
+		expect(after.user.email).toBe('new.name');
+		expect(await (await svc.vault(after)).loadCredentials()).toEqual(SKYWARD);
+		await rejects(svc.login({ username: 'a@b.co', password: PW }), 'invalid-credentials');
+		const again = await svc.login({ username: 'NEW.name', password: PW });
+		expect(await (await svc.vault((await svc.resolve(again.cookie))!)).loadCredentials()).toEqual(SKYWARD);
+
+		await svc.signup({ username: 'a@b.co', password: PW, tier: 1, skyward: sky(2) });
+	});
+
+	it('refuses a username change with the wrong password, a taken, unchanged or invalid name', async () => {
+		const { cookie } = await svc.signup({ username: 'a@b.co', password: PW, tier: 1, skyward: SKYWARD });
+		await svc.signup({ username: 'taken.name', password: PW, tier: 1, skyward: sky(2) });
+		const ctx = (await svc.resolve(cookie))!;
+		await rejects(svc.changeUsername(ctx, 'wrong wrong wrong', 'fresh.name'), 'wrong-password');
+		await rejects(svc.changeUsername(ctx, PW, 'Taken.Name'), 'username-taken');
+		await rejects(svc.changeUsername(ctx, PW, ' A@B.co '), 'username-unchanged');
+		await rejects(svc.changeUsername(ctx, PW, 'x'), 'bad-username');
+		await rejects(svc.changeUsername(ctx, PW, 'has space'), 'bad-username');
+		expect((await svc.resolve(cookie))!.user.email).toBe('a@b.co');
+	});
+
 	it('moves between tiers, rewrapping the key and keeping the data readable', async () => {
 		const { cookie } = await svc.signup({ username: 'a@b.co', password: PW, tier: 1, skyward: SKYWARD });
 		const ctx = (await svc.resolve(cookie))!;

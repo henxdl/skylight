@@ -11,7 +11,7 @@ const MEM_TTL = 5_000; // other isolates can't invalidate this, so it stays shor
 const KEYS: Record<string, string> = { getUser: 'user', getKeys: 'keys', getSettings: 'settings' };
 
 // every method that changes a row a cached read returns, first arg is the user id
-const WRITES = new Set(['updateAuth', 'resetAccount', 'setTier', 'putSettings', 'deleteUser']);
+const WRITES = new Set(['updateAuth', 'updateUsername', 'resetAccount', 'setTier', 'putSettings', 'deleteUser']);
 
 type Method = (...args: unknown[]) => Promise<unknown>;
 

@@ -40,6 +40,7 @@ function fakeStore() {
 			if (user) user = { ...user, tier };
 		},
 		async updateAuth() {},
+		async updateUsername() {},
 		async resetAccount() {},
 		async putSettings() {},
 		async deleteUser() {}
@@ -64,7 +65,7 @@ describe('cachedStore', () => {
 		expect(calls).toEqual(['getSession:a', 'getSession:a']);
 	});
 
-	it.each(['updateAuth', 'resetAccount', 'setTier', 'putSettings', 'deleteUser'] as const)(
+	it.each(['updateAuth', 'updateUsername', 'resetAccount', 'setTier', 'putSettings', 'deleteUser'] as const)(
 		'drops the cached rows after %s (real case: stale tier after a storage-mode switch)',
 		async (method) => {
 			const { store, calls } = fakeStore();

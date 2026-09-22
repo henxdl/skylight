@@ -154,6 +154,15 @@ export class SqlAccountStore implements AccountStore {
 		]);
 	}
 
+	async updateUsername(userId: string, username: string): Promise<void> {
+		try {
+			await this.db.run('UPDATE users SET email = ? WHERE id = ?', [username, userId]);
+		} catch (e) {
+			if (/unique|constraint/i.test(String(e instanceof Error ? e.message : e))) throw new EmailTakenError();
+			throw e;
+		}
+	}
+
 	async resetAccount(
 		userId: string,
 		auth: Pick<UserRecord, 'salt' | 'verifier' | 'iterations'>,

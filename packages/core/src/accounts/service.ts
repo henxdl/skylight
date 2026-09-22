@@ -200,6 +200,25 @@ export class AccountService {
 		return this.#issue({ ...ctx.user, ...auth }, next.kek);
 	}
 
+	// nothing is keyed by the username (random kdf salt, aad and wraps use the user id), so sessions stay valid
+	async changeUsername(ctx: SessionContext, password: string, username: string): Promise<UserRecord> {
+		const { user } = ctx;
+		await this.#verify(user, password);
+		// `email` field on the store actually holds the skylight username
+		const email = normalizeUsername(username);
+		if (!email) throw new AuthError('bad-username');
+		if (email === user.email) throw new AuthError('username-unchanged');
+		if (await this.#store.findUserByEmail(email)) throw new AuthError('username-taken');
+		try {
+			await this.#store.updateUsername(user.id, email);
+		} catch (e) {
+			if (e instanceof EmailTakenError) throw new AuthError('username-taken');
+			throw e;
+		}
+		await this.#store.audit(user.id, 'username-changed', this.#cfg.now());
+		return { ...user, email };
+	}
+
 	async setTier(ctx: SessionContext, password: string, tier: Tier): Promise<UserRecord> {
 		const { user } = ctx;
 		const { kek } = await this.#verify(user, password);

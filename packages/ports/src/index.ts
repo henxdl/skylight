@@ -63,6 +63,8 @@ export interface AccountStore {
 		auth: Pick<UserRecord, 'salt' | 'verifier' | 'iterations'>,
 		wrapUser: string
 	): Promise<void>;
+	// throws EmailTakenError when another account holds the name
+	updateUsername(userId: string, username: string): Promise<void>;
 	resetAccount(
 		userId: string,
 		auth: Pick<UserRecord, 'salt' | 'verifier' | 'iterations'>,

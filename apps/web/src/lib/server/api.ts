@@ -25,6 +25,7 @@ const AUTH_STATUS: Record<AuthErrorCode, number> = {
 	'wrong-password': 401,
 	'username-taken': 409,
 	'bad-username': 400,
+	'username-unchanged': 400,
 	'weak-password': 400,
 	'skyward-required': 400,
 	'skyward-rejected': 400,

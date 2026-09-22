@@ -31,6 +31,15 @@ describe('SqlAccountStore on sqlite', () => {
 		expect(await store.getUser('u2')).toBeNull();
 	});
 
+	it('renames a user, and refuses a name another account holds', async () => {
+		await store.createUser(user(1), keys(1));
+		await store.createUser(user(2), keys(2));
+		await store.updateUsername('u1', 'renamed');
+		expect((await store.findUserByEmail('renamed'))?.id).toBe('u1');
+		expect(await store.findUserByEmail('user1')).toBeNull();
+		await expect(store.updateUsername('u2', 'renamed')).rejects.toBeInstanceOf(EmailTakenError);
+	});
+
 	it('keeps one blob per user and kind, overwriting on put', async () => {
 		await store.createUser(user(1), keys(1));
 		await store.putBlob('u1', 'snapshot', 'one', 10);
