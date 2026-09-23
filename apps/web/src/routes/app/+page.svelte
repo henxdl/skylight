@@ -806,7 +806,7 @@
 	.mrow.incog .mtrend,
 	.stats.incog .avg strong,
 	.stats.incog .second,
-	.stats.incog .mini b,
+	.stats.incog .mini > div:first-child b,
 	.stats.incog .herospark .herodelta,
 	.stats.incog .trendfull .row .num {
 		position: relative;
@@ -817,7 +817,7 @@
 	.mrow.incog .mtrend::after,
 	.stats.incog .avg strong::after,
 	.stats.incog .second::after,
-	.stats.incog .mini b::after,
+	.stats.incog .mini > div:first-child b::after,
 	.stats.incog .herospark .herodelta::after,
 	.stats.incog .trendfull .row .num::after {
 		content: '99';
@@ -834,7 +834,7 @@
 	}
 	.stats.incog .avg strong::after,
 	.stats.incog .second::after,
-	.stats.incog .mini b::after,
+	.stats.incog .mini > div:first-child b::after,
 	.stats.incog .herospark .herodelta::after,
 	.stats.incog .trendfull .row .num::after {
 		justify-content: flex-start;
@@ -851,7 +851,7 @@
 	}
 	.stats.incog:not(:is(:hover, :focus-within)) .avg strong,
 	.stats.incog:not(:is(:hover, :focus-within)) .second,
-	.stats.incog:not(:is(:hover, :focus-within)) .mini b,
+	.stats.incog:not(:is(:hover, :focus-within)) .mini > div:first-child b,
 	.stats.incog:not(:is(:hover, :focus-within)) .herospark .herodelta,
 	.stats.incog:not(:is(:hover, :focus-within)) .trendfull .row .num {
 		filter: blur(7px);
@@ -862,7 +862,7 @@
 	.mrow.incog:not(:is(:hover, :focus, :focus-within, :active)) .mtrend::after,
 	.stats.incog:not(:is(:hover, :focus-within)) .avg strong::after,
 	.stats.incog:not(:is(:hover, :focus-within)) .second::after,
-	.stats.incog:not(:is(:hover, :focus-within)) .mini b::after,
+	.stats.incog:not(:is(:hover, :focus-within)) .mini > div:first-child b::after,
 	.stats.incog:not(:is(:hover, :focus-within)) .herospark .herodelta::after,
 	.stats.incog:not(:is(:hover, :focus-within)) .trendfull .row .num::after {
 		opacity: 1;
