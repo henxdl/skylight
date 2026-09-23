@@ -57,6 +57,7 @@ const FINISH = {
 	dark: {
 		blast: 0x4a4a50,
 		rail: 0x55555c,
+		plate: 0x3a3a40,
 		panel: 0x2a2a2d,
 		barrel: 0x4c4c53,
 		lip: 0x8a8a92,
@@ -67,6 +68,7 @@ const FINISH = {
 	light: {
 		blast: 0xb6b6bb,
 		rail: 0xd2d2d6,
+		plate: 0xc4c4c9,
 		panel: 0xd4d4d7,
 		barrel: 0xcfcfd4,
 		lip: 0xf2f2f5,
@@ -461,11 +463,10 @@ export async function mountPhone(
 	key.shadow.normalBias = 0.004;
 	key.shadow.radius = 6;
 	scene.add(key);
-	// two area lights close to the phone, a warm softbox front right and a cool strip at the left. a
-	// light this near falls off across a flat face, so the back and the plateau get a gradient instead
-	// of one even reflection of the distant studio
+	// two area lights close to the phone, warm softbox front right and cool strip left: near lights fall
+	// off across a flat face so the back gets a gradient, and the softbox stays narrow so it reads as a band
 	RectAreaLightUniformsLib.init();
-	const box1 = new THREE.RectAreaLight(0xfff2e6, 3.2, 1.4, 3.2);
+	const box1 = new THREE.RectAreaLight(0xfff2e6, 3.2, 0.8, 2.6);
 	box1.position.set(1.9, 0.8, 2.4);
 	box1.lookAt(0, 0, 0);
 	const strip = new THREE.RectAreaLight(0xe6edff, 3, 0.45, 3.6);
@@ -498,12 +499,12 @@ export async function mountPhone(
 	});
 	const anodised = new THREE.MeshPhysicalMaterial({
 		metalness: 1,
-		roughness: 0.44,
+		roughness: 0.3,
 		roughnessMap: cloud,
 		normalMap: noise,
-		normalScale: new THREE.Vector2(0.1, 0.1),
+		normalScale: new THREE.Vector2(0.04, 0.04),
 		clearcoat: 0.8,
-		clearcoatRoughness: 0.3
+		clearcoatRoughness: 0.16
 	});
 	// the rails are polished along their length, so highlights stretch into streaks down the sides
 	const rail = new THREE.MeshPhysicalMaterial({
@@ -544,22 +545,21 @@ export async function mountPhone(
 		clearcoatRoughness: 0.03
 	});
 	const antenna = new THREE.MeshStandardMaterial({ color: 0x0a0a0b, roughness: 0.7 });
-	const optics = new THREE.MeshStandardMaterial({
+	// unlit: it's the inside of the module seen through glass, lit it flooded violet and the lenses glowed
+	const optics = new THREE.MeshBasicMaterial({
 		map: lensTexture(),
 		// darkened, the coating tints are a glint on black glass, not a colour of their own
-		color: 0x555555,
-		roughness: 0.5,
-		metalness: 0
+		color: 0x3a3a3a
 	});
 	// the lens cover: thin coated sapphire, mostly reflection with a blue-violet coating shift
 	const sapphire = new THREE.MeshPhysicalMaterial({
 		color: 0x000000,
 		roughness: 0.03,
 		metalness: 0,
-		clearcoat: 1,
-		clearcoatRoughness: 0.02,
 		envMapIntensity: 0.55,
-		specularColor: new THREE.Color(0xb4aaff),
+		// ar coated glass gives back far less than bare, a clearcoat here filled the lens with the softbox
+		specularColor: new THREE.Color(0x6c6890),
+		specularIntensity: 0.45,
 		// reflections only, added on top like real coated glass, so the lens below stays black
 		blending: THREE.CustomBlending,
 		blendSrc: THREE.OneFactor,
@@ -584,10 +584,15 @@ export async function mountPhone(
 		clearcoat: 1,
 		clearcoatRoughness: 0.02,
 		// the anti-reflective coating tints what it does reflect violet-blue, as in apple's close-ups
-		specularColor: new THREE.Color(0xa898ff),
-		specularIntensity: 1
+		specularColor: new THREE.Color(0x5c5880),
+		specularIntensity: 0.8
 	});
-	const dark = new THREE.MeshPhysicalMaterial({ color: 0x050506, roughness: 0.1, clearcoat: 1 });
+	const dark = new THREE.MeshPhysicalMaterial({
+		color: 0x050506,
+		roughness: 0.1,
+		clearcoat: 1,
+		specularIntensity: 0.4
+	});
 	const front = new THREE.MeshBasicMaterial({
 		transparent: true,
 		alphaTest: 0.5,
@@ -878,8 +883,10 @@ export async function mountPhone(
 		// silver reflects so much more that the same lights blow its back out to white
 		box1.intensity = isLight ? 1.3 : 3.2;
 		strip.intensity = isLight ? 1.4 : 3;
+		// glossy silver mirrors the dark studio and goes black at some angles, a rougher plate spreads it
+		anodised.roughness = isLight ? 0.46 : 0.3;
 		blast.color.set(f.blast);
-		anodised.color.set(f.rail);
+		anodised.color.set(f.plate);
 		rail.color.set(f.rail);
 		frosted.color.set(f.panel);
 		barrelMat.color.set(f.barrel);
