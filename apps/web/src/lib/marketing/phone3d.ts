@@ -2,6 +2,7 @@
 // depth-only cutout, mapped onto the projected screen corners each frame
 import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
+import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 import type { PhonePose } from './phonePose';
 
 export interface PhoneView {
@@ -64,9 +65,9 @@ const FINISH = {
 		bezel: '/marketing/iphone-18-pro-black-face.webp'
 	},
 	light: {
-		blast: 0xc6c6ca,
+		blast: 0xb6b6bb,
 		rail: 0xd2d2d6,
-		panel: 0xe2e2e4,
+		panel: 0xd4d4d7,
 		barrel: 0xcfcfd4,
 		lip: 0xf2f2f5,
 		bezel: '/marketing/iphone-18-pro-silver-face.webp'
@@ -193,21 +194,73 @@ function fresnel(): THREE.CanvasTexture {
 	return t;
 }
 
-// fine grey noise, tiled: bead-blasted aluminium and frosted glass both get their matte grain from it
+// bead-blast grain as a normal map: blurred noise turned into slopes so each grain catches light
+// on one side. uvs here run in model units (~600 device px each), so 512 texels a tile at 4 tiles a
+// unit keeps a grain about a device pixel across; much finer and it mipmaps away to flat grey
 function grain(): THREE.CanvasTexture {
-	const c = document.createElement('canvas');
-	c.width = c.height = 256;
-	const g = c.getContext('2d')!;
-	const img = g.createImageData(256, 256);
-	for (let i = 0; i < img.data.length; i += 4) {
-		const v = 150 + Math.random() * 105;
-		img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
-		img.data[i + 3] = 255;
+	const n = 512;
+	const h = new Float32Array(n * n);
+	for (let i = 0; i < h.length; i++) h[i] = Math.random();
+	// two box blur passes each way, wrapping so the tile seams don't show
+	const tmp = new Float32Array(n * n);
+	for (let pass = 0; pass < 2; pass++) {
+		for (let y = 0; y < n; y++)
+			for (let x = 0; x < n; x++)
+				tmp[y * n + x] =
+					(h[y * n + ((x + n - 1) % n)]! + h[y * n + x]! + h[y * n + ((x + 1) % n)]!) / 3;
+		for (let y = 0; y < n; y++)
+			for (let x = 0; x < n; x++)
+				h[y * n + x] =
+					(tmp[((y + n - 1) % n) * n + x]! + tmp[y * n + x]! + tmp[((y + 1) % n) * n + x]!) / 3;
 	}
+	const c = document.createElement('canvas');
+	c.width = c.height = n;
+	const g = c.getContext('2d')!;
+	const img = g.createImageData(n, n);
+	for (let y = 0; y < n; y++)
+		for (let x = 0; x < n; x++) {
+			const dx = h[y * n + ((x + 1) % n)]! - h[y * n + ((x + n - 1) % n)]!;
+			const dy = h[((y + 1) % n) * n + x]! - h[((y + n - 1) % n) * n + x]!;
+			const k = 6;
+			const len = Math.hypot(dx * k, dy * k, 1);
+			const i = (y * n + x) * 4;
+			img.data[i] = ((-dx * k) / len) * 127.5 + 127.5;
+			img.data[i + 1] = ((-dy * k) / len) * 127.5 + 127.5;
+			img.data[i + 2] = (1 / len) * 127.5 + 127.5;
+			img.data[i + 3] = 255;
+		}
 	g.putImageData(img, 0, 0);
 	const t = new THREE.CanvasTexture(c);
 	t.wrapS = t.wrapT = THREE.RepeatWrapping;
-	t.repeat.set(34, 34);
+	t.repeat.set(4, 4);
+	return t;
+}
+
+// faint anodised cloudiness: soft blobs a few cm across nudging roughness so highlights break up
+function mottle(): THREE.CanvasTexture {
+	const c = document.createElement('canvas');
+	c.width = c.height = 256;
+	const g = c.getContext('2d')!;
+	g.fillStyle = 'rgb(232 232 232)';
+	g.fillRect(0, 0, 256, 256);
+	for (let i = 0; i < 70; i++) {
+		const x = Math.random() * 256;
+		const y = Math.random() * 256;
+		const r = 20 + Math.random() * 50;
+		const v = Math.random() < 0.5 ? 205 : 255;
+		// drawn at the 9 wrapped positions so the tile repeats without a seam
+		for (const ox of [-256, 0, 256])
+			for (const oy of [-256, 0, 256]) {
+				const gr = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
+				gr.addColorStop(0, `rgb(${v} ${v} ${v} / 0.35)`);
+				gr.addColorStop(1, `rgb(${v} ${v} ${v} / 0)`);
+				g.fillStyle = gr;
+				g.fillRect(x + ox - r, y + oy - r, r * 2, r * 2);
+			}
+	}
+	const t = new THREE.CanvasTexture(c);
+	t.wrapS = t.wrapT = THREE.RepeatWrapping;
+	t.repeat.set(0.5, 0.5);
 	return t;
 }
 
@@ -408,6 +461,17 @@ export async function mountPhone(
 	key.shadow.normalBias = 0.004;
 	key.shadow.radius = 6;
 	scene.add(key);
+	// two area lights close to the phone, a warm softbox front right and a cool strip at the left. a
+	// light this near falls off across a flat face, so the back and the plateau get a gradient instead
+	// of one even reflection of the distant studio
+	RectAreaLightUniformsLib.init();
+	const box1 = new THREE.RectAreaLight(0xfff2e6, 3.2, 1.4, 3.2);
+	box1.position.set(1.9, 0.8, 2.4);
+	box1.lookAt(0, 0, 0);
+	const strip = new THREE.RectAreaLight(0xe6edff, 3, 0.45, 3.6);
+	strip.position.set(-2.3, 0.2, 1.1);
+	strip.lookAt(0, 0, 0);
+	scene.add(box1, strip);
 
 	const loader = new THREE.TextureLoader();
 	const bezels = await Promise.all(
@@ -422,27 +486,30 @@ export async function mountPhone(
 	// anodised aluminium: tinted metal under a sealed clearcoat, the blasted surround rough
 	// under the coat, the plateau, rails and barrels smoother
 	const noise = grain();
+	const cloud = mottle();
 	const blast = new THREE.MeshPhysicalMaterial({
 		metalness: 1,
-		roughness: 0.58,
-		roughnessMap: noise,
-		bumpMap: noise,
-		bumpScale: 0.25,
+		roughness: 0.6,
+		roughnessMap: cloud,
+		normalMap: noise,
+		normalScale: new THREE.Vector2(0.22, 0.22),
 		clearcoat: 0.55,
 		clearcoatRoughness: 0.5
 	});
 	const anodised = new THREE.MeshPhysicalMaterial({
 		metalness: 1,
-		roughness: 0.42,
-		roughnessMap: noise,
-		bumpMap: noise,
-		bumpScale: 0.06,
+		roughness: 0.44,
+		roughnessMap: cloud,
+		normalMap: noise,
+		normalScale: new THREE.Vector2(0.1, 0.1),
 		clearcoat: 0.8,
 		clearcoatRoughness: 0.3
 	});
+	// the rails are polished along their length, so highlights stretch into streaks down the sides
 	const rail = new THREE.MeshPhysicalMaterial({
 		metalness: 1,
 		roughness: 0.34,
+		anisotropy: 0.55,
 		clearcoat: 0.8,
 		clearcoatRoughness: 0.22
 	});
@@ -450,8 +517,8 @@ export async function mountPhone(
 	const frosted = new THREE.MeshPhysicalMaterial({
 		metalness: 0,
 		roughness: 0.95,
-		bumpMap: noise,
-		bumpScale: 0.15,
+		normalMap: noise,
+		normalScale: new THREE.Vector2(0.14, 0.14),
 		sheen: 0.7,
 		sheenRoughness: 0.55,
 		sheenColor: new THREE.Color(0x6a6a72)
@@ -808,6 +875,9 @@ export async function mountPhone(
 
 	function theme(isLight: boolean) {
 		const f = isLight ? FINISH.light : FINISH.dark;
+		// silver reflects so much more that the same lights blow its back out to white
+		box1.intensity = isLight ? 1.3 : 3.2;
+		strip.intensity = isLight ? 1.4 : 3;
 		blast.color.set(f.blast);
 		anodised.color.set(f.rail);
 		rail.color.set(f.rail);
@@ -906,6 +976,7 @@ export async function mountPhone(
 			])
 				m.dispose();
 			noise.dispose();
+			cloud.dispose();
 			for (const t of bezels) t.dispose();
 			scene.environment?.dispose();
 			renderer.dispose();
