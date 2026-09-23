@@ -808,8 +808,7 @@
 	.stats.incog .second,
 	.stats.incog .mini b,
 	.stats.incog .herospark .herodelta,
-	.stats.incog .trendfull .row .num,
-	.compact.incog .gpas b {
+	.stats.incog .trendfull .row .num {
 		position: relative;
 		transition: filter 0.2s ease, color 0.2s ease;
 	}
@@ -820,8 +819,7 @@
 	.stats.incog .second::after,
 	.stats.incog .mini b::after,
 	.stats.incog .herospark .herodelta::after,
-	.stats.incog .trendfull .row .num::after,
-	.compact.incog .gpas b::after {
+	.stats.incog .trendfull .row .num::after {
 		content: '99';
 		position: absolute;
 		inset: 0;
@@ -838,8 +836,7 @@
 	.stats.incog .second::after,
 	.stats.incog .mini b::after,
 	.stats.incog .herospark .herodelta::after,
-	.stats.incog .trendfull .row .num::after,
-	.compact.incog .gpas b::after {
+	.stats.incog .trendfull .row .num::after {
 		justify-content: flex-start;
 	}
 	.trow.incog .r > *,
@@ -856,8 +853,7 @@
 	.stats.incog:not(:is(:hover, :focus-within)) .second,
 	.stats.incog:not(:is(:hover, :focus-within)) .mini b,
 	.stats.incog:not(:is(:hover, :focus-within)) .herospark .herodelta,
-	.stats.incog:not(:is(:hover, :focus-within)) .trendfull .row .num,
-	.compact.incog:not(:is(:hover, :focus-within)) .gpas b {
+	.stats.incog:not(:is(:hover, :focus-within)) .trendfull .row .num {
 		filter: blur(7px);
 		color: transparent !important;
 	}
@@ -868,25 +864,22 @@
 	.stats.incog:not(:is(:hover, :focus-within)) .second::after,
 	.stats.incog:not(:is(:hover, :focus-within)) .mini b::after,
 	.stats.incog:not(:is(:hover, :focus-within)) .herospark .herodelta::after,
-	.stats.incog:not(:is(:hover, :focus-within)) .trendfull .row .num::after,
-	.compact.incog:not(:is(:hover, :focus-within)) .gpas b::after {
+	.stats.incog:not(:is(:hover, :focus-within)) .trendfull .row .num::after {
 		opacity: 1;
 	}
 	.trow.incog:not(:is(:hover, :focus, :focus-within, :active)) .r > *,
 	.mrow.incog:not(:is(:hover, :focus, :focus-within, :active)) .mgrade > * {
 		opacity: 0;
 	}
-	/* the decoy is a flat line at the 100 level (OverallChart's T=10 of H=120), no shape to read */
+	/* the gpa figures are the real numbers, plainly blurred, no decoy */
+	.compact.incog:not(:is(:hover, :focus-within)) .gpas b { filter: blur(14px); }
+	/* decoy is a made-up chart, a green line hugging the 100 level (geometry matches OverallChart's 10px top pad of 120) */
 	.stats.incog .trendfull .chart { position: relative; }
 	.stats.incog .trendfull .chart::after {
 		content: '';
 		position: absolute;
-		left: 0;
-		right: 0;
-		top: calc(100% * 10 / 120);
-		height: 3px;
-		border-radius: 999px;
-		background: var(--decoy);
+		inset: 0;
+		background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 120' preserveAspectRatio='none'%3E%3Cg stroke='rgba(128,128,128,0.6)' stroke-width='1' vector-effect='non-scaling-stroke'%3E%3Cline x1='30' y1='10' x2='400' y2='10'/%3E%3Cline x1='30' y1='40' x2='400' y2='40'/%3E%3Cline x1='30' y1='70' x2='400' y2='70'/%3E%3Cline x1='30' y1='100' x2='400' y2='100'/%3E%3C/g%3E%3Cg fill='rgba(128,128,128,0.8)'%3E%3Crect x='4' y='6' width='18' height='7' rx='2'/%3E%3Crect x='4' y='36' width='18' height='7' rx='2'/%3E%3Crect x='4' y='66' width='18' height='7' rx='2'/%3E%3Crect x='4' y='96' width='18' height='7' rx='2'/%3E%3Crect x='34' y='110' width='34' height='7' rx='2'/%3E%3Crect x='360' y='110' width='34' height='7' rx='2'/%3E%3C/g%3E%3Cpolyline fill='none' stroke='hsl(127,60%,42%)' stroke-width='3.5' stroke-linejoin='round' stroke-linecap='round' vector-effect='non-scaling-stroke' points='30,24 70,17 110,20 150,13 190,16 230,12 270,14 310,11 350,13 395,10'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
 		opacity: 0;
 		pointer-events: none;
 		transition: opacity 0.2s ease;
