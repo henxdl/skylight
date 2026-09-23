@@ -9,7 +9,7 @@ export function showDesktop(set: ChangeSet): void {
 	if (!desktopSupported() || Notification.permission !== 'granted') return;
 	try {
 		const { title, body } = summarize(set);
-		const n = new Notification(title, { body, tag: 'skylight-changes', icon: '/favicon.svg' });
+		const n = new Notification(title, { body, tag: 'skylight-changes', icon: '/app/icons/icon-192.png' });
 		n.onclick = () => {
 			window.focus();
 			location.assign('/app/activity');

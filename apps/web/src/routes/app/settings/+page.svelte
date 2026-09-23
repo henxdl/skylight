@@ -66,15 +66,14 @@
 	// one menu id per row, each leading to a narrower subpage
 	type MenuId =
 		| 'skyward'
-		| 'username'
-		| 'password'
+		| 'login'
 		| 'storage'
 		| 'delete'
 		| 'theme'
 		| 'defaultgpa'
 		| 'avatar'
+		| 'privacy'
 		| 'push'
-		| 'desktop'
 		| 'sync'
 		| 'data'
 		| 'help';
@@ -82,15 +81,14 @@
 		app.account
 			? [
 					{ id: 'skyward', label: 'Skyward login' },
-					{ id: 'username', label: 'Skylight username' },
-						{ id: 'password', label: 'Skylight password' },
+					{ id: 'login', label: 'Skylight login' },
 					{ id: 'storage', label: 'Storage' },
 					{ id: 'delete', label: 'Delete account' },
 					{ id: 'theme', label: 'Theme' },
 					{ id: 'defaultgpa', label: 'Default GPA' },
 					{ id: 'avatar', label: 'Profile picture' },
-					{ id: 'push', label: 'Push notifications' },
-					{ id: 'desktop', label: 'Desktop notifications' },
+					{ id: 'privacy', label: 'Incognito' },
+					{ id: 'push', label: 'Notifications' },
 					{ id: 'sync', label: 'Sync' },
 					{ id: 'data', label: 'Your data' },
 					{ id: 'help', label: 'Help' }
@@ -99,8 +97,8 @@
 					{ id: 'theme', label: 'Theme' },
 					{ id: 'defaultgpa', label: 'Default GPA' },
 					{ id: 'avatar', label: 'Profile picture' },
-					{ id: 'push', label: 'Push notifications' },
-					{ id: 'desktop', label: 'Desktop notifications' },
+					{ id: 'privacy', label: 'Incognito' },
+					{ id: 'push', label: 'Notifications' },
 					{ id: 'sync', label: 'Sync' },
 					{ id: 'data', label: 'Your data' },
 					{ id: 'help', label: 'Help' }
@@ -109,15 +107,16 @@
 	// which menu holds each setting, so links like /app/settings#password open the right one
 	const SECTION_MENU: Record<string, MenuId> = {
 		skyward: 'skyward',
-		username: 'username',
-		password: 'password',
+		username: 'login',
+		password: 'login',
 		tier: 'storage',
 		delete: 'delete',
 		appearance: 'theme',
 		hideavatar: 'avatar',
 		defaultgpa: 'defaultgpa',
 		notifications: 'push',
-		desktop: 'desktop',
+		desktop: 'push',
+		decoys: 'privacy',
 		remember: 'sync',
 		autocheck: 'sync',
 		whatsnew: 'sync',
@@ -192,38 +191,36 @@
 		'user' | 'lock' | 'shield' | 'x' | 'sun' | 'gpa' | 'bell' | 'message' | 'refresh' | 'eye' | 'info'
 	> = {
 		skyward: 'user',
-		username: 'user',
-		password: 'lock',
+		login: 'lock',
 		storage: 'shield',
 		delete: 'x',
 		theme: 'sun',
 		defaultgpa: 'gpa',
 		avatar: 'user',
+		privacy: 'eye',
 		push: 'bell',
-		desktop: 'message',
 		sync: 'refresh',
 		data: 'eye',
 		help: 'info'
 	};
 	const CATEGORY_DESC: Record<MenuId, string> = {
 		skyward: 'Username and password',
-		username: 'Change the name you sign in with',
-		password: 'Change your Skylight password',
+		login: 'Change your username or password',
 		storage: 'What Skylight stores, and for how long',
 		delete: 'Permanently delete your account',
 		theme: 'Pick a color theme',
 		defaultgpa: 'Which GPA leads on the home screen',
 		avatar: 'Show your initial instead of your photo',
-		push: 'Notify this browser of new grades',
-		desktop: 'Alerts while this tab is backgrounded',
+		privacy: 'Fake numbers or blurred real ones',
+		push: 'Phone, browser and desktop alerts',
 		sync: 'Auto-check and other sync preferences',
 		data: 'What Skylight holds, and syncing again',
 		help: 'Replay the tour, or send feedback'
 	};
 	const GROUPS: ReadonlyArray<{ label: string; ids: readonly MenuId[] }> = [
-		{ label: 'Account', ids: ['skyward', 'username', 'password', 'storage'] },
-		{ label: 'Appearance', ids: ['theme', 'defaultgpa', 'avatar'] },
-		{ label: 'Alerts', ids: ['push', 'desktop', 'sync'] },
+		{ label: 'Account', ids: ['skyward', 'login', 'storage'] },
+		{ label: 'Appearance', ids: ['theme', 'defaultgpa', 'avatar', 'privacy'] },
+		{ label: 'Alerts', ids: ['push', 'sync'] },
 		{ label: 'Data', ids: ['data'] },
 		{ label: 'Support', ids: ['help'] },
 		{ label: 'Delete account', ids: ['delete'] }
@@ -273,8 +270,23 @@
 		app.setRemember(on);
 		showToast('Saved.');
 	};
-	const toggleAutoCheck = (on: boolean) => {
-		app.setAutoCheck(on);
+	// inverted in the ui, flipping it on means auto-checking stops, so that direction asks first
+	let noSyncOpen = $state(false);
+	const toggleNoSync = (stop: boolean) => {
+		if (stop) {
+			noSyncOpen = true;
+			return;
+		}
+		app.setAutoCheck(true);
+		showToast('Saved.');
+	};
+	const confirmNoSync = () => {
+		noSyncOpen = false;
+		app.setAutoCheck(false);
+		showToast('Saved.');
+	};
+	const toggleDecoys = (on: boolean) => {
+		app.setDecoys(on);
 		showToast('Saved.');
 	};
 	const toggleWhatsNew = (on: boolean) => {
@@ -476,17 +488,13 @@
 	};
 	let fbCategory = $state<FeedbackCategory>('idea');
 	let fbText = $state('');
-	let fbAnon = $state(false);
 	let fbBusy = $state(false);
 	let fbErr = $state('');
 	const fbCanSend = $derived(fbText.trim().length > 0 && !fbBusy);
-	// the note says exactly what is kept, so it has to track the checkbox
 	const fbNote = $derived(
 		!app.account
-			? 'Guests always send anonymously. Only your message, its category and the time are kept. No account, username or IP address is saved with it.'
-			: fbAnon
-				? 'Kept without any link to you: no account ID, username or IP address. Only the message, its category and the time. Anything you write in the message is kept too.'
-				: 'Kept with your account ID so the admin can see your username and reply to you. Your IP address is not saved. Deleting your account turns this into an anonymous message.'
+			? 'Guests send without an account. Only your message, its category and the time are kept, and the Skylight team cannot reply.'
+			: 'Kept with your account so the Skylight team can see your username and reply to you. Your IP address is not saved. Deleting your account removes the link to you.'
 	);
 
 	async function sendFeedback() {
@@ -496,12 +504,10 @@
 		try {
 			await apiCall('POST', '/app/api/feedback', {
 				message: fbText,
-				category: fbCategory,
-				anonymous: app.account ? fbAnon : true
+				category: fbCategory
 			});
 			fbText = '';
 			fbCategory = 'idea';
-			fbAnon = false;
 			showToast('Thanks, your feedback was sent.');
 		} catch (e) {
 			fbErr = e instanceof Error ? e.message : 'Could not send feedback. Try again.';
@@ -792,8 +798,8 @@
 		{/if}
 
 		{#if bgReady}
-			<details class="phone">
-				<summary>Notifications on your phone</summary>
+			<div class="phone">
+				<p class="plabel">Notifications on your phone</p>
 				{#if isIos}
 					<p>
 						Open Skylight in your browser, tap <em>Share</em> (or the menu button in Chrome), then
@@ -813,7 +819,7 @@
 					Skylight checks for new grades every 15 minutes and tells your phone the moment one
 					posts, even with the browser closed.
 				</p>
-			</details>
+			</div>
 		{/if}
 	{/snippet}
 
@@ -840,15 +846,15 @@
 
 	{#snippet autocheckBody()}
 		<Toggle
-			label="Check for new grades while this tab is open"
-			checked={app.autoCheck}
+			label="Don't auto-sync"
+			checked={app.canRefresh && !app.autoCheck}
 			disabled={!app.canRefresh}
-			onchange={toggleAutoCheck}
+			onchange={toggleNoSync}
 		>
 			{#if app.canRefresh}
-				{#if app.serverMode}Uses the Skyward login saved on your account, and follows you to any
-					browser.{:else}Your password is held in this tab's memory and cleared when you close
-					it.{/if}
+				{#if app.autoCheck}Skylight checks for new grades every few minutes while this tab is open.{:else}Grades
+					only update when you refresh.{/if}
+				{#if app.serverMode}Follows you to any browser.{/if}
 				{#if nextSyncLabel}
 					<span aria-live="polite">{nextSyncLabel}</span>
 				{:else if app.lastChecked}
@@ -860,6 +866,13 @@
 					>sign in again</a
 				> and turn it on there, or create an account that saves your login.
 			{/if}
+		</Toggle>
+	{/snippet}
+
+	{#snippet decoysBody()}
+		<Toggle label="Use decoys" checked={app.decoys} onchange={toggleDecoys}>
+			Incognito shows believable fake numbers, so it looks better and a glance at your screen shows
+			nothing real. With this off your real numbers are only blurred, so less is hidden.
 		</Toggle>
 	{/snippet}
 
@@ -925,17 +938,6 @@
 					disabled={fbBusy}
 					aria-describedby="fb-note"></textarea>
 			</label>
-			{#if app.account}
-				<label class="fb-check">
-					<input
-						type="checkbox"
-						bind:checked={fbAnon}
-						disabled={fbBusy}
-						aria-describedby="fb-note"
-					/>
-					<span>Send anonymously</span>
-				</label>
-			{/if}
 			<p id="fb-note" class="faint fine fb-note">{fbNote}</p>
 			{#if fbErr}<p class="fb-err" role="alert">{fbErr}</p>{/if}
 			<button class="btn primary" type="submit" disabled={!fbCanSend}
@@ -948,11 +950,10 @@
 	{#snippet categoryContent(id: MenuId)}
 		{#if id === 'skyward'}
 			{@render setting('skyward', 'Skyward login', 'Your Skyward username and password', skywardBody)}
-		{:else if id === 'username'}
+		{:else if id === 'login'}
 			{#if app.account}
 				{@render setting('username', 'Skylight username', `Signed in as ${app.account.username}`, usernameBody)}
 			{/if}
-		{:else if id === 'password'}
 			{@render setting('password', 'Skylight password', 'Change the password you sign in with', passwordBody)}
 		{:else if id === 'storage'}
 			{@render setting(
@@ -969,9 +970,10 @@
 			{@render setting('hideavatar', 'Hide profile picture', 'Show your initial instead of your photo, everywhere in the app', hideAvatarBody)}
 		{:else if id === 'defaultgpa'}
 			{@render setting('defaultgpa', 'Default GPA', 'Which GPA leads on the home screen (phone)', defaultGpaBody)}
+		{:else if id === 'privacy'}
+			{@render setting('decoys', 'Use decoys', 'Fake numbers in incognito instead of blurred real ones', decoysBody)}
 		{:else if id === 'push'}
 			{@render setting('notifications', 'Push notifications', pushDesc, pushBody)}
-		{:else if id === 'desktop'}
 			{@render setting(
 				'desktop',
 				'Desktop notifications',
@@ -982,7 +984,7 @@
 			{#if !app.serverMode}
 				{@render setting('remember', 'Remember my last sync', 'Spot changes between visits on this device', rememberBody)}
 			{/if}
-			{@render setting('autocheck', 'Check for new grades', 'While this tab is open', autocheckBody)}
+			{@render setting('autocheck', "Don't auto-sync", 'Stop this tab from checking for new grades', autocheckBody)}
 			{@render setting('whatsnew', "What's new", "Show what's changed when you open Skylight", whatsNewBody)}
 		{:else if id === 'data'}
 			{@render setting('data', 'Your data', 'Sync again, or sign out and clear data', yourDataBody)}
@@ -1047,6 +1049,26 @@
 			{/key}
 		{/if}
 	</div>
+
+	{#if noSyncOpen}
+		<div class="popup-backdrop" aria-hidden="true"></div>
+		<div class="modal-wrap">
+			<div class="tier-modal popup-surface" role="dialog" aria-modal="true" aria-labelledby="nosync-title">
+				<h3 id="nosync-title">Stop auto-syncing?</h3>
+				<p class="muted fine">
+					Skylight will stop checking Skyward on its own. Your grades and activity only update when
+					you refresh by hand, so a new grade can sit unseen until you do.
+					{#if app.account?.tier === 2 && app.features.backgroundSync}Background alerts are
+						separate and keep running on the server, so push notifications still arrive.{:else}You
+						won't get an alert for a new grade until you open Skylight and refresh.{/if}
+				</p>
+				<div class="acts">
+					<button class="btn" type="button" onclick={() => (noSyncOpen = false)}>Keep syncing</button>
+					<button class="btn primary" type="button" onclick={confirmNoSync}>Stop auto-syncing</button>
+				</div>
+			</div>
+		</div>
+	{/if}
 
 	{#if needBgOpen}
 		<div class="popup-backdrop" aria-hidden="true"></div>
@@ -1384,14 +1406,6 @@
 		font-size: 1rem;
 		resize: vertical;
 	}
-	.fb-check {
-		display: flex;
-		align-items: center;
-		gap: 9px;
-		font-size: 0.92rem;
-		color: var(--text);
-		cursor: pointer;
-	}
 	.fb-note {
 		margin: -4px 0 0;
 	}
@@ -1416,15 +1430,10 @@
 		line-height: 1.5;
 		color: var(--text-2);
 	}
-	.phone summary {
-		cursor: pointer;
+	.phone .plabel {
+		margin: 0;
 		color: var(--text);
 		font-weight: 500;
-	}
-	.phone summary:focus-visible {
-		outline: 2px solid var(--accent);
-		outline-offset: 3px;
-		border-radius: 4px;
 	}
 	.phone p {
 		margin: 8px 0 0;

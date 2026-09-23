@@ -21,8 +21,9 @@ self.addEventListener('push', (event) => {
 		self.registration.showNotification(msg.title, {
 			body: msg.body,
 			tag: msg.tag,
-			icon: '/favicon.svg',
-			badge: '/favicon.svg',
+			icon: '/app/icons/icon-192.png',
+			// Status-bar glyph. Android masks it to its alpha channel, so it must be a monochrome PNG.
+			badge: '/app/icons/badge-96.png',
 			// Only same-origin paths are ever opened.
 			data: { url: typeof msg.url === 'string' && msg.url.startsWith('/app/') ? msg.url : '/app/activity' }
 		})

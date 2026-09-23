@@ -5,7 +5,8 @@
 
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { reducedMotion } from '$lib/motion';
+	import { haptic } from '$lib/haptics';
+	import { ms, reducedMotion } from '$lib/motion';
 
 	let {
 		checked = false,
@@ -36,6 +37,7 @@
 			if (timer) clearTimeout(timer);
 			timer = setTimeout(() => (bump = false), 320);
 		}
+		haptic('tap');
 		onchange?.(!checked);
 	}
 </script>
@@ -58,7 +60,9 @@
 		disabled={disabled || busy}
 		onclick={fire}
 	>
-		<span class="knob" class:bump></span>
+		<span class="knob" class:bump>
+			{#if busy}<span class="spin" style:animation-duration="{ms(700)}ms"></span>{/if}
+		</span>
 	</button>
 </div>
 
@@ -115,6 +119,18 @@
 		/* bigger overshoot than a plain ease, rides past the end before settling */
 		transition: transform 0.3s cubic-bezier(0.34, 1.25, 0.5, 1), width 0.18s ease, background-color 0.25s ease, scale 0.36s cubic-bezier(0.3, 1.4, 0.5, 1);
 	}
+	/* shows while the change is in flight, ms(0) under reduced motion leaves it a static ring */
+	.spin {
+		position: absolute;
+		inset: 4px;
+		box-sizing: border-box;
+		border: 2px solid var(--surface-2);
+		border-top-color: transparent;
+		border-radius: 999px;
+		animation: tgl-spin linear infinite;
+	}
+	.sw.on .spin { border-color: var(--accent); border-top-color: transparent; }
+	@keyframes tgl-spin { to { transform: rotate(360deg); } }
 	.sw.on .knob { transform: translateX(21px); background: var(--accent-text); }
 
 	.sw:active:not(:disabled) .knob { width: 26px; }

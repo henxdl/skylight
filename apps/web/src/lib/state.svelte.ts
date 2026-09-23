@@ -23,7 +23,8 @@ const K = {
 	desktop: 'skylight:desktop',
 	tutorial: 'skylight:tutorial',
 	incognito: 'skylight:incognito',
-	hideAvatar: 'skylight:hide-avatar'
+	hideAvatar: 'skylight:hide-avatar',
+	decoys: 'skylight:decoys'
 } as const;
 
 const AUTO_CHECK_MS = 15 * 60 * 1000;
@@ -136,6 +137,8 @@ class AppState {
 	incognito = $state(false);
 	// swaps the skyward profile photo for the initial, also this device only
 	hideAvatar = $state(false);
+	// incognito shows plausible fake numbers instead of blurred real ones, also this device only
+	decoys = $state(true);
 	autoCheck = $state(false);
 	whatsNew = $state(true);
 	defaultGpa = $state<DefaultGpa>('cumulative');
@@ -196,6 +199,8 @@ class AppState {
 			getRaw('local', K.desktop) === '1' && typeof Notification !== 'undefined' && Notification.permission === 'granted';
 		this.incognito = getRaw('local', K.incognito) === '1';
 		this.hideAvatar = getRaw('local', K.hideAvatar) === '1';
+		// on unless explicitly turned off
+		this.decoys = getRaw('local', K.decoys) !== '0';
 		this.seenAt = getRaw('local', K.seen) ?? '';
 		this.lastChecked = getRaw('local', K.lastSync) ?? '';
 		this.lastAttempt = getRaw('local', K.lastAttempt) ?? this.lastChecked;
@@ -522,6 +527,11 @@ class AppState {
 	setHideAvatar(v: boolean) {
 		this.hideAvatar = v;
 		write('local', K.hideAvatar, v ? '1' : '0');
+	}
+
+	setDecoys(v: boolean) {
+		this.decoys = v;
+		write('local', K.decoys, v ? '1' : '0');
 	}
 
 	async setDesktopAlerts(on: boolean): Promise<void> {
