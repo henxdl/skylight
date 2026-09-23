@@ -673,7 +673,7 @@
 		background: var(--surface-2);
 	}
 	.card.incog:not(:hover):not(:focus-within):not(:active) .gv::after {
-		content: '99';
+		content: '99.8';
 		position: absolute;
 		left: 0;
 		right: 0;
@@ -681,7 +681,7 @@
 		transform: translateY(-50%);
 		line-height: 1;
 		text-align: center;
-		color: hsl(127 var(--grade-s, 60%) var(--grade-l, 42%));
+		color: hsl(129 var(--grade-s, 60%) var(--grade-l, 42%));
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.gv {

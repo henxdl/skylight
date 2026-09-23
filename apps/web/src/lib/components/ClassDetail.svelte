@@ -604,13 +604,13 @@
 	}
 	.at.incog tr:not(:hover):not(:focus-within) .pc :global(*) { color: transparent !important; }
 	.at.incog tr:not(:hover):not(:focus-within) :is(.gpct, .pc)::after {
-		content: '99';
+		content: '99.8';
 		position: absolute;
 		top: 50%;
 		right: 10px;
 		transform: translateY(-50%);
 		line-height: 1;
-		color: hsl(127 var(--grade-s, 60%) var(--grade-l, 42%));
+		color: hsl(129 var(--grade-s, 60%) var(--grade-l, 42%));
 	}
 	.at.incog tr:not(:hover):not(:focus-within) .pc::after { right: 24px; }
 	@media (prefers-reduced-motion: reduce) {
@@ -656,13 +656,13 @@
 	.msec.incog .mitem:not(:hover):not(:focus-within) :global(.pi *) { color: transparent !important; }
 	.msec.incog .mitem:not(:hover):not(:focus-within) .mitemstatic::after,
 	.msec.incog .mitem:not(:hover):not(:focus-within) :global(.pi)::after {
-		content: '99';
+		content: '99.8';
 		position: absolute;
 		top: 50%;
 		right: 0;
 		transform: translateY(-50%);
 		line-height: 1;
-		color: hsl(127 var(--grade-s, 60%) var(--grade-l, 42%));
+		color: hsl(129 var(--grade-s, 60%) var(--grade-l, 42%));
 	}
 	.msec.incog .mitem:not(:hover):not(:focus-within) :global(.pi)::after { right: 22px; }
 	@media (prefers-reduced-motion: reduce) {

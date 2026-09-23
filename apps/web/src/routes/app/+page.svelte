@@ -693,7 +693,7 @@
 		transition: filter 0.2s ease, color 0.2s ease, background-color 0.2s ease;
 	}
 	.news li.incog .blr::after, .news li.incog .chip::after {
-		content: '99';
+		content: '99.8';
 		position: absolute;
 		inset: 0;
 		display: flex;
@@ -800,7 +800,7 @@
 	/* incognito: a row's grade cells (.r) blur as one unit, :active too so press-and-hold reveals on a phone */
 	/* incognito: real content stays in the box (widths don't jump) but goes invisible, a fixed "99" is drawn instead */
 	/* color is !important only to beat the inline grade colour, and only while hidden so reveal can transition */
-	.home { --decoy: hsl(127 var(--grade-s, 60%) var(--grade-l, 42%)); } /* what gradeColor(99) gives */
+	.home { --decoy: hsl(129 var(--grade-s, 60%) var(--grade-l, 42%)); } /* what gradeColor(99.8) gives */
 	.trow.incog .r,
 	.mrow.incog .mgrade,
 	.mrow.incog .mtrend,
@@ -820,7 +820,7 @@
 	.stats.incog .mini > div:first-child b::after,
 	.stats.incog .herospark .herodelta::after,
 	.stats.incog .trendfull .row .num::after {
-		content: '99';
+		content: '99.8';
 		position: absolute;
 		inset: 0;
 		display: flex;

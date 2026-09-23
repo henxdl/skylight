@@ -762,7 +762,7 @@
 	/* :active reveals too so press-and-hold works on a phone, targets .chip because .vals is display:contents here and filter skips unpainted boxes */
 	/* color is !important only to beat the inline grade colour, and only while hidden so reveal can transition */
 	.page {
-		--decoy: hsl(127 var(--grade-s, 60%) var(--grade-l, 42%)); /* what gradeColor(99) gives */
+		--decoy: hsl(129 var(--grade-s, 60%) var(--grade-l, 42%)); /* what gradeColor(99.8) gives */
 	}
 	.trow.incog .chip {
 		position: relative;
@@ -771,7 +771,7 @@
 			color 0.2s ease;
 	}
 	.trow.incog .chip::after {
-		content: '99';
+		content: '99.8';
 		position: absolute;
 		inset: 0;
 		display: flex;
