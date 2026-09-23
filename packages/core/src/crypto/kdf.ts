@@ -1,3 +1,4 @@
+// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import { utf8 } from './bytes.js';
 
 // hkdf branches "auth" (stored verifier) and "kek" (never stored) so the verifier reveals nothing about the kek

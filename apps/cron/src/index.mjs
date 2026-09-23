@@ -1,3 +1,4 @@
+// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 // same-account workers.dev urls fail with error 1042, so this goes over the public url
 async function call(env, body) {
 	const target = env.APP ? env.APP : { fetch: (url, init) => fetch(url, init) };
