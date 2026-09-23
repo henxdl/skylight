@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import type { FeedbackView } from '@skylight/core';
+	import { FEEDBACK_MAX_LENGTH, type FeedbackView } from '@skylight/core';
 	import { feedbackCache } from '$lib/adminCache';
 	import { apiCall, ApiError } from '$lib/state.svelte';
 	import { showToast } from '$lib/toast.svelte';
@@ -14,6 +14,8 @@
 	let err = $state('');
 	let busy = $state('');
 	let confirmId = $state<string | null>(null);
+	let replyId = $state<string | null>(null);
+	let replyText = $state('');
 
 	// show cached items right away on switching back from usage, refetch quietly underneath
 	async function load() {
@@ -53,6 +55,30 @@
 		}
 	}
 
+	function startReply(f: FeedbackView) {
+		confirmId = null;
+		replyId = f.id;
+		replyText = f.reply?.text ?? '';
+	}
+
+	async function sendReply(f: FeedbackView) {
+		if (busy || !replyText.trim()) return;
+		busy = f.id;
+		err = '';
+		try {
+			await apiCall('POST', `/app/api/admin/feedback/${f.id}/reply`, { reply: replyText });
+			const text = replyText.trim();
+			items = items.map((x) => (x.id === f.id ? { ...x, reply: { text, at: Date.now(), seen: false } } : x));
+			feedbackCache.items = items;
+			replyId = null;
+			showToast('Reply sent.');
+		} catch (e) {
+			err = e instanceof Error ? e.message : 'Could not send that reply.';
+		} finally {
+			busy = '';
+		}
+	}
+
 	async function remove(f: FeedbackView) {
 		if (busy) return;
 		busy = f.id;
@@ -73,7 +99,7 @@
 	const CATEGORY: Record<FeedbackView['category'], string> = { bug: 'Bug', idea: 'Idea', other: 'Other' };
 	const STATUS: Record<Status, string> = { new: 'New', read: 'Read', resolved: 'Resolved' };
 	const when = (ms: number) => new Date(ms).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' });
-	const sender = (f: FeedbackView) => (f.anonymous ? 'anonymous' : (f.username ?? 'account not found'));
+	const sender = (f: FeedbackView) => (f.anonymous ? 'guest or deleted account' : (f.username ?? 'account not found'));
 </script>
 
 <svelte:head>
@@ -87,7 +113,7 @@
 	<div class="page">
 		<header class="head">
 			<h1>Feedback</h1>
-			<p class="muted sub">Newest first. Anonymous entries have no account attached.</p>
+			<p class="muted sub">Newest first. Entries from guests or deleted accounts have no account attached, so they can't be replied to.</p>
 		</header>
 
 		{#if err}<p class="banner err" role="alert">{err}</p>{/if}
@@ -108,6 +134,40 @@
 						<p class="from small"><span class="faint">From</span> {sender(f)}</p>
 						<p class="msg">{f.message}</p>
 
+						{#if f.reply}
+							<div class="reply">
+								<p class="small faint">
+									Your reply, {when(f.reply.at)}, {f.reply.seen ? 'seen' : 'not seen yet'}
+								</p>
+								<p class="msg">{f.reply.text}</p>
+							</div>
+						{/if}
+
+						{#if replyId === f.id}
+							<form
+								class="rform"
+								onsubmit={(e) => {
+									e.preventDefault();
+									void sendReply(f);
+								}}
+							>
+								<textarea
+									bind:value={replyText}
+									rows="3"
+									maxlength={FEEDBACK_MAX_LENGTH}
+									required
+									disabled={busy === f.id}
+									aria-label="Reply to {sender(f)}"
+								></textarea>
+								<div class="acts">
+									<button class="btn primary" type="submit" disabled={busy === f.id || !replyText.trim()}>
+										{busy === f.id ? 'Sending…' : 'Send reply'}
+									</button>
+									<button class="btn" type="button" disabled={busy === f.id} onclick={() => (replyId = null)}>Cancel</button>
+								</div>
+							</form>
+						{/if}
+
 						<div class="acts">
 							{#if confirmId === f.id}
 								<span class="small">Delete this entry for good?</span>
@@ -116,6 +176,9 @@
 								</button>
 								<button class="btn" disabled={busy === f.id} onclick={() => (confirmId = null)}>Cancel</button>
 							{:else}
+								{#if !f.anonymous && replyId !== f.id}
+									<button class="btn" disabled={!!busy} onclick={() => startReply(f)}>{f.reply ? 'Edit reply' : 'Reply'}</button>
+								{/if}
 								{#if f.status === 'new'}
 									<button class="btn" disabled={!!busy} onclick={() => setStatus(f, 'read')}>Mark read</button>
 								{/if}
@@ -198,6 +261,33 @@
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
 		line-height: 1.5;
+	}
+	.reply {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		padding: 10px 12px;
+		border-left: 2px solid var(--border);
+		background: var(--surface-2);
+		border-radius: 0 8px 8px 0;
+	}
+	.reply p {
+		margin: 0;
+	}
+	.rform {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+	.rform textarea {
+		width: 100%;
+		padding: 10px 12px;
+		border-radius: 10px;
+		border: 1px solid var(--border);
+		background: var(--surface-2);
+		color: var(--text);
+		font: inherit;
+		resize: vertical;
 	}
 	.acts {
 		display: flex;

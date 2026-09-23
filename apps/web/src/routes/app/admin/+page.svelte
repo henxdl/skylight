@@ -154,6 +154,7 @@
 		'/(site)/about': 'About',
 		'/app': 'Dashboard',
 		'/app/courses/[id]': 'A class',
+		'/app/grades': 'Grades',
 		'/app/activity': 'Activity',
 		'/app/gpa': 'GPA',
 		'/app/attendance': 'Attendance',
@@ -163,7 +164,8 @@
 		'/app/signup': 'Sign up',
 		'/app/guest': 'Guest sign-in',
 		'/app/reset': 'Password reset',
-		'/app/admin': 'This page'
+		'/app/admin': 'This page',
+		'/app/admin/feedback': 'Admin feedback'
 	};
 	const FEATURE_NAMES: Record<string, string> = {
 		whatif: 'What-if edits',
@@ -637,14 +639,15 @@
 		font-size: var(--fs-sm);
 	}
 
+	/* top padding holds the tooltip so it sits inside the chart, not above it where the card clips it */
 	.chart {
 		position: relative;
-		height: 130px;
-		padding-top: 18px;
+		height: 160px;
+		padding-top: 48px;
 	}
 	.peakline {
 		position: absolute;
-		inset: 18px 0 auto 0;
+		inset: 48px 0 auto 0;
 		border-top: 1px solid var(--border);
 	}
 	.peakline span {
@@ -701,7 +704,8 @@
 		position: absolute;
 		top: 0;
 		left: calc(var(--x) * 100%);
-		translate: -50% -100%;
+		/* slides from left-aligned at the first bar to right-aligned at the last, so it never pokes out the sides */
+		translate: calc(var(--x) * -100%) 0;
 		white-space: nowrap;
 		pointer-events: none;
 		padding: 6px 10px;

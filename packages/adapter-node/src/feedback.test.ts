@@ -7,7 +7,11 @@ let db: NodeSqliteDriver;
 let accounts: SqlAccountStore;
 let store: SqlFeedbackStore;
 
-const rec = (over: Partial<FeedbackRecord> & { id: string }): FeedbackRecord => ({
+// rows come back with a reply field, null until one is written
+type Fb = Omit<FeedbackRecord, 'reply'>;
+const row = (r: Fb): FeedbackRecord => ({ ...r, reply: null });
+
+const rec = (over: Partial<Fb> & { id: string }): Fb => ({
 	userId: null,
 	category: 'idea',
 	message: 'hello',
@@ -43,11 +47,11 @@ describe('SqlFeedbackStore', () => {
 		await store.insert(rec({ id: 'c', createdAt: 2_000 }));
 		expect((await store.list(10)).map((r) => r.id)).toEqual(['b', 'c', 'a']);
 		expect(await store.get('b')).toEqual(
-			rec({ id: 'b', createdAt: 3_000, category: 'bug', message: 'crash' })
+			row(rec({ id: 'b', createdAt: 3_000, category: 'bug', message: 'crash' }))
 		);
 	});
 
-	it('stores no user id for an anonymous entry', async () => {
+	it('stores no user id for a guest entry', async () => {
 		await store.insert(rec({ id: 'anon', userId: null }));
 		expect((await store.get('anon'))?.userId).toBeNull();
 	});
@@ -75,6 +79,21 @@ describe('SqlFeedbackStore', () => {
 		await store.remove('x');
 		expect(await store.get('x')).toBeNull();
 		expect((await store.list(10)).map((r) => r.id)).toEqual(['y']);
+	});
+
+	it('stores a reply, edits reset it to unseen, and remove takes it along', async () => {
+		await accounts.createUser(user('u3'), { userId: 'u3', wrapUser: 'w', wrapSrv: null });
+		await store.insert(rec({ id: 'r1', userId: 'u3', createdAt: 1 }));
+		await store.insert(rec({ id: 'r2', userId: 'u3', createdAt: 2 }));
+		await store.setReply('r1', 'first', 10);
+		await store.markReplySeen('r1', 11);
+		expect((await store.get('r1'))?.reply).toEqual({ text: 'first', at: 10, seenAt: 11 });
+		await store.setReply('r1', 'edited', 12);
+		expect((await store.get('r1'))?.reply).toEqual({ text: 'edited', at: 12, seenAt: null });
+		await store.setReply('r2', 'later', 20);
+		expect((await store.repliesFor('u3')).map((r) => r.id)).toEqual(['r2', 'r1']);
+		await store.remove('r1');
+		expect((await store.repliesFor('u3')).map((r) => r.id)).toEqual(['r2']);
 	});
 
 	it('rejects an unknown category at the database level', async () => {

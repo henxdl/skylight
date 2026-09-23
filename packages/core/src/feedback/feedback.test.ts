@@ -5,16 +5,27 @@ import {
 	Feedback,
 	FeedbackInvalidError,
 	FeedbackNotFoundError,
-	parseSubmission,
-	storedUserId
+	parseReply,
+	parseSubmission
 } from './feedback.js';
 
 // in-memory stand-in for SqlFeedbackStore, same semantics
 class MemoryFeedbackStore implements FeedbackStore {
 	rows: FeedbackRecord[] = [];
 	async migrate() {}
-	async insert(r: FeedbackRecord) {
-		this.rows.push({ ...r });
+	async insert(r: Omit<FeedbackRecord, 'reply'>) {
+		this.rows.push({ ...r, reply: null });
+	}
+	async setReply(id: string, text: string, at: number) {
+		const r = this.rows.find((x) => x.id === id);
+		if (r) r.reply = { text, at, seenAt: null };
+	}
+	async markReplySeen(id: string, at: number) {
+		const r = this.rows.find((x) => x.id === id);
+		if (r?.reply && r.reply.seenAt === null) r.reply.seenAt = at;
+	}
+	async repliesFor(userId: string) {
+		return this.rows.filter((r) => r.userId === userId && r.reply).sort((a, b) => b.reply!.at - a.reply!.at);
 	}
 	async list(limit: number) {
 		return [...this.rows].sort((a, b) => b.createdAt - a.createdAt).slice(0, limit);
@@ -54,8 +65,7 @@ describe('parseSubmission', () => {
 	it('trims the message and keeps the category', () => {
 		expect(parseSubmission({ ...ok, message: '  padded  ' })).toEqual({
 			category: 'idea',
-			message: 'padded',
-			anonymous: false
+			message: 'padded'
 		});
 	});
 
@@ -83,33 +93,25 @@ describe('parseSubmission', () => {
 		expect(() => parseSubmission({ message: 'x' })).toThrow(FeedbackInvalidError);
 	});
 
-	it('treats anonymous as on only for a literal true', () => {
-		expect(parseSubmission({ ...ok, anonymous: true }).anonymous).toBe(true);
-		expect(parseSubmission({ ...ok, anonymous: false }).anonymous).toBe(false);
-		expect(parseSubmission({ ...ok, anonymous: 'true' }).anonymous).toBe(false);
-		expect(parseSubmission({ ...ok }).anonymous).toBe(false);
+	it('ignores an anonymous flag, there is no anonymous option any more', () => {
+		expect(parseSubmission({ ...ok, anonymous: true } as { message: string })).toEqual({ category: 'idea', message: ok.message });
 	});
 });
 
-describe('storedUserId (the anonymous storage rule)', () => {
-	it('stores nothing identifying when anonymous, even if signed in', () => {
-		expect(storedUserId(true, 'u1')).toBeNull();
-	});
-
-	it('stores the account id when signed in and not anonymous', () => {
-		expect(storedUserId(false, 'u1')).toBe('u1');
-	});
-
-	it('stores nothing for a guest, who has no account', () => {
-		expect(storedUserId(false, null)).toBeNull();
+describe('parseReply', () => {
+	it('trims, and rejects blank or over-long text', () => {
+		expect(parseReply('  thanks  ')).toBe('thanks');
+		expect(() => parseReply('   ')).toThrow(FeedbackInvalidError);
+		expect(() => parseReply(7)).toThrow(FeedbackInvalidError);
+		expect(() => parseReply('a'.repeat(FEEDBACK_MAX_LENGTH + 1))).toThrow(FeedbackInvalidError);
 	});
 });
 
 describe('Feedback.submit', () => {
 	const body = { message: 'Grades page crashed on save', category: 'bug' };
 
-	it('stores the account id for a signed-in, identified submission', async () => {
-		const id = await svc.submit({ ...body, anonymous: false }, { userId: 'u1' });
+	it('stores the account id for a signed-in submission', async () => {
+		const id = await svc.submit(body, { userId: 'u1' });
 		expect(store.rows).toEqual([
 			{
 				id,
@@ -117,18 +119,14 @@ describe('Feedback.submit', () => {
 				category: 'bug',
 				message: 'Grades page crashed on save',
 				status: 'new',
-				createdAt: 1_000
+				createdAt: 1_000,
+				reply: null
 			}
 		]);
 	});
 
-	it('stores no account id when signed in but anonymous', async () => {
-		await svc.submit({ ...body, anonymous: true }, { userId: 'u1' });
-		expect(store.rows[0]?.userId).toBeNull();
-	});
-
-	it('always stores a guest submission without an id', async () => {
-		await svc.submit({ ...body, anonymous: false }, { userId: null });
+	it('stores a guest submission without an id', async () => {
+		await svc.submit(body, { userId: null });
 		expect(store.rows[0]?.userId).toBeNull();
 	});
 
@@ -141,10 +139,10 @@ describe('Feedback.submit', () => {
 });
 
 describe('Feedback.list (admin)', () => {
-	it('lists newest first, shows the username for identified entries and nothing for anonymous ones', async () => {
-		await svc.submit({ message: 'old', category: 'idea', anonymous: false }, { userId: 'u1' });
+	it('lists newest first, shows the username for identified entries and nothing for guests', async () => {
+		await svc.submit({ message: 'old', category: 'idea' }, { userId: 'u1' });
 		clock = 2_000;
-		await svc.submit({ message: 'new', category: 'other', anonymous: true }, { userId: 'u2' });
+		await svc.submit({ message: 'new', category: 'other' }, { userId: null });
 		const list = await svc.list();
 		expect(list.map((f) => f.message)).toEqual(['new', 'old']);
 		expect(list[0]).toMatchObject({ anonymous: true, username: null, category: 'other' });
@@ -165,8 +163,8 @@ describe('Feedback.list (admin)', () => {
 			now: () => clock,
 			newId: () => `x${++ids}`
 		});
-		await svc.submit({ message: 'a', category: 'bug', anonymous: false }, { userId: 'u1' });
-		await svc.submit({ message: 'b', category: 'bug', anonymous: false }, { userId: 'u1' });
+		await svc.submit({ message: 'a', category: 'bug' }, { userId: 'u1' });
+		await svc.submit({ message: 'b', category: 'bug' }, { userId: 'u1' });
 		const list = await svc.list();
 		expect(list.map((f) => f.username)).toEqual(['student@example.test', 'student@example.test']);
 		expect(lookups).toBe(1);
@@ -179,7 +177,8 @@ describe('Feedback.list (admin)', () => {
 			category: 'bug',
 			message: 'm',
 			status: 'new',
-			createdAt: 5
+			createdAt: 5,
+			reply: null
 		});
 		const [only] = await svc.list();
 		expect(only).toMatchObject({ anonymous: false, username: null });
@@ -188,8 +187,8 @@ describe('Feedback.list (admin)', () => {
 
 describe('Feedback.setStatus and remove (admin)', () => {
 	beforeEach(async () => {
-		await svc.submit({ message: 'first', category: 'bug', anonymous: true }, { userId: null });
-		await svc.submit({ message: 'second', category: 'idea', anonymous: true }, { userId: null });
+		await svc.submit({ message: 'first', category: 'bug' }, { userId: null });
+		await svc.submit({ message: 'second', category: 'idea' }, { userId: null });
 	});
 
 	it('marks an item read and then resolved', async () => {
@@ -215,5 +214,37 @@ describe('Feedback.setStatus and remove (admin)', () => {
 	it('deletes only the one item', async () => {
 		await svc.remove('fb1');
 		expect(store.rows.map((r) => r.id)).toEqual(['fb2']);
+	});
+});
+
+describe('replies', () => {
+	beforeEach(async () => {
+		await svc.submit({ message: 'grid is hard to read', category: 'idea' }, { userId: 'u1' });
+		await svc.submit({ message: 'guest note', category: 'other' }, { userId: null });
+	});
+
+	it('stores a reply, shows it in the admin list and to the sender as unseen', async () => {
+		clock = 5_000;
+		await svc.reply('fb1', '  Fixed, thanks.  ');
+		expect((await svc.list()).find((f) => f.id === 'fb1')?.reply).toEqual({ text: 'Fixed, thanks.', at: 5_000, seen: false });
+		expect(await svc.replies('u1')).toEqual([
+			{ id: 'fb1', category: 'idea', message: 'grid is hard to read', reply: 'Fixed, thanks.', at: 5_000, seen: false }
+		]);
+		expect(await svc.replies('u2')).toEqual([]);
+	});
+
+	it('cannot reply to a guest entry, a blank reply or a missing id', async () => {
+		await expect(svc.reply('fb2', 'hi')).rejects.toThrow(FeedbackInvalidError);
+		await expect(svc.reply('fb1', '  ')).rejects.toThrow(FeedbackInvalidError);
+		await expect(svc.reply('nope', 'hi')).rejects.toThrow(FeedbackNotFoundError);
+	});
+
+	it('marks seen only for the sender, and a new reply is unseen again', async () => {
+		await svc.reply('fb1', 'one');
+		await expect(svc.markSeen('u2', 'fb1')).rejects.toThrow(FeedbackNotFoundError);
+		await svc.markSeen('u1', 'fb1');
+		expect((await svc.replies('u1'))[0]?.seen).toBe(true);
+		await svc.reply('fb1', 'two');
+		expect((await svc.replies('u1'))[0]).toMatchObject({ reply: 'two', seen: false });
 	});
 });

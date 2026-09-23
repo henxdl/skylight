@@ -11,13 +11,19 @@ export const FEEDBACK_STATUSES: readonly FeedbackStatus[] = ['new', 'read', 'res
 // the admin list shows the newest this many, no paging yet
 const ADMIN_LIST_LIMIT = 200;
 
-export type FeedbackInvalidCode = 'empty' | 'too-long' | 'bad-category' | 'bad-status';
+export type FeedbackInvalidCode =
+	| 'empty'
+	| 'too-long'
+	| 'bad-category'
+	| 'bad-status'
+	| 'no-recipient';
 
 const MESSAGES: Record<FeedbackInvalidCode, string> = {
 	empty: 'Please write a message.',
 	'too-long': `Keep it to ${FEEDBACK_MAX_LENGTH} characters or fewer.`,
 	'bad-category': 'Pick a category.',
-	'bad-status': 'Unknown status.'
+	'bad-status': 'Unknown status.',
+	'no-recipient': 'That entry has no account to reply to.'
 };
 
 export class FeedbackInvalidError extends Error {
@@ -37,26 +43,23 @@ export class FeedbackNotFoundError extends Error {
 export interface Submission {
 	category: FeedbackCategory;
 	message: string;
-	anonymous: boolean;
 }
 
-// account id only when signed in and not anonymous
-export function storedUserId(anonymous: boolean, userId: string | null): string | null {
-	return anonymous || userId === null ? null : userId;
-}
-
-// only a literal true means anonymous
-export function parseSubmission(input: {
-	message?: unknown;
-	category?: unknown;
-	anonymous?: unknown;
-}): Submission {
+export function parseSubmission(input: { message?: unknown; category?: unknown }): Submission {
 	const message = typeof input.message === 'string' ? input.message.trim() : '';
 	if (!message) throw new FeedbackInvalidError('empty');
 	if (message.length > FEEDBACK_MAX_LENGTH) throw new FeedbackInvalidError('too-long');
 	const category = FEEDBACK_CATEGORIES.find((c) => c === input.category);
 	if (!category) throw new FeedbackInvalidError('bad-category');
-	return { category, message, anonymous: input.anonymous === true };
+	return { category, message };
+}
+
+// a reply is plain text from the admin, same cap as a message
+export function parseReply(input: unknown): string {
+	const text = typeof input === 'string' ? input.trim() : '';
+	if (!text) throw new FeedbackInvalidError('empty');
+	if (text.length > FEEDBACK_MAX_LENGTH) throw new FeedbackInvalidError('too-long');
+	return text;
 }
 
 export interface FeedbackView {
@@ -65,9 +68,21 @@ export interface FeedbackView {
 	message: string;
 	status: FeedbackStatus;
 	createdAt: number;
+	// no account attached: sent as a guest, or the account was deleted
 	anonymous: boolean;
-	// null for anonymous entries; also null if the account can no longer be found
+	// null for those; also null if the account can no longer be found
 	username: string | null;
+	reply: { text: string; at: number; seen: boolean } | null;
+}
+
+// what the sender sees: the reply next to their original message, also feeds their activity timeline
+export interface ReplyView {
+	id: string;
+	category: FeedbackCategory;
+	message: string;
+	reply: string;
+	at: number;
+	seen: boolean;
 }
 
 export interface FeedbackConfig {
@@ -85,16 +100,16 @@ export class Feedback {
 		this.#cfg = cfg;
 	}
 
-	// guests have no account, so always anonymous
+	// guests have no account, so theirs is stored without one
 	async submit(
-		input: { message?: unknown; category?: unknown; anonymous?: unknown },
+		input: { message?: unknown; category?: unknown },
 		sender: { userId: string | null }
 	): Promise<string> {
 		const s = parseSubmission(input);
 		const id = this.#cfg.newId?.() ?? crypto.randomUUID();
 		await this.#store.insert({
 			id,
-			userId: storedUserId(s.anonymous, sender.userId),
+			userId: sender.userId,
 			category: s.category,
 			message: s.message,
 			status: 'new',
@@ -120,6 +135,29 @@ export class Feedback {
 		await this.#store.setStatus(id, next);
 	}
 
+	async reply(id: string, text: unknown): Promise<void> {
+		const body = parseReply(text);
+		const r = await this.#existing(id);
+		if (r.userId === null) throw new FeedbackInvalidError('no-recipient');
+		await this.#store.setReply(id, body, (this.#cfg.now ?? Date.now)());
+	}
+
+	async replies(userId: string): Promise<ReplyView[]> {
+		const rows = await this.#store.repliesFor(userId);
+		return rows.flatMap((r) =>
+			r.reply
+				? [{ id: r.id, category: r.category, message: r.message, reply: r.reply.text, at: r.reply.at, seen: r.reply.seenAt !== null }]
+				: []
+		);
+	}
+
+	// only the sender can mark it, anyone else gets the same not-found as a missing id
+	async markSeen(userId: string, id: string): Promise<void> {
+		const r = await this.#existing(id);
+		if (r.userId !== userId) throw new FeedbackNotFoundError();
+		await this.#store.markReplySeen(id, (this.#cfg.now ?? Date.now)());
+	}
+
 	async remove(id: string): Promise<void> {
 		await this.#existing(id);
 		await this.#store.remove(id);
@@ -139,7 +177,8 @@ export class Feedback {
 			status: r.status,
 			createdAt: r.createdAt,
 			anonymous: r.userId === null,
-			username
+			username,
+			reply: r.reply ? { text: r.reply.text, at: r.reply.at, seen: r.reply.seenAt !== null } : null
 		};
 	}
 }

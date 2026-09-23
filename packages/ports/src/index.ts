@@ -142,19 +142,30 @@ export type FeedbackStatus = 'new' | 'read' | 'resolved';
 
 export interface FeedbackRecord {
 	id: string;
-	// null when sent anonymously, or when the account that sent it was deleted
+	// null for a guest (no account), or when the account that sent it was deleted
 	userId: string | null;
 	category: FeedbackCategory;
 	message: string;
 	status: FeedbackStatus;
 	createdAt: number;
+	reply: FeedbackReply | null;
+}
+
+export interface FeedbackReply {
+	text: string;
+	at: number;
+	// null until the sender has been shown it
+	seenAt: number | null;
 }
 
 export interface FeedbackStore {
 	migrate(): Promise<void>;
-	insert(rec: FeedbackRecord): Promise<void>;
+	insert(rec: Omit<FeedbackRecord, 'reply'>): Promise<void>;
 	list(limit: number): Promise<FeedbackRecord[]>; // newest first
 	get(id: string): Promise<FeedbackRecord | null>;
 	setStatus(id: string, status: FeedbackStatus): Promise<void>;
+	setReply(id: string, text: string, at: number): Promise<void>; // a new reply is unseen again
+	markReplySeen(id: string, at: number): Promise<void>;
+	repliesFor(userId: string): Promise<FeedbackRecord[]>; // newest reply first
 	remove(id: string): Promise<void>;
 }

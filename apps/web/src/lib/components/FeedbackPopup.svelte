@@ -45,17 +45,14 @@
 	let open = $state(false);
 	let category = $state<FeedbackCategory>('idea');
 	let text = $state('');
-	let anon = $state(false);
 	let busy = $state(false);
 	let err = $state('');
 	let sent = $state(false);
 	const canSend = $derived(text.trim().length > 0 && !busy);
 	const note = $derived(
-		!app.account
-			? 'Guests always send anonymously. Only your message, its category and the time are kept. No account, username or IP address is saved with it.'
-			: anon
-				? 'Kept without any link to you: no account ID, username or IP address. Only the message, its category and the time. Anything you write in the message is kept too.'
-				: 'Kept with your account ID so the admin can see your username and reply to you. Your IP address is not saved. Deleting your account turns this into an anonymous message.'
+		app.account
+			? 'Kept with your account so the Skylight team can see your username and reply to you. Your IP address is not saved. Deleting your account removes the link to you.'
+			: 'Guests have no account, so this is sent without one and the team cannot reply. Only your message, its category and the time are kept. No IP address is saved.'
 	);
 
 	let panel = $state<HTMLDivElement | null>(null);
@@ -84,12 +81,10 @@
 		try {
 			await apiCall('POST', '/app/api/feedback', {
 				message: text,
-				category,
-				anonymous: app.account ? anon : true
+				category
 			});
 			text = '';
 			category = 'idea';
-			anon = false;
 			sent = true;
 		} catch (e) {
 			err = e instanceof Error ? e.message : 'Could not send feedback. Try again.';
@@ -170,12 +165,6 @@
 							aria-describedby="feedback-note"
 						></textarea>
 					</label>
-					{#if app.account}
-						<label class="check">
-							<input type="checkbox" bind:checked={anon} disabled={busy} aria-describedby="feedback-note" />
-							<span>Send anonymously</span>
-						</label>
-					{/if}
 					<p id="feedback-note" class="faint fine note">{note}</p>
 					{#if err}<p class="err" role="alert">{err}</p>{/if}
 					<div class="actions">
@@ -330,12 +319,6 @@
 		color: var(--text);
 		font: inherit;
 		resize: vertical;
-	}
-	.check {
-		display: flex;
-		align-items: center;
-		gap: 9px;
-		font-size: 0.92rem;
 	}
 	.note {
 		margin: -4px 0 0;
