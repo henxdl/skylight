@@ -1,3 +1,4 @@
+<!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	// small centered popup for the class tools, sits over the class sheet and eats its own keys and scrolling
 	import { tick, type Snippet } from 'svelte';

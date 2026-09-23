@@ -1,3 +1,4 @@
+// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 // synthetic fragments mirroring the structure of the real skyward ones (no personal data)
 
 export const HEADER_HTML = `<div id="GradeBucketAssignmentsSegmentedOuterContainer">

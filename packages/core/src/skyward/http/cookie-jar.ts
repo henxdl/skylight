@@ -1,3 +1,4 @@
+// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import { redactCookieHeader } from '../../util/redact.js';
 
 // domain/path-scoped cookie jar with real RFC 6265 scoping, since workers' fetch has no jar of its own

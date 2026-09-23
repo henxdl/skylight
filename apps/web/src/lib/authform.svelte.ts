@@ -1,3 +1,4 @@
+// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import type { SyncProgress } from '@skylight/core';
 import { describeProgress, progressFraction } from './sync';
 

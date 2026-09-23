@@ -1,3 +1,4 @@
+// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 // no cookie, no id, nothing sent if browser says don't track
 export type Feature = 'whatif' | 'solver' | 'theme';
 

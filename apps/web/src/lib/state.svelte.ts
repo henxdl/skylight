@@ -1,3 +1,4 @@
+// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import { diffSnapshots, type ChangeSet, type Snapshot, type SnapshotAssignment, type SyncProgress, type WhatIf } from '@skylight/core';
 import { latestPeriod, selectablePeriods, type CourseWhatIf, type PeriodOverrides } from './derive';
 import { trackFeature } from './analytics';

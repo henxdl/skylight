@@ -1,3 +1,4 @@
+// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import { letter } from './color';
 import {
 	PLANO_PERIOD_RULES,

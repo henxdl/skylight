@@ -1,3 +1,4 @@
+// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 export interface GpaConfig {
 	scale: ReadonlyArray<{ min: number; points: number }>;
 	levelBonus: Readonly<Record<string, number>>;

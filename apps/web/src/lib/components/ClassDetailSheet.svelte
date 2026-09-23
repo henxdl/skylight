@@ -1,3 +1,4 @@
+<!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script module lang="ts">
 	// pushState so opening a class doesn't leave the dashboard unmounted underneath; replaceState
 	// when swapping between classes so hopping around doesn't take two backs to close

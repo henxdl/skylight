@@ -1,3 +1,4 @@
+// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 // shared hover for the svg charts, follows the pointer's x in rendered pixels
 import { reducedMotion } from '$lib/motion';
 

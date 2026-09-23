@@ -1,3 +1,4 @@
+// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import { attr, parseHtml, queryAll, queryOne, text } from './dom.js';
 
 // name + photo from the "My Account" button every skyward screen carries, free with any page load

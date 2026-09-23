@@ -1,3 +1,4 @@
+<!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	// nine-weeks/semester grades are what-if aware, exams and final come straight off skyward's grid instead
 	import type { SnapshotCourse } from '@skylight/core';

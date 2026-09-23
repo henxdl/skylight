@@ -1,3 +1,4 @@
+<!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	// courseId is a prop, not read from page.params, so the sheet can stay open over any page
 	import { cubicOut } from 'svelte/easing';

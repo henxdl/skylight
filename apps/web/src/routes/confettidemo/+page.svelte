@@ -1,3 +1,4 @@
+<!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	// standalone page for iterating on the tour confetti, not linked, noindex
 	import Confetti from '$lib/components/Confetti.svelte';

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import { appUrl, type DistrictConfig } from './districts/types.js';
 import { fetchBrowse, findBrowseKeys, loadScreen } from './browse.js';
 import { SkywardError } from './errors.js';

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import type { GpaCourse } from '../grades/gpa.js';
 import { PLANO_PERIOD_RULES } from '../grades/periods.js';
 import type { AcademicHistory } from '../skyward/parse/academic-history.js';

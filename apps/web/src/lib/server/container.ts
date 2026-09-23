@@ -1,3 +1,4 @@
+// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import { env } from '$env/dynamic/private';
 import { dev } from '$app/environment';
 import { D1Driver, type D1DatabaseLike } from '@skylight/adapter-cloudflare';

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import { summarize, type ChangeSet } from '@skylight/core';
 
 export { describeEvent, fmtDelta, summarize } from '@skylight/core';

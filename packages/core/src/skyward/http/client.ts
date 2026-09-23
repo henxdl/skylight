@@ -1,3 +1,4 @@
+// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import { CookieJar } from './cookie-jar.js';
 import { redactUrl } from '../../util/redact.js';
 import { SkywardError } from '../errors.js';

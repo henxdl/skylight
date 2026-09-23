@@ -1,3 +1,4 @@
+// Copyright (c) 2024 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import type { Cookie } from './http/cookie-jar.js';
 
 // sealed into an encrypted cookie, so it has to survive JSON.stringify; holds session cookies, never credentials

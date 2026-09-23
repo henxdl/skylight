@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. */
 /* scoped under .site so it never leaks into the app shell; colors still come from app.css tokens */
 
 .site {

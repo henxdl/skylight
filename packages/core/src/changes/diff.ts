@@ -1,3 +1,4 @@
+// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import { computeTermGrade } from '../grades/calc.js';
 import { coursePeriodPercents as periodPercents } from '../snapshot/compute.js';
 import { computeGpaReport } from '../grades/gpa.js';

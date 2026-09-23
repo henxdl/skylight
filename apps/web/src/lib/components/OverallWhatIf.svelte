@@ -1,3 +1,4 @@
+<!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	// overall what-if button + popup, type a percent per class and the semester grades follow
 	import { tick } from 'svelte';

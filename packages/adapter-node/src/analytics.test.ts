@@ -1,3 +1,4 @@
+// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import { beforeEach, describe, expect, it } from 'vitest';
 import { SqlAnalyticsStore } from '@skylight/adapter-sql';
 import { Analytics, periodsAt } from '@skylight/core';

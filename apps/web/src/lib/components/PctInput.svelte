@@ -1,3 +1,4 @@
+<!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	// editable percent for the what-if tables, reports a number or null and never mutates itself
 	import { round } from '@skylight/core';

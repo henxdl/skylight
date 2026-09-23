@@ -1,3 +1,4 @@
+// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 // no name given: ", {name}" drops and bare "{name}" becomes "there"
 const ANYTIME: readonly string[] = [
 	'Welcome back, {name}',

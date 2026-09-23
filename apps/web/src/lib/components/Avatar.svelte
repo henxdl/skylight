@@ -1,3 +1,4 @@
+<!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	let { photo = null, name = '', size = 40 }: { photo?: string | null; name?: string; size?: number } = $props();
 	import { app } from '$lib/state.svelte';

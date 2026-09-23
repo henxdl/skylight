@@ -1,3 +1,4 @@
+// Copyright (c) 2024 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import type { DistrictConfig } from './types.js';
 
 // values verified against a live capture

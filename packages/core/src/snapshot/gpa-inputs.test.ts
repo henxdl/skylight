@@ -1,3 +1,4 @@
+// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import { describe, expect, it } from 'vitest';
 import type { AcademicHistory } from '../skyward/parse/academic-history.js';
 import { priorGpaCourses, schoolYearOf, semesterFinished } from './gpa-inputs.js';

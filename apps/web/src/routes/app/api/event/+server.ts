@@ -1,3 +1,4 @@
+// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import { HttpFail, api, clientIp, enforce, readJson, record, str } from '$lib/server/api';
 
 // only allow-listed labels get counted, nothing a visitor types ends up stored

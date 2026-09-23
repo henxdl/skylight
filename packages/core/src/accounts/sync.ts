@@ -1,3 +1,4 @@
+// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import { dropSeen } from '../changes/dedupe.js';
 import { diffSnapshots, type ChangeSet } from '../changes/diff.js';
 import { CookieJar } from '../skyward/http/cookie-jar.js';

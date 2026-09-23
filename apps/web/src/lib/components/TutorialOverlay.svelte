@@ -1,3 +1,4 @@
+<!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	// mounted once in +layout.svelte so it survives every nav the tour itself triggers
 	import { tick, untrack } from 'svelte';

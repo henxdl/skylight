@@ -1,3 +1,4 @@
+// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 // S1/S2 = 80% avg(nine-weeks) + 20% exam, FIN = avg(S1, S2); blend inferred from academic history
 
 export interface DerivedPeriod {

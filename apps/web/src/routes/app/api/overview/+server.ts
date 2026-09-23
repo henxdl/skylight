@@ -1,3 +1,4 @@
+// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import { json } from '@sveltejs/kit';
 import { courseClaimsAreGrounded, numbersAreGrounded, parseCourseGrades } from '@skylight/core';
 import { HttpFail, api, clientIp, enforce, readJson, record, str } from '$lib/server/api';

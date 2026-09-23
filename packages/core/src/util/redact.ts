@@ -1,3 +1,4 @@
+// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 // central redaction, everything that might hit a log or fixture goes through here first
 const SECRET_NAMES = [
 	'SAMLResponse',

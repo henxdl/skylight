@@ -1,3 +1,4 @@
+<!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	import { app } from '$lib/state.svelte';
 	import { periodLabel, selectablePeriods } from '$lib/derive';
