@@ -132,11 +132,61 @@ const BY_DAY: readonly (readonly string[])[] = [
 	]
 ];
 
-export function greeting(name: string, at = new Date(), pick = Math.random): string {
+// only used while a class is actually in session, {class} is the pretty course name
+export interface ClassCtx {
+	course: string;
+	first: boolean;
+	last: boolean;
+}
+
+const IN_CLASS: readonly string[] = [
+	'Sneaking a look during {class}, {name}',
+	'Mid-{class}, {name}',
+	'{class} is on, {name}',
+	'Eyes up soon, {name}'
+];
+
+const FIRST_PERIOD: readonly string[] = [
+	'First period, {name}',
+	'Starting the day in {class}, {name}',
+	'{class} to kick things off, {name}'
+];
+
+const LAST_PERIOD: readonly string[] = [
+	'Last class of the day, {name}',
+	'Almost out of {class}, {name}',
+	'One more bell, {name}'
+];
+
+// matched against the raw upper-case skyward course name
+const BY_SUBJECT: ReadonlyArray<{ re: RegExp; lines: readonly string[] }> = [
+	{ re: /MATH|ALG|GEOM|CALC|STAT|TRIG/, lines: ['Numbers in {class}, {name}', 'Checking grades during math, {name}', 'Show your work, {name}'] },
+	{ re: /\bENG\b|ENGLISH|\bELA\b|LITER|JOURN|WRITING|READING/, lines: ['Between paragraphs in {class}, {name}', 'Plot twist, {name}', 'Reading between the lines, {name}'] },
+	{ re: /HIST|GOV|ECON|GEOG|PSYCH|SOCIO/, lines: ['History is being made in {class}, {name}', 'Taking notes in {class}, {name}', 'Primary source: you, {name}'] },
+	{ re: /\bSCI\b|SCIENCE|BIO|CHEM|PHYS|ANAT|ENVIRON|AQUA/, lines: ['Lab mode, {name}', 'Hypothesis: grades are fine, {name}', 'Science time, {name}'] },
+	{ re: /\bPE\b|ATHLET|HEALTH|FITNESS|DANCE|COACH/, lines: ['Catching your breath in {class}, {name}', 'Suited up for {class}, {name}', 'Warm-up lap, {name}'] },
+	{ re: /BAND|CHOIR|ORCH|MUSIC|THEAT/, lines: ['Rehearsal break, {name}', 'Between measures, {name}', 'In tune with {class}, {name}'] },
+	{ re: /\bART\b|DRAW|PAINT|CERAM|PHOTO|DESIGN|ANIM/, lines: ['Creative break, {name}', 'Sketching out {class}, {name}'] },
+	{ re: /SPANISH|FRENCH|GERMAN|CHINESE|LATIN|JAPAN|\bASL\b/, lines: ['Hola, {name}', 'Bonjour, {name}', 'Language class, {name}'] },
+	{ re: /COMP|\bCS\b|PROGRAM|CODING|ROBOT|CYBER/, lines: ['Compiling in {class}, {name}', 'No bugs in your grades, hopefully, {name}'] }
+];
+
+export function greeting(name: string, at = new Date(), pick = Math.random, cls: ClassCtx | null = null): string {
 	const h = at.getHours();
 	const part = h < 5 ? LATE : h < 12 ? MORNING : h < 17 ? AFTERNOON : h < 21 ? EVENING : LATE;
 	const pool = [...part, ...part, ...(BY_DAY[at.getDay()] ?? []), ...ANYTIME];
-	const line = pool[Math.floor(pick() * pool.length)] ?? 'Hello';
+	if (cls) {
+		const raw = cls.course.toUpperCase();
+		const mine = [
+			...IN_CLASS,
+			...(cls.first ? FIRST_PERIOD : []),
+			...(cls.last ? LAST_PERIOD : []),
+			...(BY_SUBJECT.find((s) => s.re.test(raw))?.lines ?? [])
+		];
+		// weighted so a class greeting shows up often while you're in one
+		pool.push(...mine, ...mine, ...mine);
+	}
+	const line = (pool[Math.floor(pick() * pool.length)] ?? 'Hello').replaceAll('{class}', cls?.course ?? 'class');
 	const first = name.trim();
 	return first
 		? line.replaceAll('{name}', first)

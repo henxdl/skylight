@@ -19,9 +19,12 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import OverallChart from '$lib/components/OverallChart.svelte';
 	import Progress from '$lib/components/Progress.svelte';
+	import { bellNow } from '$lib/bell';
 	import { gradeColor, letter } from '$lib/color';
+	import { decoyPct, fmtDecoy } from '$lib/decoy';
 	import { greeting } from '$lib/greetings';
 	import { rotateStatus } from '$lib/messages';
+	import { ms } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
 	import {
 		SEMESTER_COLUMNS,
@@ -122,14 +125,24 @@
 	const signed = (d: number | null) => (d == null ? '' : `${d > 0.004 ? '+' : d < -0.004 ? '−' : '±'}${Math.abs(d).toFixed(1)}`);
 	const moved = (r: Row) => r.before != null && r.after != null;
 	// splits a change line so incognito blurs only the numbers, anchored to describe.ts wording so "Quiz 4" stays put
-	const NUMS = /^(\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)?)(?= on | missing| grades| new grades)|(?<=re-scored )\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)?|(?<= → )\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)?$|(?<=was )\d+$/g;
-	function numParts(r: Row): Array<{ t: string; n: boolean }> {
+	const NUMS =/^(\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)?)(?= on | missing| grades| new grades)|(?<=re-scored )\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)?|(?<= → )\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)?$|(?<=was )\d+$/g;
+	// a made-up number shaped like the real one (X/Y keeps the real Y, plain stays plain), counts at the start of a line are kept
+	function decoyNum(t: string, seed: string, count: boolean): string {
+		if (count) return t;
+		const pct = decoyPct(seed);
+		const [num = '', den] = t.split('/');
+		if (den == null) return num.includes('.') ? pct.toFixed(1) : String(Math.round(pct));
+		return `${((pct / 100) * Number(den)).toFixed(num.split('.')[1]?.length ?? 0)}/${den}`;
+	}
+	function numParts(r: Row, seed: string): Array<{ t: string; n: boolean; d?: string }> {
 		if (r.kind !== 'grade' && r.kind !== 'missing') return [{ t: r.line, n: false }];
-		const out: Array<{ t: string; n: boolean }> = [];
+		const out: Array<{ t: string; n: boolean; d?: string }> = [];
 		let at = 0;
 		for (const m of r.line.matchAll(NUMS)) {
 			if (m.index > at) out.push({ t: r.line.slice(at, m.index), n: false });
-			out.push({ t: m[0], n: true });
+			const count = m.index === 0 && !m[0].includes('/');
+			const s = `${seed}:${m.index}`;
+			out.push({ t: m[0], n: true, d: decoyNum(m[0], s, count) });
 			at = m.index + m[0].length;
 		}
 		if (at < r.line.length) out.push({ t: r.line.slice(at), n: false });
@@ -255,6 +268,43 @@
 	const heroDeltaColor = $derived(heroDelta == null ? 'var(--text-3)' : heroDelta > 0.004 ? 'var(--good)' : heroDelta < -0.004 ? 'var(--bad)' : 'var(--text-3)');
 	const heroSpark = $derived(heroSparkPoints(trend));
 
+	// incognito decoys: made-up figures (lib/decoy.ts) drawn over the blurred real ones, off when the setting says plain blur only
+	const decoyOn = $derived(app.decoys !== false);
+	const dt = (seed: string): string | undefined => (decoyOn ? `${fmtDecoy(seed)}%` : undefined);
+	const dcol = (seed: string): string => gradeColor(decoyPct(seed));
+	// 0..2 point nudge for the trend figures, sign flips on a seed so they aren't all green
+	const dnudge = (seed: string): number => (decoyPct(seed) - 92) / 4;
+	const dsign = (seed: string): string => (Math.round(dnudge(seed) * 10) % 3 === 0 ? '−' : '+');
+	// one headline everywhere it shows (hero, trend figure, chart end), cumulative a bit under it like the real one
+	const headDecoy = decoyPct('headline');
+	const cumDecoy = Math.min(decoyPct('cumulative'), headDecoy - 0.3);
+	// same point count and labels as the real trend so the fake chart has the same axis and marker density
+	const decoyTrend = $derived.by(() => {
+		const n = trend.length >= 8 ? Math.min(40, trend.length) : 8;
+		return Array.from({ length: n }, (_, i) => {
+			const label =
+				trend.length >= 8
+					? trend[Math.round((i / (n - 1)) * (trend.length - 1))]!.label
+					: fmtShortDate(new Date(Date.parse(today) - (n - 1 - i) * 86_400_000).toISOString().slice(0, 10));
+			const wobble = (decoyPct(`trend:${i}`) - 96) / 4;
+			const v = i === n - 1 ? headDecoy : Math.min(99.9, headDecoy - (1 - i / (n - 1)) * 2.2 + wobble * 0.6);
+			return { label, percent: v };
+		});
+	});
+
+	// flips on for a moment after incognito changes, the css staggers the fade down the rows while it's set
+	let tog = $state(false);
+	let wasIncog = app.incognito;
+	$effect(() => {
+		const on = app.incognito;
+		if (on === wasIncog) return;
+		wasIncog = on;
+		if (!ms(1)) return;
+		tog = true;
+		const t = setTimeout(() => (tog = false), ms(1200));
+		return () => clearTimeout(t);
+	});
+
 	const digest = $derived(
 		buildDigest(cols.label, rows.map((r) => ({ name: r.c.name, sem: r.sem })), news.slice(0, 5).map((n) => `${n.title}: ${n.line}`), cumulative)
 	);
@@ -272,15 +322,25 @@
 
 	// rolled once per visit, not reactive, so the greeting doesn't change while you look at it
 	const now = new Date();
-	// ticks every 30s so the next-sync countdown stays current
+	// ticks every 15s so the next-sync countdown and the minutes left in class stay current
 	let clock = $state(Date.now());
 	$effect(() => {
-		const t = setInterval(() => (clock = Date.now()), 30_000);
+		const t = setInterval(() => (clock = Date.now()), 15_000);
 		return () => clearInterval(t);
 	});
 	const nextSync = $derived(app.autoCheck && app.nextCheckAt ? untilLabel(app.nextCheckAt, clock) : '');
+	// null when the school isn't in bells.json, which also turns the class greeting off
+	const bell = $derived(bellNow(snap, today, new Date(clock)));
+	const inClass = $derived(bellNow(snap, today, now));
 	const roll = Math.random();
-	const hello = $derived(greeting(profile?.firstName ?? '', now, () => roll));
+	const hello = $derived(
+		greeting(
+			profile?.firstName ?? '',
+			now,
+			() => roll,
+			inClass ? { course: prettyCourse(inClass.course), first: inClass.first, last: inClass.last } : null
+		)
+	);
 
 	async function refresh() {
 		try {
@@ -432,7 +492,7 @@
 
 <svelte:head><title>Dashboard · Skylight</title></svelte:head>
 
-<div class="home" bind:this={homeEl}>
+<div class="home" class:dcon={decoyOn} class:tog bind:this={homeEl}>
 	<header class="rise">
 		<Avatar photo={profile?.photo ?? null} name={fname} size={56} />
 		<div class="who">
@@ -446,6 +506,14 @@
 			{#if app.syncing}<div class="bar"><Progress value={0.6} label={status} /></div>{/if}
 			{#if app.syncError}<p class="err small">{app.syncError}</p>{/if}
 		</div>
+		<!-- desktop only: minutes left in the class the bell schedule says is on now -->
+		{#if bell && !app.syncing}
+			<div class="tleft" role="timer" aria-label="{bell.left} minutes left in {prettyCourse(bell.course)}">
+				<span class="cap">Period {bell.period} · {prettyCourse(bell.course)}</span>
+				<span class="num"><b>{bell.left}</b> min left</span>
+				<span class="trk"><span style:width="{(bell.frac * 100).toFixed(1)}%"></span></span>
+			</div>
+		{/if}
 	</header>
 
 	{#if snap.incomplete}
@@ -462,24 +530,24 @@
 				<div class="avg">
 					<!-- phone-only: room to show the current nine weeks beside the semester figure -->
 					<div class="nwfig">
-						<strong class="num" style:color={gradeColor(nwHeadline)}><CountUp value={nwHeadline} suffix="%" /></strong>
+						<strong class="num dc" style:--i="0" style:--dc={dcol('nw')} data-decoy={dt('nw')} style:color={gradeColor(nwHeadline)}><CountUp value={nwHeadline} suffix="%" /></strong>
 						<span class="avgtext"><span class="cap">{nwLabel}</span></span>
 					</div>
-					{#if filling}<i class="skeleton avgsk"></i>{:else}<strong class="num" style:color={gradeColor(headline)}><CountUp value={headline} suffix="%" /></strong>{/if}
+					{#if filling}<i class="skeleton avgsk"></i>{:else}<strong class="num dc" style:--i="0" style:--dc={gradeColor(headDecoy)} data-decoy={decoyOn ? `${headDecoy.toFixed(1)}%` : undefined} style:color={gradeColor(headline)}><CountUp value={headline} suffix="%" /></strong>{/if}
 					<span class="avgtext">
 						<span class="cap">{headlineLabel}</span>
-						{#if ranked != null && cumulative != null}<span class="second num">Cumulative {fmtPct(cumulative)}</span>{/if}
+						{#if ranked != null && cumulative != null}<span class="second num">Cumulative <span class="dc" style:--i="1" style:--dc="var(--text-3)" data-decoy={decoyOn ? `${cumDecoy.toFixed(1)}%` : undefined}>{fmtPct(cumulative)}</span></span>{/if}
 					</span>
 				</div>
 				<div class="mini">
-					<div>{#if filling}<i class="skeleton minisk"></i>{:else}<b class="num" style:color={gradeColor(weekAvg)}><CountUp value={weekAvg} suffix="%" /></b>{/if}<span>This week</span></div>
+					<div>{#if filling}<i class="skeleton minisk"></i>{:else}<b class="num dc" style:--i="2" style:--dc={dcol('week')} data-decoy={dt('week')} style:color={gradeColor(weekAvg)}><CountUp value={weekAvg} suffix="%" /></b>{/if}<span>This week</span></div>
 					<div>{#if filling}<i class="skeleton minisk"></i>{:else}<b class="num"><CountUp value={week.length} decimals={0} /></b>{/if}<span>Graded</span></div>
 					<div><b class="num"><CountUp value={daysLeft} decimals={0} fallback="–" /></b><span>Days left</span></div>
 				</div>
 				<div class="summary-ai"><AiOverview {digest} /></div>
 				<!-- phone-only: replaces .mini and .trendfull, see heroDelta/heroSpark -->
 				<div class="herospark mobile-only">
-					<span class="num herodelta" style:color={heroDeltaColor}>{heroDelta == null ? '' : `${signed(heroDelta)} this period`}</span>
+					<span class="num herodelta" style:color={heroDeltaColor}>{#if heroDelta != null}<span class="dc" style:--i="2" style:--dc={dcol('herodelta')} data-decoy={decoyOn ? `+${dnudge('herodelta').toFixed(1)}` : undefined}>{signed(heroDelta)}</span> this period{/if}</span>
 					{#if heroSpark}
 						<svg width="64" height="22" viewBox="0 0 64 22" fill="none" aria-hidden="true">
 							<polyline points={heroSpark} stroke={heroDeltaColor} stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
@@ -488,8 +556,12 @@
 				</div>
 			</div>
 			<div class="trendfull">
-				<div class="row"><span class="cap">Trend</span>{#if trend.length}<b class="num" style:color={gradeColor(trend.at(-1)?.percent)}>{fmtPct(trend.at(-1)?.percent)}</b>{/if}</div>
-				<div class="chart"><OverallChart points={trend} /></div>
+				<div class="row"><span class="cap">Trend</span>{#if trend.length}<b class="num dc" style:--i="3" style:--dc={gradeColor(headDecoy)} data-decoy={decoyOn ? `${headDecoy.toFixed(1)}%` : undefined} style:color={gradeColor(trend.at(-1)?.percent)}>{fmtPct(trend.at(-1)?.percent)}</b>{/if}</div>
+				<div class="chart dc" style:--i="4">
+					<OverallChart points={trend} />
+					<!-- same component in the same box, so the fake chart has exactly the real one's geometry -->
+					{#if decoyOn}<div class="dchart" aria-hidden="true"><OverallChart points={decoyTrend} /></div>{/if}
+				</div>
 			</div>
 		</div>
 	</section>
@@ -522,18 +594,19 @@
 					{#if app.incognito}
 						<div class="rowhi" class:on={hi.on} class:snap={hi.snap} bind:this={hiEl} style:transform="translateY({hi.top}px)" style:height="{hi.height}px" aria-hidden="true">{#key hi.n}<i class="bar"></i>{/key}</div>
 					{/if}
-					{#each rows as r (r.c.id)}
-						<a class="trow" class:no-exam={!hasExam} class:incog={app.incognito} href="/app/courses/{r.c.id}" role="row" data-sheet-link onclick={(e) => openInGrades(e, r.c.id)}>
+					{#each rows as r, ri (r.c.id)}
+						<a class="trow" class:no-exam={!hasExam} class:incog={app.incognito} style:--i={ri} href="/app/courses/{r.c.id}" role="row" data-sheet-link onclick={(e) => openInGrades(e, r.c.id)}>
 							<span class="per" title="Class period">{r.period ?? '·'}</span>
 							<span class="name">
 								{prettyCourse(r.c.name)}
 								{#if app.hasWhatIf(r.c.id)}<em class="tag">what-if</em>{/if}
 								{#if r.c.missingAssignments}<em class="tag miss">{r.c.missingAssignments} missing</em>{/if}
 							</span>
-							{#each r.nw as g, i (i)}<span class="r num sm nwcell" data-label={cols.nw[i]} style:grid-column={3 + i} style:color={gradeColor(g)}>{#if g == null && filling && r.c.grid[cols.nw[i]!]}<i class="skeleton cell"></i>{:else}{fmtPct(g)}{/if}</span>{/each}
-							{#if hasExam}<span class="r num sm examcell" data-label="Exam" style:color={gradeColor(r.exam)}>{fmtPct(r.exam)}</span>{/if}
-							<span class="r semcell num" data-label="Sem" style:color={gradeColor(r.sem)}>
+							{#each r.nw as g, i (i)}<span class="r num sm nwcell dc" data-label={cols.nw[i]} data-decoy={dt(`${r.c.id}:${cols.nw[i]}`)} style:--dc={dcol(`${r.c.id}:${cols.nw[i]}`)} style:grid-column={3 + i} style:color={gradeColor(g)}>{#if g == null && filling && r.c.grid[cols.nw[i]!]}<i class="skeleton cell"></i>{:else}{fmtPct(g)}{/if}</span>{/each}
+							{#if hasExam}<span class="r num sm examcell dc" data-label="Exam" data-decoy={dt(`${r.c.id}:exam`)} style:--dc={dcol(`${r.c.id}:exam`)} style:color={gradeColor(r.exam)}>{fmtPct(r.exam)}</span>{/if}
+							<span class="r semcell num dc" data-label="Sem" style:--dc={dcol(`${r.c.id}:${sem}`)} style:color={gradeColor(r.sem)}>
 								{#if r.sem == null && filling && cols.nw.some((p) => r.c.grid[p])}<i class="skeleton cell wide"></i>{:else}<b>{fmtPct(r.sem)}</b><i>{letter(r.sem)}</i>{/if}
+								{#if decoyOn}<small class="alt" aria-hidden="true"><b>{fmtDecoy(`${r.c.id}:${sem}`)}%</b><i>{letter(decoyPct(`${r.c.id}:${sem}`))}</i></small>{/if}
 							</span>
 							<span class="go" aria-hidden="true"><Icon name="arrow" size={15} /></span>
 						</a>
@@ -542,20 +615,21 @@
 			</div>
 			<!-- phone-only: same rows as the table above with fewer columns -->
 			<div class="mclasses mobile-only">
-				{#each rows as r (r.c.id)}
+				{#each rows as r, ri (r.c.id)}
 					{@const first = r.nw.find((g) => g != null) ?? null}
 					{@const last = r.nw.at(-1) ?? null}
 					{@const trend = last != null && first != null && last !== first ? Math.round(last - first) : null}
-					<a class="mrow" class:incog={app.incognito} href="/app/courses/{r.c.id}" data-sheet-link onclick={(e) => openInGrades(e, r.c.id)}>
+					<a class="mrow" class:incog={app.incognito} style:--i={ri} href="/app/courses/{r.c.id}" data-sheet-link onclick={(e) => openInGrades(e, r.c.id)}>
 						<span class="per" title="Class period">{r.period ?? '·'}</span>
 						<span class="mname">
 							<span class="mtitle">{prettyCourse(r.c.name)}</span>
 						</span>
-						<span class="mgrade">
+						<span class="mgrade dc" style:--dc={dcol(`${r.c.id}:${sem}`)}>
 							<strong class="num" style:color={gradeColor(r.sem)}>{letter(r.sem)}</strong>
 							<span class="num faint">{fmtPct(r.sem)}</span>
+							{#if decoyOn}<small class="alt" aria-hidden="true"><strong class="num">{letter(decoyPct(`${r.c.id}:${sem}`))}</strong><span class="num faint">{fmtDecoy(`${r.c.id}:${sem}`)}%</span></small>{/if}
 						</span>
-						<span class="mtrend num" style:color={trend == null ? 'var(--text-3)' : trend > 0 ? 'var(--good)' : trend < 0 ? 'var(--bad)' : 'var(--text-3)'}>
+						<span class="mtrend num dc" data-decoy={decoyOn ? `+${Math.round(dnudge(`${r.c.id}:trend`))}` : undefined} style:--dc="var(--text-3)" style:color={trend == null ? 'var(--text-3)' : trend > 0 ? 'var(--good)' : trend < 0 ? 'var(--bad)' : 'var(--text-3)'}>
 							{trend == null ? '' : trend > 0 ? `+${trend}` : trend}
 						</span>
 					</a>
@@ -605,14 +679,15 @@
 							<li
 								class:clickable={!!n.courseId}
 								class:incog={app.incognito}
+								style:--i={i}
 								role={n.courseId ? 'link' : undefined}
 								tabindex={n.courseId ? 0 : undefined}
 								onclick={(ev) => onRowClick(ev, n)}
 								onkeydown={(ev) => onRowKeydown(ev, n)}
 							>
 								<span class="dot" class:up={(n.delta ?? 0) > 0.004} class:down={(n.delta ?? 0) < -0.004}></span>
-								<span class="t"><strong>{n.title}</strong><span class="line">{#each numParts(n) as g, gi (gi)}{#if g.n}<span class="blr">{g.t}</span>{:else}{g.t}{/if}{/each}</span></span>
-								<span class="chipcell">{#if moved(n)}<em class="chip" class:up={(n.delta ?? 0) > 0.004} class:down={(n.delta ?? 0) < -0.004}>{signed(n.delta)}</em>{/if}</span>
+								<span class="t"><strong>{n.title}</strong><span class="line">{#each numParts(n, `${n.title}:${n.at}:${i}`) as g, gi (gi)}{#if g.n}<span class="blr dc" data-decoy={decoyOn ? g.d : undefined} style:--dc="var(--text-2)">{g.t}</span>{:else}{g.t}{/if}{/each}</span></span>
+								<span class="chipcell">{#if moved(n)}<em class="chip dc" class:up={(n.delta ?? 0) > 0.004} class:down={(n.delta ?? 0) < -0.004} data-decoy={decoyOn ? `${dsign(`${n.title}:${i}`)}${dnudge(`${n.title}:${i}`).toFixed(1)}` : undefined} style:--dc="var(--text-2)">{signed(n.delta)}</em>{/if}</span>
 								<span class="when faint">{timeAgo(n.at)}</span>
 							</li>
 						{/each}
@@ -640,6 +715,13 @@
 	.link { background: none; border: 0; padding: 0; cursor: pointer; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 2px; display: inline-flex; gap: 6px; align-items: center; }
 	.small { font-size: 0.8rem; }
 	.err { color: var(--bad); margin: 6px 0 0; }
+	/* desktop only, hidden on a phone below */
+	.tleft { flex: none; display: flex; flex-direction: column; gap: 3px; align-items: flex-end; min-width: 150px; max-width: 260px; }
+	.tleft .cap { font-size: 0.78rem; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.tleft .num { font-size: 0.85rem; color: var(--text-2); }
+	.tleft b { font-size: 1.15rem; font-weight: 650; color: var(--text); }
+	.trk { align-self: stretch; height: 3px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+	.trk span { display: block; height: 100%; border-radius: inherit; background: var(--text-3); transition: width 1s linear; }
 	.notice { margin: 0; padding: 10px 14px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); font-size: 0.9rem; }
 
 	/* home's cards only, scoped css keeps it off other pages */
@@ -687,32 +769,11 @@
 	.news li.clickable:hover, .news li.clickable:focus-visible { background: var(--surface-2); }
 	.news li.clickable:focus-visible { outline: 2px solid var(--text-3); outline-offset: -2px; }
 
-	/* incognito: numbers in an activity row get the same decoy, the up/down tint goes neutral so blur doesn't leak direction */
-	.news li.incog .blr, .news li.incog .chip {
-		position: relative;
-		display: inline-block;
-		transition: filter 0.2s ease, color 0.2s ease, background-color 0.2s ease;
-	}
-	.news li.incog .blr::after, .news li.incog .chip::after {
-		content: '99.8';
-		position: absolute;
-		inset: 0;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		color: var(--decoy);
-		font-weight: 700;
-		opacity: 0;
-		pointer-events: none;
-		transition: opacity 0.2s ease;
-	}
-	.news li.incog:not(:is(:hover, :focus, :focus-within, :active)) .blr, .news li.incog:not(:is(:hover, :focus, :focus-within, :active)) .chip {
-		filter: blur(7px);
-		color: transparent !important;
-	}
-	.news li.incog:not(:is(:hover, :focus, :focus-within, :active)) .chip { background: var(--surface-2); }
+	/* incognito: the up/down tint goes neutral so blur doesn't leak direction, the numbers themselves are .dc */
+	.news li.incog:not(:is(:hover, :focus, :focus-within, :active)) .chip { background: var(--surface-2); color: var(--text-2) !important; }
 	.news li.incog:not(:is(:hover, :focus, :focus-within, :active)) .dot { background: var(--text-3); box-shadow: none; }
-	.news li.incog:not(:is(:hover, :focus, :focus-within, :active)) .blr::after, .news li.incog:not(:is(:hover, :focus, :focus-within, :active)) .chip::after { opacity: 1; }
+	.chip.dc, .blr.dc { display: inline-block; }
+	.chip.dc::after, .blr.dc::after { justify-content: center; }
 	.chip { font-style: normal; font-size: 0.78rem; font-weight: 650; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); font-variant-numeric: tabular-nums; }
 	.chip.up { color: var(--good); background: color-mix(in srgb, var(--good) 15%, transparent); }
 	.chip.down { color: var(--bad); background: color-mix(in srgb, var(--bad) 15%, transparent); }
@@ -734,8 +795,7 @@
 	.summary-ai :global(.out span) { -webkit-line-clamp: 1; line-clamp: 1; }
 	.trendfull { flex: 1; min-width: 0; max-width: 420px; display: flex; flex-direction: column; border-left: 1px solid var(--border); padding-left: 22px; }
 	.trendfull .row { margin-bottom: 4px; }
-	.trendfull .row .num { transition: filter 0.2s ease; }
-	.trendfull .chart { flex: 1; min-height: 0; transition: filter 0.2s ease; }
+		.trendfull .chart { flex: 1; min-height: 0; }
 
 	.row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 	/* only the list scrolls so the "all activity" link stays at the bottom */
@@ -798,97 +858,62 @@
 	.examcell { grid-column: 5; }
 	.go { grid-column: 7; display: grid; place-items: center; color: var(--text-3); transition: color 0.2s ease, transform 0.2s ease; }
 	.trow:hover .go { color: var(--text); transform: translateX(2px); }
-	/* incognito: a row's grade cells (.r) blur as one unit, :active too so press-and-hold reveals on a phone */
-	/* incognito: real content stays in the box (widths don't jump) but goes invisible, a fixed "99" is drawn instead */
+	/* incognito decoys. .dc marks anything that hides, data-decoy is the fake text and --dc its colour (both set per element in markup) */
+	/* hidden = blurred; with decoys on (.dcon) the real content also fades out and the decoy fades in, widths never change */
+	/* .alt is a decoy that needs real markup (letter next to percent), laid over the real cell with the same flex layout */
 	/* color is !important only to beat the inline grade colour, and only while hidden so reveal can transition */
-	.home { --decoy: hsl(129 var(--grade-s, 60%) var(--grade-l, 42%)); } /* what gradeColor(99.8) gives */
-	.trow.incog .r,
-	.mrow.incog .mgrade,
-	.mrow.incog .mtrend,
-	.stats.incog .avg strong,
-	.stats.incog .second,
-	.stats.incog .mini > div:first-child b,
-	.stats.incog .herospark .herodelta,
-	.stats.incog .trendfull .row .num {
-		position: relative;
-		transition: filter 0.2s ease, color 0.2s ease;
-	}
-	.trow.incog .r::after,
-	.mrow.incog .mgrade::after,
-	.mrow.incog .mtrend::after,
-	.stats.incog .avg strong::after,
-	.stats.incog .second::after,
-	.stats.incog .mini > div:first-child b::after,
-	.stats.incog .herospark .herodelta::after,
-	.stats.incog .trendfull .row .num::after {
-		content: '99.8';
+	.home .dc { position: relative; transition: filter 0.2s ease, color 0.2s ease; }
+	.home .dc > * { transition: opacity 0.2s ease; }
+	.dc[data-decoy]::after {
+		content: attr(data-decoy);
+		content: attr(data-decoy) / '';
 		position: absolute;
 		inset: 0;
 		display: flex;
 		align-items: center;
-		justify-content: flex-end;
-		color: var(--decoy);
-		font-weight: 700;
+		white-space: nowrap;
+		color: var(--dc);
 		opacity: 0;
 		pointer-events: none;
 		transition: opacity 0.2s ease;
 	}
-	.stats.incog .avg strong::after,
-	.stats.incog .second::after,
-	.stats.incog .mini > div:first-child b::after,
-	.stats.incog .herospark .herodelta::after,
-	.stats.incog .trendfull .row .num::after {
-		justify-content: flex-start;
-	}
-	.trow.incog .r > *,
-	.mrow.incog .mgrade > * {
-		transition: opacity 0.2s ease;
-	}
-	.trow.incog:not(:is(:hover, :focus, :focus-within, :active)) .r,
-	.mrow.incog:not(:is(:hover, :focus, :focus-within, :active)) .mgrade,
-	.mrow.incog:not(:is(:hover, :focus, :focus-within, :active)) .mtrend {
+	.r.dc::after, .mtrend.dc::after { justify-content: flex-end; }
+	.second .dc, .herodelta .dc { display: inline-block; }
+	.alt { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end; gap: 8px; font-size: inherit; color: var(--dc); opacity: 0; pointer-events: none; }
+	.mgrade .alt { flex-direction: column; align-items: flex-end; justify-content: center; gap: 2px; }
+	.dchart { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
+	:is(.trow, .mrow, .news li).incog:not(:is(:hover, :focus, :focus-within, :active)) .dc,
+	.stats.incog:not(:is(:hover, :focus-within)) .dc {
 		filter: blur(7px);
+	}
+	.dcon :is(.trow, .mrow, .news li).incog:not(:is(:hover, :focus, :focus-within, :active)) .dc,
+	.dcon .stats.incog:not(:is(:hover, :focus-within)) .dc {
 		color: transparent !important;
 	}
-	.stats.incog:not(:is(:hover, :focus-within)) .avg strong,
-	.stats.incog:not(:is(:hover, :focus-within)) .second,
-	.stats.incog:not(:is(:hover, :focus-within)) .mini > div:first-child b,
-	.stats.incog:not(:is(:hover, :focus-within)) .herospark .herodelta,
-	.stats.incog:not(:is(:hover, :focus-within)) .trendfull .row .num {
-		filter: blur(7px);
-		color: transparent !important;
-	}
-	.trow.incog:not(:is(:hover, :focus, :focus-within, :active)) .r::after,
-	.mrow.incog:not(:is(:hover, :focus, :focus-within, :active)) .mgrade::after,
-	.mrow.incog:not(:is(:hover, :focus, :focus-within, :active)) .mtrend::after,
-	.stats.incog:not(:is(:hover, :focus-within)) .avg strong::after,
-	.stats.incog:not(:is(:hover, :focus-within)) .second::after,
-	.stats.incog:not(:is(:hover, :focus-within)) .mini > div:first-child b::after,
-	.stats.incog:not(:is(:hover, :focus-within)) .herospark .herodelta::after,
-	.stats.incog:not(:is(:hover, :focus-within)) .trendfull .row .num::after {
+	.dcon :is(.trow, .mrow, .news li).incog:not(:is(:hover, :focus, :focus-within, :active)) .dc[data-decoy]::after,
+	.dcon .stats.incog:not(:is(:hover, :focus-within)) .dc[data-decoy]::after,
+	.dcon :is(.trow, .mrow, .news li).incog:not(:is(:hover, :focus, :focus-within, :active)) .alt,
+	.dcon .stats.incog:not(:is(:hover, :focus-within)) .dchart {
 		opacity: 1;
 	}
-	.trow.incog:not(:is(:hover, :focus, :focus-within, :active)) .r > *,
-	.mrow.incog:not(:is(:hover, :focus, :focus-within, :active)) .mgrade > * {
+	.dcon :is(.trow, .mrow, .news li).incog:not(:is(:hover, :focus, :focus-within, :active)) .dc > :not(.alt, .dchart),
+	.dcon .stats.incog:not(:is(:hover, :focus-within)) .dc > :not(.alt, .dchart) {
 		opacity: 0;
+	}
+	/* turning incognito on or off: blur settles over half a second while the two layers cross-fade, rows start a beat apart (--i is the row or figure index) */
+	.home.tog .dc,
+	.home.tog .dc::after,
+	.home.tog .dc > * {
+		transition-duration: 0.55s;
+		transition-timing-function: cubic-bezier(0.25, 0.8, 0.3, 1);
+		transition-delay: calc(var(--i, 0) * 40ms);
+	}
+	.home.tog .dc::after { transition-delay: calc(var(--i, 0) * 40ms + 90ms); }
+	@media (prefers-reduced-motion: reduce) {
+		.home .dc, .home .dc > *, .dc::after { transition: none; }
 	}
 	/* the gpa figures are the real numbers, plainly blurred, no decoy */
 	.compact.incog:not(:is(:hover, :focus-within)) .gpas b { filter: blur(14px); }
-	/* decoy is a made-up chart, a green line hugging the 100 level (geometry matches OverallChart's 10px top pad of 120) */
-	.stats.incog .trendfull .chart { position: relative; }
-	.stats.incog .trendfull .chart::after {
-		content: '';
-		position: absolute;
-		inset: 0;
-		background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 120' preserveAspectRatio='none'%3E%3Cg stroke='rgba(128,128,128,0.6)' stroke-width='1' vector-effect='non-scaling-stroke'%3E%3Cline x1='30' y1='10' x2='400' y2='10'/%3E%3Cline x1='30' y1='40' x2='400' y2='40'/%3E%3Cline x1='30' y1='70' x2='400' y2='70'/%3E%3Cline x1='30' y1='100' x2='400' y2='100'/%3E%3C/g%3E%3Cg fill='rgba(128,128,128,0.8)'%3E%3Crect x='4' y='6' width='18' height='7' rx='2'/%3E%3Crect x='4' y='36' width='18' height='7' rx='2'/%3E%3Crect x='4' y='66' width='18' height='7' rx='2'/%3E%3Crect x='4' y='96' width='18' height='7' rx='2'/%3E%3Crect x='34' y='110' width='34' height='7' rx='2'/%3E%3Crect x='360' y='110' width='34' height='7' rx='2'/%3E%3C/g%3E%3Cpolyline fill='none' stroke='hsl(127,60%,42%)' stroke-width='3.5' stroke-linejoin='round' stroke-linecap='round' vector-effect='non-scaling-stroke' points='30,24 70,17 110,20 150,13 190,16 230,12 270,14 310,11 350,13 395,10'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
-		opacity: 0;
-		pointer-events: none;
-		transition: opacity 0.2s ease;
-	}
-	.stats.incog .trendfull .chart > :global(*) { transition: opacity 0.2s ease; }
-	.stats.incog:not(:is(:hover, :focus-within)) .trendfull .chart { filter: blur(7px); }
-	.stats.incog:not(:is(:hover, :focus-within)) .trendfull .chart::after { opacity: 1; }
-	.stats.incog:not(:is(:hover, :focus-within)) .trendfull .chart > :global(*) { opacity: 0; }
 	.r { text-align: right; transition: filter 0.2s ease; }
 	.sm { font-size: 0.92rem; }
 	/* center, not baseline: the letter is much smaller than the percent and floated above its center */
@@ -906,8 +931,6 @@
 	.side { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 	/* overflow-x:hidden is deliberate: a non-visible overflow-y makes overflow-x compute to auto, so a sub-pixel overflow drew a scrollbar */
 	.side > .card { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
-	.note p { margin: 8px 0 12px; }
-	.ok { color: var(--good); display: flex; gap: 8px; align-items: center; font-weight: 500; }
 	.gpas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
 	.side > .compact { flex: none; }
 	.side > .compact { padding: 10px 14px; }
@@ -961,6 +984,7 @@
 
 	@media (max-width: 700px) {
 		.att-card { display: none; }
+		.tleft { display: none; }
 		.side > .compact { display: none; }
 		/* no room on a phone for a one-line summary on top of the hero */
 		.summary-ai { display: none; }
