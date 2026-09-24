@@ -511,6 +511,7 @@
 			<div class="tleft" role="timer" aria-label="{bell.left} minutes left in {prettyCourse(bell.course)}">
 				<span class="cap">Period {bell.period} · {prettyCourse(bell.course)}</span>
 				<span class="num"><b>{bell.left}</b> min left</span>
+				<span class="ends faint">Ends at {bell.ends}</span>
 				<span class="trk"><span style:width="{(bell.frac * 100).toFixed(1)}%"></span></span>
 			</div>
 		{/if}
@@ -719,6 +720,7 @@
 	.tleft { flex: none; display: flex; flex-direction: column; gap: 3px; align-items: flex-end; min-width: 150px; max-width: 260px; }
 	.tleft .cap { font-size: 0.78rem; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 	.tleft .num { font-size: 0.85rem; color: var(--text-2); }
+	.tleft .ends { font-size: 0.78rem; margin-top: -2px; }
 	.tleft b { font-size: 1.15rem; font-weight: 650; color: var(--text); }
 	.trk { align-self: stretch; height: 3px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
 	.trk span { display: block; height: 100%; border-radius: inherit; background: var(--text-3); transition: width 1s linear; }

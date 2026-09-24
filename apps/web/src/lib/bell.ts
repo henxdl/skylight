@@ -20,6 +20,7 @@ export interface BellNow {
 	course: string;
 	left: number; // whole minutes, rounded up so the last minute reads 1 not 0
 	frac: number; // 0..1 through the period
+	ends: string; // clock time the period ends, like 9:53 AM
 	first: boolean;
 	last: boolean;
 }
@@ -28,6 +29,12 @@ const SCHOOLS = bells.schools as Record<string, BellSchool>;
 const DISTRICT_TZ = 'America/Chicago';
 const norm = (s: string): string => s.trim().toLowerCase().replace(/\s+/g, ' ');
 const mins = (hm: string): number => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
+
+// 24h hh:mm to 12h with am/pm, the end of a period is already in district time so no zone math
+const fmtClock = (hm: string): string => {
+	const h = Number(hm.slice(0, 2));
+	return `${h % 12 || 12}:${hm.slice(3, 5)} ${h < 12 ? 'AM' : 'PM'}`;
+};
 
 // the school skyward lists for this school year, matched by a substring of its name (keys in bells.json); null until the first grades post or when it isn't in the file
 function schoolOf(snap: Snapshot, today: string): BellSchool | null {
@@ -61,6 +68,7 @@ export function bellNow(snap: Snapshot, today: string, at: Date): BellNow | null
 		course: entry.course,
 		left: Math.max(1, Math.ceil(e - t)),
 		frac: (t - s) / (e - s),
+		ends: fmtClock(p.end),
 		first: i === 0,
 		last: i === school.periods.length - 1
 	};
