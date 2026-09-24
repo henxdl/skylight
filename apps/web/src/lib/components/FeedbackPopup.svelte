@@ -7,7 +7,7 @@
 	import { fade } from 'svelte/transition';
 	import { FEEDBACK_CATEGORIES, FEEDBACK_MAX_LENGTH } from '@skylight/core';
 	import Icon from '$lib/components/Icon.svelte';
-	import { ms } from '$lib/motion';
+	import { ms, reducedMotion } from '$lib/motion';
 	import { appPath } from '$lib/site';
 	import { app, apiCall } from '$lib/state.svelte';
 
@@ -56,6 +56,31 @@
 	);
 
 	let panel = $state<HTMLDivElement | null>(null);
+	// the form and the thanks line trade places inside .swap, whose height is pinned while it eases to the new content
+	let swap = $state<HTMLDivElement | null>(null);
+	let sentEl = $state<HTMLDivElement | null>(null);
+	let swapH = $state<number | null>(null);
+
+	// leaves the flow so the height pin alone sizes the box while it fades
+	function paneOut(node: Element) {
+		const el = node as HTMLElement;
+		el.style.position = 'absolute';
+		el.style.top = '0';
+		el.style.left = '0';
+		el.style.width = `${el.offsetWidth}px`;
+		return { duration: ms(160), css: (t: number) => `opacity: ${t}` };
+	}
+	async function showSent() {
+		if (!swap || reducedMotion()) {
+			sent = true;
+			return;
+		}
+		swapH = swap.offsetHeight;
+		sent = true;
+		await tick();
+		await new Promise((r) => requestAnimationFrame(r));
+		swapH = sentEl?.offsetHeight ?? null;
+	}
 	let opener: HTMLElement | null = null;
 
 	function openPopup(e: MouseEvent) {
@@ -85,7 +110,7 @@
 			});
 			text = '';
 			category = 'idea';
-			sent = true;
+			await showSent();
 		} catch (e) {
 			err = e instanceof Error ? e.message : 'Could not send feedback. Try again.';
 		} finally {
@@ -133,12 +158,23 @@
 				>
 			</div>
 
+			<div
+				class="swap"
+				bind:this={swap}
+				style:height={swapH == null ? null : `${swapH}px`}
+				style:transition-duration="{ms(420)}ms"
+				ontransitionend={(e) => e.propertyName === 'height' && (swapH = null)}
+			>
 			{#if sent}
-				<p class="sent">Thanks, your feedback was sent.</p>
-				<div class="actions"><button class="btn primary" type="button" onclick={close}>Close</button></div>
+				<div class="pane" bind:this={sentEl} in:fade={{ duration: ms(240), delay: ms(140) }} out:paneOut>
+					<p class="sent">Thanks, your feedback was sent.</p>
+					<div class="actions"><button class="btn primary" type="button" onclick={close}>Close</button></div>
+				</div>
 			{:else}
 				<form
-					class="form"
+					class="form pane"
+					out:paneOut
+					in:fade={{ duration: ms(200) }}
 					onsubmit={(e) => {
 						e.preventDefault();
 						void send();
@@ -174,6 +210,7 @@
 					</div>
 				</form>
 			{/if}
+			</div>
 		</div>
 	</div>
 {/if}
@@ -327,6 +364,12 @@
 		margin: 0;
 		color: var(--bad);
 		font-size: 0.85rem;
+	}
+	.swap {
+		position: relative;
+		overflow: hidden;
+		transition-property: height;
+		transition-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
 	}
 	.sent {
 		margin: 16px 0 0;
