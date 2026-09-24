@@ -7,10 +7,16 @@
 	import { ms } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
 
-	let { seed, dp = 1, children }: { seed: string; dp?: number; children: Snippet } = $props();
+	// has=false means the real value is absent, so no decoy is invented for it
+	let {
+		seed,
+		dp = 1,
+		has: real = true,
+		children
+	}: { seed: string; dp?: number; has?: boolean; children: Snippet } = $props();
 
 	const d = $derived(decoyPct(seed));
-	const has = $derived(app.decoys !== false);
+	const has = $derived(real && app.decoys !== false);
 	// small per-seed stagger, only applied while the toggle is flipping so hover reveals stay instant
 	const delay = $derived(
 		[...seed].reduce((h, ch) => (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0, 7) % 140

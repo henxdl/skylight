@@ -377,7 +377,7 @@
 						<td class="muted"
 							>{c.sem}{#if c.finished === false}<em class="tag">in progress</em>{/if}</td
 						>
-						<td class="r num gcell" style:color={gradeColor(c.percent)}><Incog seed="gpa|{c.name}|{c.sem}">{fmtPct(c.percent)}</Incog></td>
+						<td class="r num gcell" style:color={gradeColor(c.percent)}><Incog seed="gpa|{c.name}|{c.sem}" has={c.percent != null}>{fmtPct(c.percent)}</Incog></td>
 						<td class="r num">{basePoints(c.percent!).toFixed(1)}</td>
 						<td class="r num">{weightedPoints(c.name, c.percent!).toFixed(1)}</td>
 						<td class="c">{CFG.countsForRank(c.name) ? '✓' : ''}</td>
@@ -471,7 +471,7 @@
 									{#if c.level !== 'Regular'}<em class="levelchip">{c.level}</em>{/if}
 								</span>
 								<span class="c">{c.rank && c.counted ? '✓' : '–'}</span>
-								<span class="r num faint gcell"><Incog seed="gpa|{historyYear.id}|{s.id}|{c.name}">{fmtPct(c.percent)}</Incog></span>
+								<span class="r num faint gcell"><Incog seed="gpa|{historyYear.id}|{s.id}|{c.name}" has={c.percent != null}>{fmtPct(c.percent)}</Incog></span>
 								<span class="r num" style:color={c.counted ? gradeColor(c.percent) : undefined}>{c.counted ? c.weighted : '–'}</span>
 							</div>
 						{/each}

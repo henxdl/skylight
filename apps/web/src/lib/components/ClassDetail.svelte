@@ -325,7 +325,7 @@
 								<span class="gname">{g.category}</span>
 								<span class="gmeta faint">{gmeta(g)}</span>
 							</th>
-							<td class="r num gpct" style:color={gradeColor(g.percent)}><Incog seed="{courseId}|{period}|{g.category}">{fmtPct(g.percent)}</Incog></td>
+							<td class="r num gpct" style:color={gradeColor(g.percent)}><Incog seed="{courseId}|{period}|{g.category}" has={g.percent != null}>{fmtPct(g.percent)}</Incog></td>
 							<td></td>
 						</tr>
 						{#each g.items as r (r.item.id)}
@@ -336,7 +336,7 @@
 								<td class="muted num">{fmtDate(r.item.dueDate)}</td>
 								<td class="r pc">
 									<span class="pcw" class:on>
-										<Incog seed="{courseId}|{r.item.id}"><PctInput ghost={!on} value={pct} color={gradeColor(pct)} disabled={r.deleted || !r.original || r.item.noCount} onchange={(p) => { if (r.original) setPct(r.item, p); }} /></Incog>
+										<Incog seed="{courseId}|{r.item.id}" has={pct != null}><PctInput ghost={!on} value={pct} color={gradeColor(pct)} disabled={r.deleted || !r.original || r.item.noCount} onchange={(p) => { if (r.original) setPct(r.item, p); }} /></Incog>
 										<button class="xb" type="button" tabindex={on ? 0 : -1} aria-hidden={!on} title={r.original ? (r.deleted ? 'Restore' : 'Exclude from grade') : 'Remove'} aria-label={r.original ? (r.deleted ? 'Restore' : 'Exclude from grade') : 'Remove'} onclick={() => (r.original ? app.toggleDelete(course.id, period, r.item.id) : app.removeHypothetical(course.id, period, r.item.id))}>
 											<Icon name={r.deleted ? 'plus' : 'x'} size={14} />
 										</button>
@@ -415,9 +415,9 @@
 									<span class="faint small">{fmtDate(r.item.dueDate)}</span>
 								</div>
 								{#if editable && whatIfMode && !r.deleted && r.original && !r.item.noCount}
-									<Incog seed="{courseId}|{r.item.id}"><PctInput value={pct} color={gradeColor(pct)} onchange={(p) => setPct(r.item, p)} /></Incog>
+									<Incog seed="{courseId}|{r.item.id}" has={pct != null}><PctInput value={pct} color={gradeColor(pct)} onchange={(p) => setPct(r.item, p)} /></Incog>
 								{:else}
-									<div class="num mitemstatic" style:color={gradeColor(pct)}><Incog seed="{courseId}|{r.item.id}">{fmtPct(pct)}</Incog></div>
+									<div class="num mitemstatic" style:color={gradeColor(pct)}><Incog seed="{courseId}|{r.item.id}" has={pct != null}>{fmtPct(pct)}</Incog></div>
 								{/if}
 							</div>
 						{/each}

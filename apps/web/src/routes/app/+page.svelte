@@ -530,17 +530,17 @@
 				<div class="avg">
 					<!-- phone-only: room to show the current nine weeks beside the semester figure -->
 					<div class="nwfig">
-						<strong class="num dc" style:--i="0" style:--dc={dcol('nw')} data-decoy={dt('nw')} style:color={gradeColor(nwHeadline)}><CountUp value={nwHeadline} suffix="%" /></strong>
+						<strong class="num" class:dc={nwHeadline != null} style:--i="0" style:--dc={dcol('nw')} data-decoy={dt('nw')} style:color={gradeColor(nwHeadline)}><CountUp value={nwHeadline} suffix="%" /></strong>
 						<span class="avgtext"><span class="cap">{nwLabel}</span></span>
 					</div>
-					{#if filling}<i class="skeleton avgsk"></i>{:else}<strong class="num dc" style:--i="0" style:--dc={gradeColor(headDecoy)} data-decoy={decoyOn ? `${headDecoy.toFixed(1)}%` : undefined} style:color={gradeColor(headline)}><CountUp value={headline} suffix="%" /></strong>{/if}
+					{#if filling}<i class="skeleton avgsk"></i>{:else}<strong class="num" class:dc={headline != null} style:--i="0" style:--dc={gradeColor(headDecoy)} data-decoy={decoyOn ? `${headDecoy.toFixed(1)}%` : undefined} style:color={gradeColor(headline)}><CountUp value={headline} suffix="%" /></strong>{/if}
 					<span class="avgtext">
 						<span class="cap">{headlineLabel}</span>
 						{#if ranked != null && cumulative != null}<span class="second num">Cumulative <span class="dc" style:--i="1" style:--dc="var(--text-3)" data-decoy={decoyOn ? `${cumDecoy.toFixed(1)}%` : undefined}>{fmtPct(cumulative)}</span></span>{/if}
 					</span>
 				</div>
 				<div class="mini">
-					<div>{#if filling}<i class="skeleton minisk"></i>{:else}<b class="num dc" style:--i="2" style:--dc={dcol('week')} data-decoy={dt('week')} style:color={gradeColor(weekAvg)}><CountUp value={weekAvg} suffix="%" /></b>{/if}<span>This week</span></div>
+					<div>{#if filling}<i class="skeleton minisk"></i>{:else}<b class="num" class:dc={weekAvg != null} style:--i="2" style:--dc={dcol('week')} data-decoy={dt('week')} style:color={gradeColor(weekAvg)}><CountUp value={weekAvg} suffix="%" /></b>{/if}<span>This week</span></div>
 					<div>{#if filling}<i class="skeleton minisk"></i>{:else}<b class="num"><CountUp value={week.length} decimals={0} /></b>{/if}<span>Graded</span></div>
 					<div><b class="num"><CountUp value={daysLeft} decimals={0} fallback="–" /></b><span>Days left</span></div>
 				</div>
@@ -556,11 +556,11 @@
 				</div>
 			</div>
 			<div class="trendfull">
-				<div class="row"><span class="cap">Trend</span>{#if trend.length}<b class="num dc" style:--i="3" style:--dc={gradeColor(headDecoy)} data-decoy={decoyOn ? `${headDecoy.toFixed(1)}%` : undefined} style:color={gradeColor(trend.at(-1)?.percent)}>{fmtPct(trend.at(-1)?.percent)}</b>{/if}</div>
-				<div class="chart dc" style:--i="4">
+				<div class="row"><span class="cap">Trend</span>{#if trend.length}<b class="num" class:dc={trend.at(-1)?.percent != null} style:--i="3" style:--dc={gradeColor(headDecoy)} data-decoy={decoyOn ? `${headDecoy.toFixed(1)}%` : undefined} style:color={gradeColor(trend.at(-1)?.percent)}>{fmtPct(trend.at(-1)?.percent)}</b>{/if}</div>
+				<div class="chart" class:dc={trend.length > 0} style:--i="4">
 					<OverallChart points={trend} />
 					<!-- same component in the same box, so the fake chart has exactly the real one's geometry -->
-					{#if decoyOn}<div class="dchart" aria-hidden="true"><OverallChart points={decoyTrend} /></div>{/if}
+					{#if decoyOn && trend.length}<div class="dchart" aria-hidden="true"><OverallChart points={decoyTrend} /></div>{/if}
 				</div>
 			</div>
 		</div>
@@ -602,11 +602,11 @@
 								{#if app.hasWhatIf(r.c.id)}<em class="tag">what-if</em>{/if}
 								{#if r.c.missingAssignments}<em class="tag miss">{r.c.missingAssignments} missing</em>{/if}
 							</span>
-							{#each r.nw as g, i (i)}<span class="r num sm nwcell dc" data-label={cols.nw[i]} data-decoy={dt(`${r.c.id}:${cols.nw[i]}`)} style:--dc={dcol(`${r.c.id}:${cols.nw[i]}`)} style:grid-column={3 + i} style:color={gradeColor(g)}>{#if g == null && filling && r.c.grid[cols.nw[i]!]}<i class="skeleton cell"></i>{:else}{fmtPct(g)}{/if}</span>{/each}
-							{#if hasExam}<span class="r num sm examcell dc" data-label="Exam" data-decoy={dt(`${r.c.id}:exam`)} style:--dc={dcol(`${r.c.id}:exam`)} style:color={gradeColor(r.exam)}>{fmtPct(r.exam)}</span>{/if}
-							<span class="r semcell num dc" data-label="Sem" style:--dc={dcol(`${r.c.id}:${sem}`)} style:color={gradeColor(r.sem)}>
+							{#each r.nw as g, i (i)}<span class="r num sm nwcell" class:dc={g != null} data-label={cols.nw[i]} data-decoy={dt(`${r.c.id}:${cols.nw[i]}`)} style:--dc={dcol(`${r.c.id}:${cols.nw[i]}`)} style:grid-column={3 + i} style:color={gradeColor(g)}>{#if g == null && filling && r.c.grid[cols.nw[i]!]}<i class="skeleton cell"></i>{:else}{fmtPct(g)}{/if}</span>{/each}
+							{#if hasExam}<span class="r num sm examcell" class:dc={r.exam != null} data-label="Exam" data-decoy={dt(`${r.c.id}:exam`)} style:--dc={dcol(`${r.c.id}:exam`)} style:color={gradeColor(r.exam)}>{fmtPct(r.exam)}</span>{/if}
+							<span class="r semcell num" class:dc={r.sem != null} data-label="Sem" style:--dc={dcol(`${r.c.id}:${sem}`)} style:color={gradeColor(r.sem)}>
 								{#if r.sem == null && filling && cols.nw.some((p) => r.c.grid[p])}<i class="skeleton cell wide"></i>{:else}<b>{fmtPct(r.sem)}</b><i>{letter(r.sem)}</i>{/if}
-								{#if decoyOn}<small class="alt" aria-hidden="true"><b>{fmtDecoy(`${r.c.id}:${sem}`)}%</b><i>{letter(decoyPct(`${r.c.id}:${sem}`))}</i></small>{/if}
+								{#if decoyOn && r.sem != null}<small class="alt" aria-hidden="true"><b>{fmtDecoy(`${r.c.id}:${sem}`)}%</b><i>{letter(decoyPct(`${r.c.id}:${sem}`))}</i></small>{/if}
 							</span>
 							<span class="go" aria-hidden="true"><Icon name="arrow" size={15} /></span>
 						</a>
@@ -624,12 +624,12 @@
 						<span class="mname">
 							<span class="mtitle">{prettyCourse(r.c.name)}</span>
 						</span>
-						<span class="mgrade dc" style:--dc={dcol(`${r.c.id}:${sem}`)}>
+						<span class="mgrade" class:dc={r.sem != null} style:--dc={dcol(`${r.c.id}:${sem}`)}>
 							<strong class="num" style:color={gradeColor(r.sem)}>{letter(r.sem)}</strong>
 							<span class="num faint">{fmtPct(r.sem)}</span>
-							{#if decoyOn}<small class="alt" aria-hidden="true"><strong class="num">{letter(decoyPct(`${r.c.id}:${sem}`))}</strong><span class="num faint">{fmtDecoy(`${r.c.id}:${sem}`)}%</span></small>{/if}
+							{#if decoyOn && r.sem != null}<small class="alt" aria-hidden="true"><strong class="num">{letter(decoyPct(`${r.c.id}:${sem}`))}</strong><span class="num faint">{fmtDecoy(`${r.c.id}:${sem}`)}%</span></small>{/if}
 						</span>
-						<span class="mtrend num dc" data-decoy={decoyOn ? `+${Math.round(dnudge(`${r.c.id}:trend`))}` : undefined} style:--dc="var(--text-3)" style:color={trend == null ? 'var(--text-3)' : trend > 0 ? 'var(--good)' : trend < 0 ? 'var(--bad)' : 'var(--text-3)'}>
+						<span class="mtrend num" class:dc={trend != null} data-decoy={decoyOn ? `+${Math.round(dnudge(`${r.c.id}:trend`))}` : undefined} style:--dc="var(--text-3)" style:color={trend == null ? 'var(--text-3)' : trend > 0 ? 'var(--good)' : trend < 0 ? 'var(--bad)' : 'var(--text-3)'}>
 							{trend == null ? '' : trend > 0 ? `+${trend}` : trend}
 						</span>
 					</a>
