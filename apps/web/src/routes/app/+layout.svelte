@@ -4,7 +4,7 @@
 	import { page } from '$app/state';
 	import { gotoApp } from '$lib/navigate';
 	import { appLocation, appPath } from '$lib/site';
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, type Component } from 'svelte';
 	import { backOut, cubicOut } from 'svelte/easing';
 	import { fade, fly } from 'svelte/transition';
 	import { briefEvent } from '@skylight/core';
@@ -13,6 +13,7 @@
 	import DashboardSkeleton from '$lib/components/DashboardSkeleton.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import IncognitoToggle from '$lib/components/IncognitoToggle.svelte';
+	import PeekPage from '$lib/components/PeekPage.svelte';
 	import Toast from '$lib/components/Toast.svelte';
 	import TutorialOverlay from '$lib/components/TutorialOverlay.svelte';
 	import WhatsNewPopup from '$lib/components/WhatsNewPopup.svelte';
@@ -23,16 +24,16 @@
 	import { app } from '$lib/state.svelte';
 	import { trackPageview } from '$lib/analytics';
 
+	import Activity from './activity/+page.svelte';
+	import Gpa from './gpa/+page.svelte';
+	import Grades from './grades/+page.svelte';
+	import Home from './+page.svelte';
+
 	let { children } = $props();
 	let shell = $state<HTMLElement>();
 
 	// route.id is the pattern (/app/courses/[id]), not the resolved path, so this never leaks which course
-	afterNavigate(({ to }) => {
-		trackPageview(to?.route.id);
-		// the page's intro has run by then, so the copy kept for the neighbour peek isn't mid-fade
-		clearTimeout(rememberTimer);
-		rememberTimer = setTimeout(remember, 700);
-	});
+	afterNavigate(({ to }) => trackPageview(to?.route.id));
 
 	const main = [
 		{ href: '/app', label: 'Dashboard', icon: 'home' },
@@ -74,7 +75,7 @@
 	const pageKey = $derived(onAdmin ? '/app/admin' : appPath(page.url));
 
 	// settings/admin have no neighbouring tab to slide from, set before mount so {#key pageKey} sees it
-	let leavingSettings = false;
+	let leavingSettings = $state(false);
 	beforeNavigate(({ from }) => {
 		const fromPath = from ? appPath(from.url) : '';
 		leavingSettings = fromPath.startsWith('/app/settings') || fromPath.startsWith('/app/admin');
@@ -174,10 +175,15 @@
 		wrap: HTMLElement | null;
 		anim: { stop?: () => void };
 	}
-	// last seen copy of each tab, shown beside the page during a swipe, only tabs visited this session have one
-	const peeks = new Map<string, HTMLElement>();
-	let rememberTimer: ReturnType<typeof setTimeout> | undefined;
-	// fixed box over the content column, so a neighbour copy lines up with the page it sits next to
+	// the real page components of the phone tabs, mounted live in the peek panels while dragging
+	// they read the shared app state, so a never-visited tab renders the same as one that was
+	const TAB_PAGES: Record<string, Component> = {
+		'/app': Home,
+		'/app/grades': Grades,
+		'/app/gpa': Gpa,
+		'/app/activity': Activity
+	};
+	// fixed box over the content column, so a neighbour lines up with the page it sits next to
 	let peekBox = $state({ top: 0, left: 0, width: 0 });
 	let swipeArea = $state<HTMLElement>();
 	let pageEl = $state<HTMLElement>();
@@ -248,8 +254,14 @@
 		});
 	}
 
-	// deep copy of a page, ids dropped so the copy can't answer getElementById
-	function clonePage(src: HTMLElement): HTMLElement {
+	// frozen copy of the page so the outgoing side keeps sliding while the route swaps
+	function snapshotPage(src: HTMLElement, area: HTMLElement): { wrap: HTMLElement; el: HTMLElement } {
+		const box = area.getBoundingClientRect();
+		const wrap = document.createElement('div');
+		wrap.setAttribute('aria-hidden', 'true');
+		wrap.inert = true;
+		// fixed to the visible column, below the nav (z-index 20) and the incoming page (2)
+		wrap.style.cssText = `position:fixed;z-index:1;top:0;bottom:0;left:${box.left}px;width:${box.width}px;overflow:hidden;pointer-events:none`;
 		const el = src.cloneNode(true) as HTMLElement;
 		for (const n of el.querySelectorAll('[id]')) n.removeAttribute('id');
 		// a cloned canvas comes out blank
@@ -261,32 +273,6 @@
 				/* tainted or detached, the copy just stays blank for the length of the slide */
 			}
 		});
-		return el;
-	}
-
-	// keeps a copy of the visible tab for when it's the neighbour of the next one
-	function remember() {
-		const n = nav[activeIdx];
-		if (!n || !pageEl || run || navigating || page.state?.courseId || pageKey !== n.href) return;
-		peeks.set(n.href, clonePage(pageEl));
-	}
-
-	// puts the kept copy into the peek panel, taking it back out when the panel goes away
-	function adopt(node: HTMLElement, el?: HTMLElement) {
-		if (!el) return;
-		node.append(el);
-		return { destroy: () => el.remove() };
-	}
-
-	// frozen copy of the page so the outgoing side keeps sliding while the route swaps
-	function snapshotPage(src: HTMLElement, area: HTMLElement): { wrap: HTMLElement; el: HTMLElement } {
-		const box = area.getBoundingClientRect();
-		const wrap = document.createElement('div');
-		wrap.setAttribute('aria-hidden', 'true');
-		wrap.inert = true;
-		// fixed to the visible column, below the nav (z-index 20) and the incoming page (2)
-		wrap.style.cssText = `position:fixed;z-index:1;top:0;bottom:0;left:${box.left}px;width:${box.width}px;overflow:hidden;pointer-events:none`;
-		const el = clonePage(src);
 		// reapplies the drag translate to the copy per frame
 		el.style.cssText = `position:absolute;left:0;top:${src.getBoundingClientRect().top}px;width:${box.width}px`;
 		wrap.append(el);
@@ -479,7 +465,6 @@
 			if (gestureAxis === 'h') {
 				// drag starts from zero at the lock point, so the page doesn't jump by the deadzone
 				gestureStartX = t.clientX - dragBase;
-				if (!peeks.has(nav[activeIdx]?.href ?? '')) remember();
 				const box = swipeArea?.getBoundingClientRect();
 				if (box) peekBox = { top: Math.max(0, box.top), left: box.left, width: box.width };
 			} else return;
@@ -657,23 +642,17 @@
 			<div class="swipe-area" bind:this={swipeArea}>
 				{#each [{ n: peekPrev, side: -1 }, { n: peekNext, side: 1 }] as p (p.side)}
 					{#if peeking && p.n}
-						{@const kept = peeks.get(p.n.href)}
+						{@const View = TAB_PAGES[p.n.href]}
 						<div
 							class="peek"
+							inert
 							style:top="{peekBox.top}px"
 							style:left="{peekBox.left}px"
 							style:width="{peekBox.width}px"
 							aria-hidden="true"
 						>
 							<div class="pk" style:transform="translateX(calc({p.side * 100}% + {swipeX}px))">
-								{#if kept}
-									<div class="kept" use:adopt={kept}></div>
-								{:else}
-									<div class="ph" class:l={p.side < 0}>
-										<Icon name={p.n.icon} size={26} />
-										<span>{p.n.label}</span>
-									</div>
-								{/if}
+								{#if View}<PeekPage view={View} />{/if}
 							</div>
 						</div>
 					{/if}
@@ -864,7 +843,7 @@
 		/* the browser keeps vertical scroll, sideways drags are ours */
 		touch-action: pan-y;
 	}
-	/* fixed over the content column so a kept copy of the neighbour lines up with the page, clipped to the column like the page is */
+	/* fixed over the content column so the live neighbour lines up with the page, clipped to the column like the page is */
 	.peek {
 		position: fixed;
 		bottom: 0;
@@ -873,26 +852,6 @@
 		pointer-events: none;
 	}
 	.pk { height: 100%; will-change: transform; }
-	.kept { width: 100%; }
-	.kept :global(.page) { width: 100%; }
-	/* no copy of that tab yet, so a labelled stand-in, pinned toward the edge sliding into view */
-	.ph {
-		height: 100%;
-		display: flex;
-		flex-direction: column;
-		justify-content: center;
-		align-items: flex-start;
-		gap: 8px;
-		padding: 0 28px;
-		color: var(--text-3);
-		background: var(--surface);
-		border-radius: var(--radius);
-	}
-	.ph.l { align-items: flex-end; }
-	.ph span {
-		font-size: 0.85rem;
-		font-weight: 600;
-	}
 	/* above the held snapshot (z-index 1) so the incoming page covers it */
 	.page.sliding {
 		position: relative;
