@@ -603,7 +603,7 @@
 		gap: 3px;
 	}
 	.mtitle {
-		font-size: 0.9375rem;
+		font-size: 1.0625rem;
 		font-weight: 600;
 	}
 	.mcap {
@@ -650,6 +650,8 @@
 		border: 0;
 		color: inherit;
 		font: inherit;
+		font-size: 1.05rem;
+		font-weight: 600;
 		text-align: left;
 		cursor: pointer;
 	}
