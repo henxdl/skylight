@@ -41,10 +41,19 @@
 	let openedAt = $state<string | null>(null);
 	// a fast double-click can land on the backdrop right after opening and flash-close the sheet
 	let openedTime = 0;
-	// touch-only swipe down from the grabber, the sheet follows the finger
+	// pull the top bar down with a finger or the mouse, the sheet follows the pointer
 	let dragY = $state(0);
 	let dragging = $state(false);
 	let dragStart = 0;
+	// release velocity in px/ms, smoothed over the last few moves so a flick counts but a jitter doesn't
+	let dragVel = 0;
+	let dragLastY = 0;
+	let dragLastAt = 0;
+	// how the sheet travels once let go: back to rest with a small overshoot, or off the bottom
+	let settle = $state<'rest' | 'bounce' | 'away'>('rest');
+	let settleMs = $state(200);
+	const DRAG_CLOSE = 140; // px pulled before letting go closes it
+	let closeTimer: ReturnType<typeof setTimeout> | undefined;
 
 	// the body gesture below shares dragY/dragging and the close animation
 	let bodyEl = $state<HTMLDivElement | null>(null);
@@ -55,8 +64,8 @@
 	// bottom fade is a "more below" cue, needs a size check (observers below) and a scroll
 	// listener, size alone left it stuck on once scrolled to the bottom
 	let bodyOverflowing = $state(false);
-	// "more above" cue, 0 at the top and eases in with the scroll distance, so it only exists once scrolled
-	let topFade = $state(0);
+	// "more above" cue, on only once scrolled and off again at the top, same as the settings header's
+	let scrolledPastTop = $state(false);
 	$effect(() => {
 		const el = bodyEl;
 		if (!el) return;
@@ -64,7 +73,7 @@
 		const SLACK = 16;
 		const check = () => {
 			bodyOverflowing = el.scrollHeight - el.clientHeight - el.scrollTop > SLACK;
-			topFade = Math.min(1, Math.max(0, el.scrollTop / 40));
+			scrolledPastTop = el.scrollTop > 16;
 		};
 		let raf = 0;
 		const soon = () => {
@@ -103,23 +112,43 @@
 	}
 
 	function onDragStart(e: PointerEvent) {
-		if (e.pointerType !== 'touch') return;
+		if (e.pointerType === 'mouse' && e.button !== 0) return;
+		if ((e.target as Element).closest('.close')) return;
+		clearTimeout(closeTimer);
+		settle = 'rest';
 		dragging = true;
-		dragStart = e.clientY;
+		dragStart = e.clientY - dragY;
+		dragVel = 0;
+		dragLastY = e.clientY;
+		dragLastAt = e.timeStamp;
 		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 	}
 
 	function onDragMove(e: PointerEvent) {
-		if (dragging) dragY = Math.max(0, e.clientY - dragStart);
+		if (!dragging) return;
+		const dt = e.timeStamp - dragLastAt;
+		if (dt > 0) dragVel = dragVel * 0.6 + ((e.clientY - dragLastY) / dt) * 0.4;
+		dragLastY = e.clientY;
+		dragLastAt = e.timeStamp;
+		// resists a little past the close point so it feels like it's about to let go
+		const raw = Math.max(0, e.clientY - dragStart);
+		dragY = raw > DRAG_CLOSE ? DRAG_CLOSE + (raw - DRAG_CLOSE) * 0.6 : raw;
 	}
 
 	function onDragEnd() {
 		if (!dragging) return;
 		dragging = false;
-		if (dragY > 120) {
-			dragY = typeof window !== 'undefined' ? window.innerHeight : 1000;
-			setTimeout(close, 200);
+		const off = typeof window !== 'undefined' ? window.innerHeight : 1000;
+		// far enough, or a quick downward flick
+		if (dragY > DRAG_CLOSE || (dragY > 24 && dragVel > 0.9)) {
+			// carries the release speed down, never slower than a gentle slide
+			settleMs = Math.round(Math.min(420, Math.max(180, (off - dragY) / Math.max(dragVel, 1.4))));
+			settle = 'away';
+			dragY = off;
+			closeTimer = setTimeout(close, settleMs);
 		} else {
+			settle = 'bounce';
+			settleMs = 520;
 			dragY = 0;
 		}
 	}
@@ -168,7 +197,7 @@
 
 	// wheel/trackpad: only a gesture that started with the body at its top can pull, so momentum
 	// tails after scrolling up don't close it. follows 1:1, closes at enough delta, eases back otherwise
-	const WHEEL_CLOSE = 200; // summed upward delta, about two mouse-wheel notches
+	const WHEEL_CLOSE = 440; // summed upward delta, about four mouse-wheel notches, desktop wants a deliberate scroll
 	const WHEEL_GAP = 250; // ms of silence that ends a gesture
 	let wheelAcc = 0;
 	let wheelLastAt = 0;
@@ -224,7 +253,7 @@
 			return;
 		}
 		wheelTracking = true;
-		dragY = wheelAcc * 0.35;
+		dragY = wheelAcc * 0.28;
 		clearTimeout(wheelTimer);
 		wheelTimer = setTimeout(wheelRelease, WHEEL_GAP);
 	}
@@ -276,6 +305,8 @@
 			clearTimeout(wheelTimer);
 			dragY = 0;
 			dragging = false;
+			clearTimeout(closeTimer);
+			settle = 'rest';
 			wheelAcc = 0;
 			wheelArmed = false;
 			wheelLastAt = 0;
@@ -304,7 +335,14 @@
 			bind:this={panel}
 			tabindex="-1"
 			style:transform={dragY ? `translateY(${dragY}px)` : null}
-			style:transition={dragging || wheelTracking ? 'none' : 'transform 200ms ease'}
+			style:transition={dragging || wheelTracking
+				? 'none'
+				: settle === 'bounce'
+					? `transform ${ms(settleMs)}ms cubic-bezier(0.34, 1.7, 0.5, 1)`
+					: settle === 'away'
+						? `transform ${ms(settleMs)}ms cubic-bezier(0.3, 0.6, 0.6, 1)`
+						: `transform ${ms(200)}ms ease`}
+			class:dragging
 		>
 			<div
 				class="chrome"
@@ -314,13 +352,13 @@
 				onpointercancel={onDragEnd}
 				role="presentation"
 			>
-				<i class="grabber" aria-hidden="true"></i>
+				<i class="grabber" aria-hidden="true" title="Drag down to close"></i>
 				<button class="close" type="button" onclick={close} aria-label="Close"
 					><Icon name="x" size={18} /></button
 				>
 			</div>
 			<div class="bodywrap">
-				<i class="fade top" style:opacity={topFade} aria-hidden="true"></i>
+				<i class="fade top" class:on={scrolledPastTop} aria-hidden="true"></i>
 				<div class="body" bind:this={bodyEl}>
 					{#key courseId}
 						<ClassDetail {courseId} {highlightIds} {highlightPeriod} embedded />
@@ -381,6 +419,27 @@
 		height: 4px;
 		border-radius: 999px;
 		background: var(--border);
+		transition:
+			width 0.2s cubic-bezier(0.3, 0.7, 0.3, 1),
+			background-color 0.2s ease;
+	}
+	/* a mouse can pull the bar down too, so the handle says it's grabbable */
+	@media (hover: hover) {
+		.chrome {
+			cursor: grab;
+			user-select: none;
+		}
+		.chrome:hover .grabber {
+			width: 52px;
+			background: var(--text-3);
+		}
+		.sheet.dragging .chrome {
+			cursor: grabbing;
+		}
+		.sheet.dragging .grabber {
+			width: 64px;
+			background: var(--text-2);
+		}
 	}
 	.close {
 		position: absolute;
@@ -436,7 +495,6 @@
 	/* same cue flipped, fades content under the grabber */
 	.fade.top {
 		top: 0;
-		transition: none;
 		background: linear-gradient(to top, color-mix(in srgb, var(--surface) 0%, transparent), var(--surface));
 	}
 	.fade.on {
