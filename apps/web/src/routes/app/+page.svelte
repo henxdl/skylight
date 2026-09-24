@@ -915,7 +915,7 @@
 		.home .dc, .home .dc > *, .dc::after { transition: none; }
 	}
 	/* the gpa figures are the real numbers, plainly blurred, no decoy */
-	.compact.incog:not(:is(:hover, :focus-within)) .gpas b { filter: blur(14px); }
+	.compact.incog:not(:is(:hover, :focus-within)) .gpas b { filter: blur(6px); }
 	.r { text-align: right; transition: filter 0.2s ease; }
 	.sm { font-size: 0.92rem; }
 	/* center, not baseline: the letter is much smaller than the percent and floated above its center */

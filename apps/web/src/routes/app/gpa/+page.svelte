@@ -903,7 +903,7 @@
 	.tile.incog .tyline,
 	.tile.incog strong,
 	.tile.incog .companion {
-		filter: blur(10px);
+		filter: blur(5px);
 	}
 	.tile.incog:hover .tyline,
 	.tile.incog:hover strong,
@@ -917,7 +917,7 @@
 		transition: filter 0.2s ease;
 	}
 	tr.incog .num:not(.gcell) {
-		filter: blur(7px);
+		filter: blur(4px);
 	}
 	tr.incog:hover .num:not(.gcell),
 	tr.incog:focus-within .num:not(.gcell) {
@@ -927,7 +927,7 @@
 		transition: filter 0.2s ease;
 	}
 	.acc.incog .ygpa .num {
-		filter: blur(8px);
+		filter: blur(4px);
 	}
 	.acc.incog .yr:hover .ygpa .num,
 	.acc.incog .yr:focus-visible .ygpa .num {
@@ -939,7 +939,7 @@
 	}
 	.scroll.incog .sgpa,
 	.scroll.incog .crow .num:not(.gcell) {
-		filter: blur(7px);
+		filter: blur(4px);
 	}
 	.scroll.incog .sem:hover .sgpa,
 	.scroll.incog .sem:focus-within .sgpa,
