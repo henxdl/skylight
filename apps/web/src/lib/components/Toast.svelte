@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { backOut } from 'svelte/easing';
+	import { untrack } from 'svelte';
+	import { backOut, cubicOut } from 'svelte/easing';
 	import { fade } from 'svelte/transition';
 	import Icon from '$lib/components/Icon.svelte';
 	import { ms } from '$lib/motion';
@@ -16,15 +17,27 @@
 
 	// driven from script so it still counts down under the global reduced-motion rule
 	let remaining = $state(1);
+	let live = false; // a toast is already up, so a new one is a refresh
 	$effect(() => {
-		if (!toast.current) return;
-		remaining = 1;
+		if (!toast.current) {
+			live = false;
+			return;
+		}
+		// a refreshed toast refills from where the bar was instead of snapping to full, then counts down the rest
+		const from = live ? untrack(() => remaining) : 1;
+		live = true;
+		const fill = from < 0.98 ? ms(320) : 0;
 		const start = performance.now();
 		let raf = 0;
 		const step = (now: number) => {
-			remaining = Math.max(0, 1 - (now - start) / TOAST_MS);
+			const el = now - start;
+			remaining =
+				el < fill
+					? from + (1 - from) * cubicOut(el / fill)
+					: Math.max(0, 1 - (el - fill) / (TOAST_MS - fill));
 			if (remaining > 0) raf = requestAnimationFrame(step);
 		};
+		remaining = from;
 		raf = requestAnimationFrame(step);
 		return () => cancelAnimationFrame(raf);
 	});

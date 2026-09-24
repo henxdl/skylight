@@ -16,7 +16,9 @@
 	import Toast from '$lib/components/Toast.svelte';
 	import TutorialOverlay from '$lib/components/TutorialOverlay.svelte';
 	import WhatsNewPopup from '$lib/components/WhatsNewPopup.svelte';
+	import FeedbackReply from '$lib/components/FeedbackReply.svelte';
 	import { rotateStatus } from '$lib/messages';
+	import { haptic } from '$lib/haptics';
 	import { ms, reducedMotion } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
 	import { trackPageview } from '$lib/analytics';
@@ -25,7 +27,12 @@
 	let shell = $state<HTMLElement>();
 
 	// route.id is the pattern (/app/courses/[id]), not the resolved path, so this never leaks which course
-	afterNavigate(({ to }) => trackPageview(to?.route.id));
+	afterNavigate(({ to }) => {
+		trackPageview(to?.route.id);
+		// the page's intro has run by then, so the copy kept for the neighbour peek isn't mid-fade
+		clearTimeout(rememberTimer);
+		rememberTimer = setTimeout(remember, 700);
+	});
 
 	const main = [
 		{ href: '/app', label: 'Dashboard', icon: 'home' },
@@ -143,7 +150,9 @@
 	// true while dragging and until the incoming page mounts, so peek panels cover the gap beside the snapshot
 	let peeking = $state(false);
 	const SWIPE_DEADZONE = 8;
+	const LOCK_RATIO = 1.3; // horizontal must beat vertical by this much to take the gesture
 	const COMMIT_FRACTION = 0.16; // of viewport width
+	const RUBBER = 0.55; // at the ends the page stretches toward but never reaches a full width
 	const FLICK_VELOCITY = 0.35; // px/ms, a quick flick commits regardless of distance
 	const VELOCITY_IDLE_MS = 80; // ms, pausing before release drops stale velocity
 
@@ -165,6 +174,11 @@
 		wrap: HTMLElement | null;
 		anim: { stop?: () => void };
 	}
+	// last seen copy of each tab, shown beside the page during a swipe, only tabs visited this session have one
+	const peeks = new Map<string, HTMLElement>();
+	let rememberTimer: ReturnType<typeof setTimeout> | undefined;
+	// fixed box over the content column, so a neighbour copy lines up with the page it sits next to
+	let peekBox = $state({ top: 0, left: 0, width: 0 });
 	let swipeArea = $state<HTMLElement>();
 	let pageEl = $state<HTMLElement>();
 
@@ -178,6 +192,9 @@
 	let lastMoveX = 0;
 	let lastMoveAt = 0;
 	let velocity = 0; // px/ms
+	let dragBase = 0; // where swipeX was when this touch began, a new touch can grab a settling page
+	let settleId = 0; // bumped to cancel a snap-back that a new touch interrupted
+	const settling: { stop?: () => void } = {};
 
 	// backOut overshoots a hair, same bounce as the feedback popup, tabs and settings/admin use their own
 	function pageIn(node: Element, { duration = 340 }: { duration?: number } = {}) {
@@ -231,17 +248,9 @@
 		});
 	}
 
-	// frozen copy of the page so the outgoing side keeps sliding while the route swaps
-	function snapshotPage(src: HTMLElement, area: HTMLElement): { wrap: HTMLElement; el: HTMLElement } {
-		const box = area.getBoundingClientRect();
-		const wrap = document.createElement('div');
-		wrap.setAttribute('aria-hidden', 'true');
-		wrap.inert = true;
-		// fixed to the visible column, below the nav (z-index 20) and the incoming page (2)
-		wrap.style.cssText = `position:fixed;z-index:1;top:0;bottom:0;left:${box.left}px;width:${box.width}px;overflow:hidden;pointer-events:none`;
+	// deep copy of a page, ids dropped so the copy can't answer getElementById
+	function clonePage(src: HTMLElement): HTMLElement {
 		const el = src.cloneNode(true) as HTMLElement;
-		// reapplies the drag translate to the copy per frame
-		el.style.cssText = `position:absolute;left:0;top:${src.getBoundingClientRect().top}px;width:${box.width}px`;
 		for (const n of el.querySelectorAll('[id]')) n.removeAttribute('id');
 		// a cloned canvas comes out blank
 		const from = src.querySelectorAll('canvas');
@@ -252,8 +261,76 @@
 				/* tainted or detached, the copy just stays blank for the length of the slide */
 			}
 		});
+		return el;
+	}
+
+	// keeps a copy of the visible tab for when it's the neighbour of the next one
+	function remember() {
+		const n = nav[activeIdx];
+		if (!n || !pageEl || run || navigating || page.state?.courseId || pageKey !== n.href) return;
+		peeks.set(n.href, clonePage(pageEl));
+	}
+
+	// puts the kept copy into the peek panel, taking it back out when the panel goes away
+	function adopt(node: HTMLElement, el?: HTMLElement) {
+		if (!el) return;
+		node.append(el);
+		return { destroy: () => el.remove() };
+	}
+
+	// frozen copy of the page so the outgoing side keeps sliding while the route swaps
+	function snapshotPage(src: HTMLElement, area: HTMLElement): { wrap: HTMLElement; el: HTMLElement } {
+		const box = area.getBoundingClientRect();
+		const wrap = document.createElement('div');
+		wrap.setAttribute('aria-hidden', 'true');
+		wrap.inert = true;
+		// fixed to the visible column, below the nav (z-index 20) and the incoming page (2)
+		wrap.style.cssText = `position:fixed;z-index:1;top:0;bottom:0;left:${box.left}px;width:${box.width}px;overflow:hidden;pointer-events:none`;
+		const el = clonePage(src);
+		// reapplies the drag translate to the copy per frame
+		el.style.cssText = `position:absolute;left:0;top:${src.getBoundingClientRect().top}px;width:${box.width}px`;
 		wrap.append(el);
 		return { wrap, el };
+	}
+
+	// damped spring back to 0 from a release velocity (px/ms), slight overshoot, h.stop cancels it where it is
+	const SPRING_K = 0.0006; // stiffness per ms^2, about a quarter second to settle
+	const SPRING_C = 0.042; // damping per ms, just under critical
+	function spring(
+		from: number,
+		v0: number,
+		set: (v: number) => void,
+		h: { stop?: () => void }
+	): Promise<void> {
+		return new Promise((resolve) => {
+			if (reducedMotion() || (from === 0 && v0 === 0)) {
+				set(0);
+				resolve();
+				return;
+			}
+			let x = from;
+			let v = v0;
+			let last = performance.now();
+			let id = 0;
+			h.stop = () => {
+				cancelAnimationFrame(id);
+				resolve();
+			};
+			function frame(now: number) {
+				const dt = Math.min(32, now - last);
+				last = now;
+				v += (-SPRING_K * x - SPRING_C * v) * dt;
+				x += v * dt;
+				if (Math.abs(x) < 0.4 && Math.abs(v) < 0.01) {
+					set(0);
+					resolve();
+					return;
+				}
+				set(x);
+				id = requestAnimationFrame(frame);
+			}
+			id = requestAnimationFrame(frame);
+		});
 	}
 
 	// ends the running switch where it is, the caller decides what the visible page does next
@@ -308,6 +385,8 @@
 			el.style.transform = `translateX(${x}px)`;
 			if (fade) el.style.opacity = String(1 - p);
 			slide = { x: x - end, o: fade ? Math.min(1, p * 3) : 1 };
+			// the neighbour panel travels with the outgoing copy until the real page mounts
+			if (peeking) swipeX = x;
 		};
 		shell?.append(wrap);
 		held = pageKey;
@@ -339,6 +418,7 @@
 		e.preventDefault();
 		// already heading there is a no-op, otherwise a mid-switch click retargets from where it's at
 		if (run ? n.href === run.href : i === activeIdx) return;
+		if (narrow) haptic('tap');
 		const from = run ? nav.findIndex((t) => t.href === run!.href) : activeIdx;
 		// coming from settings or admin there's no neighbouring tab to slide from
 		if (from < 0) await gotoApp(location.hostname, n.href);
@@ -371,7 +451,11 @@
 			// incoming page is mounted and sliding in, finish it on the spot so the drag starts clean
 			dropRun();
 		}
+		// grabbing a page mid snap-back: stop the spring and carry on from where it is
+		settleId++;
+		settling.stop?.();
 		gestureAxis = null;
+		dragBase = swipeX;
 		gestureStartX = t.clientX;
 		gestureStartY = t.clientY;
 		gestureInHScroll = startedInHScroll(e.target as Element | null);
@@ -389,15 +473,28 @@
 		if (gestureAxis === null) {
 			if (Math.abs(dx) < SWIPE_DEADZONE && Math.abs(dy) < SWIPE_DEADZONE) return;
 			gestureAxis =
-				Math.abs(dx) > Math.abs(dy) && !gestureInHScroll && window.innerWidth <= 760 ? 'h' : 'none';
+				Math.abs(dx) > Math.abs(dy) * LOCK_RATIO && !gestureInHScroll && window.innerWidth <= 760
+					? 'h'
+					: 'none';
+			if (gestureAxis === 'h') {
+				// drag starts from zero at the lock point, so the page doesn't jump by the deadzone
+				gestureStartX = t.clientX - dragBase;
+				if (!peeks.has(nav[activeIdx]?.href ?? '')) remember();
+				const box = swipeArea?.getBoundingClientRect();
+				if (box) peekBox = { top: Math.max(0, box.top), left: box.left, width: box.width };
+			} else return;
 		}
 
 		if (gestureAxis === 'h') {
 			peeking = true;
-			const atFirst = dx > 0 && activeIdx <= 0;
-			const atLast = dx < 0 && activeIdx >= nav.length - 1;
-			const resisted = atFirst || atLast ? dx * 0.3 : dx;
-			swipeX = Math.max(-window.innerWidth, Math.min(window.innerWidth, resisted));
+			const x = t.clientX - gestureStartX;
+			const atFirst = x > 0 && activeIdx <= 0;
+			const atLast = x < 0 && activeIdx >= nav.length - 1;
+			const w = window.innerWidth;
+			// rubber band: resistance grows with the stretch instead of a flat fraction
+			const resisted =
+				atFirst || atLast ? Math.sign(x) * w * (1 - 1 / ((Math.abs(x) * RUBBER) / w + 1)) : x;
+			swipeX = Math.max(-w, Math.min(w, resisted));
 			const now = performance.now();
 			const dt = now - lastMoveAt;
 			if (dt > 4) {
@@ -427,10 +524,14 @@
 			(Math.abs(swipeX) > window.innerWidth * COMMIT_FRACTION || Math.abs(velocity) > FLICK_VELOCITY);
 
 		const target = committed ? (dir === -1 ? nav[activeIdx + 1] : nav[activeIdx - 1]) : undefined;
-		if (target) await slideTab(target, dir as -1 | 1, swipeX, velocity);
-		else {
-			await tween(swipeX, 0, 220, backOut, (v) => (swipeX = v));
-			peeking = false;
+		if (target) {
+			haptic('select');
+			await slideTab(target, dir as -1 | 1, swipeX, velocity);
+		} else {
+			const id = ++settleId;
+			await spring(swipeX, velocity, (v) => (swipeX = v), settling);
+			// a new touch bumps settleId and owns the panels from here
+			if (id === settleId) peeking = false;
 		}
 	}
 	onMount(() => {
@@ -554,26 +655,29 @@
 			{/if}
 
 			<div class="swipe-area" bind:this={swipeArea}>
-				{#if peeking && peekPrev}
-					<div
-						class="peek prev"
-						style:transform="translateX(calc(-100% + {swipeX}px))"
-						aria-hidden="true"
-					>
-						<Icon name={peekPrev.icon} size={26} />
-						<span>{peekPrev.label}</span>
-					</div>
-				{/if}
-				{#if peeking && peekNext}
-					<div
-						class="peek next"
-						style:transform="translateX(calc(100% + {swipeX}px))"
-						aria-hidden="true"
-					>
-						<Icon name={peekNext.icon} size={26} />
-						<span>{peekNext.label}</span>
-					</div>
-				{/if}
+				{#each [{ n: peekPrev, side: -1 }, { n: peekNext, side: 1 }] as p (p.side)}
+					{#if peeking && p.n}
+						{@const kept = peeks.get(p.n.href)}
+						<div
+							class="peek"
+							style:top="{peekBox.top}px"
+							style:left="{peekBox.left}px"
+							style:width="{peekBox.width}px"
+							aria-hidden="true"
+						>
+							<div class="pk" style:transform="translateX(calc({p.side * 100}% + {swipeX}px))">
+								{#if kept}
+									<div class="kept" use:adopt={kept}></div>
+								{:else}
+									<div class="ph" class:l={p.side < 0}>
+										<Icon name={p.n.icon} size={26} />
+										<span>{p.n.label}</span>
+									</div>
+								{/if}
+							</div>
+						</div>
+					{/if}
+				{/each}
 				{#key pageKey}
 					{@const settingsEdge = onSettings || onAdmin || leavingSettings}
 					{@const chosenIn = settingsEdge ? settingsFade : pageIn}
@@ -619,6 +723,7 @@
 	<TutorialOverlay root={shell} />
 	<Toast />
 	<WhatsNewPopup />
+	<FeedbackReply />
 {:else if !app.ready}
 	{@render boot()}
 {/if}
@@ -756,31 +861,35 @@
 		/* clip, not hidden: hidden makes this the scroll container and breaks sticky headers inside */
 		overflow-x: clip;
 		overflow-y: visible;
+		/* the browser keeps vertical scroll, sideways drags are ours */
+		touch-action: pan-y;
 	}
-	/* content pinned toward the edge sliding into view, centered would sit outside the visible sliver */
+	/* fixed over the content column so a kept copy of the neighbour lines up with the page, clipped to the column like the page is */
 	.peek {
-		position: absolute;
-		inset: 0;
+		position: fixed;
+		bottom: 0;
 		z-index: 0;
+		overflow: hidden;
+		pointer-events: none;
+	}
+	.pk { height: 100%; will-change: transform; }
+	.kept { width: 100%; }
+	.kept :global(.page) { width: 100%; }
+	/* no copy of that tab yet, so a labelled stand-in, pinned toward the edge sliding into view */
+	.ph {
+		height: 100%;
 		display: flex;
 		flex-direction: column;
-		align-items: center;
+		justify-content: center;
+		align-items: flex-start;
 		gap: 8px;
 		padding: 0 28px;
 		color: var(--text-3);
 		background: var(--surface);
 		border-radius: var(--radius);
-		pointer-events: none;
 	}
-	.peek.prev {
-		justify-content: center;
-		align-items: flex-end;
-	}
-	.peek.next {
-		justify-content: center;
-		align-items: flex-start;
-	}
-	.peek span {
+	.ph.l { align-items: flex-end; }
+	.ph span {
 		font-size: 0.85rem;
 		font-weight: 600;
 	}
