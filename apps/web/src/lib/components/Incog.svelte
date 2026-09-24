@@ -1,0 +1,50 @@
+<!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
+<script lang="ts">
+	// real percent and a seeded decoy stacked in one box, an ancestor marked data-ig + .incog decides which one shows
+	import { untrack, type Snippet } from 'svelte';
+	import { gradeColor } from '$lib/color';
+	import { decoyPct } from '$lib/decoy';
+	import { ms } from '$lib/motion';
+	import { app } from '$lib/state.svelte';
+
+	let { seed, dp = 1, children }: { seed: string; dp?: number; children: Snippet } = $props();
+
+	const d = $derived(decoyPct(seed));
+	const has = $derived(app.decoys !== false);
+	// small per-seed stagger, only applied while the toggle is flipping so hover reveals stay instant
+	const delay = $derived(
+		[...seed].reduce((h, ch) => (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0, 7) % 140
+	);
+	let swap = $state(false);
+	let prev = untrack(() => app.incognito);
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	$effect(() => {
+		const on = app.incognito;
+		if (on === prev) return;
+		prev = on;
+		swap = true;
+		clearTimeout(timer);
+		timer = setTimeout(() => (swap = false), ms(700));
+		return () => clearTimeout(timer);
+	});
+</script>
+
+<span class="ig" class:has class:swap style:--ig-d="{delay}ms">
+	<span class="rv">{@render children()}</span>
+	{#if has}<span class="dc" aria-hidden="true" style:color={gradeColor(d)}>{d.toFixed(dp)}%</span>{/if}
+</span>
+
+<style>
+	.ig { position: relative; display: inline-flex; vertical-align: middle; transition: filter 0.4s cubic-bezier(0.3, 0.7, 0.3, 1); }
+	.rv { display: inline-flex; transition: opacity 0.32s ease; }
+	/* same box as the real value, right aligned like the numbers it replaces */
+	.dc { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end; padding-right: var(--ig-pr, 0px); white-space: nowrap; opacity: 0; pointer-events: none; font-variant-numeric: tabular-nums; transition: opacity 0.32s ease; }
+	.swap, .swap .rv, .swap .dc { transition-delay: var(--ig-d); }
+	/* ancestors opt in with data-ig and .incog, hover or focus inside them reveals */
+	:global([data-ig].incog:not(:hover):not(:focus-within)) .ig { filter: blur(var(--ig-blur, 7px)); }
+	:global([data-ig].incog:not(:hover):not(:focus-within)) .ig.has .rv { opacity: 0; }
+	:global([data-ig].incog:not(:hover):not(:focus-within)) .ig.has .dc { opacity: 1; }
+	@media (prefers-reduced-motion: reduce) {
+		.ig, .rv, .dc { transition: none; }
+	}
+</style>

@@ -2,6 +2,7 @@
 <script lang="ts">
 	// persistent top-right toggle mounted in app/+layout.svelte, blurs grade figures until hovered
 	import Icon from '$lib/components/Icon.svelte';
+	import { haptic } from '$lib/haptics';
 	import { reducedMotion } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
 
@@ -10,6 +11,7 @@
 	let timer: ReturnType<typeof setTimeout> | null = null;
 	function fire() {
 		app.setIncognito(!app.incognito);
+		haptic('select');
 		if (reducedMotion()) return;
 		bump = true;
 		if (timer) clearTimeout(timer);
@@ -28,9 +30,9 @@
 	aria-label={app.incognito ? 'Turn off incognito' : 'Turn on incognito'}
 	title={app.incognito ? 'Turn off incognito' : 'Turn on incognito'}
 >
-	<!-- keyed so the eye/eye-off swap pops in instead of snapping -->
+	<!-- keyed so the hat drops on when turning on and lifts back when turning off, instead of snapping -->
 	{#key app.incognito}
-		<i class="iconpop"><Icon name={app.incognito ? 'eyeoff' : 'eye'} size={16} /></i>
+		<i class="iconpop" class:drop={app.incognito}><Icon name="incognito" size={17} /></i>
 	{/key}
 	<span>Incognito</span>
 </button>
@@ -75,12 +77,18 @@
 	}
 	.iconpop {
 		display: inline-flex;
-		animation: icon-pop 0.32s cubic-bezier(0.3, 1.4, 0.5, 1);
+		animation: icon-lift 0.36s cubic-bezier(0.3, 1.3, 0.5, 1);
 	}
-	@keyframes icon-pop {
-		0% { transform: scale(0.5) rotate(-8deg); opacity: 0; }
-		60% { transform: scale(1.15) rotate(2deg); opacity: 1; }
-		100% { transform: scale(1) rotate(0deg); }
+	.iconpop.drop { animation-name: icon-drop; }
+	@keyframes icon-drop {
+		0% { transform: translateY(-7px) rotate(-10deg) scale(0.9); opacity: 0; filter: blur(2px); }
+		60% { transform: translateY(1px) rotate(2deg) scale(1.08); opacity: 1; filter: blur(0); }
+		100% { transform: none; }
+	}
+	@keyframes icon-lift {
+		0% { transform: translateY(5px) scale(0.9); opacity: 0; filter: blur(2px); }
+		60% { transform: translateY(-1px) scale(1.06); opacity: 1; filter: blur(0); }
+		100% { transform: none; }
 	}
 	/* separate property from transform so it layers on the hover scale, same as Toggle's knob */
 	@keyframes trigger-bump {

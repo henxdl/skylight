@@ -8,6 +8,7 @@
 	import { openCourseSheet } from '$lib/components/ClassDetailSheet.svelte';
 	import OverallWhatIf from '$lib/components/OverallWhatIf.svelte';
 	import { gradeColor, letter } from '$lib/color';
+	import { decoyPct } from '$lib/decoy';
 	import { courseGrade, coursePeriod, currentSemester, periodView, prettyCourse, visibleCourses } from '$lib/derive';
 	import { ms, reducedMotion } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
@@ -104,18 +105,21 @@
 
 	// fixed template, not a fluid 1fr name column, so "both" view's 9 columns scroll instead of squeezing the name away
 	const rowTemplate = $derived(`38px minmax(150px,1fr) repeat(${tracks}, 58px)`);
-	const rowMinWidth = $derived(38 + 150 + tracks * 74 + 40);
+	// real width of the grid: tracks and their 24px gaps plus the row's side padding
+	const gridW = (n: number): number => 38 + 150 + n * 58 + (n + 1) * 24 + 26;
+	const rowMinWidth = $derived(gridW(tracks));
 
-	// row padding fills whatever room .scroll has, like the home activity fit but sizing padding instead of row count
-	// CONTENT_H is the tallest cell at rest (.chip), PAD_MIN squeezes many rows, no max so a few courses stretch
+	// rows sit at the compact PAD_MAX and only shrink toward PAD_MIN when there are too many to fit, never grow
+	// contentH is measured off a real row so it can't drift from the css
 	let scrollEl = $state<HTMLDivElement | null>(null);
 	let theadEl = $state<HTMLDivElement | null>(null);
 	let avail = $state(0);
 	let headH = $state(34);
 	let narrow = $state(false);
-	const CONTENT_H = 48;
+	let contentH = $state(30);
 	const PAD_MIN = 2;
-	const BOTH_W = 38 + 150 + 9 * 74 + 40; // rowMinWidth with every column showing
+	const PAD_MAX = 11;
+	const BOTH_W = gridW(9); // with every column showing
 	const BAR_H = 15; // classic horizontal scrollbar, overlay ones just leave a little slack
 	$effect(() => {
 		const el = scrollEl;
@@ -127,7 +131,10 @@
 			avail = el.offsetHeight;
 			headH = th.offsetHeight;
 			// whether the 9-column view needs a horizontal bar, same in every view so row height never depends on it
-			narrow = el.clientWidth < BOTH_W;
+			// offsetWidth, a vertical scrollbar appearing in one view must not flip this
+			narrow = el.offsetWidth < BOTH_W;
+			const row = el.querySelector<HTMLElement>('.trow');
+			if (row) contentH = row.offsetHeight - 2 * (parseFloat(getComputedStyle(row).paddingTop) || 0);
 		};
 		const ro = new ResizeObserver(measure);
 		ro.observe(el);
@@ -140,7 +147,20 @@
 		const gap = (n - 1) * 5; // .cascade's row gap
 		// 4px margin and whole-pixel row heights so rounding can't push the total past the card
 		const perRow = (avail - 4 - (narrow ? BAR_H : 0) - headH - gap) / n;
-		return Math.max(PAD_MIN, Math.floor(perRow - CONTENT_H) / 2);
+		return Math.min(PAD_MAX, Math.max(PAD_MIN, Math.floor(perRow - contentH) / 2));
+	});
+
+	// incognito flip: rows stagger their blur and decoy crossfade for a moment, hover reveals stay instant
+	let swapping = $state(false);
+	let swapTimer: ReturnType<typeof setTimeout> | undefined;
+	let prevIncog = untrack(() => app.incognito);
+	$effect(() => {
+		const on = app.incognito;
+		if (on === prevIncog) return;
+		prevIncog = on;
+		swapping = true;
+		clearTimeout(swapTimer);
+		swapTimer = setTimeout(() => (swapping = false), ms(900));
 	});
 
 	// one highlight shared by the course rows, offsetTop/offsetHeight place it regardless of transforms or scroll
@@ -366,7 +386,7 @@
 <svelte:head><title>Grades · Skylight</title></svelte:head>
 <svelte:window onresize={measurePill} />
 
-<div class="page">
+<div class="page" class:swapping>
 	<header>
 		<div>
 			<h1 class="title">Grades<OverallWhatIf /></h1>
@@ -440,6 +460,7 @@
 					<a
 						class="trow"
 						class:incog={app.incognito}
+						class:nodecoy={app.decoys === false}
 						href="/app/courses/{r.c.id}"
 						data-sheet-link
 						onclick={(e) => openRow(e, r.c.id)}
@@ -447,6 +468,7 @@
 						style:min-width="{rowMinWidth}px"
 						style:--cols={tracks}
 						style:--rpad="{rowPad}px"
+							style:--ri={Math.min(ri, 12)}
 					>
 						<span class="per" title="Class period">{r.period ?? '·'}</span>
 						<span class="name">
@@ -461,6 +483,7 @@
 						<div class="vals">
 							{#each shown as col, ci (col.id)}
 								{@const v = valueFor(r.c, col.id)}
+								{@const dv = decoyPct(`${r.c.id}|${col.id}`)}
 								<span
 									class="chip"
 									class:empty={v == null}
@@ -472,9 +495,13 @@
 									data-label={col.label}
 									data-cell="{r.c.id}|{col.id}"
 									data-col={col.id}
-									>{#if v == null}<i class="dash" aria-hidden="true"></i>{:else}<b class="letter">{letter(v)}</b>{Math.round(
-											v
-										)}{/if}</span
+									>
+										<span class="rv"
+											>{#if v == null}<i class="dash" aria-hidden="true"></i>{:else}<b class="letter">{letter(v)}</b>{Math.round(
+													v
+												)}{/if}</span
+										>{#if app.decoys !== false}<span class="dc" aria-hidden="true" style:color={gradeColor(dv)}>{Math.round(dv)}%</span>{/if}
+									</span
 								>
 							{/each}
 						</div>
@@ -731,10 +758,11 @@
 		font-size: 1.3rem;
 		font-weight: 700;
 		font-variant-numeric: tabular-nums;
+		position: relative;
 		/* always on, not just under .incog, or the filter and transition switch on in the same frame and snap */
-		transition: filter 0.2s ease;
+		transition: filter 0.4s cubic-bezier(0.3, 0.7, 0.3, 1);
 	}
-	.chip.empty {
+	.chip.empty .rv {
 		opacity: 0.5;
 	}
 	/* phone-only, stacked above the percent */
@@ -759,49 +787,42 @@
 		text-align: center;
 	}
 
-	/* incognito: real content stays in the box (widths don't jump) but goes invisible, a fixed "99" is drawn instead */
+	/* incognito: the real value and a seeded decoy percent share the chip, blur eases in while they crossfade */
 	/* :active reveals too so press-and-hold works on a phone, targets .chip because .vals is display:contents here and filter skips unpainted boxes */
-	/* color is !important only to beat the inline grade colour, and only while hidden so reveal can transition */
-	.page {
-		--decoy: hsl(129 var(--grade-s, 60%) var(--grade-l, 42%)); /* what gradeColor(99.8) gives */
+	/* with decoys off (.nodecoy) the real value just stays under the blur */
+	.rv {
+		display: grid;
+		place-items: center;
+		transition: opacity 0.32s ease;
 	}
-	.trow.incog .chip {
-		position: relative;
-		transition:
-			filter 0.2s ease,
-			color 0.2s ease;
-	}
-	.trow.incog .chip::after {
-		content: '99.8';
+	.dc {
 		position: absolute;
 		inset: 0;
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		color: var(--decoy);
 		opacity: 0;
 		pointer-events: none;
-		transition: opacity 0.2s ease;
-	}
-	.trow.incog .chip > * {
-		transition: opacity 0.2s ease;
+		transition: opacity 0.32s ease;
 	}
 	.trow.incog:not(:is(:hover, :focus, :focus-within, :active)) .chip {
 		filter: blur(7px);
-		color: transparent !important;
 	}
-	/* empty cells dim to 0.5 at rest, which would tell a blank from a grade through the blur */
-	.trow.incog:not(:is(:hover, :focus, :focus-within, :active)) .chip.empty {
-		opacity: 1;
-	}
-	.trow.incog:not(:is(:hover, :focus, :focus-within, :active)) .chip::after {
-		opacity: 1;
-	}
-	.trow.incog:not(:is(:hover, :focus, :focus-within, :active)) .chip > * {
+	.trow.incog:not(.nodecoy):not(:is(:hover, :focus, :focus-within, :active)) .rv {
 		opacity: 0;
 	}
+	.trow.incog:not(:is(:hover, :focus, :focus-within, :active)) .dc {
+		opacity: 1;
+	}
+	.swapping .chip,
+	.swapping .rv,
+	.swapping .dc {
+		transition-delay: calc(var(--ri, 0) * 24ms);
+	}
 	@media (prefers-reduced-motion: reduce) {
-		.chip {
+		.chip,
+		.rv,
+		.dc {
 			transition: none;
 		}
 	}
@@ -886,11 +907,18 @@
 		}
 		.trow .chip {
 			display: flex;
-			flex-direction: column;
-			align-items: flex-end;
+			justify-content: flex-end;
 			text-align: right;
 			font-size: 1rem;
 			height: auto;
+		}
+		.trow .rv {
+			display: flex;
+			flex-direction: column;
+			align-items: flex-end;
+		}
+		.dc {
+			justify-content: flex-end;
 		}
 		.letter {
 			display: block;

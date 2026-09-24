@@ -5,6 +5,7 @@
 	import { fade, fly } from 'svelte/transition';
 	import CountUp from '$lib/components/CountUp.svelte';
 	import Icon from '$lib/components/Icon.svelte';
+	import Incog from '$lib/components/Incog.svelte';
 	import OverallWhatIf from '$lib/components/OverallWhatIf.svelte';
 	import { gradeColor } from '$lib/color';
 	import { ms } from '$lib/motion';
@@ -370,13 +371,13 @@
 			</thead>
 			<tbody>
 				{#each counted as c (c.name + c.sem)}
-					<tr class:incog={app.incognito}>
+					<tr data-ig class:incog={app.incognito}>
 						<td>{prettyCourse(c.name)}</td>
 						<td class="muted">{levelLabel(c.name)}</td>
 						<td class="muted"
 							>{c.sem}{#if c.finished === false}<em class="tag">in progress</em>{/if}</td
 						>
-						<td class="r num" style:color={gradeColor(c.percent)}>{fmtPct(c.percent)}</td>
+						<td class="r num gcell" style:color={gradeColor(c.percent)}><Incog seed="gpa|{c.name}|{c.sem}">{fmtPct(c.percent)}</Incog></td>
 						<td class="r num">{basePoints(c.percent!).toFixed(1)}</td>
 						<td class="r num">{weightedPoints(c.name, c.percent!).toFixed(1)}</td>
 						<td class="c">{CFG.countsForRank(c.name) ? '✓' : ''}</td>
@@ -464,13 +465,13 @@
 							<span>Course</span><span class="c">Rk</span><span class="r">Grade</span><span class="r">Pts</span>
 						</div>
 						{#each s.courses as c (c.name)}
-							<div class="crow" class:off={!c.counted} title={c.counted ? undefined : 'Not counted in GPA'}>
+							<div class="crow" data-ig class:incog={app.incognito} class:off={!c.counted} title={c.counted ? undefined : 'Not counted in GPA'}>
 								<span class="cname">
 									{prettyCourse(c.name)}
 									{#if c.level !== 'Regular'}<em class="levelchip">{c.level}</em>{/if}
 								</span>
 								<span class="c">{c.rank && c.counted ? '✓' : '–'}</span>
-								<span class="r num faint">{fmtPct(c.percent)}</span>
+								<span class="r num faint gcell"><Incog seed="gpa|{historyYear.id}|{s.id}|{c.name}">{fmtPct(c.percent)}</Incog></span>
 								<span class="r num" style:color={c.counted ? gradeColor(c.percent) : undefined}>{c.counted ? c.weighted : '–'}</span>
 							</div>
 						{/each}
@@ -902,7 +903,7 @@
 	.tile.incog .tyline,
 	.tile.incog strong,
 	.tile.incog .companion {
-		filter: blur(14px);
+		filter: blur(10px);
 	}
 	.tile.incog:hover .tyline,
 	.tile.incog:hover strong,
@@ -915,18 +916,18 @@
 	tr .num {
 		transition: filter 0.2s ease;
 	}
-	tr.incog .num {
-		filter: blur(14px);
+	tr.incog .num:not(.gcell) {
+		filter: blur(7px);
 	}
-	tr.incog:hover .num,
-	tr.incog:focus-within .num {
+	tr.incog:hover .num:not(.gcell),
+	tr.incog:focus-within .num:not(.gcell) {
 		filter: none;
 	}
 	.acc .ygpa .num {
 		transition: filter 0.2s ease;
 	}
 	.acc.incog .ygpa .num {
-		filter: blur(14px);
+		filter: blur(8px);
 	}
 	.acc.incog .yr:hover .ygpa .num,
 	.acc.incog .yr:focus-visible .ygpa .num {
@@ -937,13 +938,13 @@
 		transition: filter 0.2s ease;
 	}
 	.scroll.incog .sgpa,
-	.scroll.incog .crow .num {
-		filter: blur(14px);
+	.scroll.incog .crow .num:not(.gcell) {
+		filter: blur(7px);
 	}
 	.scroll.incog .sem:hover .sgpa,
 	.scroll.incog .sem:focus-within .sgpa,
-	.scroll.incog .crow:hover .num,
-	.scroll.incog .crow:focus-within .num {
+	.scroll.incog .crow:hover .num:not(.gcell),
+	.scroll.incog .crow:focus-within .num:not(.gcell) {
 		filter: none;
 	}
 	@media (prefers-reduced-motion: reduce) {

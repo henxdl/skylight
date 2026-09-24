@@ -6,17 +6,15 @@
 	import { page } from '$app/state';
 	import { gotoApp } from '$lib/navigate';
 	import { appHref } from '$lib/site';
-	import { app } from '$lib/state.svelte';
 
 	export interface CourseHighlight {
 		period: string;
 		assignmentIds: readonly string[];
 	}
 
-	// from an activity entry: switch to that period and highlight the changed rows
+	// from an activity entry: open on that period and highlight the changed rows, plain opens always land on the latest
 	export function openCourseSheet(id: string, highlight?: CourseHighlight): void {
 		const href = appHref(location.hostname, `/app/courses/${id}`);
-		if (highlight) app.period = highlight.period;
 		const state = {
 			courseId: id,
 			highlightPeriod: highlight?.period,
@@ -37,6 +35,7 @@
 
 	const courseId = $derived(page.state?.courseId ?? null);
 	const highlightIds = $derived(page.state?.highlightIds ?? null);
+	const highlightPeriod = $derived(page.state?.highlightPeriod ?? null);
 
 	let panel = $state<HTMLDivElement | null>(null);
 	let openedAt = $state<string | null>(null);
@@ -56,16 +55,16 @@
 	// bottom fade is a "more below" cue, needs a size check (observers below) and a scroll
 	// listener, size alone left it stuck on once scrolled to the bottom
 	let bodyOverflowing = $state(false);
-	// "more above" cue, off at load
-	let bodyScrolledDown = $state(false);
+	// "more above" cue, 0 at the top and eases in with the scroll distance, so it only exists once scrolled
+	let topFade = $state(0);
 	$effect(() => {
 		const el = bodyEl;
 		if (!el) return;
-		// more than the 14px rise-in nudge, or the cue flashes on at load
+		// more than the 14px rise-in nudge, or the bottom cue flashes on at load
 		const SLACK = 16;
 		const check = () => {
 			bodyOverflowing = el.scrollHeight - el.clientHeight - el.scrollTop > SLACK;
-			bodyScrolledDown = el.scrollTop > SLACK;
+			topFade = Math.min(1, Math.max(0, el.scrollTop / 40));
 		};
 		let raf = 0;
 		const soon = () => {
@@ -321,10 +320,10 @@
 				>
 			</div>
 			<div class="bodywrap">
-				<i class="fade top" class:on={bodyScrolledDown} aria-hidden="true"></i>
+				<i class="fade top" style:opacity={topFade} aria-hidden="true"></i>
 				<div class="body" bind:this={bodyEl}>
 					{#key courseId}
-						<ClassDetail {courseId} {highlightIds} embedded />
+						<ClassDetail {courseId} {highlightIds} {highlightPeriod} embedded />
 					{/key}
 				</div>
 				<i class="fade bottom" class:on={bodyOverflowing} aria-hidden="true"></i>
@@ -437,6 +436,7 @@
 	/* same cue flipped, fades content under the grabber */
 	.fade.top {
 		top: 0;
+		transition: none;
 		background: linear-gradient(to top, color-mix(in srgb, var(--surface) 0%, transparent), var(--surface));
 	}
 	.fade.on {

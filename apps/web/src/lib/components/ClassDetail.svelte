@@ -6,6 +6,7 @@
 	import CountUp from '$lib/components/CountUp.svelte';
 	import GradeChart from '$lib/components/GradeChart.svelte';
 	import Icon from '$lib/components/Icon.svelte';
+	import Incog from '$lib/components/Incog.svelte';
 	import PctInput from '$lib/components/PctInput.svelte';
 	import PeriodSelect from '$lib/components/PeriodSelect.svelte';
 	import Toggle from '$lib/components/Toggle.svelte';
@@ -14,10 +15,10 @@
 	import { ms } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
 	import { trackFeature } from '$lib/analytics';
-	import { courseGrade, coursePeriod, fmtDate, fmtPct, isNineWeeks, periodLabel, periodView, prettyCourse } from '$lib/derive';
+	import { courseGrade, coursePeriod, fmtDate, fmtPct, isNineWeeks, latestPeriod, periodLabel, periodView, prettyCourse, selectablePeriods } from '$lib/derive';
 	import { PLANO_GPA_CONFIG as CFG, basePoints, countsInGpa, neededScore, round, weightedPoints, type SnapshotAssignment } from '@skylight/core';
 
-	let { courseId, highlightIds = null, embedded = false }: { courseId: string; highlightIds?: readonly string[] | null; embedded?: boolean } = $props();
+	let { courseId, highlightIds = null, highlightPeriod = null, embedded = false }: { courseId: string; highlightIds?: readonly string[] | null; highlightPeriod?: string | null; embedded?: boolean } = $props();
 	const highlightSet = $derived(highlightIds?.length ? new Set(highlightIds) : null);
 
 	// scroll to the row too, delayed so it doesn't fight the sheet's open transition
@@ -38,7 +39,14 @@
 	});
 
 	const course = $derived(app.snapshot?.courses.find((c) => c.id === courseId));
-	const period = $derived(app.period);
+	// never stored anywhere: every open starts on the latest nine weeks (or the period an activity entry points at),
+	// a pick in here only lasts until this component unmounts with the popup
+	let picked = $state<string | null>(null);
+	const period = $derived(
+		picked ??
+			highlightPeriod ??
+			(app.snapshot ? (selectablePeriods(app.snapshot).filter(isNineWeeks).at(-1) ?? latestPeriod(app.snapshot)) : app.period)
+	);
 	const editable = $derived(isNineWeeks(period));
 	const source = $derived(course?.periods[period]);
 
@@ -196,7 +204,7 @@
 			</div>
 			<p class="muted sub">{[coursePeriod(app.snapshot!, course) ? `Period ${coursePeriod(app.snapshot!, course)}` : '', course.teacher, course.schedule].filter(Boolean).join(' · ')}</p>
 		</div>
-		<PeriodSelect />
+		<PeriodSelect value={period} onchange={(p) => (picked = p)} />
 	</header>
 
 	{#if empty}
@@ -302,7 +310,7 @@
 				</div>
 			</div>
 
-			<table class="at" class:incog={app.incognito} class:split={sections.length > 1}>
+			<table class="at" class:split={sections.length > 1}>
 				<thead>
 					<tr><th>Assignment</th><th class="cdue">Due</th><th class="r cpct">Grade</th><th class="cact"></th></tr>
 				</thead>
@@ -312,23 +320,23 @@
 					{/if}
 				{#each sec.groups as g (g.category)}
 					<tbody class="group" data-sec={sec.key}>
-						<tr class="grp">
+						<tr class="grp" data-ig class:incog={app.incognito}>
 							<th scope="rowgroup" colspan="2">
 								<span class="gname">{g.category}</span>
 								<span class="gmeta faint">{gmeta(g)}</span>
 							</th>
-							<td class="r num gpct" style:color={gradeColor(g.percent)}>{fmtPct(g.percent)}</td>
+							<td class="r num gpct" style:color={gradeColor(g.percent)}><Incog seed="{courseId}|{period}|{g.category}">{fmtPct(g.percent)}</Incog></td>
 							<td></td>
 						</tr>
 						{#each g.items as r (r.item.id)}
 							{@const pct = pctOf(r.item)}
 							{@const on = editable && whatIfMode}
-							<tr data-assignment-id={r.original?.id} class:deleted={r.deleted} class:edited={r.edited && editable} class:nocount={r.item.noCount} class:highlight={!!r.original && highlightSet?.has(r.original.id)}>
+							<tr data-assignment-id={r.original?.id} data-ig class:incog={app.incognito} class:deleted={r.deleted} class:edited={r.edited && editable} class:nocount={r.item.noCount} class:highlight={!!r.original && highlightSet?.has(r.original.id)}>
 								<td class="nm">{r.item.name}{#if !r.original}<em class="tag">added</em>{/if}{#if r.item.noCount}<em class="tag" title="Your teacher marked this No Count, so it is not part of your grade.">no count</em>{/if}</td>
 								<td class="muted num">{fmtDate(r.item.dueDate)}</td>
 								<td class="r pc">
 									<span class="pcw" class:on>
-										<PctInput ghost={!on} value={pct} color={gradeColor(pct)} disabled={r.deleted || !r.original || r.item.noCount} onchange={(p) => { if (r.original) setPct(r.item, p); }} />
+										<Incog seed="{courseId}|{r.item.id}"><PctInput ghost={!on} value={pct} color={gradeColor(pct)} disabled={r.deleted || !r.original || r.item.noCount} onchange={(p) => { if (r.original) setPct(r.item, p); }} /></Incog>
 										<button class="xb" type="button" tabindex={on ? 0 : -1} aria-hidden={!on} title={r.original ? (r.deleted ? 'Restore' : 'Exclude from grade') : 'Remove'} aria-label={r.original ? (r.deleted ? 'Restore' : 'Exclude from grade') : 'Remove'} onclick={() => (r.original ? app.toggleDelete(course.id, period, r.item.id) : app.removeHypothetical(course.id, period, r.item.id))}>
 											<Icon name={r.deleted ? 'plus' : 'x'} size={14} />
 										</button>
@@ -378,7 +386,7 @@
 			{/if}
 
 			{#each sections as sec, si (sec.key)}
-			<div class="msec" class:incog={app.incognito} class:divided={si > 0}>
+			<div class="msec" class:divided={si > 0}>
 			{#each sec.groups as g (g.category)}
 				<div class="mgroup">
 					<div class="mgrouphead">
@@ -391,6 +399,8 @@
 							<div
 								class="card mitem"
 								data-assignment-id={r.original?.id}
+								data-ig
+								class:incog={app.incognito}
 								class:deleted={r.deleted}
 								class:highlight={!!r.original && highlightSet?.has(r.original.id)}
 							>
@@ -405,9 +415,9 @@
 									<span class="faint small">{fmtDate(r.item.dueDate)}</span>
 								</div>
 								{#if editable && whatIfMode && !r.deleted && r.original && !r.item.noCount}
-									<PctInput value={pct} color={gradeColor(pct)} onchange={(p) => setPct(r.item, p)} />
+									<Incog seed="{courseId}|{r.item.id}"><PctInput value={pct} color={gradeColor(pct)} onchange={(p) => setPct(r.item, p)} /></Incog>
 								{:else}
-									<div class="num mitemstatic" style:color={gradeColor(pct)}>{fmtPct(pct)}</div>
+									<div class="num mitemstatic" style:color={gradeColor(pct)}><Incog seed="{courseId}|{r.item.id}">{fmtPct(pct)}</Incog></div>
 								{/if}
 							</div>
 						{/each}
@@ -589,35 +599,6 @@
 	.ico:hover { color: var(--text); background: var(--surface-2); }
 	.tag { font-style: normal; font-size: 0.7rem; margin-left: 8px; padding: 2px 7px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border); }
 
-	/* incognito: only grade cells blur, each row reveals on its own hover/focus; real text is
-	   transparent over a fixed "99" in gradeColor(99) so neither digits nor colour leak */
-	.gpct,
-	.pc {
-		transition: filter 0.2s ease;
-	}
-	.at.incog .gpct,
-	.at.incog .pc,
-	.at.incog .pc :global(*) { transition: filter 0.2s ease, color 0.2s ease; }
-	.at.incog tr:not(:hover):not(:focus-within) :is(.gpct, .pc) {
-		filter: blur(7px);
-		position: relative;
-		color: transparent !important;
-	}
-	.at.incog tr:not(:hover):not(:focus-within) .pc :global(*) { color: transparent !important; }
-	.at.incog tr:not(:hover):not(:focus-within) :is(.gpct, .pc)::after {
-		content: '99.8';
-		position: absolute;
-		top: 50%;
-		right: 10px;
-		transform: translateY(-50%);
-		line-height: 1;
-		color: hsl(129 var(--grade-s, 60%) var(--grade-l, 42%));
-	}
-	.at.incog tr:not(:hover):not(:focus-within) .pc::after { right: 24px; }
-	@media (prefers-reduced-motion: reduce) {
-		.gpct, .pc { transition: none; }
-	}
-
 	@media (max-width: 760px) {
 		.top { grid-template-columns: minmax(0, 1fr); }
 	}
@@ -646,29 +627,6 @@
 	.mitemstatic { font-size: 0.95rem; font-weight: 700; flex: none; }
 	.mitem.deleted { opacity: 0.45; text-decoration: line-through; }
 	.mitem.highlight { background: color-mix(in srgb, var(--accent) 10%, transparent); border-color: var(--accent); animation: highlight-flash 1.1s ease-out; }
-	/* incognito on cards, same decoy "99" as the table */
-	.mitem :global(.pi), .mitemstatic { transition: filter 0.2s ease; }
-	.msec.incog .mitemstatic, .msec.incog :global(.pi), .msec.incog :global(.pi *) { transition: filter 0.2s ease, color 0.2s ease; }
-	.msec.incog .mitem:not(:hover):not(:focus-within) :is(.mitemstatic, :global(.pi)) {
-		filter: blur(7px);
-		position: relative;
-		color: transparent !important;
-	}
-	.msec.incog .mitem:not(:hover):not(:focus-within) :global(.pi *) { color: transparent !important; }
-	.msec.incog .mitem:not(:hover):not(:focus-within) .mitemstatic::after,
-	.msec.incog .mitem:not(:hover):not(:focus-within) :global(.pi)::after {
-		content: '99.8';
-		position: absolute;
-		top: 50%;
-		right: 0;
-		transform: translateY(-50%);
-		line-height: 1;
-		color: hsl(129 var(--grade-s, 60%) var(--grade-l, 42%));
-	}
-	.msec.incog .mitem:not(:hover):not(:focus-within) :global(.pi)::after { right: 22px; }
-	@media (prefers-reduced-motion: reduce) {
-		.mitemstatic, .mitem :global(.pi) { transition: none; }
-	}
 	.msummary h2 { margin: 0 0 8px; }
 	.msumrow { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--border); }
 	.msumrow:first-child { border-top: 0; }
