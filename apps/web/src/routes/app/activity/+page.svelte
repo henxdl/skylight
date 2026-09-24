@@ -8,17 +8,22 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import { gradeColor } from '$lib/color';
 	import { ms } from '$lib/motion';
+	import { isPeek } from '$lib/peek';
 	import { apiCall, app } from '$lib/state.svelte';
 	import { dayLabel, districtDate, fmtPct, fmtPts, periodLabel } from '$lib/derive';
 
 	// captured once at mount so "new" tags stay up for this visit even after markSeen runs
 	const seenBefore = app.seenAt;
-	onMount(() => app.markSeen());
+	// a swipe peek mounts this page beside the live one, it mustn't clear the badge or fetch
+	const peek = isPeek();
+	onMount(() => {
+		if (!peek) app.markSeen();
+	});
 
 	// feedback replies are server data, not snapshot history, so they're fetched apart and merged in by time
 	let replies = $state<ReplyView[]>([]);
 	onMount(() => {
-		if (!app.account) return;
+		if (peek || !app.account) return;
 		apiCall<{ replies: ReplyView[] }>('GET', '/app/api/feedback')
 			.then((r) => (replies = r.replies))
 			.catch(() => {});
