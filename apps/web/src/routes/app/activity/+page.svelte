@@ -235,8 +235,15 @@
 						</header>
 						<div class="reply">
 							<strong>The Skylight team has responded to your feedback</strong>
-							<p class="rbody">{row.reply.reply}</p>
-							<blockquote class="rquote faint">{row.reply.message}</blockquote>
+							<div class="rblk">
+								<span class="rlab faint">Your feedback</span>
+								<p class="rquote faint">{row.reply.message}</p>
+							</div>
+							<div class="rblk resp">
+								<span class="rlab faint">Response</span>
+								<p class="rbody">{row.reply.reply}</p>
+								<p class="rsign faint">The Skylight team</p>
+							</div>
 						</div>
 					</section>
 				{:else if row.set}
@@ -656,10 +663,13 @@
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
 	}
+	.rblk { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
+	/* the response sits on the raised surface, the original recedes */
+	.rblk.resp { background: var(--surface-2); }
+	.rlab { font-size: var(--fs-xs); letter-spacing: 0.02em; }
+	.rsign { margin: 2px 0 0; font-size: 0.8rem; }
 	.rquote {
 		margin: 0;
-		padding-left: 10px;
-		border-left: 2px solid var(--border);
 		font-size: 0.85rem;
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;

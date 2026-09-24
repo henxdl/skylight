@@ -10,6 +10,8 @@
 
 	const LABEL: Record<ReplyView['category'], string> = { bug: 'Bug', idea: 'Idea', other: 'Other' };
 
+	const fmtDay = (ms: number): string => new Date(ms).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
+
 	let queue = $state<ReplyView[]>([]);
 	let panel = $state<HTMLDivElement | null>(null);
 	const cur = $derived(queue[0] ?? null);
@@ -66,15 +68,23 @@
 				transition:scale={{ start: 0.94, duration: ms(260) }}
 			>
 				<div class="head">
-					<h2 id="fbr-title">The Skylight team has responded to your feedback</h2>
+					<span class="badge" aria-hidden="true"><Icon name="message" size={18} /></span>
+					<div class="ttl">
+						<h2 id="fbr-title">The Skylight team has responded to your feedback</h2>
+						<p class="date faint">{fmtDay(cur.at)}</p>
+					</div>
 					<button class="close" type="button" onclick={close} aria-label="Close"><Icon name="x" size={18} /></button>
 				</div>
-				<p class="reply">{cur.reply}</p>
-				<div class="orig">
-					<span class="lab faint">Your {LABEL[cur.category].toLowerCase()}</span>
+				<section class="blk" aria-label="Your feedback">
+					<span class="lab faint">Your feedback · {LABEL[cur.category]}</span>
 					<p class="msg muted">{cur.message}</p>
-				</div>
-				<div class="actions"><button class="btn primary" type="button" onclick={close}>Got it</button></div>
+				</section>
+				<section class="blk resp" aria-label="Response">
+					<span class="lab faint">Response</span>
+					<p class="reply">{cur.reply}</p>
+					<p class="sign faint">The Skylight team</p>
+				</section>
+				<div class="actions"><button class="btn primary" type="button" onclick={close}>Close</button></div>
 			</div>
 		</div>
 	{/key}
@@ -92,8 +102,11 @@
 		overflow-y: auto;
 	}
 	.panel:focus-visible { outline: 2px solid var(--text-3); outline-offset: 3px; }
-	.head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+	.head { display: flex; align-items: flex-start; gap: 12px; }
+	.badge { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2); }
+	.ttl { flex: 1; min-width: 0; }
 	h2 { margin: 0; font-size: 1.05rem; line-height: 1.3; }
+	.date { margin: 3px 0 0; font-size: var(--fs-xs); }
 	.close {
 		display: grid;
 		place-items: center;
@@ -105,11 +118,15 @@
 		border-radius: 999px;
 		color: var(--text-2);
 		cursor: pointer;
+		transition: color 0.2s ease;
 	}
 	.close:hover { color: var(--text); }
-	.reply { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
-	.orig { padding: 10px 12px; border-left: 2px solid var(--border); background: var(--surface-2); border-radius: 0 8px 8px 0; }
-	.lab { font-size: var(--fs-xs); }
-	.msg { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.85rem; line-height: 1.45; }
+	.blk { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius); }
+	/* the response is the point of the popup, so it sits on the raised surface and the original recedes */
+	.resp { background: var(--surface-2); }
+	.lab { font-size: var(--fs-xs); letter-spacing: 0.02em; }
+	.msg { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.875rem; line-height: 1.5; }
+	.reply { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
+	.sign { margin: 4px 0 0; font-size: 0.85rem; }
 	.actions { display: flex; justify-content: flex-end; }
 </style>
