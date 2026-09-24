@@ -2,27 +2,46 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { fade } from 'svelte/transition';
-	import { briefEvent, type ChangeEvent } from '@skylight/core';
+	import { briefEvent, type ChangeEvent, type ReplyView } from '@skylight/core';
 	import { gotoApp } from '$lib/navigate';
 	import { openCourseSheet } from '$lib/components/ClassDetailSheet.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { gradeColor } from '$lib/color';
 	import { ms } from '$lib/motion';
-	import { app } from '$lib/state.svelte';
+	import { apiCall, app } from '$lib/state.svelte';
 	import { dayLabel, districtDate, fmtPct, fmtPts, periodLabel } from '$lib/derive';
 
 	// captured once at mount so "new" tags stay up for this visit even after markSeen runs
 	const seenBefore = app.seenAt;
 	onMount(() => app.markSeen());
 
-	// activity is newest-first already, this just slots sync-sets into their day
+	// feedback replies are server data, not snapshot history, so they're fetched apart and merged in by time
+	let replies = $state<ReplyView[]>([]);
+	onMount(() => {
+		if (!app.account) return;
+		apiCall<{ replies: ReplyView[] }>('GET', '/app/api/feedback')
+			.then((r) => (replies = r.replies))
+			.catch(() => {});
+	});
+
+	interface Row {
+		at: string;
+		set: (typeof app.activity)[number] | null;
+		reply: ReplyView | null;
+	}
+
+	// newest first, this slots sync-sets and replies into their day
 	const groups = $derived.by(() => {
-		const out: { key: string; label: string; sets: typeof app.activity }[] = [];
-		for (const set of app.activity) {
-			const key = districtDate(set.at);
+		const rows: Row[] = [
+			...app.activity.map((set): Row => ({ at: set.at, set, reply: null })),
+			...replies.map((reply): Row => ({ at: new Date(reply.at).toISOString(), set: null, reply }))
+		].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+		const out: { key: string; label: string; sets: Row[] }[] = [];
+		for (const row of rows) {
+			const key = districtDate(row.at);
 			const last = out.at(-1);
-			if (last?.key === key) last.sets.push(set);
-			else out.push({ key, label: dayLabel(key), sets: [set] });
+			if (last?.key === key) last.sets.push(row);
+			else out.push({ key, label: dayLabel(key), sets: [row] });
 		}
 		return out;
 	});
@@ -30,7 +49,8 @@
 	const when = (iso: string) =>
 		new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 	const isNew = (at: string) => at > seenBefore;
-	const hasNew = (g: (typeof groups)[number]) => g.sets.some((s) => isNew(s.at));
+	const hasNew = (g: (typeof groups)[number]) =>
+		g.sets.some((s) => (s.reply ? !s.reply.seen : isNew(s.at)));
 	const tone = (b: number | null, a: number | null) =>
 		b == null || a == null || Math.abs(a - b) < 0.005
 			? 'var(--text-2)'
@@ -158,34 +178,64 @@
 			ro.disconnect();
 		};
 	});
+
+	// same cues for the day timeline, which scrolls on its own when there are many days
+	let tlEl = $state<HTMLElement | null>(null);
+	let tlPastTop = $state(false);
+	let tlOverflowing = $state(false);
+	$effect(() => {
+		void groups;
+		const el = tlEl;
+		if (!el) return;
+		const check = () => {
+			tlPastTop = el.scrollTop > 16;
+			tlOverflowing =
+				el.scrollHeight > el.clientHeight + 1 && el.scrollTop + el.clientHeight < el.scrollHeight - 1;
+		};
+		check();
+		el.addEventListener('scroll', check, { passive: true });
+		const ro = new ResizeObserver(check);
+		ro.observe(el);
+		return () => {
+			el.removeEventListener('scroll', check);
+			ro.disconnect();
+		};
+	});
 </script>
 
 <svelte:head><title>Activity · Skylight</title></svelte:head>
 
 <div class="wrap">
-	<div class="pghead">
+	<div class="pghead" class:stuck={scrolledPastTop}>
 		<h1>Activity</h1>
-	<p class="muted sub sub-desktop">
-		Grade, attendance and schedule changes since your last sync.
-		{#if !app.remember}
-			<a class="link" href="/app/settings">Remember this device</a> to compare across visits.
-		{/if}
-	</p>
-	<p class="muted sub sub-mobile">
-		Changes since your last sync.
-		{#if !app.remember}<a class="link" href="/app/settings">Remember this device</a> to keep
-			them.{/if}
-	</p>
+		<p class="muted sub">
+			Grade, attendance and schedule changes over time. Stored locally on this device.
+		</p>
 	</div>
 
-	{#if app.activity.length === 0}
+	{#if app.activity.length === 0 && replies.length === 0}
 		<div class="card empty">
 			<p class="muted">Nothing yet. New grades, absences and schedule changes show up here.</p>
 			{#if app.hasCredentials}<p class="faint">Auto-check is on, every 15 minutes.</p>{/if}
 		</div>
 	{:else}
-		{#snippet daySection(sets: typeof app.activity)}
-			{#each sets as set (set.at)}
+		{#snippet daySection(sets: Row[])}
+			{#each sets as row (row.reply ? `r${row.reply.id}` : row.at)}
+				{#if row.reply}
+					<section class="card" class:new={!row.reply.seen}>
+						<header>
+							<h2>
+								{when(row.at)}{#if !row.reply.seen}<em class="tag">new</em>{/if}
+							</h2>
+						</header>
+						<div class="reply">
+							<strong>The Skylight team has responded to your feedback</strong>
+							<p class="rbody">{row.reply.reply}</p>
+							<blockquote class="rquote faint">{row.reply.message}</blockquote>
+						</div>
+					</section>
+				{:else if row.set}
+				{@const set = row.set}
 				<section class="card" class:new={isNew(set.at)} class:incog={app.incognito}>
 					<header>
 						<h2>
@@ -283,6 +333,7 @@
 						{/each}
 					</ul>
 				</section>
+				{/if}
 			{/each}
 		{/snippet}
 
@@ -299,7 +350,8 @@
 
 		<!-- desktop: timeline down the left, the whole feed on the right, the timeline only jumps the feed -->
 		<div class="desktop-only dlayout">
-			<nav class="timeline" aria-label="Jump to day">
+			<nav class="timeline" aria-label="Jump to day" bind:this={tlEl}>
+				<i class="fade top" class:on={tlPastTop} aria-hidden="true"></i>
 				{#each groups as g (g.key)}
 					<button
 						type="button"
@@ -312,6 +364,7 @@
 						{#if hasNew(g)}<i class="tlnew" aria-label="New"></i>{/if}
 					</button>
 				{/each}
+				<i class="fade bottom" class:on={tlOverflowing} aria-hidden="true"></i>
 			</nav>
 			<div class="dfeed stagger" bind:this={feedEl}>
 				<i class="fade top" class:on={scrolledPastTop} aria-hidden="true"></i>
@@ -357,21 +410,6 @@
 		font-size: 0.85rem;
 		max-width: 70ch;
 	}
-	/* two paragraphs, not one toggled by display:flex: .mobile-only sets flex, and a flex child won't reflow text around a trailing inline link */
-	.sub-mobile {
-		display: none;
-	}
-	@media (max-width: 700px) {
-		.sub-desktop {
-			display: none;
-		}
-		.sub-mobile {
-			display: block;
-		}
-	}
-	.link {
-		text-decoration: underline;
-	}
 	.empty {
 		max-width: 560px;
 		display: flex;
@@ -398,6 +436,21 @@
 		background: var(--bg);
 		z-index: 5;
 		flex: none;
+	}
+	/* hairline under the frozen header, only once the feed has scrolled */
+	.pghead::after {
+		content: '';
+		position: absolute;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		height: 1px;
+		background: var(--border);
+		opacity: 0;
+		transition: opacity 0.2s ease;
+	}
+	.pghead.stuck::after {
+		opacity: 1;
 	}
 	.empty {
 		flex: none;
@@ -426,6 +479,7 @@
 		border-right: 1px solid var(--border);
 	}
 	.tlitem {
+		position: relative;
 		display: flex;
 		align-items: center;
 		gap: 9px;
@@ -450,11 +504,31 @@
 		color: var(--text);
 		font-weight: 650;
 	}
+	/* joins the dot centres (10px padding + 3px), reaches 2px past the item to span the nav gap */
+	.tlitem::before {
+		content: '';
+		position: absolute;
+		left: 12px;
+		width: 1px;
+		top: 0;
+		bottom: -2px;
+		background: var(--border);
+	}
+	.tlitem:first-of-type::before {
+		top: 50%;
+	}
+	.tlitem:last-of-type::before {
+		bottom: 50%;
+	}
+	.tlitem:first-of-type:last-of-type::before {
+		display: none;
+	}
 	.tldot {
+		position: relative;
 		width: 6px;
 		height: 6px;
 		border-radius: 50%;
-		background: var(--border);
+		background: var(--text-3);
 		flex: none;
 		transition:
 			background-color 0.2s ease,
@@ -519,6 +593,12 @@
 	.dfeed .fade.bottom {
 		margin-top: -4px;
 	}
+	.timeline .fade.top {
+		margin-bottom: -2px;
+	}
+	.timeline .fade.bottom {
+		margin-top: -2px;
+	}
 	.fade.top::before {
 		top: 0;
 		height: 28px;
@@ -558,6 +638,26 @@
 	}
 	h2 {
 		font-size: 0.95rem;
+	}
+	.reply {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+	.rbody {
+		margin: 0;
+		font-size: 0.9rem;
+		color: var(--text-2);
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+	.rquote {
+		margin: 0;
+		padding-left: 10px;
+		border-left: 2px solid var(--border);
+		font-size: 0.85rem;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
 	}
 	.small {
 		font-size: 0.85rem;

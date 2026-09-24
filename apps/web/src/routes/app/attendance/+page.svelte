@@ -252,13 +252,13 @@
 
 		{#if classRows.length > 0}
 			<div class="card class-card">
-				<h2>Exemption by attendance</h2>
+				<h2>Each class</h2>
 				<div class="cscroll">
 				<table>
 					<thead
 						><tr
 							><th>Class</th><th>Period</th><th class="num">Absences</th><th class="num">Tardies</th
-							><th class="c">Exemption</th></tr
+							><th class="c"></th></tr
 						></thead
 					>
 					<tbody>
@@ -271,7 +271,7 @@
 								<td class="num muted" data-label="Period">{r.periods.join('/')}</td>
 								<td class="num" data-label="Absences">{r.absences}</td>
 								<td class="num muted" data-label="Tardies">{r.tardies}</td>
-								<td class="c" data-label="Exemption"
+								<td class="c" data-label="Status"
 									><span class="status" class:ok={r.exempt} class:bad={!r.exempt}
 										>{r.exempt ? 'Exempt' : 'Not exempt'}</span
 									></td
@@ -876,6 +876,11 @@
 		}
 		.cscroll {
 			flex: 1;
+		}
+		/* rows are 72px tall so the counts have room to read as the point of the table */
+		.cscroll td.num {
+			font-size: clamp(1rem, 1.6vw, 1.35rem);
+			font-weight: 600;
 		}
 		.cols .all {
 			margin-top: 8px;
