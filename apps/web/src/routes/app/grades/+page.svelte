@@ -109,16 +109,15 @@
 	const gridW = (n: number): number => 38 + 150 + n * 58 + (n + 1) * 24 + 26;
 	const rowMinWidth = $derived(gridW(tracks));
 
-	// rows sit at the compact PAD_MAX and only shrink toward PAD_MIN when there are too many to fit, never grow
-	// contentH is measured off a real row so it can't drift from the css
+	// row padding fills whatever room .scroll has, so a few courses stretch and many squeeze toward PAD_MIN
+	// CONTENT_H is the tallest cell at rest (.chip), a constant because measuring a row fed its own padding back in
 	let scrollEl = $state<HTMLDivElement | null>(null);
 	let theadEl = $state<HTMLDivElement | null>(null);
 	let avail = $state(0);
 	let headH = $state(34);
 	let narrow = $state(false);
-	let contentH = $state(30);
 	const PAD_MIN = 2;
-	const PAD_MAX = 11;
+	const CONTENT_H = 30;
 	const BOTH_W = gridW(9); // with every column showing
 	const BAR_H = 15; // classic horizontal scrollbar, overlay ones just leave a little slack
 	$effect(() => {
@@ -133,8 +132,6 @@
 			// whether the 9-column view needs a horizontal bar, same in every view so row height never depends on it
 			// offsetWidth, a vertical scrollbar appearing in one view must not flip this
 			narrow = el.offsetWidth < BOTH_W;
-			const row = el.querySelector<HTMLElement>('.trow');
-			if (row) contentH = row.offsetHeight - 2 * (parseFloat(getComputedStyle(row).paddingTop) || 0);
 		};
 		const ro = new ResizeObserver(measure);
 		ro.observe(el);
@@ -147,7 +144,7 @@
 		const gap = (n - 1) * 5; // .cascade's row gap
 		// 4px margin and whole-pixel row heights so rounding can't push the total past the card
 		const perRow = (avail - 4 - (narrow ? BAR_H : 0) - headH - gap) / n;
-		return Math.min(PAD_MAX, Math.max(PAD_MIN, Math.floor(perRow - contentH) / 2));
+		return Math.max(PAD_MIN, Math.floor(perRow - CONTENT_H) / 2);
 	});
 
 	// incognito flip: rows stagger their blur and decoy crossfade for a moment, hover reveals stay instant
@@ -500,7 +497,7 @@
 											>{#if v == null}<i class="dash" aria-hidden="true"></i>{:else}<b class="letter">{letter(v)}</b>{Math.round(
 													v
 												)}{/if}</span
-										>{#if app.decoys !== false}<span class="dc" aria-hidden="true" style:color={gradeColor(dv)}>{Math.round(dv)}%</span>{/if}
+										>{#if v != null && app.decoys !== false}<span class="dc" aria-hidden="true" style:color={gradeColor(dv)}>{Math.round(dv)}%</span>{/if}
 									</span
 								>
 							{/each}
@@ -782,7 +779,8 @@
 		background: currentColor;
 	}
 
-	.empty {
+	/* p only, a bare .empty also hit .chip.empty and made blank cells 48px tall, so row height depended on which cells were blank */
+	p.empty {
 		padding: 24px 8px;
 		text-align: center;
 	}
@@ -805,10 +803,11 @@
 		pointer-events: none;
 		transition: opacity 0.32s ease;
 	}
-	.trow.incog:not(:is(:hover, :focus, :focus-within, :active)) .chip {
+	/* a blank stays a blank, nothing to hide */
+	.trow.incog:not(:is(:hover, :focus, :focus-within, :active)) .chip:not(.empty) {
 		filter: blur(7px);
 	}
-	.trow.incog:not(.nodecoy):not(:is(:hover, :focus, :focus-within, :active)) .rv {
+	.trow.incog:not(.nodecoy):not(:is(:hover, :focus, :focus-within, :active)) .chip:not(.empty) .rv {
 		opacity: 0;
 	}
 	.trow.incog:not(:is(:hover, :focus, :focus-within, :active)) .dc {
