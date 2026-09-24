@@ -157,6 +157,7 @@
 	const FLICK_VELOCITY = 0.35; // px/ms, a quick flick commits regardless of distance
 	const VELOCITY_IDLE_MS = 80; // ms, pausing before release drops stale velocity
 
+	const SWIPE_GAP = 16; // px of empty space between two tabs mid-swipe on a phone
 	const DESKTOP_GAP = 480; // px between the pair on desktop, sliding a whole monitor across reads as a glitch
 	// plain ease-out, no overshoot: it starts fast and just decelerates into place
 	const SLIDE_MIN_MS = 130;
@@ -359,7 +360,7 @@
 			return;
 		}
 		// full-width slide on a phone, a shorter one with a fade on desktop where the pair overlaps
-		const gap = narrow ? area.clientWidth : Math.min(area.clientWidth, DESKTOP_GAP);
+		const gap = narrow ? area.clientWidth + SWIPE_GAP : Math.min(area.clientWidth, DESKTOP_GAP);
 		const fade = !narrow;
 		const end = dir * gap;
 		mine.end = end;
@@ -479,7 +480,7 @@
 			// rubber band: resistance grows with the stretch instead of a flat fraction
 			const resisted =
 				atFirst || atLast ? Math.sign(x) * w * (1 - 1 / ((Math.abs(x) * RUBBER) / w + 1)) : x;
-			swipeX = Math.max(-w, Math.min(w, resisted));
+			swipeX = Math.max(-(w + SWIPE_GAP), Math.min(w + SWIPE_GAP, resisted));
 			const now = performance.now();
 			const dt = now - lastMoveAt;
 			if (dt > 4) {
@@ -651,7 +652,7 @@
 							style:width="{peekBox.width}px"
 							aria-hidden="true"
 						>
-							<div class="pk" style:transform="translateX(calc({p.side * 100}% + {swipeX}px))">
+							<div class="pk" style:transform="translateX(calc({p.side * 100}% + {p.side * SWIPE_GAP}px + {swipeX}px))">
 								{#if View}<PeekPage view={View} />{/if}
 							</div>
 						</div>
