@@ -226,7 +226,7 @@ describe('replies', () => {
 	it('stores a reply, shows it in the admin list and to the sender as unseen', async () => {
 		clock = 5_000;
 		await svc.reply('fb1', '  Fixed, thanks.  ');
-		expect((await svc.list()).find((f) => f.id === 'fb1')?.reply).toEqual({ text: 'Fixed, thanks.', at: 5_000, seen: false });
+		expect((await svc.list()).find((f) => f.id === 'fb1')?.reply).toEqual({ text: 'Fixed, thanks.', at: 5_000, seen: false, seenAt: null });
 		expect(await svc.replies('u1')).toEqual([
 			{ id: 'fb1', category: 'idea', message: 'grid is hard to read', reply: 'Fixed, thanks.', at: 5_000, seen: false }
 		]);

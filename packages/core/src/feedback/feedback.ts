@@ -72,7 +72,7 @@ export interface FeedbackView {
 	anonymous: boolean;
 	// null for those; also null if the account can no longer be found
 	username: string | null;
-	reply: { text: string; at: number; seen: boolean } | null;
+	reply: { text: string; at: number; seen: boolean; seenAt: number | null } | null; // seenAt is when the sender opened it
 }
 
 // what the sender sees: the reply next to their original message, also feeds their activity timeline
@@ -178,7 +178,7 @@ export class Feedback {
 			createdAt: r.createdAt,
 			anonymous: r.userId === null,
 			username,
-			reply: r.reply ? { text: r.reply.text, at: r.reply.at, seen: r.reply.seenAt !== null } : null
+			reply: r.reply ? { text: r.reply.text, at: r.reply.at, seen: r.reply.seenAt !== null, seenAt: r.reply.seenAt } : null
 		};
 	}
 }

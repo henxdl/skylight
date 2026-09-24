@@ -68,7 +68,7 @@
 		try {
 			await apiCall('POST', `/app/api/admin/feedback/${f.id}/reply`, { reply: replyText });
 			const text = replyText.trim();
-			items = items.map((x) => (x.id === f.id ? { ...x, reply: { text, at: Date.now(), seen: false } } : x));
+			items = items.map((x) => (x.id === f.id ? { ...x, reply: { text, at: Date.now(), seen: false, seenAt: null } } : x));
 			feedbackCache.items = items;
 			replyId = null;
 			showToast('Reply sent.');
@@ -137,7 +137,7 @@
 						{#if f.reply}
 							<div class="reply">
 								<p class="small faint">
-									Your reply, {when(f.reply.at)}, {f.reply.seen ? 'seen' : 'not seen yet'}
+									Your reply, {when(f.reply.at)}, {f.reply.seenAt != null ? `read ${when(f.reply.seenAt)}` : 'not read yet'}
 								</p>
 								<p class="msg">{f.reply.text}</p>
 							</div>
