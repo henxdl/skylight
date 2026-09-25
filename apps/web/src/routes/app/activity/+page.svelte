@@ -122,7 +122,20 @@
 	function scrollToDay(key: string) {
 		document.getElementById(`day-${key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 		jumpOpen = false;
+		// a day that's already in view (or at the end of the feed) can't scroll, so the click still has to land somewhere
+		activeKey = key;
+		pinned = true;
+		flashKey = key;
+		clearTimeout(pinTimer);
+		pinTimer = setTimeout(() => {
+			pinned = false;
+			flashKey = null;
+		}, 900);
 	}
+	// the scroll observer would pull the highlight back to the top-most day mid-scroll, hold it for the jump
+	let pinned = false;
+	let pinTimer: ReturnType<typeof setTimeout> | undefined;
+	let flashKey = $state<string | null>(null);
 	let jumpOpen = $state(false);
 	let jumpWrap = $state<HTMLDivElement | null>(null);
 	$effect(() => {
@@ -149,7 +162,7 @@
 				const top = entries
 					.filter((e) => e.isIntersecting)
 					.sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
-				if (top) activeKey = (top.target as HTMLElement).dataset.day ?? null;
+				if (top && !pinned) activeKey = (top.target as HTMLElement).dataset.day ?? null;
 			},
 			{ root: el, rootMargin: '0px 0px -70% 0px', threshold: 0 }
 		);
@@ -353,7 +366,7 @@
 		<!-- the label sticks on a phone (mobile-only css below) so it shows which day you're on -->
 		{#snippet feedAll()}
 			{#each groups as g (g.key)}
-				<div id="day-{g.key}" data-day={g.key} class="daygroup">
+				<div id="day-{g.key}" data-day={g.key} class="daygroup" class:flash={flashKey === g.key}>
 					<div class="muted daylabel">{g.label}</div>
 					{@render daySection(g.sets)}
 				</div>
@@ -511,6 +524,16 @@
 	.tlitem:hover {
 		color: var(--text);
 		background: var(--surface-2);
+	}
+	/* short pulse on the day you jumped to, so a click that can't scroll still answers */
+	.daygroup.flash { animation: dayflash 0.9s ease; }
+	@keyframes dayflash {
+		0% { background: color-mix(in srgb, var(--text) 0%, transparent); }
+		25% { background: color-mix(in srgb, var(--text) 7%, transparent); }
+		100% { background: color-mix(in srgb, var(--text) 0%, transparent); }
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.daygroup.flash { animation: none; }
 	}
 	.tlitem.on {
 		color: var(--text);
