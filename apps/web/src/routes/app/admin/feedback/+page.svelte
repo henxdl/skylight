@@ -2,8 +2,11 @@
 	import { onMount } from 'svelte';
 	import { FEEDBACK_MAX_LENGTH, type FeedbackView } from '@skylight/core';
 	import { feedbackCache } from '$lib/adminCache';
+	import { scrollCues } from '$lib/scrollCues.svelte';
 	import { apiCall, ApiError } from '$lib/state.svelte';
 	import { showToast } from '$lib/toast.svelte';
+
+	const cues = scrollCues();
 
 	type Status = FeedbackView['status'];
 
@@ -114,6 +117,7 @@
 		<header class="head">
 			<h1>Feedback</h1>
 			<p class="muted sub">Newest first. Entries from guests or deleted accounts have no account attached, so they can't be replied to.</p>
+			<i class="fade top" class:on={cues.past} aria-hidden="true"></i>
 		</header>
 
 		{#if err}<p class="banner err" role="alert">{err}</p>{/if}
@@ -194,6 +198,7 @@
 				{/each}
 			</ul>
 		{/if}
+		<i class="fade bottom" class:on={cues.more} aria-hidden="true"></i>
 	</div>
 {/if}
 
@@ -203,8 +208,48 @@
 		flex-direction: column;
 		gap: 16px;
 	}
+	/* frozen under the tabs while the page scrolls, the margin/padding pair keeps the resting height */
+	.head {
+		position: sticky;
+		top: calc(14px + var(--tabs-h, 0px));
+		z-index: 5;
+		background: var(--bg);
+		padding: 16px 0 8px;
+		margin: -16px 0 -8px;
+	}
 	.head h1 {
 		margin: 0;
+	}
+	.fade {
+		pointer-events: none;
+		opacity: 0;
+		transition: opacity 0.2s ease;
+	}
+	.fade.on {
+		opacity: 1;
+	}
+	.fade.top {
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: 100%;
+		height: 28px;
+		background: linear-gradient(to bottom, var(--bg), transparent);
+	}
+	/* fixed, not sticky, the whole page scrolls under it, sits above the phone's 84px bottom nav */
+	.fade.bottom {
+		position: fixed;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		height: 36px;
+		z-index: 15;
+		background: linear-gradient(to bottom, transparent, var(--bg));
+	}
+	@media (max-width: 760px) {
+		.fade.bottom {
+			bottom: 84px;
+		}
 	}
 	.sub {
 		margin: 4px 0 0;

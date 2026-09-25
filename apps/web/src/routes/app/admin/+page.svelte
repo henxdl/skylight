@@ -7,7 +7,10 @@
 	import { analyticsCache } from '$lib/adminCache';
 	import Icon from '$lib/components/Icon.svelte';
 	import { ms } from '$lib/motion';
+	import { scrollCues } from '$lib/scrollCues.svelte';
 	import { apiCall, ApiError } from '$lib/state.svelte';
+
+	const cues = scrollCues();
 
 	// access is gated server-side via ADMIN_USERNAMES, not in this component
 	const RANGES = [7, 30, 90] as const;
@@ -245,6 +248,7 @@
 					>
 				{/each}
 			</div>
+			<i class="fade top" class:on={cues.past} aria-hidden="true"></i>
 		</header>
 
 		{#if err}<p class="banner err" role="alert">{err}</p>{/if}
@@ -539,6 +543,7 @@
 				{/each}
 			</div>
 		{/if}
+		<i class="fade bottom" class:on={cues.more} aria-hidden="true"></i>
 	</div>
 {/if}
 
@@ -548,12 +553,52 @@
 		flex-direction: column;
 		gap: 16px;
 	}
+	/* frozen under the tabs while the page scrolls, the margin/padding pair keeps the resting height */
+	.head {
+		position: sticky;
+		top: calc(14px + var(--tabs-h, 0px));
+		z-index: 5;
+		background: var(--bg);
+		padding: 16px 0 8px;
+		margin: -16px 0 -8px;
+	}
 	.head {
 		display: flex;
 		justify-content: space-between;
 		align-items: flex-end;
 		gap: 12px;
 		flex-wrap: wrap;
+	}
+	.fade {
+		pointer-events: none;
+		opacity: 0;
+		transition: opacity 0.2s ease;
+	}
+	.fade.on {
+		opacity: 1;
+	}
+	.fade.top {
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: 100%;
+		height: 28px;
+		background: linear-gradient(to bottom, var(--bg), transparent);
+	}
+	/* fixed, not sticky, the whole page scrolls under it, sits above the phone's 84px bottom nav */
+	.fade.bottom {
+		position: fixed;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		height: 36px;
+		z-index: 15;
+		background: linear-gradient(to bottom, transparent, var(--bg));
+	}
+	@media (max-width: 760px) {
+		.fade.bottom {
+			bottom: 84px;
+		}
 	}
 	.sub {
 		margin: 4px 0 0;
