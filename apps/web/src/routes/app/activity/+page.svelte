@@ -333,11 +333,6 @@
 											>
 										</p>
 									{/if}
-									{#if e.letterBefore !== e.letterAfter}
-										<p class="foot letter" style:color={tone(e.finalBefore, e.finalAfter)}>
-											Letter <span class="gv">{e.letterBefore} → {e.letterAfter}</span>
-										</p>
-									{/if}
 								{:else if e.type === 'attendance'}
 									<ul class="items">
 										{#each e.days as d (d.id)}<li>
@@ -789,9 +784,6 @@
 		margin: 6px 0 0;
 		font-size: 0.82rem;
 		color: var(--text-3);
-	}
-	.letter {
-		font-weight: 600;
 	}
 	/* incognito: only grade values blur, a card reveals on hover, focus or press */
 	/* real text goes transparent and a fixed "99" in the 99% colour sits under the blur */

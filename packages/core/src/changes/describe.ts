@@ -57,10 +57,9 @@ export function describeEvent(e: ChangeEvent): { title: string; body: string } {
 					: after != null
 						? `Class grade now ${pct(after)}`
 						: '';
-			const letter = e.letterBefore !== e.letterAfter ? `Letter grade ${e.letterBefore} → ${e.letterAfter}` : '';
 			return {
 				title: prettyCourse(e.course),
-				body: [whatHappened(e), grade, letter].filter(Boolean).join(' · ')
+				body: [whatHappened(e), grade].filter(Boolean).join(' · ')
 			};
 		}
 		case 'attendance':

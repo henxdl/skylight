@@ -87,9 +87,8 @@ describe('describeEvent', () => {
 		expect(d.body).not.toContain('NW1');
 	});
 
-	it('mentions the letter grade only when it moved', () => {
-		expect(describeEvent(grade()).body).not.toContain('Letter');
-		expect(describeEvent(grade({ letterAfter: 'B' })).body).toContain('Letter grade A → B');
+	it('leaves the letter grade out even when it moved', () => {
+		expect(describeEvent(grade({ letterAfter: 'B' })).body).not.toContain('Letter');
 	});
 
 	it('says where a first grade landed when there is nothing to compare with', () => {

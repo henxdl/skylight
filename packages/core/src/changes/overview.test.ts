@@ -10,7 +10,7 @@ const digest = [
 	'',
 	'Recent changes (newest first):',
 	'Spanish 4 AP: 95 re-scored 100 → 90 · Class grade 97.0% → 95.0% (−2.00)',
-	'Calculus BC AP: 100 on Unit 2 Exam · Class grade 90.3% → 91.5% (+1.20) · Letter grade B → A'
+	'Calculus BC AP: 100 on Unit 2 Exam · Class grade 90.3% → 91.5% (+1.20)'
 ].join('\n');
 
 describe('withDirections', () => {
@@ -18,7 +18,6 @@ describe('withDirections', () => {
 		const out = withDirections(digest);
 		expect(out).toContain('class grade went DOWN from 97.0% to 95.0% (down 2.0 points)');
 		expect(out).toContain('class grade went UP from 90.3% to 91.5% (up 1.2 points)');
-		expect(out).toContain('letter grade changed from B to A');
 		expect(out).toContain('re-scored from 100 to 90');
 	});
 

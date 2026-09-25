@@ -2,7 +2,6 @@
 // facts and checks for the ai overview, so the model never has to work out a direction itself
 const NUM = String.raw`(\d+(?:\.\d+)?)`;
 const GRADE_MOVE = new RegExp(String.raw`Class grade ${NUM}% → ${NUM}%(?: \([^)]*\))?`, 'g');
-const LETTER_MOVE = /Letter grade ([A-F][+-]?) → ([A-F][+-]?)/g;
 const RESCORE = new RegExp(String.raw`re-scored ([\d./]+) → ([\d./]+)`, 'g');
 
 const UP = /\b(improv\w*|rose|risen|rising|rise|up|increas\w*|climb\w*|gain\w*|rais\w*|boost\w*|higher|better)\b/i;
@@ -17,7 +16,6 @@ export function withDirections(digest: string): string {
 			if (Math.abs(d) < 0.005) return `class grade stayed at ${a}%`;
 			return `class grade went ${d > 0 ? 'UP' : 'DOWN'} from ${a}% to ${b}% (${d > 0 ? 'up' : 'down'} ${Math.abs(d).toFixed(1)} points)`;
 		})
-		.replace(LETTER_MOVE, (_m, a: string, b: string) => `letter grade changed from ${a} to ${b}`)
 		.replace(RESCORE, (_m, a: string, b: string) => `re-scored from ${a} to ${b}`);
 }
 
