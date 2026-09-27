@@ -116,6 +116,17 @@
 	let avail = $state(0);
 	let headH = $state(34);
 	let narrow = $state(false);
+	// phone rows wrap names, so their content height varies, the sum of it is measured instead of assumed
+	let rowsH = $state(0);
+	let phone = $state(false);
+	$effect(() => {
+		const mq = matchMedia('(max-width: 760px)');
+		const sync = () => (phone = mq.matches);
+		sync();
+		mq.addEventListener('change', sync);
+		return () => mq.removeEventListener('change', sync);
+	});
+	let remeasure = () => {};
 	const PAD_MIN = 2;
 	const CONTENT_H = 30;
 	const BOTH_W = gridW(9); // with every column showing
@@ -132,12 +143,30 @@
 			// whether the 9-column view needs a horizontal bar, same in every view so row height never depends on it
 			// offsetWidth, a vertical scrollbar appearing in one view must not flip this
 			narrow = el.offsetWidth < BOTH_W;
+			// phone only, sums each row's own height minus the padding it currently has
+			rowsH = [...el.querySelectorAll<HTMLElement>('.trow')].reduce(
+				(a, r) => a + r.offsetHeight - 2 * (parseFloat(getComputedStyle(r).paddingTop) || 0),
+				0
+			);
 		};
 		const ro = new ResizeObserver(measure);
 		ro.observe(el);
 		ro.observe(th);
 		measure();
+		remeasure = measure;
 		return () => ro.disconnect();
+	});
+	// the row list changing (a course appearing, names rewrapping) doesn't resize .scroll, so ask again
+	$effect(() => {
+		void rows.length;
+		void tick().then(() => remeasure());
+	});
+	const PHONE_PAD_MAX = 18;
+	// phones: rows are free on the page background, padding splits whatever height is left after the header and the measured content
+	const phonePad = $derived.by(() => {
+		const n = Math.max(rows.length, 1);
+		const left = avail - 4 - headH - rowsH - (n - 1); // 1px hairline between rows
+		return Math.min(PHONE_PAD_MAX, Math.max(PAD_MIN, Math.floor(left / n / 2)));
 	});
 	const rowPad = $derived.by(() => {
 		const n = Math.max(rows.length, 1);
@@ -464,7 +493,7 @@
 						style:grid-template-columns={rowTemplate}
 						style:min-width="{rowMinWidth}px"
 						style:--cols={tracks}
-						style:--rpad="{rowPad}px"
+						style:--rpad="{phone ? phonePad : rowPad}px"
 							style:--ri={Math.min(ri, 12)}
 					>
 						<span class="per" title="Class period">{r.period ?? '·'}</span>
@@ -762,7 +791,7 @@
 	.chip.empty .rv {
 		opacity: 0.5;
 	}
-	/* phone-only, stacked above the percent */
+	/* never shown, the percent stands alone */
 	.letter {
 		display: none;
 	}
@@ -857,7 +886,14 @@
 			vertical-align: middle;
 			margin-left: 4px;
 		}
-		/* one card with hairline dividers, rows tall enough to tap */
+		/* no container on a phone, the rows sit free on the page and --rpad splits the leftover height between them */
+		.card {
+			background: none;
+			border: 0;
+			box-shadow: none;
+			border-radius: 0;
+			padding: 0;
+		}
 		.thead,
 		.trow {
 			grid-template-columns: 24px minmax(0, 1fr) auto !important;
@@ -871,7 +907,7 @@
 		.trow {
 			column-gap: 10px;
 			align-items: center;
-			padding: 15px 16px;
+			padding: var(--rpad, 15px) 6px;
 			border: 0;
 			border-top: 1px solid var(--border);
 			border-radius: 0;
@@ -908,21 +944,15 @@
 			display: flex;
 			justify-content: flex-end;
 			text-align: right;
-			font-size: 1rem;
+			font-size: 1.1rem;
 			height: auto;
 		}
 		.trow .rv {
 			display: flex;
-			flex-direction: column;
-			align-items: flex-end;
+			justify-content: flex-end;
 		}
 		.dc {
 			justify-content: flex-end;
-		}
-		.letter {
-			display: block;
-			font-size: 0.72em;
-			font-weight: 700;
 		}
 	}
 </style>
