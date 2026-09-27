@@ -43,7 +43,7 @@
 
 <Seo
 	title="Features · Skylight"
-	description="Grades by period, what-if scores, a what-do-I-need solver, GPA estimates, attendance, and phone notifications when a new grade posts."
+	description="Grades by grading period, what-if scores, a what-do-I-need solver, GPA estimates, attendance, and phone notifications when a new grade posts."
 	path="/features"
 />
 

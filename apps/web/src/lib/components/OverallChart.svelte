@@ -142,7 +142,7 @@
 		{/if}
 	{:else}
 		<text x={W / 2} y={H / 2} text-anchor="middle" fill="var(--text-3)" font-size="12"
-			>No graded periods yet</text
+			>No grading periods with grades yet</text
 		>
 	{/if}
 </svg>

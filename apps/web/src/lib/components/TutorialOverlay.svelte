@@ -64,7 +64,7 @@
 				title: 'Get around',
 				anchor: 'nav[aria-label="Main"] .links',
 				path: '/app',
-				body: "Dashboard is the big picture. Grades lists every class and period. GPA runs the ranked-GPA math Skyward doesn't show. Attendance tracks exemption by class section. Activity is everything that's changed."
+				body: "Dashboard is the big picture. Grades lists every class and grading period. GPA runs the ranked-GPA math Skyward doesn't show. Attendance tracks exemption by class section. Activity is everything that's changed."
 			},
 			{
 				title: 'Your grades at a glance',

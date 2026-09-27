@@ -265,7 +265,7 @@
 				{#if view.history.length || base?.history.length}
 					<GradeChart points={view.history} baseline={dirty ? base?.history : null} />
 				{:else}
-					<p class="muted nochart">{editable ? 'No graded assignments yet.' : 'Select a nine-weeks period to see the grade over time.'}</p>
+					<p class="muted nochart">{editable ? 'No graded assignments yet.' : 'Select a grading period to see the grade over time.'}</p>
 				{/if}
 			</div>
 
@@ -353,14 +353,13 @@
 				{/each}
 				{/each}
 			</table>
-			{#if tableRows.length === 0}<p class="muted">No assignments in this period.</p>{/if}
-			{#if !editable}<p class="faint small hint">Pick a nine-weeks period above to edit scores and run what-ifs.</p>{/if}
+			{#if tableRows.length === 0}<p class="muted">No assignments in this grading period.</p>{/if}
+			{#if !editable}<p class="faint small hint">Pick a grading period above to edit scores and run what-ifs.</p>{/if}
 		</div>
 
 		<!-- mobile: no chart, percent only, summary below the assignments -->
 		<div class="mobile-only mstack stagger">
 			<div class="mheadline">
-				<strong class="num" style:color={gradeColor(view.percent)}>{letter(view.percent)}</strong>
 				<span class="num mpct" style:color={gradeColor(view.percent)}
 					><CountUp value={view.percent} decimals={1} suffix="%" /></span
 				>
@@ -378,7 +377,7 @@
 					<div class="card mhypo">
 						<span class="muted small">Hypothetical grade</span>
 						<div class="mhyporow">
-							<span class="num" style:color={gradeColor(view.percent)}>{letter(view.percent)} · {fmtPct(view.percent)}</span>
+							<span class="num" style:color={gradeColor(view.percent)}>{fmtPct(view.percent)}</span>
 							<button class="btn" type="button" onclick={() => app.resetWhatIf(course.id)}>Reset</button>
 						</div>
 					</div>
@@ -426,7 +425,7 @@
 			{/each}
 			</div>
 			{/each}
-			{#if tableRows.length === 0}<p class="muted">No assignments in this period.</p>{/if}
+			{#if tableRows.length === 0}<p class="muted">No assignments in this grading period.</p>{/if}
 
 			<div class="msummary">
 				<h2 class="small">Summary</h2>
@@ -609,8 +608,7 @@
 	   and defeat the toggle */
 	.mstack { flex-direction: column; gap: 14px; }
 	.mheadline { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-	.mheadline strong { font-size: 2.2rem; font-weight: 700; line-height: 1; letter-spacing: -0.02em; }
-	.mpct { font-size: 1.05rem; font-weight: 600; }
+	.mpct { font-size: 2.2rem; font-weight: 700; line-height: 1; letter-spacing: -0.02em; }
 	.mdelta { font-size: 0.82rem; font-weight: 700; color: var(--bad); }
 	.mdelta.up { color: var(--good); }
 	.mwhatif { padding: 13px 14px; }

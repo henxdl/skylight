@@ -548,7 +548,7 @@
 				<div class="summary-ai"><AiOverview {digest} /></div>
 				<!-- phone-only: replaces .mini and .trendfull, see heroDelta/heroSpark -->
 				<div class="herospark mobile-only">
-					<span class="num herodelta" style:color={heroDeltaColor}>{#if heroDelta != null}<span class="dc" style:--i="2" style:--dc={dcol('herodelta')} data-decoy={decoyOn ? `+${dnudge('herodelta').toFixed(1)}` : undefined}>{signed(heroDelta)}</span> this period{/if}</span>
+					<span class="num herodelta" style:color={heroDeltaColor}>{#if heroDelta != null}<span class="dc" style:--i="2" style:--dc={dcol('herodelta')} data-decoy={decoyOn ? `+${dnudge('herodelta').toFixed(1)}` : undefined}>{signed(heroDelta)}</span> this grading period{/if}</span>
 					{#if heroSpark}
 						<svg width="64" height="22" viewBox="0 0 64 22" fill="none" aria-hidden="true">
 							<polyline points={heroSpark} stroke={heroDeltaColor} stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
@@ -586,7 +586,7 @@
 
 	<section class="cols stagger">
 		<div class="card grades">
-			<div class="row"><h2>{cols.label} grades</h2><a class="faint small" href="/app/grades">Every period <Icon name="arrow" size={13} /></a></div>
+			<div class="row"><h2>{cols.label} grades</h2><a class="faint small" href="/app/grades">Every grading period <Icon name="arrow" size={13} /></a></div>
 			<div class="table" role="table" aria-label="Grades by class period">
 				<div class="thead" role="row" class:no-exam={!hasExam}>
 					<span></span><span>Class</span><span class="r">{cols.nw[0]}</span><span class="r">{cols.nw[1]}</span>{#if hasExam}<span class="r">Exam</span>{/if}<span class="r">Sem</span><span></span>
@@ -626,9 +626,8 @@
 							<span class="mtitle">{prettyCourse(r.c.name)}</span>
 						</span>
 						<span class="mgrade" class:dc={r.sem != null} style:--dc={dcol(`${r.c.id}:${sem}`)}>
-							<strong class="num" style:color={gradeColor(r.sem)}>{letter(r.sem)}</strong>
-							<span class="num faint">{fmtPct(r.sem)}</span>
-							{#if decoyOn && r.sem != null}<small class="alt" aria-hidden="true"><strong class="num">{letter(decoyPct(`${r.c.id}:${sem}`))}</strong><span class="num faint">{fmtDecoy(`${r.c.id}:${sem}`)}%</span></small>{/if}
+							<span class="num" style:color={gradeColor(r.sem)}>{fmtPct(r.sem)}</span>
+							{#if decoyOn && r.sem != null}<small class="alt" aria-hidden="true"><span class="num">{fmtDecoy(`${r.c.id}:${sem}`)}%</span></small>{/if}
 						</span>
 						<span class="mtrend num" class:dc={trend != null} data-decoy={decoyOn ? `+${Math.round(dnudge(`${r.c.id}:trend`))}` : undefined} style:--dc="var(--text-3)" style:color={trend == null ? 'var(--text-3)' : trend > 0 ? 'var(--good)' : trend < 0 ? 'var(--bad)' : 'var(--text-3)'}>
 							{trend == null ? '' : trend > 0 ? `+${trend}` : trend}
@@ -976,8 +975,7 @@
 	.mname { flex: 1 1 auto; min-width: 0; }
 	.mtitle { display: block; font-size: 0.9375rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 	.mgrade { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; transition: filter 0.2s ease; }
-	.mgrade strong { font-size: 0.9375rem; font-weight: 700; }
-	.mgrade span { font-size: 0.66rem; }
+	.mgrade span { font-size: 0.9375rem; font-weight: 700; }
 	.mtrend { width: 30px; text-align: right; font-size: 0.75rem; font-weight: 700; transition: filter 0.2s ease; }
 
 	.herospark { align-items: center; gap: 10px; border-top: 1px solid var(--border); padding-top: 12px; }
