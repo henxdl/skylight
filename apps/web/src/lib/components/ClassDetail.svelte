@@ -359,20 +359,21 @@
 
 		<!-- mobile: no chart, percent only, summary below the assignments -->
 		<div class="mobile-only mstack stagger">
+			<!-- the toggle sits left of the grade on the same row, saves a whole card of height -->
 			<div class="mheadline">
-				<span class="num mpct" style:color={gradeColor(view.percent)}
-					><CountUp value={view.percent} decimals={1} suffix="%" /></span
-				>
-				{#if dirty && delta != null && Math.abs(delta) >= 0.005}
-					<span class="num mdelta" class:up={delta > 0}>{delta > 0 ? '+' : ''}{delta.toFixed(1)} vs. actual</span
+				{#if editable}<Toggle checked={whatIfMode} label="Try different scores" onchange={(v) => (whatIfMode = v)} />{/if}
+				<span class="mgrade">
+					<span class="num mpct" style:color={gradeColor(view.percent)}
+						><CountUp value={view.percent} decimals={1} suffix="%" /></span
 					>
-				{/if}
+					{#if dirty && delta != null && Math.abs(delta) >= 0.005}
+						<span class="num mdelta" class:up={delta > 0}>{delta > 0 ? '+' : ''}{delta.toFixed(1)} vs. actual</span
+						>
+					{/if}
+				</span>
 			</div>
 
 			{#if editable}
-				<div class="card mwhatif">
-					<Toggle checked={whatIfMode} label="Try different scores" onchange={(v) => (whatIfMode = v)} />
-				</div>
 				{#if dirty}
 					<div class="card mhypo">
 						<span class="muted small">Hypothetical grade</span>
@@ -607,11 +608,11 @@
 	/* mobile sheet, no display here: redeclaring it would beat .mobile-only by source order
 	   and defeat the toggle */
 	.mstack { flex-direction: column; gap: 14px; }
-	.mheadline { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+	.mheadline { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+	.mgrade { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; margin-left: auto; }
 	.mpct { font-size: 2.2rem; font-weight: 700; line-height: 1; letter-spacing: -0.02em; }
 	.mdelta { font-size: 0.82rem; font-weight: 700; color: var(--bad); }
 	.mdelta.up { color: var(--good); }
-	.mwhatif { padding: 13px 14px; }
 	.mhypo { padding: 10px 14px; border-style: dashed; display: flex; flex-direction: column; gap: 8px; }
 	.mhyporow { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 	.mgroup { display: flex; flex-direction: column; gap: 6px; }
