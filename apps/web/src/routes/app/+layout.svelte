@@ -398,6 +398,19 @@
 		}
 	}
 
+	// the tab the user was on before settings, back from the settings list returns there
+	let lastTab = '/app';
+	$effect(() => {
+		const n = nav[activeIdx];
+		if (n) lastTab = n.href;
+	});
+	// back from settings: a submenu closes first (the settings page claims the event), the list itself returns to the last tab
+	async function goBack() {
+		if (onAdmin) return gotoApp(location.hostname, '/app/settings');
+		if (!window.dispatchEvent(new CustomEvent('skylight:settings-back', { cancelable: true }))) return;
+		return gotoApp(location.hostname, lastTab);
+	}
+
 	// direction follows the tab's position in the list, down the desktop rail counts as "forward"
 	async function onTabClick(e: MouseEvent, n: (typeof nav)[number], i: number) {
 		if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -474,8 +487,10 @@
 		if (gestureAxis === 'h') {
 			peeking = true;
 			const x = t.clientX - gestureStartX;
-			const atFirst = x > 0 && activeIdx <= 0;
-			const atLast = x < 0 && activeIdx >= nav.length - 1;
+			// settings and admin aren't tabs, a right swipe there is "back" and follows the finger, anything else resists
+			const backable = narrow && (onSettings || onAdmin);
+			const atFirst = x > 0 && activeIdx <= 0 && !backable;
+			const atLast = x < 0 && (activeIdx < 0 || activeIdx >= nav.length - 1);
 			const w = window.innerWidth;
 			// rubber band: resistance grows with the stretch instead of a flat fraction
 			const resisted =
@@ -500,6 +515,14 @@
 			return;
 		}
 		if (performance.now() - lastMoveAt > VELOCITY_IDLE_MS) velocity = 0;
+		if (narrow && (onSettings || onAdmin) && swipeX > 0 && (swipeX > window.innerWidth * COMMIT_FRACTION || velocity > FLICK_VELOCITY)) {
+			haptic('select');
+			await tween(swipeX, window.innerWidth, 200, cubicOut, (v) => (swipeX = v), settling);
+			await goBack();
+			swipeX = 0;
+			peeking = false;
+			return;
+		}
 		const atFirst = activeIdx <= 0;
 		const atLast = activeIdx >= nav.length - 1;
 		const dir = swipeX < 0 ? -1 : swipeX > 0 ? 1 : velocity < 0 ? -1 : velocity > 0 ? 1 : 0;

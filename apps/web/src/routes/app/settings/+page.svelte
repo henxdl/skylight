@@ -179,6 +179,16 @@
 		if (pushed) history.back();
 		else goto(page.url.pathname, { replaceState: true, keepFocus: true });
 	}
+	// the layout's swipe-back asks first, an open menu closes instead of leaving settings
+	$effect(() => {
+		const onBack = (e: Event) => {
+			if (urlMenu === null) return;
+			e.preventDefault();
+			closeMenu();
+		};
+		window.addEventListener('skylight:settings-back', onBack);
+		return () => window.removeEventListener('skylight:settings-back', onBack);
+	});
 
 	// the tour highlights the push row, which only exists once its subpage is open
 	$effect(() => {
