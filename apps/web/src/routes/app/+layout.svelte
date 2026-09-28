@@ -418,7 +418,6 @@
 		e.preventDefault();
 		// already heading there is a no-op, otherwise a mid-switch click retargets from where it's at
 		if (run ? n.href === run.href : i === activeIdx) return;
-		if (narrow) haptic('tap');
 		const from = run ? nav.findIndex((t) => t.href === run!.href) : activeIdx;
 		// coming from settings or admin there's no neighbouring tab to slide from
 		if (from < 0) await gotoApp(location.hostname, n.href);
@@ -534,7 +533,6 @@
 
 		const target = committed ? (dir === -1 ? nav[activeIdx + 1] : nav[activeIdx - 1]) : undefined;
 		if (target) {
-			haptic('select');
 			await slideTab(target, dir as -1 | 1, swipeX, velocity);
 		} else {
 			const id = ++settleId;
@@ -636,6 +634,7 @@
 					aria-current={onSettings ? 'page' : undefined}
 					href="/app/settings"
 					aria-label="Settings"
+					onclick={() => haptic('tap')}
 					title="Settings"><Icon name="settings" /></a
 				>
 				<AccountMenu />

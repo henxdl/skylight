@@ -31,6 +31,7 @@
 	import { fade } from 'svelte/transition';
 	import ClassDetail from '$lib/components/ClassDetail.svelte';
 	import Icon from '$lib/components/Icon.svelte';
+	import { haptic } from '$lib/haptics';
 	import { ms } from '$lib/motion';
 
 	const courseId = $derived(page.state?.courseId ?? null);
@@ -52,6 +53,7 @@
 	// how the sheet travels once let go: back to rest with a small overshoot, or off the bottom
 	let settle = $state<'rest' | 'bounce' | 'away'>('rest');
 	let settleMs = $state(200);
+	let pastClose = false;
 	const DRAG_CLOSE = 140; // px pulled before letting go closes it
 	let closeTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -119,6 +121,7 @@
 		dragging = true;
 		dragStart = e.clientY - dragY;
 		dragVel = 0;
+		pastClose = false;
 		dragLastY = e.clientY;
 		dragLastAt = e.timeStamp;
 		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -132,6 +135,11 @@
 		dragLastAt = e.timeStamp;
 		// resists a little past the close point so it feels like it's about to let go
 		const raw = Math.max(0, e.clientY - dragStart);
+		// a detent each way across the close point, so you feel where letting go will shut it
+		if (raw > DRAG_CLOSE !== pastClose) {
+			pastClose = raw > DRAG_CLOSE;
+			haptic('tick');
+		}
 		dragY = raw > DRAG_CLOSE ? DRAG_CLOSE + (raw - DRAG_CLOSE) * 0.6 : raw;
 	}
 
@@ -144,10 +152,13 @@
 			// carries the release speed down, never slower than a gentle slide
 			settleMs = Math.round(Math.min(420, Math.max(180, (off - dragY) / Math.max(dragVel, 1.4))));
 			settle = 'away';
+			haptic('close');
 			dragY = off;
 			closeTimer = setTimeout(close, settleMs);
 		} else {
 			settle = 'bounce';
+			// lands with the overshoot, not when let go
+			setTimeout(() => haptic('tap'), 140);
 			settleMs = 520;
 			dragY = 0;
 		}
@@ -249,6 +260,7 @@
 			wheelTracking = false;
 			clearTimeout(wheelTimer);
 			dragY = typeof window !== 'undefined' ? window.innerHeight : 1000;
+			haptic('close');
 			setTimeout(close, 200);
 			return;
 		}
@@ -300,6 +312,7 @@
 		const isNew = openedAt !== courseId;
 		openedAt = courseId;
 		if (isNew) {
+			haptic('tap');
 			openedTime = performance.now();
 			// a pulled-closed sheet leaves pull state parked offscreen, start clean
 			clearTimeout(wheelTimer);
@@ -353,7 +366,10 @@
 				role="presentation"
 			>
 				<i class="grabber" aria-hidden="true" title="Drag down to close"></i>
-				<button class="close" type="button" onclick={close} aria-label="Close"
+				<button class="close" type="button" onclick={() => {
+						haptic('close');
+						close();
+					}} aria-label="Close"
 					><Icon name="x" size={18} /></button
 				>
 			</div>
