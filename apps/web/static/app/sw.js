@@ -6,6 +6,8 @@
  * network path. The payload is JSON built by the server: { title, body, url, tag }.
  */
 
+const ANDROID = /android/i.test(self.navigator.userAgent);
+
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
 
@@ -21,9 +23,10 @@ self.addEventListener('push', (event) => {
 		self.registration.showNotification(msg.title, {
 			body: msg.body,
 			tag: msg.tag,
-			icon: '/app/icons/icon-192.png',
 			// Status-bar glyph. Android masks it to its alpha channel, so it must be a monochrome PNG.
 			badge: '/app/icons/badge-96.png',
+			// Android already draws the badge beside the site name, a large icon too put the logo twice on one notification.
+			...(ANDROID ? {} : { icon: '/app/icons/icon-192.png' }),
 			// Only same-origin paths are ever opened.
 			data: { url: typeof msg.url === 'string' && msg.url.startsWith('/app/') ? msg.url : '/app/activity' }
 		})
