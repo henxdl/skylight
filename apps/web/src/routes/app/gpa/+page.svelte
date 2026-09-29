@@ -943,16 +943,16 @@
 	.acc.incog .yr:focus-visible .ygpa .num {
 		filter: none;
 	}
-	.scroll .sgpa,
+	.scroll .sgpa .num,
 	.scroll .crow .num {
 		transition: filter 0.2s ease;
 	}
-	.scroll.incog .sgpa,
+	.scroll.incog .sgpa .num,
 	.scroll.incog .crow .num:not(.gcell) {
 		filter: blur(4px);
 	}
-	.scroll.incog .sem:hover .sgpa,
-	.scroll.incog .sem:focus-within .sgpa,
+	.scroll.incog .sem:hover .sgpa .num,
+	.scroll.incog .sem:focus-within .sgpa .num,
 	.scroll.incog .crow:hover .num:not(.gcell),
 	.scroll.incog .crow:focus-within .num:not(.gcell) {
 		filter: none;
@@ -963,7 +963,7 @@
 		.tile .companion,
 		tr .num,
 		.acc .ygpa .num,
-		.scroll .sgpa,
+		.scroll .sgpa .num,
 		.scroll .crow .num {
 			transition: none;
 		}
