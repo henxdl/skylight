@@ -348,8 +348,14 @@
 	function outroEnded() {
 		if (pendingCols && --pendingOuts <= 0) release();
 	}
+	// columns slide through a width that briefly needs a horizontal bar, hold it off until they've landed
+	let switching = $state(false);
+	let switchTimer: ReturnType<typeof setTimeout> | undefined;
 	function setView(next: View) {
 		if (next === view) return;
+		switching = true;
+		clearTimeout(switchTimer);
+		switchTimer = setTimeout(() => (switching = false), ms(1000));
 		const from = view;
 		release();
 		const target = colsFor(next);
@@ -435,7 +441,7 @@
 	</header>
 
 	<div class="card" bind:this={card}>
-		<div class="scroll" bind:this={scrollEl}>
+		<div class="scroll" class:switching bind:this={scrollEl}>
 			<div
 				class="thead"
 				bind:this={theadEl}
@@ -613,6 +619,10 @@
 		flex: 1;
 		min-height: 0;
 		overflow: auto;
+	}
+	/* x only, so a vertical bar that's already there doesn't vanish and shift the rows */
+	.scroll.switching {
+		overflow-x: hidden;
 	}
 	/* gap between rows, not a border - a border read as a stray line through the row above once rows got taller */
 	.cascade {
