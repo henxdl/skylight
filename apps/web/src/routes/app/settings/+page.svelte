@@ -1177,6 +1177,7 @@
 	.fade {
 		pointer-events: none;
 		opacity: 0;
+		animation: none; /* motion.css's global .fade keyframe would pin opacity at 1 */
 		transition: opacity 0.2s ease;
 	}
 	.fade.on {
@@ -1190,7 +1191,7 @@
 		height: 28px;
 		background: linear-gradient(to bottom, var(--bg), transparent);
 	}
-	/* fixed, not sticky, the whole page scrolls under it, sits above the phone's 84px bottom nav */
+	/* fixed, not sticky, the whole page scrolls under it, sits flush on the phone's 68px bottom nav */
 	.fade.bottom {
 		position: fixed;
 		left: 0;
@@ -1202,7 +1203,7 @@
 	}
 	@media (max-width: 760px) {
 		.fade.bottom {
-			bottom: 84px;
+			bottom: 68px;
 		}
 	}
 	.ver {
