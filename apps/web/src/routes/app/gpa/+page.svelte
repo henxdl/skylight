@@ -11,6 +11,7 @@
 	import { ms } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
 	import { courseGrade, fmtPct, isoToday, prettyCourse } from '$lib/derive';
+	import { DEFAULT_GPAS } from '$lib/defaultGpa';
 	import {
 		PLANO_GPA_CONFIG as CFG,
 		basePoints,
@@ -121,8 +122,12 @@
 		percent: e.percent,
 		weighted: weightedPoints(e.name, e.percent).toFixed(2)
 	});
+	// the year and semester figures follow the GPA picked as the default in settings
+	const gpaKind = $derived(app.defaultGpa);
+	const gpaKindLabel = $derived(DEFAULT_GPAS.find((g) => g.id === gpaKind)?.label ?? 'Cumulative');
 	function semGpa(courses: readonly Entry[]): number | null {
-		const vals = courses.filter((c) => countsInGpa(c)).map((c) => weightedPoints(c.name, c.percent));
+		const pool = courses.filter((c) => countsInGpa(c) && (gpaKind !== 'ranked' || CFG.countsForRank(c.name)));
+		const vals = pool.map((c) => (gpaKind === 'unweighted' ? basePoints(c.percent) : weightedPoints(c.name, c.percent)));
 		return vals.length ? vals.reduce((s, v) => s + v, 0) / vals.length : null;
 	}
 
@@ -398,7 +403,7 @@
 					{#if y.current}In progress{:else if y.school}{y.school}{/if}
 				</span>
 			</span>
-			<span class="ygpa"><span class="num">{fmt(y.gpa)}</span><span class="faint">GPA</span></span>
+			<span class="ygpa"><span class="num">{fmt(y.gpa)}</span><span class="faint">{gpaKindLabel} GPA</span></span>
 			<span class="chev"><Icon name="arrow" size={15} /></span>
 		</button>
 	{/each}
@@ -407,6 +412,7 @@
 <div class="desktop-only histbox">
 	{#if priorAccYears.length}
 		<h2 class="sect">Academic history</h2>
+		<p class="faint small hsub">Year GPAs are {gpaKindLabel.toLowerCase()}, your default in settings.</p>
 		<div class="acc" class:incog={app.incognito}>
 			{@render yearList(priorAccYears)}
 		</div>
@@ -419,6 +425,7 @@
 
 <!-- phone-only: this year folds into the same list, no room for a separate table -->
 <div class="mobile-only">
+	<p class="faint small hsub">Year GPAs are {gpaKindLabel.toLowerCase()}, your default in settings.</p>
 	<div class="acc" class:incog={app.incognito}>
 		{@render yearList(accYears)}
 	</div>
@@ -459,7 +466,7 @@
 					<section class="sem" aria-label="{s.label} {historyYear.label}">
 						<header class="shead">
 							<span>{s.label}{#if s.current}<em class="inprog">In progress</em>{/if}</span>
-							<span class="num sgpa">{fmt(s.gpa)}</span>
+							<span class="sgpa"><span class="num">{fmt(s.gpa)}</span> <span class="faint small">{gpaKindLabel}</span></span>
 						</header>
 						<div class="chead">
 							<span>Course</span><span class="c">Rk</span><span class="r">Grade</span><span class="r">Pts</span>
@@ -558,6 +565,9 @@
 	.small {
 		font-size: 0.8rem;
 		margin: 14px 0 0;
+	}
+	.hsub {
+		margin: -6px 0 12px;
 	}
 	th.c,
 	td.c {
