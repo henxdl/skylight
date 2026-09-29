@@ -64,7 +64,7 @@
 {#if app.features.ai && (text || busy || err)}
 	<div class="ai">
 		{#if text}
-			<p class="out fade"><Icon name="spark" size={15} /> <span>{text}</span></p>
+			<p class="out fade-in"><Icon name="spark" size={15} /> <span>{text}</span></p>
 		{:else if err}
 			<p class="out faint"><Icon name="spark" size={15} /> <span>{err}</span></p>
 		{:else}
