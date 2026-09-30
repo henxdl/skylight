@@ -12,6 +12,7 @@
 	import Field from '$lib/components/Field.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import ThemePicker from '$lib/components/ThemePicker.svelte';
+	import Select from '$lib/components/Select.svelte';
 	import Toggle from '$lib/components/Toggle.svelte';
 	import { DEFAULT_GPAS, type DefaultGpa } from '$lib/defaultGpa';
 	import { ms } from '$lib/motion';
@@ -496,6 +497,8 @@
 		idea: 'Idea',
 		other: 'Other'
 	};
+	const fbCategoryOptions = FEEDBACK_CATEGORIES.map((c) => ({ value: c, label: feedbackLabels[c] }));
+	const gpaOptions = DEFAULT_GPAS.map((g) => ({ value: g.id, label: g.label }));
 	let fbCategory = $state<FeedbackCategory>('idea');
 	let fbText = $state('');
 	let fbBusy = $state(false);
@@ -602,17 +605,15 @@
 	{#snippet defaultGpaBody()}
 		<label class="fb-field pick-field">
 			<span class="fb-l">Home screen GPA tile leads with (phone)</span>
-			<select
+			<Select
 				value={app.defaultGpa}
-				onchange={(e) => {
-					app.setDefaultGpa(e.currentTarget.value as DefaultGpa);
+				options={gpaOptions}
+				label="Home screen GPA tile"
+				onchange={(v) => {
+					app.setDefaultGpa(v as DefaultGpa);
 					showToast('Saved.');
 				}}
-			>
-				{#each DEFAULT_GPAS as g (g.id)}
-					<option value={g.id}>{g.label}</option>
-				{/each}
-			</select>
+			/>
 		</label>
 	{/snippet}
 
@@ -930,11 +931,7 @@
 		>
 			<label class="fb-field">
 				<span class="fb-l">Category</span>
-				<select bind:value={fbCategory} disabled={fbBusy}>
-					{#each FEEDBACK_CATEGORIES as c (c)}
-						<option value={c}>{feedbackLabels[c]}</option>
-					{/each}
-				</select>
+				<Select bind:value={fbCategory} options={fbCategoryOptions} disabled={fbBusy} label="Category" />
 			</label>
 			<label class="fb-field">
 				<span class="fb-l">
@@ -1403,7 +1400,7 @@
 		color: var(--text-3);
 		margin-left: 6px;
 	}
-	.pick-field select {
+	.pick-field :global(.dd) {
 		max-width: 260px;
 	}
 	.fb-field textarea {

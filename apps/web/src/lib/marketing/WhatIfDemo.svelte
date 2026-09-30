@@ -2,6 +2,7 @@
 <script lang="ts">
 	import CountUp from '$lib/components/CountUp.svelte';
 	import Icon from '$lib/components/Icon.svelte';
+	import Select from '$lib/components/Select.svelte';
 	import { gradeColor, letter } from '$lib/color';
 
 	type Item = { id: number; name: string; cat: number; earned: number; total: number; added: boolean };
@@ -165,11 +166,12 @@
 				<div class="pair">
 					<label>
 						<span class="faint">on one more</span>
-						<select bind:value={solveCat} aria-label="Category for the next assignment">
-							{#each CATS as cat, c (cat.name)}
-								<option value={c}>{cat.name}</option>
-							{/each}
-						</select>
+						<Select
+							value={String(solveCat)}
+							options={CATS.map((cat, c) => ({ value: String(c), label: cat.name }))}
+							label="Category for the next assignment"
+							onchange={(v) => (solveCat = Number(v))}
+						/>
 					</label>
 					<label>
 						<span class="faint">worth</span>
@@ -413,7 +415,11 @@
 		font-size: 0.72rem;
 		min-width: 0;
 	}
-	.pair select,
+	.pair :global(.dd) {
+		font-size: 0.85rem;
+		padding: 6px 8px;
+		border-radius: 8px;
+	}
 	.pair input {
 		font-size: 0.85rem;
 		padding: 6px 8px;

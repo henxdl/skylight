@@ -6,6 +6,7 @@
 	import CountUp from '$lib/components/CountUp.svelte';
 	import GradeChart from '$lib/components/GradeChart.svelte';
 	import Icon from '$lib/components/Icon.svelte';
+	import Select from '$lib/components/Select.svelte';
 	import Incog from '$lib/components/Incog.svelte';
 	import PctInput from '$lib/components/PctInput.svelte';
 	import PeriodSelect from '$lib/components/PeriodSelect.svelte';
@@ -458,7 +459,7 @@
 				<form class="tform" onsubmit={(e) => { e.preventDefault(); add(); popup = null; }}>
 					<label>Name<input type="text" bind:value={newName} /></label>
 					<label>Category
-						<select bind:value={newCat}>{#each categories as c (c)}<option value={c}>{c}</option>{/each}</select>
+						<Select bind:value={newCat} options={categories} label="Category" />
 					</label>
 					<div class="two">
 						<label>Percent<input type="number" min="0" step="any" bind:value={newPct} /></label>
@@ -472,7 +473,7 @@
 				<div class="tform">
 					<label>Target %<input type="number" min="0" max="200" step="0.1" bind:value={target} oninput={() => trackFeature('solver')} /></label>
 					<label>On a new
-						<select bind:value={needCat}>{#each categories as c (c)}<option value={c}>{c}</option>{/each}</select>
+						<Select bind:value={needCat} options={categories} label="Category" />
 					</label>
 					<label>Worth (points)<input type="number" min="1" step="1" bind:value={needPossible} oninput={() => trackFeature('solver')} /></label>
 					{#if need}

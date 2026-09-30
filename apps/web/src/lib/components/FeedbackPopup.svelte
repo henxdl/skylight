@@ -7,6 +7,7 @@
 	import { fade } from 'svelte/transition';
 	import { FEEDBACK_CATEGORIES, FEEDBACK_MAX_LENGTH } from '@skylight/core';
 	import Icon from '$lib/components/Icon.svelte';
+	import Select from '$lib/components/Select.svelte';
 	import { ms, reducedMotion } from '$lib/motion';
 	import { appPath } from '$lib/site';
 	import { app, apiCall } from '$lib/state.svelte';
@@ -41,6 +42,8 @@
 
 	type FeedbackCategory = (typeof FEEDBACK_CATEGORIES)[number];
 	const feedbackLabels: Record<FeedbackCategory, string> = { bug: 'Bug', idea: 'Idea', other: 'Other' };
+
+	const categoryOptions = FEEDBACK_CATEGORIES.map((c) => ({ value: c, label: feedbackLabels[c] }));
 
 	let open = $state(false);
 	let category = $state<FeedbackCategory>('idea');
@@ -182,11 +185,7 @@
 				>
 					<label class="field">
 						<span class="l">Category</span>
-						<select bind:value={category} disabled={busy}>
-							{#each FEEDBACK_CATEGORIES as c (c)}
-								<option value={c}>{feedbackLabels[c]}</option>
-							{/each}
-						</select>
+						<Select bind:value={category} options={categoryOptions} disabled={busy} label="Category" />
 					</label>
 					<label class="field">
 						<span class="l">
@@ -346,7 +345,10 @@
 		color: var(--text-3);
 		margin-left: 6px;
 	}
-	.field select,
+	.field :global(.dd) {
+		background: var(--surface-2);
+		padding: 10px 12px;
+	}
 	.field textarea {
 		width: 100%;
 		padding: 10px 12px;

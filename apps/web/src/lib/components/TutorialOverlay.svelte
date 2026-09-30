@@ -9,6 +9,7 @@
 	import { fade, fly } from 'svelte/transition';
 	import Confetti from '$lib/components/Confetti.svelte';
 	import ThemePicker from '$lib/components/ThemePicker.svelte';
+	import Select from '$lib/components/Select.svelte';
 	import Toggle from '$lib/components/Toggle.svelte';
 	import { DEFAULT_GPAS, type DefaultGpa } from '$lib/defaultGpa';
 	import { ms } from '$lib/motion';
@@ -436,14 +437,13 @@
 			<div class="notify-row">
 				<label class="gpa-pick">
 					<span>Phone home screen shows</span>
-					<select
+					<Select
 						value={app.defaultGpa}
-						onchange={(e) => app.setDefaultGpa(e.currentTarget.value as DefaultGpa)}
-					>
-						{#each DEFAULT_GPAS as g (g.id)}
-							<option value={g.id}>{g.label}</option>
-						{/each}
-					</select>
+						options={DEFAULT_GPAS.map((g) => ({ value: g.id, label: g.label }))}
+						label="Phone home screen shows"
+						auto
+						onchange={(v) => app.setDefaultGpa(v as DefaultGpa)}
+					/>
 				</label>
 			</div>
 		{/if}
@@ -545,13 +545,10 @@
 		gap: 12px;
 		font-size: 0.9rem;
 	}
-	.gpa-pick select {
-		font: inherit;
+	.gpa-pick :global(.dd) {
 		padding: 6px 10px;
 		border-radius: 8px;
-		border: 1px solid var(--border);
 		background: var(--surface-2);
-		color: var(--text);
 	}
 	.small { font-size: 0.8rem; }
 	.notice {
