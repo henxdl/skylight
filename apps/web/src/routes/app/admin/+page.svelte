@@ -1,6 +1,6 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
 	import { fade, fly } from 'svelte/transition';
 	import type { AnalyticsReport } from '@skylight/core';
@@ -10,7 +10,8 @@
 	import { scrollCues } from '$lib/scrollCues.svelte';
 	import { apiCall, ApiError } from '$lib/state.svelte';
 
-	const cues = scrollCues();
+	let scroller = $state<HTMLDivElement | null>(null);
+	const cues = scrollCues(() => scroller);
 
 	// access is gated server-side via ADMIN_USERNAMES, not in this component
 	const RANGES = [7, 30, 90] as const;
@@ -20,31 +21,31 @@
 	let denied = $state(false);
 	let err = $state('');
 
-	$effect(() => {
-		const want = days;
-		// cached range shows at once, refetched quietly underneath
-		const cached = analyticsCache.get(want);
-		if (cached) {
-			report = cached;
-			loading = false;
-		} else {
-			report = null;
-			loading = true;
-		}
-		apiCall<AnalyticsReport>('GET', `/app/api/admin/analytics?days=${want}`)
-			.then((r) => {
-				if (want !== days) return;
+	// every range is fetched when the tab opens, so switching 7/30/90 never waits
+	async function fetchRange(d: (typeof RANGES)[number]) {
+		try {
+			const r = await apiCall<AnalyticsReport>('GET', `/app/api/admin/analytics?days=${d}`);
+			analyticsCache.set(d, r);
+			if (d === days) {
 				report = r;
-				analyticsCache.set(want, r);
 				err = '';
-			})
-			.catch((e) => {
-				if (e instanceof ApiError && (e.status === 404 || e.status === 401)) denied = true;
-				else if (!cached) err = e instanceof Error ? e.message : 'Could not load usage.';
-			})
-			.finally(() => {
-				if (want === days) loading = false;
-			});
+			}
+		} catch (e) {
+			if (e instanceof ApiError && (e.status === 404 || e.status === 401)) denied = true;
+			else if (d === days && !analyticsCache.has(d)) err = e instanceof Error ? e.message : 'Could not load usage.';
+		} finally {
+			if (d === days) loading = false;
+		}
+	}
+	onMount(() => {
+		// the one on screen goes first
+		for (const d of [days, ...RANGES.filter((r) => r !== days)]) void fetchRange(d);
+	});
+	// a cached range shows at once, one still in flight shows the loading state until its fetch lands
+	$effect(() => {
+		const cached = analyticsCache.get(days);
+		report = cached ?? null;
+		loading = !cached;
 	});
 
 	type Day = {
@@ -233,7 +234,17 @@
 					><Icon name="back" size={18} /></a
 				>
 				<div>
-					<h1>Usage</h1>
+					<h1>
+						Usage
+						<span class="tipwrap">
+							<button class="info" type="button" aria-label="How these numbers are counted" aria-describedby="usage-howto"
+								><Icon name="info" size={16} /></button
+							>
+							<span class="howto popup-surface" id="usage-howto" role="tooltip">
+								A student is counted once a day and once a month, whether they use an account or guest mode. All time counts every account plus each guest since counting began. Visitors are people browsing without signing in, told apart by network and browser, so a whole school on one network can read as a few visitors. Anyone whose browser asks not to be tracked is not counted at all.
+							</span>
+						</span>
+					</h1>
 					<p class="muted sub">Anonymous counts. Nothing here can be traced to a student.</p>
 				</div>
 			</div>
@@ -248,8 +259,10 @@
 					>
 				{/each}
 			</div>
-			<i class="fade top" class:on={cues.past} aria-hidden="true"></i>
 		</header>
+		<div class="bodywrap">
+			<i class="fade top" class:on={cues.past} aria-hidden="true"></i>
+			<div class="scroller" bind:this={scroller}>
 
 		{#if err}<p class="banner err" role="alert">{err}</p>{/if}
 
@@ -543,7 +556,9 @@
 				{/each}
 			</div>
 		{/if}
-		<i class="fade bottom" class:on={cues.more} aria-hidden="true"></i>
+			</div>
+			<i class="fade bottom" class:on={cues.more} aria-hidden="true"></i>
+		</div>
 	</div>
 {/if}
 
@@ -552,15 +567,8 @@
 		display: flex;
 		flex-direction: column;
 		gap: 16px;
-	}
-	/* frozen under the tabs while the page scrolls, the margin/padding pair keeps the resting height */
-	.head {
-		position: sticky;
-		top: calc(14px + var(--tabs-h, 0px));
-		z-index: 5;
-		background: var(--bg);
-		padding: 16px 0 8px;
-		margin: -16px 0 -8px;
+		flex: 1;
+		min-height: 0;
 	}
 	.head {
 		display: flex;
@@ -569,7 +577,28 @@
 		gap: 12px;
 		flex-wrap: wrap;
 	}
+	/* the header stays put and only the body scrolls, same as the activity page */
+	.bodywrap {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		flex: 1;
+		min-height: 0;
+	}
+	.scroller {
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+		padding-bottom: 24px;
+	}
 	.fade {
+		position: absolute;
+		left: 0;
+		right: 0;
+		height: 28px;
 		pointer-events: none;
 		opacity: 0;
 		transition: opacity 0.2s ease;
@@ -578,27 +607,12 @@
 		opacity: 1;
 	}
 	.fade.top {
-		position: absolute;
-		left: 0;
-		right: 0;
-		top: 100%;
-		height: 28px;
+		top: 0;
 		background: linear-gradient(to bottom, var(--bg), transparent);
 	}
-	/* fixed, not sticky, the whole page scrolls under it, sits above the phone's 84px bottom nav */
 	.fade.bottom {
-		position: fixed;
-		left: 0;
-		right: 0;
 		bottom: 0;
-		height: 36px;
-		z-index: 15;
-		background: linear-gradient(to bottom, transparent, var(--bg));
-	}
-	@media (max-width: 760px) {
-		.fade.bottom {
-			bottom: 84px;
-		}
+		background: linear-gradient(to top, var(--bg), transparent);
 	}
 	.sub {
 		margin: 4px 0 0;
@@ -876,6 +890,56 @@
 
 	.mobile-only {
 		display: none;
+	}
+	.tipwrap {
+		position: relative;
+		display: inline-block;
+		vertical-align: middle;
+		margin-left: 4px;
+	}
+	.info {
+		display: grid;
+		place-items: center;
+		padding: 4px;
+		background: none;
+		border: 0;
+		border-radius: 999px;
+		color: var(--text-3);
+		cursor: help;
+		transition: color 0.2s ease;
+	}
+	.info:hover,
+	.info:focus-visible {
+		color: var(--text);
+	}
+	/* opens on hover or keyboard focus, a tap on a phone focuses the button so it opens there too */
+	.howto {
+		position: absolute;
+		top: calc(100% + 6px);
+		left: 0;
+		z-index: 20;
+		width: min(340px, 80vw);
+		padding: 12px 14px;
+		font-size: var(--fs-sm);
+		font-weight: 400;
+		line-height: 1.5;
+		letter-spacing: 0;
+		color: var(--text-2);
+		text-align: left;
+		opacity: 0;
+		visibility: hidden;
+		transform: translateY(-4px);
+		transition:
+			opacity 0.2s ease,
+			transform 0.2s ease,
+			visibility 0.2s;
+		pointer-events: none;
+	}
+	.tipwrap:hover .howto,
+	.tipwrap:focus-within .howto {
+		opacity: 1;
+		visibility: visible;
+		transform: none;
 	}
 	.htitle {
 		display: flex;

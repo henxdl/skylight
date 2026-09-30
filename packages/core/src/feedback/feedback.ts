@@ -16,14 +16,16 @@ export type FeedbackInvalidCode =
 	| 'too-long'
 	| 'bad-category'
 	| 'bad-status'
-	| 'no-recipient';
+	| 'no-recipient'
+	| 'already-replied';
 
 const MESSAGES: Record<FeedbackInvalidCode, string> = {
 	empty: 'Please write a message.',
 	'too-long': `Keep it to ${FEEDBACK_MAX_LENGTH} characters or fewer.`,
 	'bad-category': 'Pick a category.',
 	'bad-status': 'Unknown status.',
-	'no-recipient': 'That entry has no account to reply to.'
+	'no-recipient': 'That entry has no account to reply to.',
+	'already-replied': 'That entry already has a reply.'
 };
 
 export class FeedbackInvalidError extends Error {
@@ -139,6 +141,8 @@ export class Feedback {
 		const body = parseReply(text);
 		const r = await this.#existing(id);
 		if (r.userId === null) throw new FeedbackInvalidError('no-recipient');
+		// one reply per entry, no editing it afterward
+		if (r.reply) throw new FeedbackInvalidError('already-replied');
 		await this.#store.setReply(id, body, (this.#cfg.now ?? Date.now)());
 	}
 

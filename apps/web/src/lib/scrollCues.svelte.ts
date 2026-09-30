@@ -1,22 +1,24 @@
-// top and bottom scroll cues for a page that scrolls with the window, the top one only once scrolled
-export function scrollCues(): { past: boolean; more: boolean } {
+// top and bottom scroll cues for an element that scrolls on its own, the top one only once scrolled
+export function scrollCues(el: () => HTMLElement | null): { past: boolean; more: boolean } {
 	const s = $state({ past: false, more: false });
 	$effect(() => {
+		const node = el();
+		if (!node) return;
 		const check = () => {
-			const doc = document.documentElement;
-			s.past = window.scrollY > 16;
-			const atBottom = window.scrollY + window.innerHeight >= doc.scrollHeight - 1;
-			s.more = doc.scrollHeight > window.innerHeight + 1 && !atBottom;
+			s.past = node.scrollTop > 16;
+			s.more = node.scrollHeight > node.clientHeight + 1 && node.scrollTop + node.clientHeight < node.scrollHeight - 1;
 		};
 		check();
-		window.addEventListener('scroll', check, { passive: true });
-		window.addEventListener('resize', check);
+		node.addEventListener('scroll', check, { passive: true });
+		// content arriving (the report loading, a reply opening) changes the height without any scroll
 		const ro = new ResizeObserver(check);
-		ro.observe(document.body);
+		ro.observe(node);
+		const mo = new MutationObserver(check);
+		mo.observe(node, { childList: true, subtree: true });
 		return () => {
-			window.removeEventListener('scroll', check);
-			window.removeEventListener('resize', check);
+			node.removeEventListener('scroll', check);
 			ro.disconnect();
+			mo.disconnect();
 		};
 	});
 	return s;

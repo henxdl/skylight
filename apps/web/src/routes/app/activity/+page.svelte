@@ -130,7 +130,7 @@
 		pinTimer = setTimeout(() => {
 			pinned = false;
 			flashKey = null;
-		}, 900);
+		}, 1150);
 	}
 	// the scroll observer would pull the highlight back to the top-most day mid-scroll, hold it for the jump
 	let pinned = false;
@@ -520,12 +520,45 @@
 		color: var(--text);
 		background: var(--surface-2);
 	}
-	/* short pulse on the day you jumped to, so a click that can't scroll still answers */
-	.daygroup.flash { animation: dayflash 0.9s ease; }
-	@keyframes dayflash {
-		0% { background: color-mix(in srgb, var(--text) 0%, transparent); }
-		25% { background: color-mix(in srgb, var(--text) 7%, transparent); }
-		100% { background: color-mix(in srgb, var(--text) 0%, transparent); }
+	/* the day you jumped to hops up with a light drop shadow under it and lands in a few shrinking bounces, so a click that can't scroll still answers */
+	.daygroup.flash {
+		border-radius: var(--radius);
+		animation: dayjump 1.15s linear;
+	}
+	@keyframes dayjump {
+		0% {
+			transform: translateY(0);
+			box-shadow: 0 0 0 0 transparent;
+			animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
+		}
+		26% {
+			transform: translateY(-18px) scale(1.012);
+			box-shadow: 0 22px 30px -8px color-mix(in srgb, var(--text) 30%, transparent);
+			animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.5);
+		}
+		50% {
+			transform: translateY(0);
+			box-shadow: 0 2px 8px -2px color-mix(in srgb, var(--text) 14%, transparent);
+			animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
+		}
+		64% {
+			transform: translateY(-8px);
+			box-shadow: 0 12px 18px -6px color-mix(in srgb, var(--text) 18%, transparent);
+			animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.5);
+		}
+		78% {
+			transform: translateY(0);
+			animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
+		}
+		88% {
+			transform: translateY(-3px);
+			box-shadow: 0 5px 10px -4px color-mix(in srgb, var(--text) 10%, transparent);
+			animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.5);
+		}
+		100% {
+			transform: translateY(0);
+			box-shadow: 0 0 0 0 transparent;
+		}
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.daygroup.flash { animation: none; }

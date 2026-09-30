@@ -1,12 +1,17 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { flip } from 'svelte/animate';
+	import { backOut, cubicOut } from 'svelte/easing';
+	import { fly, scale, slide } from 'svelte/transition';
 	import { FEEDBACK_MAX_LENGTH, type FeedbackView } from '@skylight/core';
 	import { feedbackCache } from '$lib/adminCache';
+	import { ms } from '$lib/motion';
 	import { scrollCues } from '$lib/scrollCues.svelte';
 	import { apiCall, ApiError } from '$lib/state.svelte';
 	import { showToast } from '$lib/toast.svelte';
 
-	const cues = scrollCues();
+	let scroller = $state<HTMLDivElement | null>(null);
+	const cues = scrollCues(() => scroller);
 
 	type Status = FeedbackView['status'];
 
@@ -61,7 +66,7 @@
 	function startReply(f: FeedbackView) {
 		confirmId = null;
 		replyId = f.id;
-		replyText = f.reply?.text ?? '';
+		replyText = '';
 	}
 
 	async function sendReply(f: FeedbackView) {
@@ -117,8 +122,10 @@
 		<header class="head">
 			<h1>Feedback</h1>
 			<p class="muted sub">Newest first. Entries from guests or deleted accounts have no account attached, so they can't be replied to.</p>
-			<i class="fade top" class:on={cues.past} aria-hidden="true"></i>
 		</header>
+		<div class="bodywrap">
+			<i class="fade top" class:on={cues.past} aria-hidden="true"></i>
+			<div class="scroller" bind:this={scroller}>
 
 		{#if err}<p class="banner err" role="alert">{err}</p>{/if}
 
@@ -129,17 +136,22 @@
 		{:else}
 			<ul class="list">
 				{#each items as f (f.id)}
-					<li class="card item">
+					<li
+						class="card item"
+						animate:flip={{ duration: ms(320), easing: cubicOut }}
+						out:slide={{ duration: ms(320), easing: cubicOut }}
+					>
 						<div class="top">
 							<span class="pill">{CATEGORY[f.category]}</span>
-							<span class="pill st-{f.status}">{STATUS[f.status]}</span>
+							<!-- keyed so a status change pops the new pill in instead of swapping text -->
+							{#key f.status}<span class="pill st-{f.status}" in:scale={{ start: 0.6, duration: ms(420), easing: backOut }}>{STATUS[f.status]}</span>{/key}
 							<time class="faint small" datetime={new Date(f.createdAt).toISOString()}>{when(f.createdAt)}</time>
 						</div>
 						<p class="from small"><span class="faint">From</span> {sender(f)}</p>
 						<p class="msg">{f.message}</p>
 
 						{#if f.reply}
-							<div class="reply">
+							<div class="reply" in:slide={{ duration: ms(320), easing: cubicOut }}>
 								<p class="small faint">
 									Your reply, {when(f.reply.at)}, {f.reply.seenAt != null ? `read ${when(f.reply.seenAt)}` : 'not read yet'}
 								</p>
@@ -150,6 +162,7 @@
 						{#if replyId === f.id}
 							<form
 								class="rform"
+								transition:slide={{ duration: ms(280), easing: cubicOut }}
 								onsubmit={(e) => {
 									e.preventDefault();
 									void sendReply(f);
@@ -164,7 +177,7 @@
 									aria-label="Reply to {sender(f)}"
 								></textarea>
 								<div class="acts">
-									<button class="btn primary" type="submit" disabled={busy === f.id || !replyText.trim()}>
+									<button class="btn primary" class:working={busy === f.id} type="submit" disabled={busy === f.id || !replyText.trim()}>
 										{busy === f.id ? 'Sending…' : 'Send reply'}
 									</button>
 									<button class="btn" type="button" disabled={busy === f.id} onclick={() => (replyId = null)}>Cancel</button>
@@ -172,33 +185,37 @@
 							</form>
 						{/if}
 
-						<div class="acts">
+						{#key confirmId === f.id}
+						<div class="acts" in:fly={{ y: 8, duration: ms(240), easing: cubicOut }}>
 							{#if confirmId === f.id}
 								<span class="small">Delete this entry for good?</span>
-								<button class="btn del" disabled={busy === f.id} onclick={() => remove(f)}>
+								<button class="btn del" class:working={busy === f.id} disabled={busy === f.id} onclick={() => remove(f)}>
 									{busy === f.id ? 'Deleting…' : 'Yes, delete'}
 								</button>
 								<button class="btn" disabled={busy === f.id} onclick={() => (confirmId = null)}>Cancel</button>
 							{:else}
-								{#if !f.anonymous && replyId !== f.id}
-									<button class="btn" disabled={!!busy} onclick={() => startReply(f)}>{f.reply ? 'Edit reply' : 'Reply'}</button>
+								{#if !f.anonymous && !f.reply && replyId !== f.id}
+									<button class="btn" disabled={!!busy} onclick={() => startReply(f)}>Reply</button>
 								{/if}
 								{#if f.status === 'new'}
-									<button class="btn" disabled={!!busy} onclick={() => setStatus(f, 'read')}>Mark read</button>
+									<button class="btn" class:working={busy === f.id} disabled={!!busy} onclick={() => setStatus(f, 'read')}>Mark read</button>
 								{/if}
 								{#if f.status === 'resolved'}
-									<button class="btn" disabled={!!busy} onclick={() => setStatus(f, 'read')}>Reopen</button>
+									<button class="btn" class:working={busy === f.id} disabled={!!busy} onclick={() => setStatus(f, 'read')}>Reopen</button>
 								{:else}
-									<button class="btn" disabled={!!busy} onclick={() => setStatus(f, 'resolved')}>Resolve</button>
+									<button class="btn" class:working={busy === f.id} disabled={!!busy} onclick={() => setStatus(f, 'resolved')}>Resolve</button>
 								{/if}
 								<button class="btn del" disabled={!!busy} onclick={() => (confirmId = f.id)}>Delete</button>
 							{/if}
 						</div>
+						{/key}
 					</li>
 				{/each}
 			</ul>
 		{/if}
-		<i class="fade bottom" class:on={cues.more} aria-hidden="true"></i>
+			</div>
+			<i class="fade bottom" class:on={cues.more} aria-hidden="true"></i>
+		</div>
 	</div>
 {/if}
 
@@ -207,20 +224,34 @@
 		display: flex;
 		flex-direction: column;
 		gap: 16px;
-	}
-	/* frozen under the tabs while the page scrolls, the margin/padding pair keeps the resting height */
-	.head {
-		position: sticky;
-		top: calc(14px + var(--tabs-h, 0px));
-		z-index: 5;
-		background: var(--bg);
-		padding: 16px 0 8px;
-		margin: -16px 0 -8px;
+		flex: 1;
+		min-height: 0;
 	}
 	.head h1 {
 		margin: 0;
 	}
+	/* the header stays put and only the body scrolls, same as the activity page */
+	.bodywrap {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		flex: 1;
+		min-height: 0;
+	}
+	.scroller {
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+		padding-bottom: 24px;
+	}
 	.fade {
+		position: absolute;
+		left: 0;
+		right: 0;
+		height: 28px;
 		pointer-events: none;
 		opacity: 0;
 		transition: opacity 0.2s ease;
@@ -229,27 +260,12 @@
 		opacity: 1;
 	}
 	.fade.top {
-		position: absolute;
-		left: 0;
-		right: 0;
-		top: 100%;
-		height: 28px;
+		top: 0;
 		background: linear-gradient(to bottom, var(--bg), transparent);
 	}
-	/* fixed, not sticky, the whole page scrolls under it, sits above the phone's 84px bottom nav */
 	.fade.bottom {
-		position: fixed;
-		left: 0;
-		right: 0;
 		bottom: 0;
-		height: 36px;
-		z-index: 15;
-		background: linear-gradient(to bottom, transparent, var(--bg));
-	}
-	@media (max-width: 760px) {
-		.fade.bottom {
-			bottom: 84px;
-		}
+		background: linear-gradient(to top, var(--bg), transparent);
 	}
 	.sub {
 		margin: 4px 0 0;
@@ -265,14 +281,13 @@
 		list-style: none;
 		margin: 0;
 		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
 	}
+	/* margin, not a list gap, so a removed entry's slide-out takes its spacing with it */
 	.item {
 		display: flex;
 		flex-direction: column;
 		gap: 10px;
+		margin-bottom: 12px;
 	}
 	.top {
 		display: flex;
@@ -347,5 +362,44 @@
 		background: var(--bad);
 		color: var(--accent-text);
 		border-color: var(--bad);
+	}
+	/* press, hover and in-flight feedback for every action on an entry */
+	.acts .btn {
+		transition:
+			transform 0.18s cubic-bezier(0.34, 1.7, 0.5, 1),
+			background-color 0.2s ease,
+			border-color 0.2s ease,
+			color 0.2s ease,
+			opacity 0.2s ease;
+	}
+	.acts .btn:hover:not(:disabled) {
+		transform: translateY(-1px);
+	}
+	.acts .btn:active:not(:disabled) {
+		transform: scale(0.94);
+	}
+	.btn.working::before {
+		content: '';
+		display: inline-block;
+		width: 11px;
+		height: 11px;
+		margin-right: 8px;
+		vertical-align: -1px;
+		border: 2px solid currentColor;
+		border-right-color: transparent;
+		border-radius: 50%;
+		animation: fbspin 0.7s linear infinite;
+	}
+	@keyframes fbspin {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.acts .btn,
+		.btn.working::before {
+			transition: none;
+			animation: none;
+		}
 	}
 </style>

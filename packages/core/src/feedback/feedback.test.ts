@@ -239,12 +239,16 @@ describe('replies', () => {
 		await expect(svc.reply('nope', 'hi')).rejects.toThrow(FeedbackNotFoundError);
 	});
 
-	it('marks seen only for the sender, and a new reply is unseen again', async () => {
+	it('marks seen only for the sender', async () => {
 		await svc.reply('fb1', 'one');
 		await expect(svc.markSeen('u2', 'fb1')).rejects.toThrow(FeedbackNotFoundError);
 		await svc.markSeen('u1', 'fb1');
 		expect((await svc.replies('u1'))[0]?.seen).toBe(true);
-		await svc.reply('fb1', 'two');
-		expect((await svc.replies('u1'))[0]).toMatchObject({ reply: 'two', seen: false });
+	});
+
+	it('takes one reply per entry, a second is refused and the first stays', async () => {
+		await svc.reply('fb1', 'one');
+		await expect(svc.reply('fb1', 'two')).rejects.toThrow(FeedbackInvalidError);
+		expect((await svc.replies('u1'))[0]).toMatchObject({ reply: 'one', seen: false });
 	});
 });
