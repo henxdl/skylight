@@ -161,8 +161,6 @@ class AppState {
 	#timer: ReturnType<typeof setInterval> | null = null;
 	#checkEveryMs = AUTO_CHECK_MS;
 	#backgroundHandled = false;
-	// the user's wish for auto-check; `autoCheck` is that wish once a login is actually available
-	#wantAutoCheck = false;
 	// consecutive failed checks, each one doubles the wait before the next
 	#failures = 0;
 	#onVisible = () => {
@@ -215,7 +213,7 @@ class AppState {
 		this.#applyDefaultGpa();
 
 		if (this.serverMode) {
-			this.#applyAutoCheck(this.#serverSettings?.autoCheck === true);
+			this.#schedule();
 			this.#applyAccountTheme();
 			// pull() doesn't touch signingIn, so set it here to show the skeleton instead of the empty card
 			this.signingIn = true;
@@ -379,10 +377,10 @@ class AppState {
 		});
 	}
 
-	holdCredentials(creds: Credentials, autoCheck: boolean) {
+	holdCredentials(creds: Credentials) {
 		this.#creds = creds;
 		this.hasCredentials = true;
-		this.setAutoCheck(autoCheck);
+		this.#schedule();
 	}
 
 	// accounts keep the theme server-side so it follows them, guests keep it on this device
@@ -397,17 +395,6 @@ class AppState {
 	#applyAccountTheme() {
 		const saved = this.#serverSettings?.theme;
 		if (isTheme(saved)) paintTheme(saved);
-	}
-
-	// accounts write this back as a pref so it follows to other sessions; guests stay this-tab-only
-	setAutoCheck(on: boolean) {
-		this.#applyAutoCheck(on);
-		if (this.serverMode) {
-			this.#serverSettings = { ...(this.#serverSettings ?? {}), autoCheck: this.autoCheck };
-			apiCall('POST', '/app/api/account/settings', { autoCheck: this.autoCheck }).catch(() => {
-				this.syncError = 'Could not save your auto-check setting. Try again.';
-			});
-		}
 	}
 
 	setWhatsNew(on: boolean) {
@@ -430,14 +417,10 @@ class AppState {
 		}
 	}
 
-	#applyAutoCheck(on: boolean) {
-		this.#wantAutoCheck = on;
-		this.#schedule();
-	}
-
 	// the one place that decides whether checks run
 	#schedule() {
-		this.autoCheck = this.#wantAutoCheck && this.canRefresh;
+		// checks run whenever there's a login to run them with
+		this.autoCheck = this.canRefresh;
 		if (this.#timer) clearInterval(this.#timer);
 		this.#timer = null;
 		if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.#onVisible);
@@ -506,7 +489,7 @@ class AppState {
 	forgetCredentials() {
 		this.#creds = null;
 		this.hasCredentials = false;
-		this.setAutoCheck(false);
+		this.#schedule();
 	}
 
 	setRemember(on: boolean) {
@@ -614,7 +597,7 @@ class AppState {
 		this.#applyDefaultGpa();
 		await this.#refreshTutorialOpen();
 		if (this.serverMode) {
-			this.#applyAutoCheck(this.#serverSettings?.autoCheck === true);
+			this.#schedule();
 			this.#applyAccountTheme();
 			await this.pull(false);
 		}

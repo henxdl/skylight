@@ -114,8 +114,6 @@ export class AccountService {
 			throw e;
 		}
 		await new Vault(this.#store, id, dek, this.#cfg.now).saveCredentials(input.skyward);
-		// new accounts start with auto-check on
-		await this.#store.putSettings(id, { autoCheck: true });
 		await this.#store.audit(id, 'signup', this.#cfg.now());
 		return this.#issue(user, kek);
 	}

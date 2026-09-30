@@ -9,7 +9,6 @@ export const POST = api(async (event) => {
 	const ctx = requireSession(event);
 	await enforce(event, `settings:${ctx.user.id}`, 30, 900);
 	const b = await readJson<{
-		autoCheck: unknown;
 		whatsNew: unknown;
 		tutorialVersion: unknown;
 		theme: unknown;
@@ -17,7 +16,6 @@ export const POST = api(async (event) => {
 	}>(event);
 	const current = await event.locals.services.accounts.getSettings(ctx);
 	const next = { ...current };
-	if (typeof b.autoCheck === 'boolean') next.autoCheck = b.autoCheck;
 	if (typeof b.whatsNew === 'boolean') next.whatsNew = b.whatsNew;
 	if (typeof b.tutorialVersion === 'number') next.tutorialVersion = b.tutorialVersion;
 	if (isTheme(b.theme)) next.theme = b.theme;

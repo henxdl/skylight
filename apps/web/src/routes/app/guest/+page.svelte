@@ -36,7 +36,7 @@
 			// beginSync resolves once skyward accepts the login, the rest of the sync runs behind a skeleton
 			await app.beginSync(creds, () => {
 				app.lastUsername = username;
-				if (stayIn) app.holdCredentials(creds, true);
+				if (stayIn) app.holdCredentials(creds);
 			});
 			// the tutorial tour's guest trigger keys off this call, not the button click
 			await app.recordGuestSignIn(username);

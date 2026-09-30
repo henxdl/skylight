@@ -49,20 +49,6 @@
 		showToast('Saved.');
 	}
 
-	// nextCheckAt only updates when a check runs, so the countdown needs its own tick
-	let now = $state(Date.now());
-	$effect(() => {
-		const t = setInterval(() => (now = Date.now()), 15_000);
-		return () => clearInterval(t);
-	});
-	const nextSyncLabel = $derived.by(() => {
-		if (!app.autoCheck || !app.nextCheckAt) return null;
-		const minutes = Math.max(0, Math.round((Date.parse(app.nextCheckAt) - now) / 60_000));
-		return minutes <= 0
-			? 'Next sync any moment.'
-			: `Next sync in ${minutes} minute${minutes === 1 ? '' : 's'}.`;
-	});
-
 	let busy = $state('');
 	// one menu id per row, each leading to a narrower subpage
 	type MenuId =
@@ -119,7 +105,6 @@
 		desktop: 'push',
 		decoys: 'privacy',
 		remember: 'sync',
-		autocheck: 'sync',
 		whatsnew: 'sync',
 		data: 'data',
 		help: 'help',
@@ -224,7 +209,7 @@
 		avatar: 'Show your initial instead of your photo',
 		privacy: 'Fake numbers or blurred real ones',
 		push: 'Phone, browser and desktop alerts',
-		sync: 'Auto-check and other sync preferences',
+		sync: "Remember your last sync, and what's new",
 		data: 'What Skylight holds, and syncing again',
 		help: 'Replay the tour, or send feedback'
 	};
@@ -279,21 +264,6 @@
 	// toggles save the moment they flip, so say so, otherwise nobody can tell it took
 	const toggleRemember = (on: boolean) => {
 		app.setRemember(on);
-		showToast('Saved.');
-	};
-	// inverted in the ui, flipping it on means auto-checking stops, so that direction asks first
-	let noSyncOpen = $state(false);
-	const toggleNoSync = (stop: boolean) => {
-		if (stop) {
-			noSyncOpen = true;
-			return;
-		}
-		app.setAutoCheck(true);
-		showToast('Saved.');
-	};
-	const confirmNoSync = () => {
-		noSyncOpen = false;
-		app.setAutoCheck(false);
 		showToast('Saved.');
 	};
 	const toggleDecoys = (on: boolean) => {
@@ -855,31 +825,6 @@
 		</Toggle>
 	{/snippet}
 
-	{#snippet autocheckBody()}
-		<Toggle
-			label="Don't auto-sync"
-			checked={app.canRefresh && !app.autoCheck}
-			disabled={!app.canRefresh}
-			onchange={toggleNoSync}
-		>
-			{#if app.canRefresh}
-				{#if app.autoCheck}Skylight checks for new grades every few minutes while this tab is open.{:else}Grades
-					only update when you refresh.{/if}
-				{#if app.serverMode}Follows you to any browser.{/if}
-				{#if nextSyncLabel}
-					<span aria-live="polite">{nextSyncLabel}</span>
-				{:else if app.lastChecked}
-					Last checked {new Date(app.lastChecked).toLocaleTimeString()}.
-				{/if}
-				{#if app.syncError && !app.serverMode}<b class="errtext">{app.syncError}</b>{/if}
-			{:else}
-				To turn this on, <a class="link" href="/app/guest" onclick={() => app.signOut(false)}
-					>sign in again</a
-				> and turn it on there, or create an account that saves your login.
-			{/if}
-		</Toggle>
-	{/snippet}
-
 	{#snippet decoysBody()}
 		<Toggle label="Use decoys" checked={app.decoys} onchange={toggleDecoys}>
 			Incognito shows believable fake numbers, so it looks better and a glance at your screen shows
@@ -991,7 +936,6 @@
 			{#if !app.serverMode}
 				{@render setting('remember', 'Remember my last sync', 'Spot changes between visits on this device', rememberBody)}
 			{/if}
-			{@render setting('autocheck', "Don't auto-sync", 'Stop this tab from checking for new grades', autocheckBody)}
 			{@render setting('whatsnew', "What's new", "Show what's changed when you open Skylight", whatsNewBody)}
 		{:else if id === 'data'}
 			{@render setting('data', 'Your data', 'Sync again, or sign out and clear data', yourDataBody)}
@@ -1056,26 +1000,6 @@
 			{/key}
 		{/if}
 	</div>
-
-	{#if noSyncOpen}
-		<div class="popup-backdrop" aria-hidden="true"></div>
-		<div class="modal-wrap">
-			<div class="tier-modal popup-surface" role="dialog" aria-modal="true" aria-labelledby="nosync-title">
-				<h3 id="nosync-title">Stop auto-syncing?</h3>
-				<p class="muted fine">
-					Skylight will stop checking Skyward on its own. Your grades and activity only update when
-					you refresh by hand, so a new grade can sit unseen until you do.
-					{#if app.account?.tier === 2 && app.features.backgroundSync}Background alerts are
-						separate and keep running on the server, so push notifications still arrive.{:else}You
-						won't get an alert for a new grade until you open Skylight and refresh.{/if}
-				</p>
-				<div class="acts">
-					<button class="btn" type="button" onclick={() => (noSyncOpen = false)}>Keep syncing</button>
-					<button class="btn primary" type="button" onclick={confirmNoSync}>Stop auto-syncing</button>
-				</div>
-			</div>
-		</div>
-	{/if}
 
 	{#if needBgOpen}
 		<div class="popup-backdrop" aria-hidden="true"></div>
@@ -1421,13 +1345,6 @@
 		margin: 0;
 		color: var(--bad);
 		font-size: 0.85rem;
-	}
-	.link {
-		text-decoration: underline;
-	}
-	.errtext {
-		color: var(--bad);
-		font-weight: 400;
 	}
 
 	.phone {
