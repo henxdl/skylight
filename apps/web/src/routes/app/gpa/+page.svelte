@@ -9,6 +9,8 @@
 	import OverallWhatIf from '$lib/components/OverallWhatIf.svelte';
 	import { gradeColor } from '$lib/color';
 	import { ms } from '$lib/motion';
+	import { isPeek } from '$lib/peek';
+	import { scrollCues } from '$lib/scrollCues.svelte';
 	import { app } from '$lib/state.svelte';
 	import { courseGrade, fmtPct, isoToday, prettyCourse } from '$lib/derive';
 	import { DEFAULT_GPAS } from '$lib/defaultGpa';
@@ -216,28 +218,95 @@
 		return () => document.removeEventListener('pointerdown', away, true);
 	});
 
-	// top and bottom scroll cues like ClassDetailSheet's, gated on scroll position since scrollHeight > clientHeight alone left the bottom cue stuck on
-	// the whole page scrolls, so read window.scrollY
-	let scrolledPastTop = $state(false);
-	let pageOverflowing = $state(false);
+	// the past classes scroll inside .hscroll while the header and tiles stay put, cues read that element's own scroll
+	let scroller = $state<HTMLDivElement | null>(null);
+	const cues = scrollCues(() => scroller);
+
+	// a swipe peek mounts this page beside the live one, it mustn't lock the document
+	const peek = isPeek();
+
+	// the page itself never scrolls: lock the document while the fixed-height layout fits, and send wheel, touch and keys from anywhere
+	// outside the scroller into it, so the header and tiles can't be scrolled away
 	$effect(() => {
-		if (typeof window === 'undefined') return;
-		const check = () => {
-			const doc = document.documentElement;
-			scrolledPastTop = window.scrollY > 16;
-			const atBottom = window.scrollY + window.innerHeight >= doc.scrollHeight - 1;
-			const canScroll = doc.scrollHeight > window.innerHeight + 1;
-			pageOverflowing = canScroll && !atBottom;
+		if (peek) return;
+		const root = document.documentElement;
+		const prev = root.style.overflow;
+		let locked = false;
+		let lastY: number | null = null;
+		// below the layout's 420px floor the page has to scroll
+		const fits = () => window.innerHeight >= (window.innerWidth <= 760 ? 552 : 498);
+		const sync = () => {
+			locked = fits();
+			root.style.overflow = locked ? 'hidden' : prev;
 		};
-		check();
-		window.addEventListener('scroll', check, { passive: true });
-		window.addEventListener('resize', check);
-		const ro = new ResizeObserver(check);
-		ro.observe(document.body);
+		// true when the pointer is over something that should keep its own scrolling (the year popup, an inner scroller, a field)
+		const own = (t: EventTarget | null): boolean => {
+			let n = t instanceof Element ? t : null;
+			if (!n || !scroller) return true;
+			if (scroller.contains(n) || historyYear) return true;
+			if (n.closest('[role=dialog], .popup-surface, input, textarea, select')) return true;
+			for (; n && n !== document.body; n = n.parentElement) {
+				const oy = getComputedStyle(n).overflowY;
+				if ((oy === 'auto' || oy === 'scroll') && n.scrollHeight > n.clientHeight + 1) return true;
+			}
+			return false;
+		};
+		const onWheel = (e: WheelEvent) => {
+			if (!locked || !scroller || e.ctrlKey || e.defaultPrevented || own(e.target)) return;
+			if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+			scroller.scrollTop += e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * scroller.clientHeight : e.deltaY;
+			e.preventDefault();
+		};
+		const onStart = (e: TouchEvent) => {
+			const t = e.touches[0];
+			lastY = null;
+			if (!locked || !t || e.touches.length !== 1 || own(e.target)) return;
+			lastY = t.clientY;
+		};
+		const onMove = (e: TouchEvent) => {
+			const t = e.touches[0];
+			if (lastY === null || !t || !scroller) return;
+			scroller.scrollTop += lastY - t.clientY;
+			lastY = t.clientY;
+			if (e.cancelable) e.preventDefault();
+		};
+		const onEnd = () => {
+			lastY = null;
+		};
+		const onKey = (e: KeyboardEvent) => {
+			if (!locked || !scroller || historyYear || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+			// only with nothing focused, a focused button or field keeps its own keys
+			if (e.target !== document.body && e.target !== root) return;
+			const h = scroller.clientHeight;
+			const d =
+				e.key === 'PageDown' || (e.key === ' ' && !e.shiftKey) ? h * 0.9
+				: e.key === 'PageUp' || (e.key === ' ' && e.shiftKey) ? -h * 0.9
+				: e.key === 'ArrowDown' ? 48
+				: e.key === 'ArrowUp' ? -48
+				: e.key === 'Home' ? -scroller.scrollTop
+				: e.key === 'End' ? scroller.scrollHeight
+				: 0;
+			if (!d) return;
+			scroller.scrollTop += d;
+			e.preventDefault();
+		};
+		sync();
+		window.addEventListener('resize', sync);
+		window.addEventListener('wheel', onWheel, { passive: false });
+		window.addEventListener('touchstart', onStart, { passive: true });
+		window.addEventListener('touchmove', onMove, { passive: false });
+		window.addEventListener('touchend', onEnd);
+		window.addEventListener('touchcancel', onEnd);
+		window.addEventListener('keydown', onKey);
 		return () => {
-			window.removeEventListener('scroll', check);
-			window.removeEventListener('resize', check);
-			ro.disconnect();
+			window.removeEventListener('resize', sync);
+			window.removeEventListener('wheel', onWheel);
+			window.removeEventListener('touchstart', onStart);
+			window.removeEventListener('touchmove', onMove);
+			window.removeEventListener('touchend', onEnd);
+			window.removeEventListener('touchcancel', onEnd);
+			window.removeEventListener('keydown', onKey);
+			root.style.overflow = prev;
 		};
 	});
 
@@ -314,8 +383,6 @@
 		</h1>
 	</div>
 	<p class="muted faint small subnote">The smaller number counts finished semesters only.</p>
-	<!-- fades the page's own content as it scrolls up underneath the frozen header -->
-	<i class="fade top" class:on={scrolledPastTop} aria-hidden="true"></i>
 </div>
 
 <div class="tiles stagger">
@@ -329,6 +396,9 @@
 	{/each}
 </div>
 
+<div class="bodywrap">
+<i class="fade top" class:on={cues.past} aria-hidden="true"></i>
+<div class="hscroll" bind:this={scroller}>
 <div class="card desktop-only">
 	<h2>This year</h2>
 	{#if counted.length === 0}
@@ -403,7 +473,7 @@
 					{#if y.current}In progress{:else if y.school}{y.school}{/if}
 				</span>
 			</span>
-			<span class="ygpa"><span class="num">{fmt(y.gpa)}</span><span class="faint">{gpaKindLabel} GPA</span></span>
+			<span class="ygpa"><span class="num">{fmt(y.gpa)}</span><span class="faint">GPA</span></span>
 			<span class="chev"><Icon name="arrow" size={15} /></span>
 		</button>
 	{/each}
@@ -412,7 +482,6 @@
 <div class="desktop-only histbox">
 	{#if priorAccYears.length}
 		<h2 class="sect">Academic history</h2>
-		<p class="faint small hsub">Year GPAs are {gpaKindLabel.toLowerCase()}, your default in settings.</p>
 		<div class="acc" class:incog={app.incognito}>
 			{@render yearList(priorAccYears)}
 		</div>
@@ -425,15 +494,14 @@
 
 <!-- phone-only: this year folds into the same list, no room for a separate table -->
 <div class="mobile-only">
-	<p class="faint small hsub">Year GPAs are {gpaKindLabel.toLowerCase()}, your default in settings.</p>
 	<div class="acc" class:incog={app.incognito}>
 		{@render yearList(accYears)}
 	</div>
 </div>
 
-<!-- fades content into the background above the viewport edge (above the bottom nav on a phone) -->
-<!-- fixed, not sticky, since the whole page scrolls, pageOverflowing accounts for scroll position (see $effect above) -->
-<i class="fade bottom" class:on={pageOverflowing} aria-hidden="true"></i>
+</div>
+<i class="fade bottom" class:on={cues.more} aria-hidden="true"></i>
+</div>
 </div>
 
 {#if historyYear}
@@ -490,18 +558,28 @@
 {/if}
 
 <style>
-	/* frozen while the page scrolls, plain top:0 sticks it to the viewport, padding/margin pair keeps the resting height */
+	/* fixed-height page like activity and grades, the header and tiles never move and .hscroll below them scrolls on its own */
+	.gpapage {
+		display: flex;
+		flex-direction: column;
+		height: max(calc(100dvh - 78px), 420px);
+		min-height: 0;
+		/* clip, not hidden: hidden makes it a scroll container and the sticky header would stick to it */
+		overflow: clip;
+	}
+	/* frozen if a very short viewport lets the page scroll, top is its resting y (shell + main padding), shadow paints the strip above */
 	.gpahead {
 		position: sticky;
-		top: 0;
+		top: 22px;
+		box-shadow: 0 -22px 0 var(--bg);
 		z-index: 5;
+		flex: none;
 		display: flex;
 		justify-content: space-between;
 		align-items: flex-end;
 		gap: 16px;
 		background: var(--bg);
-		padding: 8px 0;
-		margin: -8px 0 16px;
+		margin: 0 0 16px;
 	}
 	.subnote {
 		margin: 0;
@@ -536,6 +614,7 @@
 		grid-template-columns: repeat(3, 1fr);
 		gap: 16px;
 		margin-bottom: 16px;
+		flex: none;
 	}
 	.tile {
 		display: flex;
@@ -565,9 +644,6 @@
 	.small {
 		font-size: 0.8rem;
 		margin: 14px 0 0;
-	}
-	.hsub {
-		margin: -6px 0 12px;
 	}
 	th.c,
 	td.c {
@@ -675,29 +751,11 @@
 
 	/* visibility is handled by the mobile-only/desktop-only wrapper, so an unconditional display is safe here */
 	/* year buttons side by side and wrapping, 220px minimum, auto-fit (not auto-fill) so leftover width goes to existing buttons */
-	/* page is at least a viewport tall (78px of shell padding like grades), history buttons stretch to the bottom */
-	@media (min-width: 701px) {
-		.gpapage {
-			display: flex;
-			flex-direction: column;
-			min-height: max(calc(100dvh - 78px), 420px);
-		}
-	}
-	@media (min-width: 701px) {
-		.histbox {
-			flex: 1;
-			display: flex;
-			flex-direction: column;
-		}
-		.histbox .acc {
-			flex: 1;
-			grid-auto-rows: minmax(64px, 1fr);
-		}
-	}
 	.acc {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
 		align-items: stretch;
+		grid-auto-rows: minmax(64px, auto);
 		gap: 10px;
 		margin-top: 16px;
 	}
@@ -969,7 +1027,27 @@
 		}
 	}
 
+	.bodywrap {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		flex: 1 1 auto;
+		min-height: 0;
+	}
+	.hscroll {
+		flex: 1 1 auto;
+		min-height: 0;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		/* room for the year buttons' hover lift and shadow, overflow would clip them */
+		padding: 4px 2px 12px;
+	}
 	.fade {
+		position: absolute;
+		left: 0;
+		right: 0;
+		height: 28px;
+		z-index: 2;
 		pointer-events: none;
 		opacity: 0;
 		transition: opacity 0.2s ease;
@@ -977,34 +1055,22 @@
 	.fade.on {
 		opacity: 1;
 	}
-	/* sits where the header's box ends, so it tracks the sticky header's height at every breakpoint */
 	.fade.top {
-		position: absolute;
-		left: 0;
-		right: 0;
-		top: 100%;
-		height: 28px;
+		top: 0;
 		background: linear-gradient(to bottom, var(--bg), transparent);
 	}
-	/* fixed, not sticky, the whole page scrolls under it, sits above the phone's 84px nav (see .shell in +layout.svelte) */
 	.fade.bottom {
-		position: fixed;
-		left: 0;
-		right: 0;
 		bottom: 0;
-		height: 36px;
-		z-index: 15;
 		background: linear-gradient(to bottom, transparent, var(--bg));
 	}
-	/* desktop has no fades, the frozen header and plain page edge read fine there */
-	@media (min-width: 761px) {
-		.fade {
-			display: none;
+	@media (max-width: 1024px) {
+		.gpapage {
+			height: max(calc(100dvh - 60px), 420px);
 		}
 	}
 	@media (max-width: 760px) {
-		.fade.bottom {
-			bottom: 84px;
+		.gpapage {
+			height: max(calc(100dvh - 132px), 420px);
 		}
 	}
 </style>
