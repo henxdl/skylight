@@ -1,4 +1,6 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
+import { colloquial } from './classNames';
+
 // no name given: ", {name}" drops and bare "{name}" becomes "there"
 const ANYTIME: readonly string[] = [
 	'Welcome back, {name}',
@@ -132,7 +134,7 @@ const BY_DAY: readonly (readonly string[])[] = [
 	]
 ];
 
-// only used while a class is actually in session, {class} is the pretty course name
+// only used while a class is actually in session, and only when the course has a colloquial name (classNames.json), {class} is that name
 export interface ClassCtx {
 	course: string;
 	first: boolean;
@@ -171,11 +173,17 @@ const BY_SUBJECT: ReadonlyArray<{ re: RegExp; lines: readonly string[] }> = [
 	{ re: /COMP|\bCS\b|PROGRAM|CODING|ROBOT|CYBER/, lines: ['Compiling in {class}, {name}', 'No bugs in your grades, hopefully, {name}'] }
 ];
 
+// a name opening the line is capitalised, mid-line it stays as written ("Mid-calc", "Calc is on")
+const fill = (line: string, nick: string): string =>
+	line.startsWith('{class}') ? nick[0]!.toUpperCase() + nick.slice(1) + line.slice(7).replaceAll('{class}', nick) : line.replaceAll('{class}', nick);
+
 export function greeting(name: string, at = new Date(), pick = Math.random, cls: ClassCtx | null = null): string {
 	const h = at.getHours();
 	const part = h < 5 ? LATE : h < 12 ? MORNING : h < 17 ? AFTERNOON : h < 21 ? EVENING : LATE;
 	const pool = [...part, ...part, ...(BY_DAY[at.getDay()] ?? []), ...ANYTIME];
-	if (cls) {
+	// no colloquial name for this course, no class greeting
+	const nick = cls ? colloquial(cls.course) : null;
+	if (cls && nick) {
 		const raw = cls.course.toUpperCase();
 		const mine = [
 			...IN_CLASS,
@@ -186,7 +194,7 @@ export function greeting(name: string, at = new Date(), pick = Math.random, cls:
 		// weighted so a class greeting shows up often while you're in one
 		pool.push(...mine, ...mine, ...mine);
 	}
-	const line = (pool[Math.floor(pick() * pool.length)] ?? 'Hello').replaceAll('{class}', cls?.course ?? 'class');
+	const line = fill(pool[Math.floor(pick() * pool.length)] ?? 'Hello', nick ?? 'class');
 	const first = name.trim();
 	return first
 		? line.replaceAll('{name}', first)
