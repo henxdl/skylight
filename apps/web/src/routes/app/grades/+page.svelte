@@ -161,12 +161,11 @@
 		void rows.length;
 		void tick().then(() => remeasure());
 	});
-	const PHONE_PAD_MAX = 18;
-	// phones: rows are free on the page background, padding splits whatever height is left after the header and the measured content
+	// phones: rows are free on the page background, padding splits whatever height is left after the header and the measured content, no cap so a few courses fill the screen
 	const phonePad = $derived.by(() => {
 		const n = Math.max(rows.length, 1);
 		const left = avail - 4 - headH - rowsH - (n - 1); // 1px hairline between rows
-		return Math.min(PHONE_PAD_MAX, Math.max(PAD_MIN, Math.floor(left / n / 2)));
+		return Math.max(PAD_MIN, Math.floor(left / n / 2));
 	});
 	const rowPad = $derived.by(() => {
 		const n = Math.max(rows.length, 1);
