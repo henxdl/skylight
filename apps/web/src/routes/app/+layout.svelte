@@ -799,10 +799,13 @@
 			transform 0.2s ease,
 			background-color 0.2s ease;
 	}
-	.links a:hover,
-	.settings:hover {
-		color: var(--text);
-		transform: scale(1.08);
+	/* hover only where there is one, a phone keeps :hover on the last tab tapped, so after a swipe two tabs looked selected */
+	@media (hover: hover) {
+		.links a:hover,
+		.settings:hover {
+			color: var(--text);
+			transform: scale(1.08);
+		}
 	}
 	.links a.active,
 	.settings.active {
