@@ -20,6 +20,54 @@
 		if (!peek) app.markSeen();
 	});
 
+	// on a phone the feed fills the screen, but the page still ends ~10px past it, so a drag that started in the gap under the feed
+	// scrolled the document and the feed sat still. lock the document while it fits and hand drags from that gap to the feed
+	$effect(() => {
+		if (peek) return;
+		const root = document.documentElement;
+		const prev = root.style.overflow;
+		let lastY: number | null = null;
+		const phone = () => window.innerWidth <= 760 && window.innerHeight >= 552; // below the wrap's 420px floor the page has to scroll
+		const sync = () => {
+			root.style.overflow = phone() ? 'hidden' : prev;
+		};
+		const feed = () => document.querySelector<HTMLElement>('.mfeed');
+		const onStart = (e: TouchEvent) => {
+			const f = feed();
+			const t = e.touches[0];
+			lastY = null;
+			if (!f || !t || !phone() || e.touches.length !== 1) return;
+			// only the dead gap between the feed and the bottom nav, not the nav itself or anything inside the feed
+			if (t.clientY <= f.getBoundingClientRect().bottom || (e.target as Element | null)?.closest('nav, .mfeed')) return;
+			lastY = t.clientY;
+		};
+		const onMove = (e: TouchEvent) => {
+			const t = e.touches[0];
+			const f = feed();
+			if (lastY === null || !t || !f) return;
+			f.scrollTop += lastY - t.clientY;
+			lastY = t.clientY;
+			if (e.cancelable) e.preventDefault();
+		};
+		const onEnd = () => {
+			lastY = null;
+		};
+		sync();
+		window.addEventListener('resize', sync);
+		window.addEventListener('touchstart', onStart, { passive: true });
+		window.addEventListener('touchmove', onMove, { passive: false });
+		window.addEventListener('touchend', onEnd);
+		window.addEventListener('touchcancel', onEnd);
+		return () => {
+			window.removeEventListener('resize', sync);
+			window.removeEventListener('touchstart', onStart);
+			window.removeEventListener('touchmove', onMove);
+			window.removeEventListener('touchend', onEnd);
+			window.removeEventListener('touchcancel', onEnd);
+			root.style.overflow = prev;
+		};
+	});
+
 	// feedback replies are server data, not snapshot history, so they're fetched apart and merged in by time
 	let replies = $state<ReplyView[]>([]);
 	onMount(() => {
@@ -937,6 +985,8 @@
 		min-height: 0;
 		overflow-y: auto;
 		overflow-x: hidden;
+		/* a flick at the end of the feed shouldn't hand the scroll to the page */
+		overscroll-behavior: contain;
 	}
 	/* needs its own opaque bg since content scrolls under it once pinned */
 	.mfeed .daylabel {
