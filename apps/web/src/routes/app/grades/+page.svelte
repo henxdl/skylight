@@ -118,6 +118,8 @@
 	let narrow = $state(false);
 	// phone rows wrap names, so their content height varies, the sum of it is measured instead of assumed
 	let rowsH = $state(0);
+	// too many courses for the padding floor, rows drop to one line and lose the sparkline so they still fit
+	let tight = $state(false);
 	let phone = $state(false);
 	$effect(() => {
 		const mq = matchMedia('(max-width: 760px)');
@@ -137,23 +139,40 @@
 		if (!el || !th) return;
 		// offsetHeight, not clientHeight: a horizontal scrollbar eats clientHeight and made rows shorter in sem 1 / both
 		// the thead is measured live too
-		const measure = () => {
+		const read = () => {
 			avail = el.offsetHeight;
 			headH = th.offsetHeight;
 			// whether the 9-column view needs a horizontal bar, same in every view so row height never depends on it
 			// offsetWidth, a vertical scrollbar appearing in one view must not flip this
 			narrow = el.offsetWidth < BOTH_W;
 			// phone only, sums each row's own height minus the padding it currently has
+			// fractional heights, rounded ones left a few px of gap at the bottom
 			rowsH = [...el.querySelectorAll<HTMLElement>('.trow')].reduce(
-				(a, r) => a + r.offsetHeight - 2 * (parseFloat(getComputedStyle(r).paddingTop) || 0),
+				(a, r) =>
+					a + r.getBoundingClientRect().height - 2 * (parseFloat(getComputedStyle(r).paddingTop) || 0),
 				0
 			);
+		};
+		// measured loose first, tight only if that can't fit, both before the next paint so it never flashes
+		const measure = async () => {
+			tight = false;
+			await tick();
+			read();
+			if (!phone) return;
+			const n = Math.max(rows.length, 1);
+			if (avail - 1 - headH - rowsH < n * 2 * PAD_MIN) {
+				tight = true;
+				await tick();
+				read();
+			}
 		};
 		const ro = new ResizeObserver(measure);
 		ro.observe(el);
 		ro.observe(th);
-		measure();
-		remeasure = measure;
+		void measure();
+		remeasure = () => void measure();
+		// fonts arriving late rewrap the names
+		void document.fonts?.ready.then(() => remeasure());
 		return () => ro.disconnect();
 	});
 	// the row list changing (a course appearing, names rewrapping) doesn't resize .scroll, so ask again
@@ -164,8 +183,10 @@
 	// phones: rows are free on the page background, padding splits whatever height is left after the header and the measured content, no cap so a few courses fill the screen
 	const phonePad = $derived.by(() => {
 		const n = Math.max(rows.length, 1);
-		const left = avail - 4 - headH - rowsH - (n - 1); // 1px hairline between rows
-		return Math.max(PAD_MIN, Math.floor(left / n / 2));
+		// rowsH already holds the 1px hairlines (border-top), 1px so rounding can't tip into a scrollbar
+		const left = avail - 1 - headH - rowsH;
+		// 1/64px is layout's own unit, coarser steps left px of gap over many rows
+		return Math.max(tight ? 0 : PAD_MIN, Math.floor((left / n / 2) * 64) / 64);
 	});
 	const rowPad = $derived.by(() => {
 		const n = Math.max(rows.length, 1);
@@ -498,6 +519,7 @@
 						style:grid-template-columns={rowTemplate}
 						style:min-width="{rowMinWidth}px"
 						style:--cols={tracks}
+						class:tight={phone && tight}
 						style:--rpad="{phone ? phonePad : rowPad}px"
 							style:--ri={Math.min(ri, 12)}
 					>
@@ -871,11 +893,13 @@
 		}
 	}
 	@media (max-width: 760px) {
+		/* shell pads 12 + 84 (bottom nav), main 6 + 40, the 40 is pulled back so the rows end right above the nav */
 		.page {
-			height: max(calc(100dvh - 132px), 420px);
+			height: max(calc(100dvh - 102px), 420px);
+			margin-bottom: -40px;
 		}
 	}
-	@media (max-width: 700px) {
+	@media (max-width: 760px) {
 		header {
 			flex-wrap: wrap;
 		}
@@ -935,9 +959,10 @@
 			white-space: normal;
 		}
 		/* phones keep only the latest nine weeks (NW2, or NW4 in sem 2), sem and exam */
-		.trow [data-col='NW1'],
-		.trow [data-col='NW3'],
-		.trow [data-col='FIN'],
+		/* .chip in the selector so it outranks .trow .chip's display: flex below */
+		.trow .chip[data-col='NW1'],
+		.trow .chip[data-col='NW3'],
+		.trow .chip[data-col='FIN'],
 		.thead [data-col='NW1'],
 		.thead [data-col='NW3'],
 		.thead [data-col='FIN'] {
@@ -962,6 +987,18 @@
 		}
 		.dc {
 			justify-content: flex-end;
+		}
+		.trow.tight .name {
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+		.trow.tight .spark {
+			display: none;
+		}
+		.trow.tight .chip {
+			font-size: 0.95rem;
+			line-height: 1.2;
 		}
 	}
 </style>
