@@ -5,8 +5,8 @@ interface Entry {
 	match: 'contains' | 'exact';
 	text: string;
 	name: string;
-	// only on contains entries that may match inside a longer word ("calculus" in "precalculus"), without it the text has to be its own word
-	partial?: true;
+	// only on contains entries that turn up as part of a longer word ("calculus" in "precalculus"), without it the text has to be its own word
+	partOfWord?: boolean;
 }
 
 const NAMES = table.names as Entry[];
@@ -20,6 +20,6 @@ export function colloquial(course: string): string | null {
 	if (!c) return null;
 	const hit =
 		NAMES.find((e) => e.match === 'exact' && c === e.text) ??
-		NAMES.find((e) => e.match === 'contains' && (e.partial ? c.includes(e.text) : hasWord(c, e.text)));
+		NAMES.find((e) => e.match === 'contains' && (e.partOfWord ? c.includes(e.text) : hasWord(c, e.text)));
 	return hit?.name ?? null;
 }
