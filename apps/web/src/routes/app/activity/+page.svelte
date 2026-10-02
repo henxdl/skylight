@@ -26,25 +26,43 @@
 		if (peek) return;
 		const root = document.documentElement;
 		const prev = root.style.overflow;
+		const prevOver = root.style.overscrollBehavior;
 		let lastY: number | null = null;
 		const phone = () => window.innerWidth <= 760 && window.innerHeight >= 552; // below the wrap's 420px floor the page has to scroll
 		const sync = () => {
 			root.style.overflow = phone() ? 'hidden' : prev;
+			// iOS ignores overflow on the root for touch, this stops the rubber band pushing the whole page up
+			root.style.overscrollBehavior = phone() ? 'none' : prevOver;
 		};
 		const feed = () => document.querySelector<HTMLElement>('.mfeed');
+		// a vertical drag that starts anywhere but inside the feed (the gap under it, the nav, the header) moves the feed instead of the page
+		let startX = 0;
+		let vertical = false;
 		const onStart = (e: TouchEvent) => {
 			const f = feed();
 			const t = e.touches[0];
 			lastY = null;
+			vertical = false;
 			if (!f || !t || !phone() || e.touches.length !== 1) return;
-			// only the dead gap between the feed and the bottom nav, not the nav itself or anything inside the feed
-			if (t.clientY <= f.getBoundingClientRect().bottom || (e.target as Element | null)?.closest('nav, .mfeed')) return;
+			if ((e.target as Element | null)?.closest('.mfeed, [role="dialog"], .popup-surface, input, textarea')) return;
 			lastY = t.clientY;
+			startX = t.clientX;
 		};
 		const onMove = (e: TouchEvent) => {
 			const t = e.touches[0];
 			const f = feed();
 			if (lastY === null || !t || !f) return;
+			// sideways is the tab swipe's, wait until the direction is clear before taking it
+			if (!vertical) {
+				const dx = Math.abs(t.clientX - startX);
+				const dy = Math.abs(t.clientY - lastY);
+				if (dx < 8 && dy < 8) return;
+				if (dx > dy) {
+					lastY = null;
+					return;
+				}
+				vertical = true;
+			}
 			f.scrollTop += lastY - t.clientY;
 			lastY = t.clientY;
 			if (e.cancelable) e.preventDefault();
@@ -65,6 +83,7 @@
 			window.removeEventListener('touchend', onEnd);
 			window.removeEventListener('touchcancel', onEnd);
 			root.style.overflow = prev;
+			root.style.overscrollBehavior = prevOver;
 		};
 	});
 
