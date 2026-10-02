@@ -4,7 +4,7 @@
 	import type { Snippet } from 'svelte';
 	import { untrack } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
-	import { fly, slide } from 'svelte/transition';
+	import { fade, fly, slide } from 'svelte/transition';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { FEEDBACK_CATEGORIES, FEEDBACK_MAX_LENGTH, loginName } from '@skylight/core';
@@ -155,6 +155,10 @@
 		const id = page.url.searchParams.get('s') ?? SECTION_MENU[page.url.hash.slice(1)];
 		return menus.find((m) => m.id === id)?.id ?? null;
 	});
+	// the phone header names the open menu, desktop keeps the plain title
+	const htitle = $derived(
+		narrow && urlMenu !== null ? (menus.find((m) => m.id === urlMenu)?.label ?? 'Settings') : 'Settings'
+	);
 	// switching menus doesn't remount, so the old scroll offset would leave the new menu's top under the fade
 	$effect(() => {
 		if (peek) return;
@@ -536,16 +540,37 @@
 />
 
 <div>
-	<header class="head">
+	<header class="head" class:peek>
 		<div class="htitle">
-			<!-- phone-only: settings isn't a bottom tab, so it needs its own way back -->
-			{#if narrow}<a href="/app" class="back" aria-label="Back to home"><Icon name="back" size={18} /></a>{/if}
-			<h1>Settings</h1>
+			<!-- phone-only: settings isn't a bottom tab, so it needs its own way back, one step at a time -->
+			{#if narrow}
+				{#if urlMenu !== null}
+					<button type="button" class="back" aria-label="Back to settings" onclick={closeMenu}>
+						<Icon name="back" size={18} />
+					</button>
+				{:else}
+					<a href="/app" class="back" aria-label="Back to home"><Icon name="back" size={18} /></a>
+				{/if}
+			{/if}
+			<!-- one grid cell so the old and new title cross over without moving the header -->
+			<div class="hname">
+				{#key htitle}
+					<h1
+						in:fly={{ x: 10, duration: handoffMs(220), easing: cubicOut }}
+						out:fade={{ duration: handoffMs(120) }}
+					>
+						{htitle}
+					</h1>
+				{/key}
+			</div>
 		</div>
-		{#if app.account}
-			<p class="muted">{app.account.username} · {tierNames[app.account.tier]}</p>
-		{:else}
-			<p class="muted">Guest mode. Your grades stay in this browser.</p>
+		<!-- the phone header is just the back arrow and the title, the profile row in the list has the account line -->
+		{#if !narrow}
+			{#if app.account}
+				<p class="muted">{app.account.username} · {tierNames[app.account.tier]}</p>
+			{:else}
+				<p class="muted">Guest mode. Your grades stay in this browser.</p>
+			{/if}
 		{/if}
 		<!-- fades the page's own content as it scrolls up underneath the frozen header -->
 		<i class="fade top" class:on={scrolledPastTop} aria-hidden="true"></i>
@@ -1020,10 +1045,13 @@
 					in:fly={{ x: 32, duration: handoffMs(260), easing: cubicOut }}
 					out:fly={{ x: 32, duration: handoffMs(200), easing: cubicOut }}
 				>
-					<button type="button" class="mback" aria-label="Back to settings" onclick={closeMenu}>
-						<Icon name="back" size={16} />
-						<span>{menus.find((m) => m.id === urlMenu)?.label}</span>
-					</button>
+					<!-- the phone header carries the name and the back arrow -->
+					{#if !narrow}
+						<button type="button" class="mback" aria-label="Back to settings" onclick={closeMenu}>
+							<Icon name="back" size={16} />
+							<span>{menus.find((m) => m.id === urlMenu)?.label}</span>
+						</button>
+					{/if}
 					<div class="mcolumn stagger">
 						{@render categoryContent(urlMenu)}
 					</div>
@@ -1125,6 +1153,13 @@
 		background: var(--bg);
 		padding: 8px 0;
 		margin: -8px 0 0;
+	}
+	/* a peek renders inside a fixed overflow:hidden panel, where sticky would shove the header down by its top offset */
+	.head.peek {
+		position: relative;
+		top: auto;
+		box-shadow: none;
+		margin-top: 0; /* the pull-up only works when it collapses through a parent, the panel is its own block */
 	}
 	.fade {
 		pointer-events: none;
@@ -1446,6 +1481,19 @@
 		display: flex;
 		align-items: center;
 		gap: 10px;
+	}
+	.hname {
+		display: grid;
+		min-width: 0;
+	}
+	.hname h1 {
+		grid-area: 1 / 1;
+	}
+	button.back {
+		padding: 0;
+		background: none;
+		border: 0;
+		cursor: pointer;
 	}
 	.back {
 		display: flex;
