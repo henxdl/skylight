@@ -21,6 +21,7 @@
 	import { rotateStatus } from '$lib/messages';
 	import { haptic } from '$lib/haptics';
 	import { ms, reducedMotion } from '$lib/motion';
+	import { handoff } from '$lib/peek';
 	import { app } from '$lib/state.svelte';
 	import { trackPageview } from '$lib/analytics';
 
@@ -28,12 +29,22 @@
 	import Gpa from './gpa/+page.svelte';
 	import Grades from './grades/+page.svelte';
 	import Home from './+page.svelte';
+	import Settings from './settings/+page.svelte';
 
 	let { children } = $props();
 	let shell = $state<HTMLElement>();
 
 	// route.id is the pattern (/app/courses/[id]), not the resolved path, so this never leaks which course
 	afterNavigate(({ to }) => trackPageview(to?.route.id));
+	// resolves the swipe-back handoff once the destination is rendered
+	let navDone: (() => void) | null = null;
+	afterNavigate(() => {
+		const r = navDone;
+		navDone = null;
+		if (r) void tick().then(() => requestAnimationFrame(() => r()));
+	});
+	// full url of the current page, a swipe-back is finished when this changes
+	const locKey = $derived(page.url.pathname + page.url.search + page.url.hash);
 
 	const main = [
 		{ href: '/app', label: 'Dashboard', icon: 'home' },
@@ -150,6 +161,13 @@
 	let swipeX = $state(0);
 	// true while dragging and until the incoming page mounts, so peek panels cover the gap beside the snapshot
 	let peeking = $state(false);
+	// what a back swipe uncovers: the page stays put under the sliding one, list forces settings to its menu list
+	let backTo = $state<{ view: Component; list: boolean } | null>(null);
+	// locKey a committed back swipe started on, empty otherwise
+	let backFrom = $state('');
+	// shell class while the destination of a back swipe takes over, entrance animations are pinned to their end state
+	let instant = $state(false);
+	const underlay = $derived(!!backTo && peeking && (!backFrom || locKey === backFrom));
 	const SWIPE_DEADZONE = 8;
 	const LOCK_RATIO = 1.3; // horizontal must beat vertical by this much to take the gesture
 	const COMMIT_FRACTION = 0.16; // of viewport width
@@ -205,7 +223,7 @@
 
 	// backOut overshoots a hair, same bounce as the feedback popup, tabs and settings/admin use their own
 	function pageIn(node: Element, { duration = 340 }: { duration?: number } = {}) {
-		if (reducedMotion() || duration === 0) return { duration: 0, css: () => '' };
+		if (reducedMotion() || handoff.on || duration === 0) return { duration: 0, css: () => '' };
 		return {
 			duration: ms(duration),
 			easing: backOut,
@@ -215,7 +233,7 @@
 
 	// settings/admin aren't a sideways or popup move, so a quiet fade with a hair of scale
 	function settingsFade(_node: Element, { duration = 260 }: { duration?: number } = {}) {
-		if (reducedMotion() || duration === 0) return { duration: 0, css: () => '' };
+		if (reducedMotion() || handoff.on || duration === 0) return { duration: 0, css: () => '' };
 		return {
 			duration: ms(duration),
 			easing: cubicOut,
@@ -411,6 +429,39 @@
 		return gotoApp(location.hostname, lastTab);
 	}
 
+	// what sits under the page while it is swiped back, null when there is nothing to show
+	function backTarget(): { view: Component; list: boolean } | null {
+		if (onAdmin) return { view: Settings, list: true };
+		const q = { open: false };
+		window.dispatchEvent(new CustomEvent('skylight:settings-open', { detail: q }));
+		if (q.open) return { view: Settings, list: true };
+		const view = TAB_PAGES[lastTab];
+		return view ? { view, list: false } : null;
+	}
+	// the top page is already off screen, the destination takes over with no transition of its own
+	async function finishBack() {
+		backFrom = locKey;
+		handoff.on = true;
+		instant = true;
+		const done = new Promise<void>((r) => {
+			navDone = r;
+			setTimeout(r, 900); // nothing navigated, don't hang
+		});
+		try {
+			await goBack();
+			await done;
+		} finally {
+			navDone = null;
+			swipeX = 0;
+			peeking = false;
+			backFrom = '';
+			backTo = null;
+			handoff.on = false;
+			// longest entrance animation is about 1.1s, shorter would replay the unfinished ones when the pin lifts
+			setTimeout(() => (instant = false), 1500);
+		}
+	}
+
 	// direction follows the tab's position in the list, down the desktop rail counts as "forward"
 	async function onTabClick(e: MouseEvent, n: (typeof nav)[number], i: number) {
 		if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -479,7 +530,14 @@
 				// drag starts from zero at the lock point, so the page doesn't jump by the deadzone
 				gestureStartX = t.clientX - dragBase;
 				const box = swipeArea?.getBoundingClientRect();
-				if (box) peekBox = { top: Math.max(0, box.top), left: box.left, width: box.width };
+				backTo = narrow && (onSettings || onAdmin) ? backTarget() : null;
+				// the page underneath sits where it will once the real one takes over, at the top of the document
+				if (box)
+					peekBox = {
+						top: backTo ? box.top + window.scrollY : Math.max(0, box.top),
+						left: box.left,
+						width: box.width
+					};
 			} else return;
 		}
 
@@ -517,9 +575,7 @@
 		if (narrow && (onSettings || onAdmin) && swipeX > 0 && (swipeX > window.innerWidth * COMMIT_FRACTION || velocity > FLICK_VELOCITY)) {
 			haptic('select');
 			await tween(swipeX, window.innerWidth, 200, cubicOut, (v) => (swipeX = v), settling);
-			await goBack();
-			swipeX = 0;
-			peeking = false;
+			await finishBack();
 			return;
 		}
 		const atFirst = activeIdx <= 0;
@@ -573,7 +629,7 @@
 		{@render boot()}
 	{/if}
 {:else if app.snapshot || app.serverMode || app.signingIn}
-	<div class="shell" bind:this={shell} in:fade={{ duration: ms(350) }}>
+	<div class="shell" class:instant bind:this={shell} in:fade={{ duration: ms(350) }}>
 		<nav aria-label="Main">
 			<a class="me" href="/app" aria-label="Skylight home" title="Skylight">
 				<svg viewBox="0 0 32 32" width="40" height="40" aria-hidden="true"
@@ -663,6 +719,18 @@
 			{/if}
 
 			<div class="swipe-area" bind:this={swipeArea}>
+				{#if underlay && backTo}
+					<div
+						class="peek"
+						inert
+						style:top="{peekBox.top}px"
+						style:left="{peekBox.left}px"
+						style:width="{peekBox.width}px"
+						aria-hidden="true"
+					>
+						<div class="pk"><PeekPage view={backTo.view} list={backTo.list} /></div>
+					</div>
+					{/if}
 				{#each [{ n: peekPrev, side: -1 }, { n: peekNext, side: 1 }] as p (p.side)}
 					{#if peeking && p.n}
 						{@const View = TAB_PAGES[p.n.href]}
@@ -686,10 +754,12 @@
 					<div
 						class="page"
 						class:sliding={slide}
+						class:back={underlay}
 						bind:this={pageEl}
 						in:chosenIn={settingsEdge ? {} : { duration: slide ? 0 : 340 }}
 						style:visibility={held === pageKey ? 'hidden' : undefined}
-						style:transform={slide ? `translateX(${slide.x}px)` : swipeX ? `translateX(${swipeX}px)` : undefined}
+						style:min-height={underlay ? `calc(100vh - ${peekBox.top}px)` : undefined}
+						style:transform={slide ? `translateX(${slide.x}px)` : swipeX && (!backFrom || locKey === backFrom) ? `translateX(${swipeX}px)` : undefined}
 						style:opacity={slide ? slide.o : undefined}
 					>
 						{#if app.snapshot || onSettings || onAdmin}
@@ -882,6 +952,17 @@
 	.page.sliding {
 		position: relative;
 		z-index: 2;
+	}
+	/* opaque sheet over the page it uncovers, tall enough to hide it all */
+	.page.back {
+		position: relative;
+		z-index: 2;
+		background: var(--bg);
+		box-shadow: var(--shadow-popup);
+	}
+	/* a back handoff pins entrance animations to their end so the page under the swipe doesn't replay them */
+	.shell.instant :global(*) {
+		animation-delay: -60s !important;
 	}
 	.first {
 		max-width: 520px;

@@ -16,11 +16,17 @@
 	import Toggle from '$lib/components/Toggle.svelte';
 	import { DEFAULT_GPAS, type DefaultGpa } from '$lib/defaultGpa';
 	import { ms } from '$lib/motion';
+	import { handoffMs, isPeek, peekList } from '$lib/peek';
+	import { PHONE_GRADES, type PhoneGrade } from '$lib/phoneGrade';
 	import { desktopSupported } from '$lib/notify';
 	import { currentSubscription, disablePush, enablePush, PushBlockedError, pushSupported } from '$lib/push';
 	import { gotoApp } from '$lib/navigate';
 	import { app, apiCall, type Account } from '$lib/state.svelte';
 	import { showToast } from '$lib/toast.svelte';
+
+	// a peek is the list shown under the page being swiped away, so it ignores the url and skips every side effect
+	const peek = isPeek();
+	const forceList = peekList();
 
 	// phone-only profile row, we have no school or grade level so it's name, photo and account line
 	const profile = $derived(app.snapshot?.profile ?? null);
@@ -72,7 +78,7 @@
 					{ id: 'storage', label: 'Storage' },
 					{ id: 'delete', label: 'Delete account' },
 					{ id: 'theme', label: 'Theme' },
-					{ id: 'defaultgpa', label: 'Default GPA' },
+					{ id: 'defaultgpa', label: 'Home screen' },
 					{ id: 'avatar', label: 'Profile picture' },
 					{ id: 'privacy', label: 'Incognito' },
 					{ id: 'push', label: 'Notifications' },
@@ -82,7 +88,7 @@
 				]
 			: [
 					{ id: 'theme', label: 'Theme' },
-					{ id: 'defaultgpa', label: 'Default GPA' },
+					{ id: 'defaultgpa', label: 'Home screen' },
 					{ id: 'avatar', label: 'Profile picture' },
 					{ id: 'privacy', label: 'Incognito' },
 					{ id: 'push', label: 'Notifications' },
@@ -124,6 +130,7 @@
 	let scrolledPastTop = $state(false);
 	let pageOverflowing = $state(false);
 	$effect(() => {
+		if (peek) return;
 		const check = () => {
 			const doc = document.documentElement;
 			scrolledPastTop = window.scrollY > 16;
@@ -144,11 +151,13 @@
 
 	// the open menu lives in the url (?s=push) so back and links work, null means the phone list
 	const urlMenu = $derived.by(() => {
+		if (forceList) return null;
 		const id = page.url.searchParams.get('s') ?? SECTION_MENU[page.url.hash.slice(1)];
 		return menus.find((m) => m.id === id)?.id ?? null;
 	});
 	// switching menus doesn't remount, so the old scroll offset would leave the new menu's top under the fade
 	$effect(() => {
+		if (peek) return;
 		void urlMenu;
 		untrack(() => {
 			window.scrollTo(0, 0);
@@ -167,18 +176,27 @@
 	}
 	// the layout's swipe-back asks first, an open menu closes instead of leaving settings
 	$effect(() => {
+		if (peek) return;
 		const onBack = (e: Event) => {
 			if (urlMenu === null) return;
 			e.preventDefault();
 			closeMenu();
 		};
+		// lets the layout ask whether a submenu is open before it picks what to show under the swipe
+		const onAsk = (e: Event) => {
+			if (urlMenu !== null) (e as CustomEvent<{ open: boolean }>).detail.open = true;
+		};
 		window.addEventListener('skylight:settings-back', onBack);
-		return () => window.removeEventListener('skylight:settings-back', onBack);
+		window.addEventListener('skylight:settings-open', onAsk);
+		return () => {
+			window.removeEventListener('skylight:settings-back', onBack);
+			window.removeEventListener('skylight:settings-open', onAsk);
+		};
 	});
 
 	// the tour highlights the push row, which only exists once its subpage is open
 	$effect(() => {
-		if (!app.tutorialOpen || untrack(() => urlMenu)) return;
+		if (peek || !app.tutorialOpen || untrack(() => urlMenu)) return;
 		goto('?s=push', { replaceState: true, noScroll: true, keepFocus: true });
 	});
 
@@ -205,7 +223,7 @@
 		storage: 'What Skylight stores, and for how long',
 		delete: 'Permanently delete your account',
 		theme: 'Pick a color theme',
-		defaultgpa: 'Which GPA leads on the home screen',
+		defaultgpa: 'Which GPA and which grade lead on the phone home screen',
 		avatar: 'Show your initial instead of your photo',
 		privacy: 'Fake numbers or blurred real ones',
 		push: 'Phone, browser and desktop alerts',
@@ -469,6 +487,7 @@
 	};
 	const fbCategoryOptions = FEEDBACK_CATEGORIES.map((c) => ({ value: c, label: feedbackLabels[c] }));
 	const gpaOptions = DEFAULT_GPAS.map((g) => ({ value: g.id, label: g.label }));
+	const phoneGradeOptions = PHONE_GRADES.map((g) => ({ value: g.id, label: g.label }));
 	let fbCategory = $state<FeedbackCategory>('idea');
 	let fbText = $state('');
 	let fbBusy = $state(false);
@@ -581,6 +600,18 @@
 				label="Home screen GPA tile"
 				onchange={(v) => {
 					app.setDefaultGpa(v as DefaultGpa);
+					showToast('Saved.');
+				}}
+			/>
+		</label>
+		<label class="fb-field pick-field">
+			<span class="fb-l">Grade each class shows on the phone home screen</span>
+			<Select
+				value={app.phoneGrade}
+				options={phoneGradeOptions}
+				label="Home screen grade"
+				onchange={(v) => {
+					app.setPhoneGrade(v as PhoneGrade);
 					showToast('Saved.');
 				}}
 			/>
@@ -921,7 +952,7 @@
 		{:else if id === 'avatar'}
 			{@render setting('hideavatar', 'Hide profile picture', 'Show your initial instead of your photo, everywhere in the app', hideAvatarBody)}
 		{:else if id === 'defaultgpa'}
-			{@render setting('defaultgpa', 'Default GPA', 'Which GPA leads on the home screen (phone)', defaultGpaBody)}
+			{@render setting('defaultgpa', 'Home screen', 'Which GPA and grade lead on the phone home screen', defaultGpaBody)}
 		{:else if id === 'privacy'}
 			{@render setting('decoys', 'Use decoys', 'Fake numbers in incognito instead of blurred real ones', decoysBody)}
 		{:else if id === 'push'}
@@ -951,8 +982,8 @@
 		{#if urlMenu === null}
 			<div
 				class="mlist"
-				in:fly={{ x: -32, duration: ms(260), easing: cubicOut }}
-				out:fly={{ x: -32, duration: ms(200), easing: cubicOut }}
+				in:fly={{ x: -32, duration: handoffMs(260), easing: cubicOut }}
+				out:fly={{ x: -32, duration: handoffMs(200), easing: cubicOut }}
 			>
 				<div class="mprofile">
 					<Avatar photo={profile?.photo ?? null} name={fname} size={46} />
@@ -986,8 +1017,8 @@
 			{#key urlMenu}
 				<div
 					class="msub"
-					in:fly={{ x: 32, duration: ms(260), easing: cubicOut }}
-					out:fly={{ x: 32, duration: ms(200), easing: cubicOut }}
+					in:fly={{ x: 32, duration: handoffMs(260), easing: cubicOut }}
+					out:fly={{ x: 32, duration: handoffMs(200), easing: cubicOut }}
 				>
 					<button type="button" class="mback" aria-label="Back to settings" onclick={closeMenu}>
 						<Icon name="back" size={16} />
