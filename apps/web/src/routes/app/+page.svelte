@@ -8,7 +8,8 @@
 		priorGpaCourses,
 		schoolYearOf,
 		type Brief,
-		type ChangeSet
+		type ChangeSet,
+		type SnapshotCourse
 	} from '@skylight/core';
 	import { tick, untrack } from 'svelte';
 	import { gotoApp } from '$lib/navigate';
@@ -53,6 +54,14 @@
 	const sem = $derived<Semester>(currentSemester(snap));
 	const cols = $derived(SEMESTER_COLUMNS[sem]);
 
+	// the year grade is skyward's final when it has one, else the mean of the semesters that are graded
+	function yearGrade(c: SnapshotCourse): number | null {
+		const fin = c.grid.FIN?.percent;
+		if (fin != null) return fin;
+		const s = (['S1', 'S2'] as const).map((p) => courseGrade(c, p, app.whatIf[c.id])).filter((g): g is number => g != null);
+		return s.length ? s.reduce((a, g) => a + g, 0) / s.length : null;
+	}
+
 	const rows = $derived(
 		visibleCourses(snap)
 			.map((c) => ({
@@ -60,7 +69,8 @@
 				period: coursePeriod(snap, c),
 				nw: cols.nw.map((p) => courseGrade(c, p, app.whatIf[c.id])),
 				exam: c.grid[cols.exam]?.percent ?? null,
-				sem: courseGrade(c, sem, app.whatIf[c.id])
+				sem: courseGrade(c, sem, app.whatIf[c.id]),
+				year: yearGrade(c)
 			}))
 			.sort((a, b) => (a.period ? Number(a.period.split('/')[0]) : 99) - (b.period ? Number(b.period.split('/')[0]) : 99))
 	);
@@ -620,14 +630,16 @@
 					{@const first = r.nw.find((g) => g != null) ?? null}
 					{@const last = r.nw.at(-1) ?? null}
 					{@const trend = last != null && first != null && last !== first ? Math.round(last - first) : null}
+					<!-- the grade the phone shows for the class is a setting, nine weeks by default -->
+					{@const shown = app.phoneGrade === 'year' ? r.year : app.phoneGrade === 'semester' ? r.sem : (r.nw.findLast((g) => g != null) ?? null)}
 					<a class="mrow" class:incog={app.incognito} style:--i={ri} href="/app/courses/{r.c.id}" data-sheet-link onclick={(e) => openInGrades(e, r.c.id)}>
 						<span class="per" title="Class period">{r.period ?? '·'}</span>
 						<span class="mname">
 							<span class="mtitle">{prettyCourse(r.c.name)}</span>
 						</span>
-						<span class="mgrade" class:dc={r.sem != null} style:--dc={dcol(`${r.c.id}:${sem}`)}>
-							<span class="num" style:color={gradeColor(r.sem)}>{fmtPct(r.sem)}</span>
-							{#if decoyOn && r.sem != null}<small class="alt" aria-hidden="true"><span class="num">{fmtDecoy(`${r.c.id}:${sem}`)}%</span></small>{/if}
+						<span class="mgrade" class:dc={shown != null} style:--dc={dcol(`${r.c.id}:${sem}`)}>
+							<span class="num" style:color={gradeColor(shown)}>{fmtPct(shown)}</span>
+							{#if decoyOn && shown != null}<small class="alt" aria-hidden="true"><span class="num">{fmtDecoy(`${r.c.id}:${sem}`)}%</span></small>{/if}
 						</span>
 						<span class="mtrend num" class:dc={trend != null} data-decoy={decoyOn ? `+${Math.round(dnudge(`${r.c.id}:trend`))}` : undefined} style:--dc="var(--text-3)" style:color={trend == null ? 'var(--text-3)' : trend > 0 ? 'var(--good)' : trend < 0 ? 'var(--bad)' : 'var(--text-3)'}>
 							{trend == null ? '' : trend > 0 ? `+${trend}` : trend}

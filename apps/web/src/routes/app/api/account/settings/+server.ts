@@ -2,6 +2,7 @@
 import { json } from '@sveltejs/kit';
 import { api, enforce, requireSession, readJson } from '$lib/server/api';
 import { isDefaultGpa } from '$lib/defaultGpa';
+import { isPhoneGrade } from '$lib/phoneGrade';
 import { isTheme } from '$lib/themes';
 
 // only known fields get merged in, no free-form blob from the client
@@ -13,6 +14,7 @@ export const POST = api(async (event) => {
 		tutorialVersion: unknown;
 		theme: unknown;
 		defaultGpa: unknown;
+		phoneGrade: unknown;
 	}>(event);
 	const current = await event.locals.services.accounts.getSettings(ctx);
 	const next = { ...current };
@@ -20,6 +22,7 @@ export const POST = api(async (event) => {
 	if (typeof b.tutorialVersion === 'number') next.tutorialVersion = b.tutorialVersion;
 	if (isTheme(b.theme)) next.theme = b.theme;
 	if (isDefaultGpa(b.defaultGpa)) next.defaultGpa = b.defaultGpa;
+	if (isPhoneGrade(b.phoneGrade)) next.phoneGrade = b.phoneGrade;
 	await event.locals.services.accounts.putSettings(ctx, next);
 	return json({ settings: next });
 });

@@ -3,6 +3,7 @@ import { diffSnapshots, type ChangeSet, type Snapshot, type SnapshotAssignment, 
 import { latestPeriod, selectablePeriods, type CourseWhatIf, type PeriodOverrides } from './derive';
 import { trackFeature } from './analytics';
 import { isDefaultGpa, readDefaultGpa, writeDefaultGpa, type DefaultGpa } from './defaultGpa';
+import { isPhoneGrade, readPhoneGrade, writePhoneGrade, type PhoneGrade } from './phoneGrade';
 import { showDesktop } from './notify';
 import { describeProgress, progressFraction, runSync, type Credentials } from './sync';
 import { applyTheme, paintTheme } from './theme';
@@ -142,6 +143,7 @@ class AppState {
 	autoCheck = $state(false);
 	whatsNew = $state(true);
 	defaultGpa = $state<DefaultGpa>('cumulative');
+	phoneGrade = $state<PhoneGrade>('nineweeks');
 	hasCredentials = $state(false);
 	syncing = $state(false);
 	syncError = $state('');
@@ -272,6 +274,8 @@ class AppState {
 	#applyDefaultGpa() {
 		const fromServer = this.#serverSettings?.defaultGpa;
 		this.defaultGpa = this.serverMode && isDefaultGpa(fromServer) ? fromServer : readDefaultGpa();
+		const grade = this.#serverSettings?.phoneGrade;
+		this.phoneGrade = this.serverMode && isPhoneGrade(grade) ? grade : readPhoneGrade();
 	}
 
 	async pull(announce = true): Promise<void> {
@@ -414,6 +418,15 @@ class AppState {
 		if (this.serverMode) {
 			this.#serverSettings = { ...(this.#serverSettings ?? {}), defaultGpa: id };
 			apiCall('POST', '/app/api/account/settings', { defaultGpa: id }).catch(() => {});
+		}
+	}
+
+	setPhoneGrade(id: PhoneGrade) {
+		this.phoneGrade = id;
+		writePhoneGrade(id);
+		if (this.serverMode) {
+			this.#serverSettings = { ...(this.#serverSettings ?? {}), phoneGrade: id };
+			apiCall('POST', '/app/api/account/settings', { phoneGrade: id }).catch(() => {});
 		}
 	}
 
