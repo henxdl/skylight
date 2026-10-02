@@ -36,6 +36,12 @@
 	}
 
 	const WI_COLS = ['NW1', 'NW2', 'SE1', 'S1', 'NW3', 'NW4', 'SE2', 'S2'] as const;
+	// phones stack each class as a card with its two semesters, the 9-column table doesn't fit
+	const HALVES = [
+		{ label: 'Fall', ids: ['NW1', 'NW2', 'SE1', 'S1'] },
+		{ label: 'Spring', ids: ['NW3', 'NW4', 'SE2', 'S2'] }
+	] as const;
+	const colLabel = (id: string): string => (id.startsWith('SE') ? 'Exam' : id === 'S1' || id === 'S2' ? 'Sem' : id);
 	const rows = $derived(
 		(app.snapshot?.courses ?? []).filter((c) => countsInGpa(c)).map((c) => {
 			const base = (id: string): number | null =>
@@ -76,6 +82,36 @@
 					<button class="close" type="button" onclick={close} aria-label="Close"><Icon name="x" size={18} /></button>
 				</div>
 				<div class="wiscroll">
+					<div class="wilist">
+						{#each rows as r (r.c.id)}
+							<section class="wicard" aria-label={prettyCourse(r.c.name)}>
+								<h3 class="winame">{prettyCourse(r.c.name)}</h3>
+								{#each HALVES as half (half.label)}
+									<div class="wihalf">
+										<span class="wihl">{half.label}</span>
+										<div class="wigrid">
+											{#each half.ids as id (id)}
+												<div class="wicell" class:sem={id === 'S1' || id === 'S2'}>
+													<span class="wicl">{colLabel(id)}</span>
+													{#if id === 'S1' || id === 'S2'}
+														{@const v = courseGrade(r.c, id, app.whatIf[r.c.id], app.overall[r.c.id])}
+														{@const was = courseGrade(r.c, id, app.whatIf[r.c.id])}
+														<strong class="num wisem" class:moved={v != null && was != null && Math.abs(v - was) >= 0.005} style:color={gradeColor(v)}>{fmtPct(v)}</strong>
+													{:else}
+														<PctInput
+															label="{prettyCourse(r.c.name)} {id}"
+															value={app.overall[r.c.id]?.[id] ?? r.base(id)}
+															onchange={(v) => app.setOverall(r.c.id, id, v)}
+														/>
+													{/if}
+												</div>
+											{/each}
+										</div>
+									</div>
+								{/each}
+							</section>
+						{/each}
+					</div>
 					<table class="witbl">
 						<thead>
 							<tr>
@@ -225,5 +261,95 @@
 		display: flex;
 		justify-content: flex-end;
 		padding-top: 12px;
+	}
+	.wilist {
+		display: none;
+	}
+	@media (max-width: 760px) {
+		.witbl {
+			display: none;
+		}
+		/* a bottom sheet on a phone, header and Reset stay put and the classes scroll between them */
+		.wrap {
+			padding: 0;
+			place-items: end center;
+		}
+		.panel {
+			width: 100%;
+			/* the floating incognito button sits over every popup at 104-138px on phones, so stay below it */
+			max-height: min(92dvh, calc(100dvh - 146px));
+			padding: 16px 14px calc(14px + env(safe-area-inset-bottom));
+			border-radius: var(--radius) var(--radius) 0 0;
+			border-bottom: 0;
+		}
+		.sub {
+			font-size: 0.78rem;
+		}
+		.close {
+			width: 40px;
+			height: 40px;
+		}
+		.wilist {
+			display: flex;
+			flex-direction: column;
+			gap: 10px;
+		}
+		.wicard {
+			display: flex;
+			flex-direction: column;
+			gap: 6px;
+			padding: 10px 12px;
+			background: var(--surface-2);
+			border: 1px solid var(--border);
+			border-radius: 12px;
+		}
+		.winame {
+			margin: 0;
+			font-size: 0.95rem;
+			font-weight: 600;
+		}
+		.wihalf {
+			display: flex;
+			flex-direction: column;
+			gap: 4px;
+		}
+		.wihl {
+			font-size: 0.72rem;
+			color: var(--text-3);
+		}
+		.wigrid {
+			display: grid;
+			grid-template-columns: repeat(4, minmax(0, 1fr));
+			gap: 6px;
+		}
+		.wicell {
+			display: flex;
+			flex-direction: column;
+			gap: 3px;
+			min-width: 0;
+		}
+		.wicl {
+			font-size: 0.68rem;
+			color: var(--text-3);
+		}
+		/* the fixed 72px input is too wide for a quarter of the card, let it shrink to its cell */
+		.wicell :global(.pi) {
+			display: flex;
+			width: 100%;
+		}
+		.wicell :global(.pi input) {
+			width: 100%;
+			min-width: 0;
+			padding: 7px 6px;
+			font-size: 1rem;
+		}
+		.wisem {
+			font-size: 1rem;
+			padding: 7px 0;
+		}
+		.wisem.moved {
+			text-decoration: underline;
+			text-underline-offset: 3px;
+		}
 	}
 </style>
