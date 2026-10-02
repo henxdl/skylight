@@ -5,13 +5,21 @@ interface Entry {
 	match: 'contains' | 'exact';
 	text: string;
 	name: string;
+	// only on contains entries that may match inside a longer word ("calculus" in "precalculus"), without it the text has to be its own word
+	partial?: true;
 }
 
 const NAMES = table.names as Entry[];
 
+// own word means surrounded by spaces or the ends of the string, so "pe" matches "the pe and" but not "ape"
+const hasWord = (c: string, text: string): boolean => ` ${c} `.includes(` ${text} `);
+
 // null when nothing matches, callers skip the class-aware greeting for those
 export function colloquial(course: string): string | null {
-	const c = course.trim().toLowerCase();
+	const c = course.trim().toLowerCase().replace(/\s+/g, ' ');
 	if (!c) return null;
-	return (NAMES.find((e) => e.match === 'exact' && c === e.text) ?? NAMES.find((e) => e.match === 'contains' && c.includes(e.text)))?.name ?? null;
+	const hit =
+		NAMES.find((e) => e.match === 'exact' && c === e.text) ??
+		NAMES.find((e) => e.match === 'contains' && (e.partial ? c.includes(e.text) : hasWord(c, e.text)));
+	return hit?.name ?? null;
 }
