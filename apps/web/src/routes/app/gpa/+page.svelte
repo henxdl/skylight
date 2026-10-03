@@ -8,6 +8,7 @@
 	import Incog from '$lib/components/Incog.svelte';
 	import OverallWhatIf from '$lib/components/OverallWhatIf.svelte';
 	import PctInput from '$lib/components/PctInput.svelte';
+	import Toggle from '$lib/components/Toggle.svelte';
 	import { gradeColor } from '$lib/color';
 	import { ms } from '$lib/motion';
 	import { isPeek } from '$lib/peek';
@@ -53,6 +54,8 @@
 	// what-if grades typed into the year popups, memory only so leaving the page drops them
 	// key is year id + period + course name, the course name is what mergeSections() merges on
 	const wiKey = (yid: string, p: string, name: string) => `${yid}\u0000${p}\u0000${name}`;
+	// grades only turn into fields while this is on, turning it off drops the edits
+	let wiOn = $state(false);
 	let hwi = $state<Record<string, number>>({});
 	const hasHwi = $derived(Object.keys(hwi).length > 0);
 	function setHwi(key: string, v: number | null, base: number) {
@@ -608,7 +611,18 @@
 				</div>
 			</div>
 			{#if historyYear.semesters.some((s) => s.courses.some((c) => c.key))}
-				<p class="faint small wihint">Type a grade to see how it would change your GPA. Nothing is saved.</p>
+				<div class="witog">
+					<Toggle
+						label="What-if"
+						checked={wiOn}
+						onchange={(v) => {
+							wiOn = v;
+							if (!v) hwi = {};
+						}}
+					>
+						Type a grade to see how it would change your GPA. Nothing is saved.
+					</Toggle>
+				</div>
 			{/if}
 			<div class="scroll" class:incog={app.incognito}>
 				{#each historyYear.semesters as s (s.id)}
@@ -627,14 +641,14 @@
 									{#if c.level !== 'Regular'}<em class="levelchip">{c.level}</em>{/if}
 								</span>
 								<span class="c">{c.rank && c.counted ? '✓' : '–'}</span>
-								{#if c.key && !app.incognito}
+								{#if c.key && !app.incognito && wiOn}
 								{@const k = c.key}
-								<span class="r gedit">
+								<span class="r gedit" in:fly={{ y: 4, duration: ms(220), easing: cubicOut }}>
 									<button class="rs" type="button" aria-label="Reset {prettyCourse(c.name)}" title="Reset" onclick={() => setHwi(k, null, c.base)}><Icon name="x" size={12} /></button>
 									<PctInput label="{prettyCourse(c.name)} {s.label}" value={c.percent} onchange={(v) => setHwi(k, v, c.base)} />
 								</span>
 							{:else}
-								<span class="r num faint gcell"><Incog seed="gpa|{historyYear.id}|{s.id}|{c.name}" has={c.percent != null}>{fmtPct(c.percent)}</Incog></span>
+								<span class="r num faint gcell" in:fade={{ duration: ms(180) }}><Incog seed="gpa|{historyYear.id}|{s.id}|{c.name}" has={c.percent != null}>{fmtPct(c.percent)}</Incog></span>
 							{/if}
 								<span class="r num" style:color={c.counted ? gradeColor(c.percent) : undefined}>{c.counted ? c.weighted : '–'}</span>
 							</div>
@@ -1067,9 +1081,7 @@
 		align-items: center;
 		gap: 8px;
 	}
-	.wihint {
-		margin: 0 0 10px;
-	}
+	.witog { margin: 0 0 10px; }
 	.wibar {
 		display: flex;
 		align-items: center;
