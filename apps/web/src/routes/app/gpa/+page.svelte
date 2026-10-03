@@ -442,7 +442,7 @@
 											credit classes are counted. Advisory, aide and non-high school credit middle school
 											classes are not. The ranked GPA averages your best 8 semesters of each core subject.
 										{:else}
-											Since you are below the class of 2030, CBE/eSchools, online and elective initial credit
+											Since you are in the class of 2029 or earlier, CBE/eSchools, online and elective initial credit
 											classes are not counted, along with advisory and non-high school credit middle school
 											classes. Core classes factor into the ranked GPA.
 										{/if}

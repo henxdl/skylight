@@ -187,22 +187,31 @@
 
 	// day picker jumps within one continuous feed, side timeline on desktop, sticky date header + jump sheet on a phone
 	function scrollToDay(key: string) {
-		document.getElementById(`day-${key}`)?.scrollIntoView({ block: 'start' });
+		const el = document.getElementById(`day-${key}`);
+		el?.scrollIntoView({ block: 'start' });
+		// animate() instead of a class, dropping a class would hand .stagger's rise back to the day and replay it
+		el?.animate(
+			[
+				{ transform: 'translateY(0)', offset: 0 },
+				{ transform: 'translateY(-5px)', offset: 0.35 },
+				{ transform: 'translateY(0)', offset: 0.65 },
+				{ transform: 'translateY(-2px)', offset: 0.82 },
+				{ transform: 'translateY(0)', offset: 1 }
+			],
+			{ duration: ms(700), easing: 'cubic-bezier(0.3, 0.7, 0.3, 1)' }
+		);
 		jumpOpen = false;
 		// a day that's already in view (or at the end of the feed) can't scroll, so the click still has to land somewhere
 		activeKey = key;
 		pinned = true;
-		flashKey = key;
 		clearTimeout(pinTimer);
 		pinTimer = setTimeout(() => {
 			pinned = false;
-			flashKey = null;
 		}, 700);
 	}
 	// the scroll observer would pull the highlight back to the top-most day mid-scroll, hold it for the jump
 	let pinned = false;
 	let pinTimer: ReturnType<typeof setTimeout> | undefined;
-	let flashKey = $state<string | null>(null);
 	let jumpOpen = $state(false);
 	let jumpWrap = $state<HTMLDivElement | null>(null);
 	$effect(() => {
@@ -428,7 +437,7 @@
 		<!-- the label sticks on a phone (mobile-only css below) so it shows which day you're on -->
 		{#snippet feedAll()}
 			{#each groups as g (g.key)}
-				<div id="day-{g.key}" data-day={g.key} class="daygroup" class:flash={flashKey === g.key}>
+				<div id="day-{g.key}" data-day={g.key} class="daygroup">
 					<div class="muted daylabel">{g.label}</div>
 					{@render daySection(g.sets)}
 				</div>
@@ -586,29 +595,6 @@
 	.tlitem:hover {
 		color: var(--text);
 		background: var(--surface-2);
-	}
-	/* the day you jumped to hops a few px with a faint shadow, so a click that can't scroll still answers, small enough that the feed's side clip never touches it */
-	.daygroup.flash {
-		border-radius: var(--radius);
-		animation: dayjump 0.7s cubic-bezier(0.3, 0.7, 0.3, 1);
-	}
-	@keyframes dayjump {
-		0%, 100% {
-			transform: translateY(0);
-			box-shadow: 0 0 0 0 transparent;
-		}
-		35% {
-			transform: translateY(-5px);
-			box-shadow: 0 8px 10px -8px color-mix(in srgb, var(--text) 22%, transparent);
-		}
-		65% {
-			transform: translateY(0);
-			box-shadow: 0 1px 4px -3px color-mix(in srgb, var(--text) 10%, transparent);
-		}
-		82% { transform: translateY(-2px); }
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.daygroup.flash { animation: none; }
 	}
 	.tlitem.on {
 		color: var(--text);
