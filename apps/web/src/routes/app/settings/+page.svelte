@@ -159,6 +159,13 @@
 	const htitle = $derived(
 		narrow && urlMenu !== null ? (menus.find((m) => m.id === urlMenu)?.label ?? 'Settings') : 'Settings'
 	);
+	// a menu taller or shorter than the list toggles the page scrollbar, which nudged the centred column a few px sideways
+	$effect(() => {
+		if (peek) return;
+		const root = document.documentElement;
+		root.style.scrollbarGutter = 'stable';
+		return () => root.style.removeProperty('scrollbar-gutter');
+	});
 	// switching menus doesn't remount, so the old scroll offset would leave the new menu's top under the fade
 	$effect(() => {
 		if (peek) return;
@@ -500,7 +507,7 @@
 	const fbNote = $derived(
 		!app.account
 			? 'Guests send without an account. Only your message, its category and the time are kept, and the Skylight team cannot reply.'
-			: 'Kept with your account so the Skylight team can see your username and reply to you. Your IP address is not saved. Deleting your account removes the link to you.'
+			: 'Kept with your account.'
 	);
 
 	async function sendFeedback() {
@@ -1018,7 +1025,7 @@
 							{#if app.account}{app.account.username} · {tierNames[app.account.tier]}{:else}Guest mode{/if}
 						</div>
 					</div>
-					<button type="button" class="btn mpout" onclick={signOut}>Sign out</button>
+					<button type="button" class="btn mpout" onclick={signOut}><Icon name="leave" size={15} />Sign out</button>
 				</div>
 				{#each mgroups as g (g.label)}
 					<div class="mgroup">
@@ -1518,8 +1525,17 @@
 	/* compact so it stays on the profile row at phone width */
 	.mpout {
 		flex: none;
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
 		padding: 6px 12px;
 		font-size: 0.82rem;
+		color: var(--bad);
+		border-color: color-mix(in srgb, var(--bad) 45%, var(--border));
+	}
+	.mpout:hover:not(:disabled) {
+		background: color-mix(in srgb, var(--bad) 12%, var(--surface));
+		border-color: var(--bad);
 	}
 	.mcatrow.danger .mcatlabel,
 	.mcatrow.danger .mcaticon {
