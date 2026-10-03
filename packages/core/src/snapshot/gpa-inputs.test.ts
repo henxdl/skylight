@@ -1,7 +1,7 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import { describe, expect, it } from 'vitest';
 import type { AcademicHistory } from '../skyward/parse/academic-history.js';
-import { priorGpaCourses, schoolYearOf, semesterFinished } from './gpa-inputs.js';
+import { classYearOf, gradeLevel, priorGpaCourses, schoolYearOf, semesterFinished } from './gpa-inputs.js';
 import type { SnapshotCourse, SnapshotPeriod } from './types.js';
 
 const period = (id: string, termEnd: string | null): SnapshotPeriod => ({
@@ -91,5 +91,23 @@ describe('priorGpaCourses', () => {
 			]
 		};
 		expect(priorGpaCourses(finalOnly, '2026-2027')).toMatchObject([{ name: 'ART 1', percent: 100, credit: 1 }]);
+	});
+});
+
+describe('classYearOf', () => {
+	const term = (schoolYear: string, school: string) => ({ schoolYear, school, periods: [], courses: [] });
+	it('counts earlier high school years and ignores middle school', () => {
+		const h: AcademicHistory = {
+			terms: [term('2024-2025', 'Haggard Middle'), term('2025-2026', 'Plano West Senior High')]
+		};
+		expect(gradeLevel(h, '2026-2027')).toBe(10);
+		expect(classYearOf(h, '2026-2027')).toBe(2029);
+	});
+	it('puts a student with no high school history in 9th grade, class of 2030', () => {
+		const h: AcademicHistory = { terms: [term('2025-2026', 'Haggard Middle')] };
+		expect(classYearOf(h, '2026-2027')).toBe(2030);
+	});
+	it('is unknown when history could not be read', () => {
+		expect(classYearOf(null, '2026-2027')).toBeNull();
 	});
 });

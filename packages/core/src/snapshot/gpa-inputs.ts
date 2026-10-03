@@ -66,3 +66,20 @@ export function priorGpaCourses(history: AcademicHistory, currentYear: string | 
 	}
 	return out;
 }
+
+// the grade level isn't on any page we read, so count the high school years already in history, 9th grade has none
+const NOT_HIGH = /\b(middle|elementary|intermediate|junior|primary)\b/i;
+
+export function gradeLevel(history: AcademicHistory | null | undefined, currentYear: string): number | null {
+	if (!history) return null;
+	const years = new Set(
+		history.terms.filter((t) => t.schoolYear < currentYear && !NOT_HIGH.test(t.school)).map((t) => t.schoolYear)
+	);
+	return Math.min(9 + years.size, 12);
+}
+
+// graduating class, 10th grade in 2026-27 is 2029
+export function classYearOf(history: AcademicHistory | null | undefined, currentYear: string): number | null {
+	const level = gradeLevel(history, currentYear);
+	return level == null ? null : Number(currentYear.slice(5)) + 12 - level;
+}

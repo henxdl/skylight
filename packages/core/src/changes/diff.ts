@@ -2,7 +2,8 @@
 import { computeTermGrade } from '../grades/calc.js';
 import { coursePeriodPercents as periodPercents } from '../snapshot/compute.js';
 import { computeGpaReport } from '../grades/gpa.js';
-import { currentGpaCourses, priorGpaCourses, schoolYearOf } from '../snapshot/gpa-inputs.js';
+import { gpaConfigFor } from '../grades/gpa.config.js';
+import { classYearOf, currentGpaCourses, priorGpaCourses, schoolYearOf } from '../snapshot/gpa-inputs.js';
 import { letterGrade } from '../grades/letter.js';
 import type { AttendanceDay } from '../skyward/parse/attendance.js';
 import type { Snapshot, SnapshotAssignment } from '../snapshot/types.js';
@@ -49,8 +50,10 @@ const isGraded = (a: SnapshotAssignment): a is SnapshotAssignment & { earned: nu
 
 function gpaOf(s: Snapshot): number | null {
 	const asOf = s.fetchedAt.slice(0, 10);
-	const prior = s.academicHistory ? priorGpaCourses(s.academicHistory, schoolYearOf(asOf)) : [];
-	return computeGpaReport(currentGpaCourses(s, asOf), prior).cumulative.withCurrent;
+	const year = schoolYearOf(asOf);
+	const prior = s.academicHistory ? priorGpaCourses(s.academicHistory, year) : [];
+	const cfg = gpaConfigFor(classYearOf(s.academicHistory, year));
+	return computeGpaReport(currentGpaCourses(s, asOf), prior, cfg).cumulative.withCurrent;
 }
 
 const scheduleKeys = (s: Snapshot): Map<string, string> => {

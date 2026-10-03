@@ -1,7 +1,7 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import { describe, expect, it } from 'vitest';
 import { basePoints, computeGpaReport, countsInGpa, headline, weightedPoints, type GpaCourse } from './gpa.js';
-import { PLANO_GPA_CONFIG as CFG, overrideApplies } from './gpa.config.js';
+import { PLANO_GPA_CONFIG as CFG, PLANO_GPA_CONFIG_2030, gpaConfigFor, overrideApplies } from './gpa.config.js';
 
 describe('base scale: 4.0 at 97+, minus 0.2 per tier, 70 minus a further 0.4', () => {
 	const cases: Array<[number, number]> = [
@@ -182,5 +182,34 @@ describe('level overrides pinned to school years', () => {
 
 	it('applies everywhere when the year is not known', () => {
 		expect(overrideApplies('DIGITAL ELECTRONICS', undefined, years)).toBe(true);
+	});
+});
+
+describe('gpa system by class year', () => {
+	const c = (name: string, percent: number): GpaCourse => ({ name, percent, credit: 0.5 });
+	it('picks the legacy rules before the class of 2030 and the new ones from it', () => {
+		expect(gpaConfigFor(2029)).toBe(CFG);
+		expect(gpaConfigFor(2030)).toBe(PLANO_GPA_CONFIG_2030);
+		expect(gpaConfigFor(null)).toBe(CFG);
+	});
+	it('counts online and elective initial credit classes only in the new system', () => {
+		expect(countsInGpa({ name: 'HEALTH ONLINE' }, CFG)).toBe(false);
+		expect(countsInGpa({ name: 'ELEC INIT CRED' }, CFG)).toBe(false);
+		expect(countsInGpa({ name: 'HEALTH ONLINE' }, PLANO_GPA_CONFIG_2030)).toBe(true);
+		expect(countsInGpa({ name: 'ELEC INIT CRED' }, PLANO_GPA_CONFIG_2030)).toBe(true);
+		expect(countsInGpa({ name: 'ADVISORY' }, PLANO_GPA_CONFIG_2030)).toBe(false);
+	});
+	it('ranks on the best 8 semesters of each subject averaged together', () => {
+		// ten english semesters, the two lowest 70s fall out; one math semester at 90
+		const eng = Array.from({ length: 8 }, () => c('ENGLISH I', 100)).concat([c('ENGLISH I', 70), c('ENGLISH I', 70)]);
+		const r = computeGpaReport([...eng, c('ALGEBRA I', 90)], [], PLANO_GPA_CONFIG_2030);
+		expect(r.ranked.withCurrent).toBeCloseTo((8 * 4 + 3.6) / 9, 10);
+		// legacy keeps every semester
+		const old = computeGpaReport([...eng, c('ALGEBRA I', 90)], [], CFG);
+		expect(old.ranked.withCurrent).toBeCloseTo((8 * 4 + 2 * 2 + 3.6) / 11, 10);
+	});
+	it('takes two equal top semesters from one subject like two 5.0s in ap precalculus', () => {
+		const r = computeGpaReport([c('AP PRECALCULUS', 97), c('AP PRECALCULUS', 97), c('ALGEBRA II', 80)], [], PLANO_GPA_CONFIG_2030);
+		expect(r.ranked.withCurrent).toBeCloseTo((5 + 5 + 3) / 3, 10);
 	});
 });

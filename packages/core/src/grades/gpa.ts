@@ -69,6 +69,21 @@ function avg(
 	return credits > 0 ? sum / credits : null;
 }
 
+// best n semesters of each subject by weighted points, then one average over everything kept
+function bestPerSubject(
+	pool: readonly GpaCourse[],
+	config: GpaConfig,
+	weighted: (c: Counted) => number
+): GpaCourse[] {
+	const by = new Map<number, Counted[]>();
+	for (const c of pool) {
+		if (typeof c.percent !== 'number' || c.credit <= 0 || !countsInGpa(c, config)) continue;
+		const subj = config.rankSubject(c.name);
+		if (subj != null) by.set(subj, [...(by.get(subj) ?? []), c as Counted]);
+	}
+	return [...by.values()].flatMap((l) => l.sort((a, b) => weighted(b) - weighted(a)).slice(0, config.rankBest ?? l.length));
+}
+
 // prior = earlier years (always finished), current = this year's in-progress semesters
 export function computeGpaReport(
 	current: readonly GpaCourse[],
@@ -92,7 +107,13 @@ export function computeGpaReport(
 	});
 
 	return {
-		ranked: both(all, weighted, (c) => counts(c) && config.countsForRank(c.name)),
+		ranked:
+			config.rankBest == null
+				? both(all, weighted, (c) => counts(c) && config.countsForRank(c.name))
+				: {
+						finished: avg(bestPerSubject(all.filter(isFinished), config, weighted), weighted, () => true),
+						withCurrent: avg(bestPerSubject(all, config, weighted), weighted, () => true)
+					},
 		cumulative: both(all, weighted, counts),
 		unweighted: both(uwPool, base, counts)
 	};

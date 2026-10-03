@@ -8,6 +8,10 @@ export interface GpaConfig {
 	excludedAtSchool(courseName: string, school: string): boolean;
 	countsForRank(courseName: string): boolean;
 	unweightedScope: 'all' | 'current-year';
+	// null = ranked gpa averages every core semester, a number keeps only the best that many per subject
+	rankBest: number | null;
+	// which core subject a ranked course belongs to, null when it doesn't count for rank
+	rankSubject(courseName: string): number | null;
 }
 
 // 97+ is 4.0, each tier below drops 0.2, except 70 drops 0.4 from the 71 tier
@@ -78,6 +82,10 @@ const NOT_CORE = /ENGINEERING|COMPUTER SCIENCE|ROBOTICS|\bPE\b/;
 
 const norm = (s: string) => s.trim().toUpperCase();
 
+// classes graduating before this use the legacy rules, 9th grade in 2026-27 is the first class on the new ones
+export const NEW_GPA_FROM_CLASS = 2030;
+
+// legacy system, graduating classes before 2030
 export const PLANO_GPA_CONFIG: GpaConfig = {
 	scale: SCALE,
 	levelBonus: { regular: 0, honors: 0.5, ap: 1 },
@@ -107,5 +115,24 @@ export const PLANO_GPA_CONFIG: GpaConfig = {
 		if (RANK_INCLUDE.some((x) => n.includes(norm(x)))) return true;
 		return !NOT_CORE.test(n) && CORE_SUBJECTS.some((re) => re.test(n));
 	},
-	unweightedScope: 'all'
+	unweightedScope: 'all',
+	rankBest: null,
+	rankSubject(name) {
+		if (!this.countsForRank(name)) return null;
+		const n = norm(name);
+		const i = CORE_SUBJECTS.findIndex((re) => re.test(n));
+		// the hand-picked rank exceptions (engineering science and so on) get a bucket of their own
+		return i >= 0 ? i : CORE_SUBJECTS.length;
+	}
 };
+
+// class of 2030 and later: cbe/eschools/online and elective initial credit count, ranked gpa is the best 8 semesters of each subject
+export const PLANO_GPA_CONFIG_2030: GpaConfig = {
+	...PLANO_GPA_CONFIG,
+	excludedFromGpa: (name) => /^ADVISORY\b|\bAIDE\b/.test(norm(name)),
+	rankBest: 8
+};
+
+// unknown class year keeps the legacy rules, which is what every existing account was on
+export const gpaConfigFor = (classYear: number | null): GpaConfig =>
+	classYear != null && classYear >= NEW_GPA_FROM_CLASS ? PLANO_GPA_CONFIG_2030 : PLANO_GPA_CONFIG;
