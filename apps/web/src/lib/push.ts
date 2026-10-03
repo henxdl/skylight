@@ -103,9 +103,10 @@ export async function enablePush(publicKey: string): Promise<void> {
 export async function disablePush(): Promise<void> {
 	const sub = await currentSubscription();
 	if (!sub) return;
+	// the server copy has to go first and its failure has to show, a swallowed error left this device registered while the toggle said off
 	await withTimeout(
 		apiCall('POST', '/app/api/push/unsubscribe', { endpoint: sub.endpoint }),
 		'Turning off notifications'
-	).catch(() => undefined);
+	);
 	await sub.unsubscribe().catch(() => undefined);
 }

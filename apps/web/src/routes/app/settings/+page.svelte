@@ -459,13 +459,13 @@
 				}
 				pushOn = true;
 				await app.refreshMe();
-				showToast('Push notifications are on for this browser.');
+				showToast('Notifications enabled for this device.');
 				return;
 			}
 			await disablePush();
 			pushOn = false;
 			await app.refreshMe();
-			showToast('Push notifications are off for this browser.');
+			showToast('Notifications disabled for this device.');
 			return;
 		});
 	}
@@ -829,7 +829,8 @@
 					with it closed. Encrypted so the push service can't read it. {app.pushDevices} device{app.pushDevices ===
 					1
 						? ''
-						: 's'} registered.{:else}Alerts you even when Skylight is closed. Needs background
+						: 's'} registered.{#if app.pushDevices > 1}
+						{pushOn ? 'Enabled' : 'Disabled'} on this device.{/if}{:else}Alerts you even when Skylight is closed. Needs background
 					alerts.{/if}
 			</Toggle>
 			{#if pushOn}
