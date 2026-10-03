@@ -18,3 +18,4 @@ export * from './parse/schedule.js';
 export * from './student-data.js';
 export * from './parse/academic-history.js';
 export * from './parse/profile.js';
+export * from './parse/student-info.js';

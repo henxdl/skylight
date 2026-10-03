@@ -175,9 +175,9 @@ class AppState {
 		return this.activity.filter((c) => c.at > this.seenAt);
 	}
 
-	// which gpa rules apply, worked out from how many high school years the history shows
+	// which gpa rules apply, from skyward's grade level or else how many high school years the history shows
 	get classYear(): number | null {
-		return classYearOf(this.snapshot?.academicHistory, schoolYearOf(new Date().toISOString().slice(0, 10)));
+		return classYearOf(this.snapshot?.academicHistory, schoolYearOf(new Date().toISOString().slice(0, 10)), this.snapshot?.gradeLevel);
 	}
 
 	get gpaCfg() {

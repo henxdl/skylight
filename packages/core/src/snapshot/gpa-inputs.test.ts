@@ -110,4 +110,8 @@ describe('classYearOf', () => {
 	it('is unknown when history could not be read', () => {
 		expect(classYearOf(null, '2026-2027')).toBeNull();
 	});
+	it('prefers the grade level skyward reports, even with no history', () => {
+		expect(classYearOf(null, '2026-2027', 10)).toBe(2029);
+		expect(classYearOf({ terms: [] }, '2026-2027', 9)).toBe(2030);
+	});
 });

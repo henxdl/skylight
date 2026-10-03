@@ -53,6 +53,8 @@ export interface Snapshot {
 	attendance: AttendanceData | null;
 	schedule: Schedule | null;
 	academicHistory: AcademicHistory | null;
+	// from skyward's student information card, the gpa system falls back to counting history years without it
+	gradeLevel?: number;
 	// set when the budget ran out before every grade was read; never diffed for changes
 	incomplete?: true;
 	profile?: SnapshotProfile;

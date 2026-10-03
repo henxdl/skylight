@@ -52,7 +52,7 @@ function gpaOf(s: Snapshot): number | null {
 	const asOf = s.fetchedAt.slice(0, 10);
 	const year = schoolYearOf(asOf);
 	const prior = s.academicHistory ? priorGpaCourses(s.academicHistory, year) : [];
-	const cfg = gpaConfigFor(classYearOf(s.academicHistory, year));
+	const cfg = gpaConfigFor(classYearOf(s.academicHistory, year, s.gradeLevel));
 	return computeGpaReport(currentGpaCourses(s, asOf), prior, cfg).cumulative.withCurrent;
 }
 

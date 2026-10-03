@@ -79,7 +79,8 @@ export function gradeLevel(history: AcademicHistory | null | undefined, currentY
 }
 
 // graduating class, 10th grade in 2026-27 is 2029
-export function classYearOf(history: AcademicHistory | null | undefined, currentYear: string): number | null {
-	const level = gradeLevel(history, currentYear);
+// skyward's own grade level wins, counting history years is the fallback
+export function classYearOf(history: AcademicHistory | null | undefined, currentYear: string, known?: number | null): number | null {
+	const level = known ?? gradeLevel(history, currentYear);
 	return level == null ? null : Number(currentYear.slice(5)) + 12 - level;
 }

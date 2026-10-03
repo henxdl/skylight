@@ -9,6 +9,7 @@ import {
 	parseAttendanceTotals,
 	type AttendanceData
 } from './parse/attendance.js';
+import { parseStudentInfo } from './parse/student-info.js';
 import { parseAcademicHistory, type AcademicHistory } from './parse/academic-history.js';
 import { parseSchedule, type Schedule } from './parse/schedule.js';
 
@@ -67,6 +68,11 @@ export async function fetchAcademicHistory(
 ): Promise<AcademicHistory> {
 	const page = await loadScreen(http, district, '/Grading/StudentSection/AcademicHistoryStudentAccess');
 	return parseAcademicHistory(page.html);
+}
+
+export async function fetchGradeLevel(http: HttpClient, district: DistrictConfig): Promise<number | null> {
+	const page = await loadScreen(http, district, '/Student/Student/StudentAccess');
+	return parseStudentInfo(page.html).gradeLevel;
 }
 
 // header photo's media id also answers DownloadLargeThumbnail (skyward's own avatar box uses it)

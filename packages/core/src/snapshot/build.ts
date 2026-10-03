@@ -2,7 +2,7 @@
 import { ClassLinkAdfsProvider } from '../skyward/auth/classlink-adfs.js';
 import { fetchBrowse, findBrowseKeys, loadScreen } from '../skyward/browse.js';
 import type { DistrictConfig } from '../skyward/districts/types.js';
-import { fetchAcademicHistory, fetchAttendance, fetchProfilePhoto, fetchSchedule } from '../skyward/student-data.js';
+import { fetchAcademicHistory, fetchAttendance, fetchGradeLevel, fetchProfilePhoto, fetchSchedule } from '../skyward/student-data.js';
 import { fetchGradeBucket } from '../skyward/grade-bucket-detail.js';
 import type { HttpClient } from '../skyward/http/client.js';
 import { parseProfile } from '../skyward/parse/profile.js';
@@ -112,6 +112,10 @@ export async function buildSnapshot(
 		reusableHistory(previous, canReuse) ??
 		(await extra('history', 2, () => fetchAcademicHistory(http, district), previous?.academicHistory ?? null));
 
+	// changes once a year, so a recent copy is kept; a failed read keeps the old value
+	const knownLevel = previous?.gradeLevel ?? null;
+	const level = canReuse && knownLevel != null ? knownLevel : room(2) ? await fetchGradeLevel(http, district).catch(() => knownLevel) : knownLevel;
+
 	const total = tbl.courses.length;
 	let missing = 0;
 	const courses: SnapshotCourse[] = [];
@@ -185,6 +189,7 @@ export async function buildSnapshot(
 		attendance,
 		schedule,
 		academicHistory,
+		...(level != null ? { gradeLevel: level } : {}),
 		...(missing > 0 ? { incomplete: true as const } : {}),
 		...(profile ? { profile } : {})
 	};
