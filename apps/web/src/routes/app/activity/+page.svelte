@@ -187,7 +187,7 @@
 
 	// day picker jumps within one continuous feed, side timeline on desktop, sticky date header + jump sheet on a phone
 	function scrollToDay(key: string) {
-		document.getElementById(`day-${key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+		document.getElementById(`day-${key}`)?.scrollIntoView({ block: 'start' });
 		jumpOpen = false;
 		// a day that's already in view (or at the end of the feed) can't scroll, so the click still has to land somewhere
 		activeKey = key;
@@ -197,7 +197,7 @@
 		pinTimer = setTimeout(() => {
 			pinned = false;
 			flashKey = null;
-		}, 1150);
+		}, 700);
 	}
 	// the scroll observer would pull the highlight back to the top-most day mid-scroll, hold it for the jump
 	let pinned = false;
@@ -294,7 +294,7 @@
 	<div class="pghead" class:stuck={scrolledPastTop}>
 		<h1>Activity</h1>
 		<p class="muted sub">
-			Grade, attendance and schedule changes over time. Stored locally on this device.
+			Grade, attendance and schedule changes over time.
 		</p>
 	</div>
 
@@ -587,45 +587,25 @@
 		color: var(--text);
 		background: var(--surface-2);
 	}
-	/* the day you jumped to hops up with a light drop shadow under it and lands in a few shrinking bounces, so a click that can't scroll still answers */
+	/* the day you jumped to hops a few px with a faint shadow, so a click that can't scroll still answers, small enough that the feed's side clip never touches it */
 	.daygroup.flash {
 		border-radius: var(--radius);
-		animation: dayjump 1.15s linear;
+		animation: dayjump 0.7s cubic-bezier(0.3, 0.7, 0.3, 1);
 	}
 	@keyframes dayjump {
-		0% {
-			transform: translateY(0);
-			box-shadow: 0 0 0 0 transparent;
-			animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
-		}
-		26% {
-			transform: translateY(-18px) scale(1.012);
-			box-shadow: 0 22px 30px -8px color-mix(in srgb, var(--text) 30%, transparent);
-			animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.5);
-		}
-		50% {
-			transform: translateY(0);
-			box-shadow: 0 2px 8px -2px color-mix(in srgb, var(--text) 14%, transparent);
-			animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
-		}
-		64% {
-			transform: translateY(-8px);
-			box-shadow: 0 12px 18px -6px color-mix(in srgb, var(--text) 18%, transparent);
-			animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.5);
-		}
-		78% {
-			transform: translateY(0);
-			animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
-		}
-		88% {
-			transform: translateY(-3px);
-			box-shadow: 0 5px 10px -4px color-mix(in srgb, var(--text) 10%, transparent);
-			animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.5);
-		}
-		100% {
+		0%, 100% {
 			transform: translateY(0);
 			box-shadow: 0 0 0 0 transparent;
 		}
+		35% {
+			transform: translateY(-5px);
+			box-shadow: 0 8px 10px -8px color-mix(in srgb, var(--text) 22%, transparent);
+		}
+		65% {
+			transform: translateY(0);
+			box-shadow: 0 1px 4px -3px color-mix(in srgb, var(--text) 10%, transparent);
+		}
+		82% { transform: translateY(-2px); }
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.daygroup.flash { animation: none; }
@@ -803,6 +783,10 @@
 	section > ul > li {
 		padding: 12px 0;
 		border-top: 1px solid var(--border);
+	}
+	/* the card already pads its bottom edge */
+	@media (min-width: 761px) {
+		section > ul > li:last-child { padding-bottom: 0; }
 	}
 	section > ul > li.clickable {
 		margin: 0 -10px;
