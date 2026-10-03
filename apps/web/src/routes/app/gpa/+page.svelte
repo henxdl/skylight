@@ -1073,7 +1073,7 @@
 		overflow-y: auto;
 		overscroll-behavior: contain;
 		/* room for the year buttons' hover lift and shadow, overflow would clip them */
-		padding: 4px 2px 12px;
+		padding: 4px 2px 0;
 		display: flex;
 		flex-direction: column;
 	}

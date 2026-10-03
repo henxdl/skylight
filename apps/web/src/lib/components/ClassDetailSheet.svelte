@@ -485,7 +485,7 @@
 		overflow-y: auto;
 		/* no native bounce or chain, the sheet's own pull-down is the overscroll */
 		overscroll-behavior: contain;
-		padding: 4px 28px 28px;
+		padding: 4px 28px 0;
 	}
 	/* outside the scroller, a sticky ::after in .body got pushed up by its bottom padding */
 	.bodywrap {

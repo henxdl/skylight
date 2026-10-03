@@ -729,6 +729,10 @@
 	.daygroup {
 		margin-bottom: 20px;
 	}
+	/* the fade sits at the feed's edge, a gap under the last day would hold the content off it */
+	.daygroup:last-of-type {
+		margin-bottom: 0;
+	}
 	.daylabel {
 		font-size: 0.85rem;
 		font-weight: 600;
