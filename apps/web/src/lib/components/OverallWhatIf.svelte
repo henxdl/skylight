@@ -43,7 +43,7 @@
 	] as const;
 	const colLabel = (id: string): string => (id.startsWith('SE') ? 'Exam' : id === 'S1' || id === 'S2' ? 'Sem' : id);
 	const rows = $derived(
-		(app.snapshot?.courses ?? []).filter((c) => countsInGpa(c)).map((c) => {
+		(app.snapshot?.courses ?? []).filter((c) => countsInGpa(c, app.gpaCfg)).map((c) => {
 			const base = (id: string): number | null =>
 				id.startsWith('SE') ? (c.grid[id]?.percent ?? null) : courseGrade(c, id, app.whatIf[c.id]);
 			return { c, base };
@@ -252,7 +252,12 @@
 	.witbl .sem {
 		font-weight: 650;
 		background: var(--surface-2);
+		/* the inputs are fixed width, so without a floor the semester columns get squeezed to their text */
+		min-width: 84px;
+		padding-left: 10px;
+		padding-right: 12px;
 	}
+	.witbl { min-width: 820px; }
 	.witbl td.moved {
 		text-decoration: underline;
 		text-underline-offset: 3px;

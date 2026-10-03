@@ -15,7 +15,6 @@
 	import { courseGrade, fmtPct, isoToday, prettyCourse } from '$lib/derive';
 	import { DEFAULT_GPAS } from '$lib/defaultGpa';
 	import {
-		PLANO_GPA_CONFIG as CFG,
 		basePoints,
 		computeGpaReport,
 		countsInGpa,
@@ -27,7 +26,9 @@
 		type GpaCourse
 	} from '@skylight/core';
 
-	// gpa policy is configured in @skylight/core, not a user setting
+	// gpa policy is configured in @skylight/core, which system applies follows the student's graduating class
+	const CFG = $derived(app.gpaCfg);
+	const post2030 = $derived(app.classYear != null && app.classYear >= 2030);
 	const snap = $derived(app.snapshot);
 	const history = $derived(snap?.academicHistory ?? null);
 	const today = isoToday();
@@ -49,12 +50,12 @@
 		)
 	);
 	const prior = $derived<GpaCourse[]>(history ? priorGpaCourses(history, schoolYear) : []);
-	const report = $derived(computeGpaReport(current, prior));
+	const report = $derived(computeGpaReport(current, prior, CFG));
 	// this year alone, same math with an empty prior list
-	const thisYearReport = $derived(computeGpaReport(current, []));
+	const thisYearReport = $derived(computeGpaReport(current, [], CFG));
 
 	const fmt = (n: number | null) => (n == null ? '–' : n.toFixed(2));
-	const counted = $derived(current.filter((c) => countsInGpa(c)));
+	const counted = $derived(current.filter((c) => countsInGpa(c, CFG)));
 	const priorTerms = $derived(history?.terms.filter((t) => t.schoolYear !== schoolYear) ?? []);
 	const g = (n: number | null | undefined) => (n == null ? '–' : String(n));
 	const levelLabel = (name: string) =>
@@ -120,16 +121,16 @@
 		name: e.name,
 		level: levelLabel(e.name),
 		rank: CFG.countsForRank(e.name),
-		counted: countsInGpa(e),
+		counted: countsInGpa(e, CFG),
 		percent: e.percent,
-		weighted: weightedPoints(e.name, e.percent).toFixed(2)
+		weighted: weightedPoints(e.name, e.percent, CFG).toFixed(2)
 	});
 	// the year and semester figures follow the GPA picked as the default in settings
 	const gpaKind = $derived(app.defaultGpa);
 	const gpaKindLabel = $derived(DEFAULT_GPAS.find((g) => g.id === gpaKind)?.label ?? 'Cumulative');
 	function semGpa(courses: readonly Entry[]): number | null {
-		const pool = courses.filter((c) => countsInGpa(c) && (gpaKind !== 'ranked' || CFG.countsForRank(c.name)));
-		const vals = pool.map((c) => (gpaKind === 'unweighted' ? basePoints(c.percent) : weightedPoints(c.name, c.percent)));
+		const pool = courses.filter((c) => countsInGpa(c, CFG) && (gpaKind !== 'ranked' || CFG.countsForRank(c.name)));
+		const vals = pool.map((c) => (gpaKind === 'unweighted' ? basePoints(c.percent, CFG) : weightedPoints(c.name, c.percent, CFG)));
 		return vals.length ? vals.reduce((s, v) => s + v, 0) / vals.length : null;
 	}
 
@@ -351,6 +352,7 @@
 	<div>
 		<h1 class="gpatitle">
 			GPA
+			<span class="sysbadge" class:post={post2030}>{post2030 ? 'Post-2030' : 'Pre-2030'}</span>
 			<span
 				class="info"
 				role="group"
@@ -435,8 +437,15 @@
 										in:fly={{ y: 6, duration: ms(160), easing: cubicOut }}
 										out:fade={{ duration: ms(100) }}
 									>
-										CBE/eSchools, advisory, and non-high school credit middle school classes are not
-										counted. Core classes factor into the ranked GPA.
+										{#if post2030}
+											Since you are in the class of 2030 or later, CBE/eSchools, online and elective initial
+											credit classes are counted. Advisory, aide and non-high school credit middle school
+											classes are not. The ranked GPA averages your best 8 semesters of each core subject.
+										{:else}
+											Since you are below the class of 2030, CBE/eSchools, online and elective initial credit
+											classes are not counted, along with advisory and non-high school credit middle school
+											classes. Core classes factor into the ranked GPA.
+										{/if}
 									</span>
 								{/if}
 							</span>
@@ -445,17 +454,19 @@
 				>
 			</thead>
 			<tbody>
-				{#each counted as c (c.name + c.sem)}
-					<tr data-ig class:incog={app.incognito}>
-						<td>{prettyCourse(c.name)}</td>
-						<td class="muted">{levelLabel(c.name)}</td>
+				{#each counted as c, i (c.name + c.sem)}
+					<!-- a course's second semester sits under the first, so its name, level and rank aren't repeated -->
+					{@const first = counted[i - 1]?.name !== c.name}
+					<tr data-ig class:incog={app.incognito} class:cont={!first}>
+						<td>{first ? prettyCourse(c.name) : ''}</td>
+						<td class="muted">{first ? levelLabel(c.name) : ''}</td>
 						<td class="muted"
 							>{c.sem}{#if c.finished === false}<em class="tag">in progress</em>{/if}</td
 						>
 						<td class="r num gcell" style:color={gradeColor(c.percent)}><Incog seed="gpa|{c.name}|{c.sem}" has={c.percent != null}>{fmtPct(c.percent)}</Incog></td>
-						<td class="r num">{basePoints(c.percent!).toFixed(1)}</td>
-						<td class="r num">{weightedPoints(c.name, c.percent!).toFixed(1)}</td>
-						<td class="c">{CFG.countsForRank(c.name) ? '✓' : ''}</td>
+						<td class="r num">{basePoints(c.percent!, CFG).toFixed(1)}</td>
+						<td class="r num">{weightedPoints(c.name, c.percent!, CFG).toFixed(1)}</td>
+						<td class="c">{first && CFG.countsForRank(c.name) ? '✓' : ''}</td>
 					</tr>
 				{/each}
 			</tbody>
@@ -589,6 +600,17 @@
 		flex: none;
 		min-width: 32ch;
 	}
+	.sysbadge {
+		align-self: center;
+		padding: 2px 8px;
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		color: var(--text-3);
+		font-size: var(--fs-xs);
+		font-weight: 600;
+		letter-spacing: 0.02em;
+	}
+	.sysbadge.post { color: var(--text-2); border-color: var(--text-3); }
 	.gpatitle {
 		display: flex;
 		align-items: center;
@@ -928,6 +950,17 @@
 	.crow + .crow {
 		border-top: 1px solid var(--border);
 	}
+	/* bleeds a little past the column edges so the highlight isn't flush with the text */
+	.crow {
+		margin: 0 -6px;
+		padding-left: 6px;
+		padding-right: 6px;
+		border-radius: 8px;
+		transition: background-color 0.15s ease;
+	}
+	@media (hover: hover) {
+		.crow:hover { background: var(--surface-2); }
+	}
 	/* grayed out, not hidden, so you can still see what the school recorded */
 	.crow.off {
 		opacity: 0.45;
@@ -1041,6 +1074,21 @@
 		overscroll-behavior: contain;
 		/* room for the year buttons' hover lift and shadow, overflow would clip them */
 		padding: 4px 2px 12px;
+		display: flex;
+		flex-direction: column;
+	}
+	.hscroll > * { flex: none; }
+	/* history buttons stretch to fill what the table leaves, and grow past it (the area scrolls) when there are many */
+	@media (min-width: 761px) {
+		.hscroll > .histbox {
+			flex: 1 0 auto;
+			display: flex;
+			flex-direction: column;
+		}
+		.histbox .acc {
+			flex: 1;
+			grid-auto-rows: minmax(64px, 1fr);
+		}
 	}
 	.fade {
 		position: absolute;

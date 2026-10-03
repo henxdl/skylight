@@ -17,7 +17,7 @@
 	import { app } from '$lib/state.svelte';
 	import { trackFeature } from '$lib/analytics';
 	import { courseGrade, coursePeriod, fmtDate, fmtPct, isNineWeeks, latestPeriod, periodLabel, periodView, prettyCourse, selectablePeriods } from '$lib/derive';
-	import { PLANO_GPA_CONFIG as CFG, basePoints, countsInGpa, neededScore, round, weightedPoints, type SnapshotAssignment } from '@skylight/core';
+	import { basePoints, countsInGpa, neededScore, round, weightedPoints, type SnapshotAssignment } from '@skylight/core';
 
 	let { courseId, highlightIds = null, highlightPeriod = null, embedded = false }: { courseId: string; highlightIds?: readonly string[] | null; highlightPeriod?: string | null; embedded?: boolean } = $props();
 	const highlightSet = $derived(highlightIds?.length ? new Set(highlightIds) : null);
@@ -40,6 +40,7 @@
 	});
 
 	const course = $derived(app.snapshot?.courses.find((c) => c.id === courseId));
+	const CFG = $derived(app.gpaCfg);
 	// never stored anywhere: every open starts on the latest nine weeks (or the period an activity entry points at),
 	// a pick in here only lasts until this component unmounts with the popup
 	let picked = $state<string | null>(null);
@@ -149,11 +150,11 @@
 	const gp = $derived.by(() => {
 		const pct = view?.percent;
 		if (!course || pct == null || !app.snapshot) return null;
-		if (!countsInGpa(course)) return { counted: false as const };
+		if (!countsInGpa(course, CFG)) return { counted: false as const };
 		const lvl = CFG.classify(course.name);
-		const base = basePoints(pct);
-		const pts = weightedPoints(course.name, pct);
-		const n = app.snapshot.courses.filter((c) => countsInGpa(c) && courseGrade(c, period, app.whatIf[c.id]) != null).length;
+		const base = basePoints(pct, CFG);
+		const pts = weightedPoints(course.name, pct, CFG);
+		const n = app.snapshot.courses.filter((c) => countsInGpa(c, CFG) && courseGrade(c, period, app.whatIf[c.id]) != null).length;
 		return { counted: true as const, level: LEVELS[lvl] ?? 'Regular', base, bonus: pts - base, pts, n, share: n ? pts / n : null };
 	});
 
@@ -587,12 +588,16 @@
 	tr.nocount td:not(:first-child) { opacity: 0.5; }
 	tr.deleted td { opacity: 0.45; text-decoration: line-through; }
 	tr.deleted td.acts { text-decoration: none; opacity: 1; }
-	/* flash for the row an activity click arrived at, settles to a quiet tint */
-	tr.highlight td { background: color-mix(in srgb, var(--accent) 10%, transparent); animation: highlight-flash 1.1s ease-out; }
-	tr.highlight td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
-	@keyframes highlight-flash {
-		0% { background: color-mix(in srgb, var(--accent) 32%, transparent); }
-		100% { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+	/* the row an activity click arrived at pulses twice and then goes back to normal, it doesn't stay marked */
+	tr.highlight td { animation: highlight-pulse 1.8s ease-in-out; }
+	tr.highlight td:first-child { animation-name: highlight-pulse, highlight-edge; }
+	@keyframes highlight-pulse {
+		0%, 50%, 100% { background: transparent; }
+		20%, 70% { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+	}
+	@keyframes highlight-edge {
+		0%, 50%, 100% { box-shadow: inset 0 0 0 var(--accent); }
+		20%, 70% { box-shadow: inset 2px 0 0 var(--accent); }
 	}
 	.acts { white-space: nowrap; }
 	.ico { background: none; border: 0; color: var(--text-3); cursor: pointer; padding: 4px; border-radius: 6px; opacity: 0.6; transition: opacity 0.2s ease, color 0.2s ease; }
@@ -626,7 +631,10 @@
 	.mitem:hover { border-color: var(--text-3); }
 	.mitemstatic { font-size: 0.95rem; font-weight: 700; flex: none; }
 	.mitem.deleted { opacity: 0.45; text-decoration: line-through; }
-	.mitem.highlight { background: color-mix(in srgb, var(--accent) 10%, transparent); border-color: var(--accent); animation: highlight-flash 1.1s ease-out; }
+	.mitem.highlight { animation: highlight-card 1.8s ease-in-out; }
+	@keyframes highlight-card {
+		20%, 70% { background: color-mix(in srgb, var(--accent) 22%, transparent); border-color: var(--accent); }
+	}
 	.msummary h2 { margin: 0 0 8px; }
 	.msumrow { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--border); }
 	.msumrow:first-child { border-top: 0; }

@@ -1,7 +1,6 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	import {
-		PLANO_GPA_CONFIG as CFG,
 		briefEvent,
 		computeGpaReport,
 		currentGpaCourses,
@@ -47,6 +46,8 @@
 	} from '$lib/derive';
 
 	const snap = $derived(app.snapshot!);
+	// which gpa rules apply depends on the graduating class
+	const CFG = $derived(app.gpaCfg);
 	const today = isoToday();
 	const profile = $derived(snap.profile ?? null);
 	const fname = $derived(profile ? `${profile.firstName} ${profile.lastName}`.trim() : '');
@@ -226,7 +227,8 @@
 	const gpa = $derived(
 		computeGpaReport(
 			currentGpaCourses(snap, today),
-			snap.academicHistory ? priorGpaCourses(snap.academicHistory, schoolYearOf(today)) : []
+			snap.academicHistory ? priorGpaCourses(snap.academicHistory, schoolYearOf(today)) : [],
+			CFG
 		)
 	);
 	// ranked falls back to cumulative like the gpa page, not every student has ranked classes

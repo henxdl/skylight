@@ -1,5 +1,5 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
-import { diffSnapshots, type ChangeSet, type Snapshot, type SnapshotAssignment, type SyncProgress, type WhatIf } from '@skylight/core';
+import { classYearOf, diffSnapshots, gpaConfigFor, schoolYearOf, type ChangeSet, type Snapshot, type SnapshotAssignment, type SyncProgress, type WhatIf } from '@skylight/core';
 import { latestPeriod, selectablePeriods, type CourseWhatIf, type PeriodOverrides } from './derive';
 import { trackFeature } from './analytics';
 import { isDefaultGpa, readDefaultGpa, writeDefaultGpa, type DefaultGpa } from './defaultGpa';
@@ -173,6 +173,15 @@ class AppState {
 
 	get unseen(): ChangeSet[] {
 		return this.activity.filter((c) => c.at > this.seenAt);
+	}
+
+	// which gpa rules apply, worked out from how many high school years the history shows
+	get classYear(): number | null {
+		return classYearOf(this.snapshot?.academicHistory, schoolYearOf(new Date().toISOString().slice(0, 10)));
+	}
+
+	get gpaCfg() {
+		return gpaConfigFor(this.classYear);
 	}
 
 	get unread(): number {
