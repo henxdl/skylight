@@ -1,20 +1,32 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { FeedbackRecord, FeedbackStatus, FeedbackStore } from '@skylight/ports';
+import type { FeedbackImageMeta, FeedbackImageRecord, FeedbackRecord, FeedbackStatus, FeedbackStore } from '@skylight/ports';
 import {
 	FEEDBACK_MAX_LENGTH,
 	Feedback,
 	FeedbackInvalidError,
 	FeedbackNotFoundError,
+	parseImages,
 	parseReply,
 	parseSubmission
 } from './feedback.js';
+import { FEEDBACK_IMAGE_MAX_BYTES, sniffImage } from './images.js';
 
 // in-memory stand-in for SqlFeedbackStore, same semantics
 class MemoryFeedbackStore implements FeedbackStore {
 	rows: FeedbackRecord[] = [];
+	imgs = new Map<string, FeedbackImageRecord[]>();
 	async migrate() {}
 	async insert(r: Omit<FeedbackRecord, 'reply'>) {
 		this.rows.push({ ...r, reply: null });
+	}
+	async insertImages(id: string, images: readonly FeedbackImageRecord[]) {
+		this.imgs.set(id, [...images]);
+	}
+	async imageMeta(ids: readonly string[]): Promise<FeedbackImageMeta[]> {
+		return ids.flatMap((id) => (this.imgs.get(id) ?? []).map((m, pos) => ({ feedbackId: id, pos, mime: m.mime })));
+	}
+	async image(id: string, pos: number) {
+		return this.imgs.get(id)?.[pos] ?? null;
 	}
 	async setReply(id: string, text: string, at: number) {
 		const r = this.rows.find((x) => x.id === id);
@@ -39,6 +51,7 @@ class MemoryFeedbackStore implements FeedbackStore {
 	}
 	async remove(id: string) {
 		this.rows = this.rows.filter((r) => r.id !== id);
+		this.imgs.delete(id);
 	}
 }
 
@@ -250,5 +263,103 @@ describe('replies', () => {
 		await svc.reply('fb1', 'one');
 		await expect(svc.reply('fb1', 'two')).rejects.toThrow(FeedbackInvalidError);
 		expect((await svc.replies('u1'))[0]).toMatchObject({ reply: 'one', seen: false });
+	});
+});
+
+// first bytes of each format, padded so it has some body
+const bytesOf = (head: number[], len = 64): Uint8Array => Uint8Array.from({ length: len }, (_, i) => head[i] ?? 0);
+const b64 = (b: Uint8Array): string => btoa(b.reduce((acc, v) => acc + String.fromCharCode(v), ''));
+const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const JPEG = [0xff, 0xd8, 0xff, 0xe0];
+const GIF = [0x47, 0x49, 0x46, 0x38, 0x39, 0x61];
+const WEBP = [0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50];
+const png = { mime: 'image/png', data: b64(bytesOf(PNG)) };
+
+describe('sniffImage', () => {
+	it('recognises png, jpeg, gif and webp by their first bytes', () => {
+		expect(sniffImage(bytesOf(PNG))).toBe('image/png');
+		expect(sniffImage(bytesOf(JPEG))).toBe('image/jpeg');
+		expect(sniffImage(bytesOf(GIF))).toBe('image/gif');
+		expect(sniffImage(bytesOf(WEBP))).toBe('image/webp');
+	});
+
+	it('refuses svg, html, empty and truncated input', () => {
+		expect(sniffImage(new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"></svg>'))).toBeNull();
+		expect(sniffImage(new TextEncoder().encode('<html><script>alert(1)</script>'))).toBeNull();
+		expect(sniffImage(new Uint8Array())).toBeNull();
+		expect(sniffImage(Uint8Array.from(PNG.slice(0, 4)))).toBeNull();
+		expect(sniffImage(bytesOf([0x52, 0x49, 0x46, 0x46]))).toBeNull();
+	});
+});
+
+describe('parseImages', () => {
+	it('takes nothing as no images', () => {
+		expect(parseImages(undefined)).toEqual([]);
+		expect(parseImages([])).toEqual([]);
+	});
+
+	it('keeps a valid image of each type', () => {
+		const all = [
+			png,
+			{ mime: 'image/jpeg', data: b64(bytesOf(JPEG)) },
+			{ mime: 'image/gif', data: b64(bytesOf(GIF)) }
+		];
+		expect(parseImages(all)).toEqual(all);
+		expect(parseImages([{ mime: 'image/webp', data: b64(bytesOf(WEBP)) }])).toHaveLength(1);
+	});
+
+	it('rejects a fourth image', () => {
+		expect(parseImages([png, png, png])).toHaveLength(3);
+		expect(() => parseImages([png, png, png, png])).toThrow(FeedbackInvalidError);
+	});
+
+	it('rejects a declared type that is not allowed, even when the bytes are a real image', () => {
+		expect(() => parseImages([{ mime: 'image/svg+xml', data: png.data }])).toThrow(FeedbackInvalidError);
+		expect(() => parseImages([{ data: png.data }])).toThrow(FeedbackInvalidError);
+	});
+
+	it('does not trust the declared type, bytes that are not that image are refused', () => {
+		expect(() => parseImages([{ mime: 'image/png', data: b64(bytesOf(JPEG)) }])).toThrow(FeedbackInvalidError);
+		const html = btoa('<script>alert(1)</script>');
+		expect(() => parseImages([{ mime: 'image/png', data: html }])).toThrow(FeedbackInvalidError);
+	});
+
+	it('rejects bad base64, empty data and non-array input', () => {
+		expect(() => parseImages([{ mime: 'image/png', data: '***not base64***' }])).toThrow(FeedbackInvalidError);
+		expect(() => parseImages([{ mime: 'image/png', data: '' }])).toThrow(FeedbackInvalidError);
+		expect(() => parseImages('nope')).toThrow(FeedbackInvalidError);
+		expect(() => parseImages([null])).toThrow(FeedbackInvalidError);
+	});
+
+	it('accepts exactly the size cap and rejects one byte more', () => {
+		const at = { mime: 'image/png', data: b64(bytesOf(PNG, FEEDBACK_IMAGE_MAX_BYTES)) };
+		expect(parseImages([at])).toHaveLength(1);
+		const over = { mime: 'image/png', data: b64(bytesOf(PNG, FEEDBACK_IMAGE_MAX_BYTES + 1)) };
+		expect(() => parseImages([over])).toThrow(FeedbackInvalidError);
+	});
+});
+
+describe('Feedback images', () => {
+	it('stores images with the entry, lists them without bytes and serves the bytes by position', async () => {
+		const id = await svc.submit({ message: 'see attached', category: 'bug', images: [png] }, { userId: null });
+		const [only] = await svc.list();
+		expect(only?.images).toEqual([{ pos: 0, mime: 'image/png' }]);
+		const got = await svc.image(id, 0);
+		expect(got?.mime).toBe('image/png');
+		expect(got?.bytes).toEqual(bytesOf(PNG));
+		expect(await svc.image(id, 1)).toBeNull();
+	});
+
+	it('stores nothing when an image is invalid', async () => {
+		await expect(
+			svc.submit({ message: 'm', category: 'bug', images: [{ mime: 'image/png', data: btoa('x') }] }, { userId: 'u1' })
+		).rejects.toThrow(FeedbackInvalidError);
+		expect(store.rows).toHaveLength(0);
+	});
+
+	it('removes the images with the entry', async () => {
+		const id = await svc.submit({ message: 'm', category: 'bug', images: [png] }, { userId: null });
+		await svc.remove(id);
+		expect(await svc.image(id, 0)).toBeNull();
 	});
 });

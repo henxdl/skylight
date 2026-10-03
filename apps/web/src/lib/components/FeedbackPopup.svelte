@@ -4,10 +4,11 @@
 	import { tick } from 'svelte';
 	import { page } from '$app/state';
 	import { cubicIn } from 'svelte/easing';
-	import { fade } from 'svelte/transition';
-	import { FEEDBACK_CATEGORIES, FEEDBACK_MAX_LENGTH } from '@skylight/core';
+	import { fade, scale } from 'svelte/transition';
+	import { FEEDBACK_CATEGORIES, FEEDBACK_MAX_IMAGES, FEEDBACK_MAX_LENGTH } from '@skylight/core';
 	import Icon from '$lib/components/Icon.svelte';
 	import Select from '$lib/components/Select.svelte';
+	import { IMAGE_ACCEPT, prepareImage, type PreparedImage } from '$lib/feedbackImage';
 	import { ms, reducedMotion } from '$lib/motion';
 	import { appPath } from '$lib/site';
 	import { app, apiCall } from '$lib/state.svelte';
@@ -51,12 +52,56 @@
 	let busy = $state(false);
 	let err = $state('');
 	let sent = $state(false);
-	const canSend = $derived(text.trim().length > 0 && !busy);
+	// each carries a key so the thumbnails animate individually
+	let images = $state<(PreparedImage & { key: number })[]>([]);
+	let prepping = $state(0);
+	let dragging = $state(false);
+	let fileInput = $state<HTMLInputElement | null>(null);
+	let imgKey = 0;
+	const canSend = $derived(text.trim().length > 0 && !busy && prepping === 0);
 	const note = $derived(
-		app.account
-			? 'Kept with your account so the Skylight team can see your username and reply to you. Your IP address is not saved. Deleting your account removes the link to you.'
-			: 'Guests have no account, so this is sent without one and the team cannot reply. Only your message, its category and the time are kept. No IP address is saved.'
+		(app.account
+			? 'Kept with your account.'
+			: 'Guests have no account, so this is sent without one and the team cannot reply. Only your message, its category and the time are kept. No IP address is saved.') +
+			' Images attached to feedback are kept with the message and only the Skylight team can see them.'
 	);
+
+	async function addFiles(files: File[]) {
+		const picked = files.filter((f) => f.type.startsWith('image/'));
+		if (picked.length === 0) return;
+		err = '';
+		for (const f of picked) {
+			if (images.length + prepping >= FEEDBACK_MAX_IMAGES) {
+				err = `You can attach up to ${FEEDBACK_MAX_IMAGES} images.`;
+				break;
+			}
+			prepping++;
+			try {
+				images.push({ ...(await prepareImage(f)), key: ++imgKey });
+			} catch (e) {
+				err = e instanceof Error ? e.message : 'That image could not be attached.';
+			} finally {
+				prepping--;
+			}
+		}
+	}
+	const dataUrl = (i: PreparedImage): string => `data:${i.mime};base64,${i.data}`;
+	function onPaste(e: ClipboardEvent) {
+		const files = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith('image/'));
+		if (files.length === 0) return;
+		e.preventDefault();
+		void addFiles(files);
+	}
+	function onDrop(e: DragEvent) {
+		e.preventDefault();
+		dragging = false;
+		if (!busy) void addFiles([...(e.dataTransfer?.files ?? [])]);
+	}
+	function onDragOver(e: DragEvent) {
+		if (!e.dataTransfer?.types.includes('Files')) return;
+		e.preventDefault();
+		dragging = true;
+	}
 
 	let panel = $state<HTMLDivElement | null>(null);
 	// the form and the thanks line trade places inside .swap, whose height is pinned while it eases to the new content
@@ -91,6 +136,7 @@
 		open = true;
 		sent = false;
 		err = '';
+		dragging = false;
 		void tick().then(() => panel?.focus());
 	}
 	function close() {
@@ -109,9 +155,11 @@
 		try {
 			await apiCall('POST', '/app/api/feedback', {
 				message: text,
-				category
+				category,
+				images: images.map((i) => ({ mime: i.mime, data: i.data }))
 			});
 			text = '';
+			images = [];
 			category = 'idea';
 			await showSent();
 		} catch (e) {
@@ -176,6 +224,10 @@
 			{:else}
 				<form
 					class="form pane"
+					class:dragging
+					ondragover={onDragOver}
+					ondragleave={(e) => e.currentTarget === e.target && (dragging = false)}
+					ondrop={onDrop}
 					out:paneOut
 					in:fade={{ duration: ms(200) }}
 					onsubmit={(e) => {
@@ -194,12 +246,49 @@
 						<textarea
 							bind:value={text}
 							rows="5"
+						onpaste={onPaste}
 							maxlength={FEEDBACK_MAX_LENGTH}
 							required
 							disabled={busy}
 							aria-describedby="feedback-note"
 						></textarea>
 					</label>
+					<div class="atts">
+						<input
+							bind:this={fileInput}
+							class="file"
+							type="file"
+							accept={IMAGE_ACCEPT}
+							multiple
+							tabindex="-1"
+							onchange={(e) => {
+								void addFiles([...(e.currentTarget.files ?? [])]);
+								e.currentTarget.value = '';
+							}}
+						/>
+						<button
+							class="btn add"
+							type="button"
+							disabled={busy || images.length + prepping >= FEEDBACK_MAX_IMAGES}
+							onclick={() => fileInput?.click()}
+						>
+							<Icon name="plus" size={14} />
+							{prepping ? 'Adding…' : 'Add image'}
+						</button>
+						{#each images as im, i (im.key)}
+							<div class="thumb" in:scale={{ start: 0.6, duration: ms(240) }} out:scale={{ start: 0.6, duration: ms(180) }}>
+								<img src={dataUrl(im)} alt="Attachment {i + 1}" />
+								<button
+									class="rm"
+									type="button"
+									disabled={busy}
+									aria-label="Remove image {i + 1}"
+									onclick={() => (images = images.filter((x) => x.key !== im.key))}><Icon name="x" size={12} /></button
+								>
+							</div>
+						{/each}
+						<span class="faint fine cnt">{images.length}/{FEEDBACK_MAX_IMAGES}</span>
+					</div>
 					<p id="feedback-note" class="faint fine note">{note}</p>
 					{#if err}<p class="err" role="alert">{err}</p>{/if}
 					<div class="actions">
@@ -359,6 +448,49 @@
 		font: inherit;
 		resize: vertical;
 	}
+	.form.dragging {
+		outline: 2px dashed var(--text-3);
+		outline-offset: 4px;
+		border-radius: 10px;
+	}
+	.atts {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+	}
+	.file { display: none; }
+	.btn.add { display: inline-flex; align-items: center; gap: 6px; }
+	.thumb {
+		position: relative;
+		width: 52px;
+		height: 52px;
+	}
+	.thumb img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		border-radius: 8px;
+		border: 1px solid var(--border);
+		display: block;
+	}
+	.rm {
+		position: absolute;
+		top: -6px;
+		right: -6px;
+		display: grid;
+		place-items: center;
+		width: 20px;
+		height: 20px;
+		padding: 0;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		color: var(--text-2);
+		cursor: pointer;
+	}
+	.rm:hover:not(:disabled) { color: var(--text); }
+	.cnt { margin-left: auto; }
 	.note {
 		margin: -4px 0 0;
 	}

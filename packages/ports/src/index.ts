@@ -158,9 +158,24 @@ export interface FeedbackReply {
 	seenAt: number | null;
 }
 
+export interface FeedbackImageMeta {
+	feedbackId: string;
+	pos: number;
+	mime: string;
+}
+
+export interface FeedbackImageRecord {
+	mime: string;
+	// base64, so it fits the text-only SqlDriver params
+	data: string;
+}
+
 export interface FeedbackStore {
 	migrate(): Promise<void>;
 	insert(rec: Omit<FeedbackRecord, 'reply'>): Promise<void>;
+	insertImages(feedbackId: string, images: readonly FeedbackImageRecord[]): Promise<void>; // position is the array index
+	imageMeta(ids: readonly string[]): Promise<FeedbackImageMeta[]>; // no bytes, ordered by position
+	image(feedbackId: string, pos: number): Promise<FeedbackImageRecord | null>;
 	list(limit: number): Promise<FeedbackRecord[]>; // newest first
 	get(id: string): Promise<FeedbackRecord | null>;
 	setStatus(id: string, status: FeedbackStatus): Promise<void>;

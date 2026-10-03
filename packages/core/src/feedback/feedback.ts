@@ -1,9 +1,11 @@
 import type {
 	FeedbackCategory,
+	FeedbackImageRecord,
 	FeedbackRecord,
 	FeedbackStatus,
 	FeedbackStore
 } from '@skylight/ports';
+import { FEEDBACK_IMAGE_MAX_BYTES, FEEDBACK_IMAGE_MIMES, FEEDBACK_MAX_IMAGES, sniffImage } from './images.js';
 
 export const FEEDBACK_MAX_LENGTH = 2000;
 export const FEEDBACK_CATEGORIES: readonly FeedbackCategory[] = ['bug', 'idea', 'other'];
@@ -17,7 +19,10 @@ export type FeedbackInvalidCode =
 	| 'bad-category'
 	| 'bad-status'
 	| 'no-recipient'
-	| 'already-replied';
+	| 'already-replied'
+	| 'too-many-images'
+	| 'bad-image'
+	| 'image-too-large';
 
 const MESSAGES: Record<FeedbackInvalidCode, string> = {
 	empty: 'Please write a message.',
@@ -25,7 +30,10 @@ const MESSAGES: Record<FeedbackInvalidCode, string> = {
 	'bad-category': 'Pick a category.',
 	'bad-status': 'Unknown status.',
 	'no-recipient': 'That entry has no account to reply to.',
-	'already-replied': 'That entry already has a reply.'
+	'already-replied': 'That entry already has a reply.',
+	'too-many-images': `Attach up to ${FEEDBACK_MAX_IMAGES} images.`,
+	'bad-image': 'Only png, jpeg, webp and gif images can be attached.',
+	'image-too-large': 'That image is too large.'
 };
 
 export class FeedbackInvalidError extends Error {
@@ -56,6 +64,34 @@ export function parseSubmission(input: { message?: unknown; category?: unknown }
 	return { category, message };
 }
 
+// each entry is { mime, data } with data as base64, stored with the type found from its bytes
+export function parseImages(input: unknown): FeedbackImageRecord[] {
+	if (input == null) return [];
+	if (!Array.isArray(input)) throw new FeedbackInvalidError('bad-image');
+	if (input.length > FEEDBACK_MAX_IMAGES) throw new FeedbackInvalidError('too-many-images');
+	// 4 base64 chars per 3 bytes, plus padding
+	const maxChars = Math.ceil(FEEDBACK_IMAGE_MAX_BYTES / 3) * 4;
+	return input.map((raw: unknown) => {
+		const it = raw && typeof raw === 'object' ? (raw as { mime?: unknown; data?: unknown }) : {};
+		if (typeof it.data !== 'string' || !FEEDBACK_IMAGE_MIMES.some((m) => m === it.mime)) throw new FeedbackInvalidError('bad-image');
+		if (it.data.length > maxChars) throw new FeedbackInvalidError('image-too-large');
+		const bytes = fromB64(it.data);
+		if (!bytes || bytes.length === 0) throw new FeedbackInvalidError('bad-image');
+		if (bytes.length > FEEDBACK_IMAGE_MAX_BYTES) throw new FeedbackInvalidError('image-too-large');
+		const mime = sniffImage(bytes);
+		if (!mime || mime !== it.mime) throw new FeedbackInvalidError('bad-image');
+		return { mime, data: it.data };
+	});
+}
+
+function fromB64(data: string): Uint8Array | null {
+	try {
+		return Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+	} catch {
+		return null;
+	}
+}
+
 // a reply is plain text from the admin, same cap as a message
 export function parseReply(input: unknown): string {
 	const text = typeof input === 'string' ? input.trim() : '';
@@ -74,6 +110,7 @@ export interface FeedbackView {
 	anonymous: boolean;
 	// null for those; also null if the account can no longer be found
 	username: string | null;
+	images: { pos: number; mime: string }[];
 	reply: { text: string; at: number; seen: boolean; seenAt: number | null } | null; // seenAt is when the sender opened it
 }
 
@@ -104,10 +141,11 @@ export class Feedback {
 
 	// guests have no account, so theirs is stored without one
 	async submit(
-		input: { message?: unknown; category?: unknown },
+		input: { message?: unknown; category?: unknown; images?: unknown },
 		sender: { userId: string | null }
 	): Promise<string> {
 		const s = parseSubmission(input);
+		const images = parseImages(input.images);
 		const id = this.#cfg.newId?.() ?? crypto.randomUUID();
 		await this.#store.insert({
 			id,
@@ -117,6 +155,7 @@ export class Feedback {
 			status: 'new',
 			createdAt: (this.#cfg.now ?? Date.now)()
 		});
+		if (images.length) await this.#store.insertImages(id, images);
 		return id;
 	}
 
@@ -126,7 +165,21 @@ export class Feedback {
 		const names = new Map(
 			await Promise.all(ids.map(async (id) => [id, await this.#cfg.usernameOf(id)] as const))
 		);
-		return rows.map((r) => this.#view(r, r.userId === null ? null : (names.get(r.userId) ?? null)));
+		const meta = await this.#store.imageMeta(rows.map((r) => r.id));
+		return rows.map((r) =>
+			this.#view(
+				r,
+				r.userId === null ? null : (names.get(r.userId) ?? null),
+				meta.filter((m) => m.feedbackId === r.id).map((m) => ({ pos: m.pos, mime: m.mime }))
+			)
+		);
+	}
+
+	// bytes for the admin-only image route
+	async image(id: string, pos: number): Promise<{ mime: string; bytes: Uint8Array } | null> {
+		const img = await this.#store.image(id, pos);
+		const bytes = img && fromB64(img.data);
+		return img && bytes ? { mime: img.mime, bytes } : null;
 	}
 
 	// status comes straight from a request body, so it's narrowed here rather than trusted
@@ -173,7 +226,7 @@ export class Feedback {
 		return r;
 	}
 
-	#view(r: FeedbackRecord, username: string | null): FeedbackView {
+	#view(r: FeedbackRecord, username: string | null, images: FeedbackView['images']): FeedbackView {
 		return {
 			id: r.id,
 			category: r.category,
@@ -182,6 +235,7 @@ export class Feedback {
 			createdAt: r.createdAt,
 			anonymous: r.userId === null,
 			username,
+			images,
 			reply: r.reply ? { text: r.reply.text, at: r.reply.at, seen: r.reply.seenAt !== null, seenAt: r.reply.seenAt } : null
 		};
 	}

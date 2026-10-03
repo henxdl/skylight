@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { flip } from 'svelte/animate';
 	import { backOut, cubicOut } from 'svelte/easing';
-	import { fly, scale, slide } from 'svelte/transition';
+	import { fade, fly, scale, slide } from 'svelte/transition';
 	import { FEEDBACK_MAX_LENGTH, type FeedbackView } from '@skylight/core';
 	import { feedbackCache } from '$lib/adminCache';
 	import { ms } from '$lib/motion';
@@ -24,6 +24,7 @@
 	let confirmId = $state<string | null>(null);
 	let replyId = $state<string | null>(null);
 	let replyText = $state('');
+	let shown = $state<string | null>(null);
 
 	// show cached items right away on switching back from usage, refetch quietly underneath
 	async function load() {
@@ -107,8 +108,15 @@
 	const CATEGORY: Record<FeedbackView['category'], string> = { bug: 'Bug', idea: 'Idea', other: 'Other' };
 	const STATUS: Record<Status, string> = { new: 'New', read: 'Read', resolved: 'Resolved' };
 	const when = (ms: number) => new Date(ms).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' });
+	const imgSrc = (id: string, pos: number): string => `/app/api/admin/feedback/${id}/image/${pos}`;
 	const sender = (f: FeedbackView) => (f.anonymous ? 'guest or deleted account' : (f.username ?? 'account not found'));
+
+	function onKeydown(e: KeyboardEvent) {
+		if (shown && e.key === 'Escape') shown = null;
+	}
 </script>
+
+<svelte:window onkeydown={onKeydown} />
 
 <svelte:head>
 	<title>Feedback · Skylight</title>
@@ -149,6 +157,15 @@
 						</div>
 						<p class="from small"><span class="faint">From</span> {sender(f)}</p>
 						<p class="msg">{f.message}</p>
+						{#if f.images.length}
+							<div class="thumbs">
+								{#each f.images as im (im.pos)}
+									<button class="thumb" type="button" aria-label="Open image {im.pos + 1}" onclick={() => (shown = imgSrc(f.id, im.pos))}>
+										<img src={imgSrc(f.id, im.pos)} alt="Attachment {im.pos + 1}" loading="lazy" />
+									</button>
+								{/each}
+							</div>
+						{/if}
 
 						{#if f.reply}
 							<div class="reply" in:slide={{ duration: ms(320), easing: cubicOut }}>
@@ -188,7 +205,7 @@
 						{#key confirmId === f.id}
 						<div class="acts" in:fly={{ y: 8, duration: ms(240), easing: cubicOut }}>
 							{#if confirmId === f.id}
-								<span class="small">Delete this entry for good?</span>
+								<span class="small">Delete this entry?</span>
 								<button class="btn del" class:working={busy === f.id} disabled={busy === f.id} onclick={() => remove(f)}>
 									{busy === f.id ? 'Deleting…' : 'Yes, delete'}
 								</button>
@@ -216,6 +233,14 @@
 			</div>
 			<i class="fade bottom" class:on={cues.more} aria-hidden="true"></i>
 		</div>
+	</div>
+{/if}
+
+{#if shown}
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -- escape closes it from the window keydown -->
+	<div class="lb" role="dialog" aria-modal="true" aria-label="Image" tabindex="-1" onclick={(e) => e.target !== e.currentTarget || (shown = null)} transition:fade={{ duration: ms(200) }}>
+		<img src={shown} alt="Attachment" in:scale={{ start: 0.92, duration: ms(260), easing: cubicOut }} />
+		<button class="lbx btn" type="button" aria-label="Close" onclick={() => (shown = null)}>Close</button>
 	</div>
 {/if}
 
@@ -322,6 +347,44 @@
 		overflow-wrap: anywhere;
 		line-height: 1.5;
 	}
+	.thumbs {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+	.thumb {
+		width: 72px;
+		height: 72px;
+		padding: 0;
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		background: var(--surface-2);
+		overflow: hidden;
+		cursor: zoom-in;
+		transition: transform 0.18s cubic-bezier(0.34, 1.7, 0.5, 1);
+	}
+	.thumb:hover { transform: scale(1.05); }
+	.thumb:focus-visible { outline: 2px solid var(--text-3); outline-offset: 2px; }
+	.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+	.lb {
+		position: fixed;
+		inset: 0;
+		z-index: 60;
+		display: grid;
+		place-items: center;
+		padding: 24px;
+		background: color-mix(in srgb, var(--bg) 82%, transparent);
+		backdrop-filter: blur(4px);
+		cursor: zoom-out;
+	}
+	.lb img {
+		max-width: 100%;
+		max-height: calc(100vh - 96px);
+		border-radius: 10px;
+		box-shadow: var(--shadow);
+		cursor: default;
+	}
+	.lbx { position: absolute; top: 16px; right: 16px; }
 	.reply {
 		display: flex;
 		flex-direction: column;

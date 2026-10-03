@@ -1,4 +1,11 @@
-import type { FeedbackRecord, FeedbackStatus, FeedbackStore, SqlDriver } from '@skylight/ports';
+import type {
+	FeedbackImageMeta,
+	FeedbackImageRecord,
+	FeedbackRecord,
+	FeedbackStatus,
+	FeedbackStore,
+	SqlDriver
+} from '@skylight/ports';
 
 // on user delete the feedback goes anonymous, not deleted
 const MIGRATIONS = [
@@ -17,6 +24,14 @@ const MIGRATIONS = [
 		reply TEXT NOT NULL,
 		replied_at INTEGER NOT NULL,
 		seen_at INTEGER
+	)`,
+	// bytes as base64 text because SqlDriver params are strings and numbers only
+	`CREATE TABLE IF NOT EXISTS feedback_images (
+		feedback_id TEXT NOT NULL REFERENCES feedback(id) ON DELETE CASCADE,
+		pos INTEGER NOT NULL,
+		mime TEXT NOT NULL,
+		data TEXT NOT NULL,
+		PRIMARY KEY (feedback_id, pos)
 	)`
 ];
 
@@ -63,6 +78,33 @@ export class SqlFeedbackStore implements FeedbackStore {
 		);
 	}
 
+	async insertImages(feedbackId: string, images: readonly FeedbackImageRecord[]): Promise<void> {
+		for (const [i, img] of images.entries()) {
+			await this.#db.run('INSERT INTO feedback_images (feedback_id, pos, mime, data) VALUES (?, ?, ?, ?)', [
+				feedbackId,
+				i,
+				img.mime,
+				img.data
+			]);
+		}
+	}
+
+	async imageMeta(ids: readonly string[]): Promise<FeedbackImageMeta[]> {
+		if (ids.length === 0) return [];
+		const rows = await this.#db.all<{ feedback_id: string; pos: number; mime: string }>(
+			`SELECT feedback_id, pos, mime FROM feedback_images WHERE feedback_id IN (${ids.map(() => '?').join(', ')}) ORDER BY feedback_id, pos`,
+			ids
+		);
+		return rows.map((r) => ({ feedbackId: r.feedback_id, pos: r.pos, mime: r.mime }));
+	}
+
+	image(feedbackId: string, pos: number): Promise<FeedbackImageRecord | null> {
+		return this.#db.first<FeedbackImageRecord>('SELECT mime, data FROM feedback_images WHERE feedback_id = ? AND pos = ?', [
+			feedbackId,
+			pos
+		]);
+	}
+
 	async list(limit: number): Promise<FeedbackRecord[]> {
 		const rows = await this.#db.all<FeedbackRow>(
 			`${SELECT} ORDER BY f.created_at DESC, f.id DESC LIMIT ?`,
@@ -102,6 +144,7 @@ export class SqlFeedbackStore implements FeedbackStore {
 
 	async remove(id: string): Promise<void> {
 		// explicit, not leaning on the cascade, in case foreign keys are off
+		await this.#db.run('DELETE FROM feedback_images WHERE feedback_id = ?', [id]);
 		await this.#db.run('DELETE FROM feedback_replies WHERE feedback_id = ?', [id]);
 		await this.#db.run('DELETE FROM feedback WHERE id = ?', [id]);
 	}
