@@ -131,10 +131,10 @@
 	}
 	.sw.on .spin { border-color: var(--accent); border-top-color: transparent; }
 	@keyframes tgl-spin { to { transform: rotate(360deg); } }
-	.sw.on .knob { transform: translateX(21px); background: var(--accent-text); }
+	.sw.on .knob { transform: translateX(19px); background: var(--accent-text); }
 
 	.sw:active:not(:disabled) .knob { width: 26px; }
-	.sw.on:active:not(:disabled) .knob { transform: translateX(16px); }
+	.sw.on:active:not(:disabled) .knob { transform: translateX(14px); }
 
 	@keyframes tgl-bump {
 		0% { transform: scale(1); }
@@ -155,6 +155,6 @@
 		.sw, .sw.bump, .knob.bump { animation: none; }
 		.knob { transition: background-color 0.001ms; }
 		.sw:active:not(:disabled) .knob { width: 21px; }
-		.sw.on:active:not(:disabled) .knob { transform: translateX(21px); }
+		.sw.on:active:not(:disabled) .knob { transform: translateX(19px); }
 	}
 </style>
