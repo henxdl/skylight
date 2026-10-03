@@ -3,7 +3,7 @@
 	import { onMount, tick } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
 	import { fade, fly } from 'svelte/transition';
-	import type { AnalyticsReport } from '@skylight/core';
+	import { summarizeTour, type AnalyticsReport } from '@skylight/core';
 	import { analyticsCache } from '$lib/adminCache';
 	import Icon from '$lib/components/Icon.svelte';
 	import { ms } from '$lib/motion';
@@ -129,6 +129,15 @@
 	}
 	const pages = $derived(totals('pageview'));
 	const features = $derived(totals('feature'));
+	const tour = $derived(report ? summarizeTour(report.rows, report.from) : null);
+	// tour steps are counted by index, so the names live here in the same order as TutorialOverlay
+	const TOUR_STEPS = ['Welcome', 'Skylight', 'Navigation', 'At a glance', 'Classes', 'GPA', 'Alerts', "What's new", 'Settings', 'Done'];
+	const pctOf = (n: number, d: number) => (d > 0 ? `${Math.round((n / d) * 100)}%` : '�');
+	const secs = (v: number | null) => {
+		if (v == null) return '�';
+		const s = Math.round(v / 1000);
+		return s >= 60 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${s}s`;
+	};
 	const sum = (k: keyof Omit<Day, 'day'>) => table.reduce((a, d) => a + d[k], 0);
 	const recent = $derived([...table].reverse());
 
@@ -187,6 +196,12 @@
 	const peak = $derived(Math.max(1, ...chartDays.map((d) => d.students)));
 	let hover = $state<number | null>(null);
 	const shown = $derived(hover == null ? null : chartDays[hover]);
+	// the tip stays mounted and slides between bars, so it keeps the last day while it fades out
+	let lastHover = $state(0);
+	$effect(() => {
+		if (hover != null) lastHover = hover;
+	});
+	const tipDay = $derived(chartDays[Math.min(lastHover, chartDays.length - 1)]);
 
 	// cards preview a few rows, "View all" opens the table in a popup so the page stays one screen
 	type Full = 'days' | 'months' | 'pages' | 'features';
@@ -322,10 +337,10 @@
 								</button>
 							{/each}
 						</div>
-						{#if shown}
-							<div class="tip" role="status" style:--x={hover! / Math.max(1, chartDays.length - 1)}>
-								<strong class="num">{shown.students}</strong> students
-								<span class="faint">· {shown.visitors} visitors · {dayLabel(shown.day)}</span>
+						{#if tipDay}
+							<div class="tip" class:on={!!shown} role="status" style:--x={lastHover / Math.max(1, chartDays.length - 1)}>
+								<strong class="num">{tipDay.students}</strong> students
+								<span class="faint">· {tipDay.visitors} visitors · {dayLabel(tipDay.day)}</span>
 							</div>
 						{/if}
 					</div>
@@ -429,13 +444,62 @@
 					</section>
 				</div>
 
-				<p class="faint small foot">
-					A student is counted once a day and once a month, whether they use an account or guest
-					mode. All time counts every account plus each guest since counting began. Visitors are
-					people browsing without signing in, told apart by network and browser, so a whole school
-					on one network can read as a few visitors. Anyone whose browser asks not to be tracked is
-					not counted at all.
-				</p>
+				{#if tour}
+					<section class="card tour">
+						<h2>Tour, {days} days</h2>
+						<div class="tstats">
+							<div><span class="label">Started</span><strong>{fig(tour.started)}</strong></div>
+							<div><span class="label">Completed</span><strong>{fig(tour.completed)}</strong></div>
+							<div>
+								<span class="label">Completion rate</span>
+								<strong>{tour.completionRate == null ? '�' : pctOf(tour.completed, tour.started)}</strong>
+							</div>
+							<div><span class="label">Skipped</span><strong>{fig(tour.skipped)}</strong></div>
+							<div>
+								<span class="label">Steps seen before skip</span>
+								<strong>{tour.avgStepsBeforeSkip == null ? '�' : tour.avgStepsBeforeSkip.toFixed(1)}</strong>
+							</div>
+							<div>
+								<span class="label">Time to finish</span>
+								<strong>{secs(tour.avgCompleteMs)}</strong>
+							</div>
+							<div><span class="label">Replays</span><strong>{fig(tour.replays)}</strong></div>
+						</div>
+						{#if tour.steps.length}
+							<div class="twrap">
+								<table>
+									<thead>
+										<tr>
+											<th>Step</th>
+											<th class="r">Shown</th>
+											<th class="r">Avg time</th>
+											<th class="r">Next</th>
+											<th class="r">Back</th>
+											<th class="r">Skip</th>
+											<th class="r">Skip rate</th>
+										</tr>
+									</thead>
+									<tbody>
+										{#each tour.steps as t (t.step)}
+											<tr>
+												<td>{t.step + 1}. {TOUR_STEPS[t.step] ?? 'Step'}</td>
+												<td class="r">{t.shown}</td>
+												<td class="r">{secs(t.shown ? t.ms / t.shown : null)}</td>
+												<td class="r">{t.next}</td>
+												<td class="r">{t.back}</td>
+												<td class="r">{t.skip}</td>
+												<td class="r">{pctOf(t.skip, t.shown)}</td>
+											</tr>
+										{/each}
+									</tbody>
+								</table>
+							</div>
+						{:else}
+							<p class="muted">No tour views yet.</p>
+						{/if}
+					</section>
+				{/if}
+
 			</div>
 
 			{#if full}
@@ -742,6 +806,7 @@
 		min-height: 0;
 		background: var(--text-3);
 		border-radius: 4px 4px 0 0;
+		transform-origin: bottom;
 		transition: background-color 0.15s ease;
 	}
 	.slot.today i {
@@ -772,6 +837,16 @@
 		background: var(--surface-2);
 		border: 1px solid var(--border);
 		font-size: var(--fs-sm);
+		opacity: 0;
+		/* slides along with the pointer from bar to bar, same spring as the nav indicator */
+		transition:
+			left 0.28s cubic-bezier(0.34, 1.3, 0.5, 1),
+			translate 0.28s cubic-bezier(0.34, 1.3, 0.5, 1),
+			opacity 0.15s ease;
+	}
+	.tip.on { opacity: 1; }
+	@media (prefers-reduced-motion: reduce) {
+		.slot i, .tip { transition: none; }
 	}
 
 	.grid {
@@ -785,6 +860,26 @@
 	}
 	.peek td {
 		padding: 7px 10px;
+	}
+	.tour h2 {
+		margin-bottom: 10px;
+	}
+	.tstats {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+		gap: 12px;
+		margin-bottom: 12px;
+	}
+	.tstats div {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+	.tstats strong {
+		font-size: var(--fs-lg);
+	}
+	.twrap {
+		overflow-x: auto;
 	}
 	.all {
 		padding: 2px 4px;
@@ -803,10 +898,6 @@
 		outline: 2px solid var(--text-3);
 		outline-offset: 2px;
 		border-radius: 4px;
-	}
-	.foot {
-		margin: 0;
-		max-width: 80ch;
 	}
 
 	.wrap {

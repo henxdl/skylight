@@ -1,4 +1,5 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
+import { parseTour } from '@skylight/core';
 import { HttpFail, api, clientIp, enforce, readJson, record, str } from '$lib/server/api';
 
 // only allow-listed labels get counted, nothing a visitor types ends up stored
@@ -28,7 +29,10 @@ export const POST = api(async (event) => {
 	await enforce(event, `event:ip:${clientIp(event)}`, 60, 60, event.locals.services.localLimiter);
 	const list = await items(event);
 	for (const i of list) {
-		const ok = (i.type === 'pageview' && ROUTE.test(i.detail)) || (i.type === 'feature' && FEATURES.has(i.detail));
+		const ok =
+			(i.type === 'pageview' && ROUTE.test(i.detail)) ||
+			(i.type === 'feature' && FEATURES.has(i.detail)) ||
+			(i.type === 'tour' && parseTour(i.detail));
 		if (!ok) throw new HttpFail(400, 'Unknown event.');
 	}
 	const agent = event.request.headers.get('user-agent') ?? '';
@@ -41,6 +45,8 @@ export const POST = api(async (event) => {
 			if (i.type === 'pageview') {
 				await a.count('pageview', i.detail);
 				visited = true;
+			} else if (i.type === 'tour') {
+				for (const t of parseTour(i.detail) ?? []) await a.count(t.event, t.detail, t.n);
 			} else await a.count('feature', i.detail);
 		}
 		if (visited) await a.seen('visitor', `${ip}\u0000${agent}`);

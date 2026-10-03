@@ -29,6 +29,9 @@
 				each storage level keeps.
 			</p>
 
+			<h2>Feedback</h2>
+			<p>Images attached to feedback are kept with the message and only the Skylight team can see them.</p>
+
 			<h2>What's never collected</h2>
 			<ul>
 				<li>an email address</li>
@@ -49,7 +52,7 @@
 				knowing who they are, each visitor becomes a random code under a key that's replaced every
 				day and month. When the period ends, the codes are counted and deleted along with the key,
 				so visits on different days can't be linked. No cookie is set. If your browser sends Do Not
-				Track or Global Privacy Control, nothing is counted.
+				Track or Global Privacy Control, nothing is counted. Tour progress, such as which steps are viewed and skipped, is counted the same way, anonymously.
 			</p>
 
 			<h2>How your account is linked to you</h2>

@@ -12,6 +12,7 @@
 	import Select from '$lib/components/Select.svelte';
 	import Toggle from '$lib/components/Toggle.svelte';
 	import { DEFAULT_GPAS, type DefaultGpa } from '$lib/defaultGpa';
+	import { trackTour, type TourExit } from '$lib/analytics';
 	import { ms } from '$lib/motion';
 	import { disablePush, enablePush, pushSupported } from '$lib/push';
 	import { app } from '$lib/state.svelte';
@@ -50,52 +51,51 @@
 	);
 
 	const steps = $derived.by<Step[]>(() => {
-		const acctWord = guestMode ? 'this device' : 'your account';
 		return [
 			{
 				title: `Hi, ${firstName}`,
-				body: 'Welcome to Skylight, a cleaner way to see your Skyward grades. This takes about a minute, and you can skip it any time.',
+				body: 'A one minute tour. Skip any time.',
 				theme: true
 			},
 			{
-				title: 'What this is',
-				body: 'Skylight signs in to Skyward for you, reworks your grades from the real assignments behind them, and can tell you the moment something changes.'
+				title: 'Skylight',
+				body: 'Your Skyward grades, rebuilt from the real assignments.'
 			},
 			{
-				title: 'Get around',
+				title: 'Navigation',
 				anchor: 'nav[aria-label="Main"] .links',
 				path: '/app',
-				body: "Dashboard is the big picture. Grades lists every class and grading period. GPA runs the ranked-GPA math Skyward doesn't show. Attendance tracks exemption by class section. Activity is everything that's changed."
+				body: 'Grades, GPA, attendance and activity live here.'
 			},
 			{
-				title: 'Your grades at a glance',
+				title: 'At a glance',
 				anchor: '.card.stats',
 				path: '/app',
-				body: "This week's average and what got graded recently. Any new or changed grade also shows up on Activity first."
+				body: "This week's average and recent grades."
 			},
 			{
-				title: 'Every class',
+				title: 'Classes',
 				anchor: '.card.grades',
 				path: '/app',
-				body: "Tap any class to see the assignment breakdown, or try a 'what-if' score. Nothing here touches Skyward."
+				body: 'Tap a class for assignments or a what-if.'
 			},
 			{
-				title: 'Your ranked GPA',
+				title: 'GPA',
 				anchor: '.tiles',
 				path: '/app/gpa',
 				defaultGpa: true,
-				body: 'Ranked, cumulative and unweighted GPA, worked out the way Plano ISD actually calculates it, including the harder AP/honors weighting. On a phone, home leads with one of the three - pick which.'
+				body: 'Ranked, cumulative and unweighted, the Plano way.'
 			},
 			{
-				title: guestMode || !canPush ? 'Notifications' : 'Background alerts',
+				title: guestMode || !canPush ? 'Notifications' : 'Alerts',
 				anchor: '#notifications',
 				// settings only mounts the open menu, so #notifications needs ?s=push
 				path: '/app/settings?s=push',
 				notify: true,
 				body:
 					guestMode || !canPush
-						? 'Want a heads-up when something posts? Skylight can show a notification while this tab is open in the background.'
-						: "Since background alerts are on, Skylight can notify your phone or computer even when it's closed."
+						? 'Get notified while this tab is open.'
+						: 'Get notified even when Skylight is closed.'
 			},
 			{
 				title: "What's new",
@@ -103,20 +103,18 @@
 				// like push above, the row only exists once its submenu (sync) is open
 				path: '/app/settings?s=sync',
 				whatsNew: true,
-				body: 'When you open Skylight, a short popup can list what changed since your last visit. Turn it off here, or any time in Settings.'
+				body: 'A short popup after updates.'
 			},
 			{
 				title: 'Settings',
 				anchor: 'a[aria-label="Settings"]',
 				path: '/app/settings',
-				body: `Settings is where your Skyward login, notifications and privacy choices live for ${acctWord}, including replaying this tour.`
+				body: 'Replay this tour here any time.'
 			},
 			{
-				title: "That's Skylight",
+				title: 'Done',
 				path: '/app',
-				body: guestMode
-					? 'Go take a look at your grades. Creating an account carries this across devices and unlocks background alerts, whenever you want that.'
-					: 'Go take a look at your grades.'
+				body: guestMode ? 'An account syncs devices and unlocks alerts.' : 'Go check your grades.'
 			}
 		];
 	});
@@ -238,16 +236,41 @@
 		measure();
 	}
 
+	// tour stats are anonymous counters, a view is how long the step sat on screen
+	let viewAt = 0;
+	let tourAt = 0;
+	let furthest = 0;
+	function leave(exit: TourExit) {
+		if (!viewAt) return;
+		trackTour({ step: index, ms: Date.now() - viewAt, exit });
+		viewAt = 0;
+	}
+
 	function next() {
-		if (index < steps.length - 1) void goToStep(index + 1);
-		else {
-			// only "Done" on the last step celebrates, Skip and Escape also call finish()
+		if (index < steps.length - 1) {
+			leave('next');
+			viewAt = Date.now();
+			furthest = Math.max(furthest, index + 1);
+			void goToStep(index + 1);
+		} else {
+			// only "Done" on the last step celebrates, Skip and Escape go through skip()
+			leave('next');
+			trackTour({ done: Date.now() - tourAt });
 			confetti.fire();
 			void finish();
 		}
 	}
 	function back() {
-		if (index > 0) void goToStep(index - 1);
+		if (index > 0) {
+			leave('back');
+			viewAt = Date.now();
+			void goToStep(index - 1);
+		}
+	}
+	function skip() {
+		leave('skip');
+		trackTour({ skip: furthest + 1 });
+		void finish();
 	}
 	async function finish() {
 		await app.markTutorialSeen();
@@ -272,8 +295,8 @@
 				if (on && !app.desktopAlerts) {
 					err =
 						typeof Notification !== 'undefined' && Notification.permission === 'denied'
-							? 'Notifications are blocked. Allow them for this site in your browser settings.'
-							: 'Notifications were not enabled.';
+							? 'Notifications are blocked in your browser settings.'
+							: 'Notifications stayed off.';
 				}
 			}
 		} catch (e) {
@@ -288,7 +311,7 @@
 
 	function onKeydown(e: KeyboardEvent) {
 		if (!app.tutorialOpen) return;
-		if (e.key === 'Escape') void finish();
+		if (e.key === 'Escape') skip();
 		else if (e.key === 'ArrowRight') next();
 		else if (e.key === 'ArrowLeft') back();
 		else if (e.key === 'Tab' && panel) {
@@ -312,19 +335,27 @@
 		}
 	}
 
+	const abandon = () => leave('hide');
+
 	$effect(() => {
 		if (!app.tutorialOpen) return;
 		// only opening should start the tour; reading steps or page state here would reset it on every sync
 		untrack(() => {
 			opener = document.activeElement as HTMLElement | null;
+			// opened from settings means a replay, anything else is the first run
+			trackTour(appPath(page.url).startsWith('/app/settings') ? 'replay' : 'start');
+			tourAt = viewAt = Date.now();
+			furthest = 0;
 			index = 0;
 			placed = false;
 			panel?.focus({ preventScroll: true });
 			void goToStep(0);
 		});
+		window.addEventListener('pagehide', abandon);
 		window.addEventListener('resize', scheduleMeasure);
 		window.addEventListener('scroll', scheduleMeasure, { passive: true, capture: true });
 		return () => {
+			window.removeEventListener('pagehide', abandon);
 			window.removeEventListener('resize', scheduleMeasure);
 			window.removeEventListener('scroll', scheduleMeasure, { capture: true });
 			cancelAnimationFrame(raf);
@@ -401,7 +432,7 @@
 					/>
 				{:else if isIos && !installedHome}
 					<p class="faint small">
-						Add Skylight to your Home Screen first. Open Settings any time to finish this.
+						Add Skylight to your Home Screen first.
 					</p>
 				{:else}
 					<Toggle
@@ -449,7 +480,7 @@
 		{/if}
 
 		<div class="actions">
-			<button class="btn linkbtn" onclick={finish} disabled={navigating}>Skip</button>
+			<button class="btn linkbtn" onclick={skip} disabled={navigating}>Skip</button>
 			<div class="steps">
 				{#if index > 0}<button class="btn" onclick={back} disabled={navigating}>Back</button>{/if}
 				<button class="btn primary" onclick={next} disabled={navigating}

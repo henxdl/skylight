@@ -3,7 +3,7 @@
 export type Feature = 'whatif' | 'solver' | 'theme';
 
 interface Item {
-	type: 'pageview' | 'feature';
+	type: 'pageview' | 'feature' | 'tour';
 	detail: string;
 }
 
@@ -60,4 +60,20 @@ export function trackFeature(feature: Feature): void {
 	if (reported.has(feature)) return;
 	reported.add(feature);
 	send('feature', feature);
+}
+
+// aggregate only: every tour event is just a counter bump server side, nothing ties steps to a person
+export type TourExit = 'next' | 'back' | 'skip' | 'hide';
+
+export function trackTour(
+	what: 'start' | 'replay' | { done: number } | { skip: number } | { step: number; ms: number; exit: TourExit }
+): void {
+	if (typeof what === 'string') send('tour', what);
+	else if ('done' in what) send('tour', `done:${Math.round(what.done)}`);
+	else if ('skip' in what) send('tour', `skip:${what.skip}`);
+	else {
+		send('tour', `step:${what.step}:${Math.round(what.ms)}:${what.exit}`);
+		// pagehide already ran the batch flush by now, so an abandoned step has to push itself out
+		if (what.exit === 'hide') flush();
+	}
 }
