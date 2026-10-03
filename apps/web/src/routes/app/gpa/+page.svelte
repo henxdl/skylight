@@ -7,6 +7,7 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import Incog from '$lib/components/Incog.svelte';
 	import OverallWhatIf from '$lib/components/OverallWhatIf.svelte';
+	import PctInput from '$lib/components/PctInput.svelte';
 	import { gradeColor } from '$lib/color';
 	import { ms } from '$lib/motion';
 	import { isPeek } from '$lib/peek';
@@ -49,8 +50,37 @@
 				.filter((x) => x.percent != null)
 		)
 	);
-	const prior = $derived<GpaCourse[]>(history ? priorGpaCourses(history, schoolYear) : []);
+	// what-if grades typed into the year popups, memory only so leaving the page drops them
+	// key is year id + period + course name, the course name is what mergeSections() merges on
+	const wiKey = (yid: string, p: string, name: string) => `${yid}\u0000${p}\u0000${name}`;
+	let hwi = $state<Record<string, number>>({});
+	const hasHwi = $derived(Object.keys(hwi).length > 0);
+	function setHwi(key: string, v: number | null, base: number) {
+		if (v == null || v === base) delete hwi[key];
+		else hwi[key] = v;
+	}
+	// history with the typed grades laid over it, so priorGpaCourses() and computeGpaReport() do the math
+	const wiHistory = $derived.by(() => {
+		if (!history || !hasHwi) return history;
+		return {
+			...history,
+			terms: history.terms.map((t) => ({
+				...t,
+				courses: t.courses.map((c) => {
+					const grades = { ...c.grades };
+					for (const p of ['S1', 'S2'] as const) {
+						const v = hwi[wiKey(yearKey(t), p, c.name)];
+						if (grades[p] != null && v != null) grades[p] = v;
+					}
+					return { ...c, grades };
+				})
+			}))
+		};
+	});
+	const prior = $derived<GpaCourse[]>(wiHistory ? priorGpaCourses(wiHistory, schoolYear) : []);
 	const report = $derived(computeGpaReport(current, prior, CFG));
+	const realPrior = $derived<GpaCourse[]>(history ? priorGpaCourses(history, schoolYear) : []);
+	const realReport = $derived(computeGpaReport(current, realPrior, CFG));
 	// this year alone, same math with an empty prior list
 	const thisYearReport = $derived(computeGpaReport(current, [], CFG));
 
@@ -100,6 +130,9 @@
 		counted: boolean;
 		percent: number;
 		weighted: string;
+		key: string | null; // set on rows whose grade can be edited
+		base: number; // the real grade, what reset goes back to
+		edited: boolean;
 	}
 	interface AccSem {
 		id: string;
@@ -116,14 +149,17 @@
 		gpa: number | null;
 		semesters: AccSem[];
 	}
-	type Entry = { name: string; percent: number; school?: string };
+	type Entry = { name: string; percent: number; school?: string; key?: string; base?: number };
 	const toAccCourse = (e: Entry): AccCourse => ({
 		name: e.name,
 		level: levelLabel(e.name),
 		rank: CFG.countsForRank(e.name),
 		counted: countsInGpa(e, CFG),
 		percent: e.percent,
-		weighted: weightedPoints(e.name, e.percent, CFG).toFixed(2)
+		weighted: weightedPoints(e.name, e.percent, CFG).toFixed(2),
+		key: e.key ?? null,
+		base: e.base ?? e.percent,
+		edited: e.key != null && e.key in hwi
 	});
 	// the year and semester figures follow the GPA picked as the default in settings
 	const gpaKind = $derived(app.defaultGpa);
@@ -164,7 +200,10 @@
 	const priorAccYears = $derived<AccYear[]>(
 		yearTabs.map((t) => {
 			const of = (p: 'S1' | 'S2'): Entry[] =>
-				t.courses.filter((c) => c.grades[p] != null).map((c) => ({ name: c.name, percent: c.grades[p]!, school: t.school }));
+				t.courses.filter((c) => c.grades[p] != null).map((c) => {
+					const key = wiKey(yearKey(t), p, c.name);
+					return { name: c.name, percent: hwi[key] ?? c.grades[p]!, school: t.school, key, base: c.grades[p]! };
+				});
 			const s1 = of('S1');
 			const s2 = of('S2');
 			const id = yearKey(t);
@@ -177,16 +216,18 @@
 	const accYears = $derived<AccYear[]>(currentYear ? [currentYear, ...priorAccYears] : priorAccYears);
 
 	// a year row opens its breakdown in a popup, same open/close/focus pattern as the admin "view all" popups
-	let historyYear = $state<AccYear | null>(null);
+	// by id, so the open popup follows what-if edits instead of holding a stale copy
+	let historyId = $state<string | null>(null);
+	const historyYear = $derived(accYears.find((y) => y.id === historyId) ?? null);
 	let historyPanel = $state<HTMLDivElement | null>(null);
 	let historyOpener: HTMLElement | null = null;
 	function openYear(y: AccYear, e: MouseEvent) {
 		historyOpener = e.currentTarget as HTMLElement;
-		historyYear = y;
+		historyId = y.id;
 		void tick().then(() => historyPanel?.focus());
 	}
 	function closeYear() {
-		historyYear = null;
+		historyId = null;
 		historyOpener?.focus();
 		historyOpener = null;
 	}
@@ -311,11 +352,19 @@
 		};
 	});
 
+	// change against the real gpa, null when no what-if is moving it
+	function delta(now: number | null, real: number | null): number | null {
+		if (now == null || real == null || Math.abs(now - real) < 0.005) return null;
+		return now - real;
+	}
+	const fmtDelta = (d: number) => (d > 0 ? '+' : '') + d.toFixed(2);
+
 	const tiles = $derived<
 		Array<{
 			label: string;
 			thisYear: number | null;
 			big: number | null;
+			delta: number | null;
 			small: number | null;
 			hint: string;
 		}>
@@ -324,6 +373,7 @@
 			label: 'Ranked',
 			thisYear: headline(thisYearReport.ranked),
 			big: headline(report.ranked),
+			delta: delta(headline(report.ranked), headline(realReport.ranked)),
 			small: report.ranked.finished,
 			hint: 'Core classes, including the semester in progress'
 		},
@@ -331,6 +381,7 @@
 			label: 'Cumulative',
 			thisYear: headline(thisYearReport.cumulative),
 			big: headline(report.cumulative),
+			delta: delta(headline(report.cumulative), headline(realReport.cumulative)),
 			small: report.cumulative.finished,
 			hint: 'Including the semester in progress'
 		},
@@ -338,6 +389,7 @@
 			label: 'Unweighted',
 			thisYear: headline(thisYearReport.unweighted),
 			big: headline(report.unweighted),
+			delta: delta(headline(report.unweighted), headline(realReport.unweighted)),
 			small: report.unweighted.finished,
 			hint: 'Including the semester in progress, no AP/honors bonus'
 		}
@@ -393,6 +445,7 @@
 			<span class="tyline faint num">This year <b>{fmt(t.thisYear)}</b></span>
 			<strong class="num"><CountUp value={t.big} decimals={2} /></strong>
 			<span class="label">{t.label}</span>
+			{#if t.delta != null}<span class="delta num" class:up={t.delta > 0} title="Change from your real GPA">{fmtDelta(t.delta)}</span>{/if}
 			<span class="companion num">{fmt(t.small)}</span>
 		</div>
 	{/each}
@@ -474,6 +527,15 @@
 	{/if}
 </div>
 
+{#snippet wibar()}
+	{#if hasHwi}
+		<div class="wibar">
+			<span class="faint small">History what-if is on, GPA figures include your edits.</span>
+			<button class="btn" type="button" onclick={() => (hwi = {})}>Reset all</button>
+		</div>
+	{/if}
+{/snippet}
+
 <!-- shared by desktop and phone: a row per year, clicking opens its breakdown in the popup below -->
 {#snippet yearList(years: AccYear[])}
 	{#each years as y (y.id)}
@@ -493,6 +555,7 @@
 <div class="desktop-only histbox">
 	{#if priorAccYears.length}
 		<h2 class="sect">Academic history</h2>
+		{@render wibar()}
 		<div class="acc" class:incog={app.incognito}>
 			{@render yearList(priorAccYears)}
 		</div>
@@ -505,6 +568,7 @@
 
 <!-- phone-only: this year folds into the same list, no room for a separate table -->
 <div class="mobile-only">
+	{@render wibar()}
 	<div class="acc" class:incog={app.incognito}>
 		{@render yearList(accYears)}
 	</div>
@@ -536,10 +600,16 @@
 						{#if historyYear.current}In progress{:else if historyYear.school}{historyYear.school}{/if}
 					</p>
 				</div>
-				<button class="close" type="button" onclick={closeYear} aria-label="Close"
-					><Icon name="x" size={18} /></button
-				>
+				<div class="pbtns">
+					{#if hasHwi}<button class="btn" type="button" onclick={() => (hwi = {})}>Reset all</button>{/if}
+					<button class="close" type="button" onclick={closeYear} aria-label="Close"
+						><Icon name="x" size={18} /></button
+					>
+				</div>
 			</div>
+			{#if historyYear.semesters.some((s) => s.courses.some((c) => c.key))}
+				<p class="faint small wihint">Type a grade to see how it would change your GPA. Nothing is saved.</p>
+			{/if}
 			<div class="scroll" class:incog={app.incognito}>
 				{#each historyYear.semesters as s (s.id)}
 					<section class="sem" aria-label="{s.label} {historyYear.label}">
@@ -551,13 +621,21 @@
 							<span>Course</span><span class="c">Rk</span><span class="r">Grade</span><span class="r">Pts</span>
 						</div>
 						{#each s.courses as c (c.name)}
-							<div class="crow" data-ig class:incog={app.incognito} class:off={!c.counted} title={c.counted ? undefined : 'Not counted in GPA'}>
+							<div class="crow" data-ig class:incog={app.incognito} class:off={!c.counted} class:edited={c.edited} title={c.counted ? undefined : 'Not counted in GPA'}>
 								<span class="cname">
 									{prettyCourse(c.name)}
 									{#if c.level !== 'Regular'}<em class="levelchip">{c.level}</em>{/if}
 								</span>
 								<span class="c">{c.rank && c.counted ? '✓' : '–'}</span>
+								{#if c.key && !app.incognito}
+								{@const k = c.key}
+								<span class="r gedit">
+									<button class="rs" type="button" aria-label="Reset {prettyCourse(c.name)}" title="Reset" onclick={() => setHwi(k, null, c.base)}><Icon name="x" size={12} /></button>
+									<PctInput label="{prettyCourse(c.name)} {s.label}" value={c.percent} onchange={(v) => setHwi(k, v, c.base)} />
+								</span>
+							{:else}
 								<span class="r num faint gcell"><Incog seed="gpa|{historyYear.id}|{s.id}|{c.name}" has={c.percent != null}>{fmtPct(c.percent)}</Incog></span>
+							{/if}
 								<span class="r num" style:color={c.counted ? gradeColor(c.percent) : undefined}>{c.counted ? c.weighted : '–'}</span>
 							</div>
 						{/each}
@@ -898,7 +976,7 @@
 		min-height: 0;
 		overflow-y: auto;
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr));
 		align-content: start;
 		gap: 16px;
 	}
@@ -933,7 +1011,7 @@
 	.chead,
 	.crow {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) 20px 44px 36px;
+		grid-template-columns: minmax(0, 1fr) 20px 112px 36px;
 		align-items: center;
 		gap: 6px;
 	}
@@ -984,6 +1062,52 @@
 		border: 1px solid var(--border);
 		color: var(--text-2);
 	}
+	.pbtns {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+	.wihint {
+		margin: 0 0 10px;
+	}
+	.wibar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		margin-top: 12px;
+	}
+	.wibar .small {
+		margin: 0;
+	}
+	/* same marker as an edited assignment in the class what-if */
+	.crow.edited { box-shadow: inset 2px 0 0 var(--text-3); }
+	.gedit {
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 4px;
+	}
+	.rs {
+		display: grid;
+		place-items: center;
+		width: 18px;
+		height: 18px;
+		padding: 0;
+		border: 0;
+		border-radius: 50%;
+		background: none;
+		color: var(--text-3);
+		cursor: pointer;
+		visibility: hidden;
+	}
+	.crow.edited .rs { visibility: visible; }
+	.rs:hover { color: var(--text); background: var(--surface); }
+	.delta {
+		font-size: 0.78rem;
+		color: var(--bad);
+	}
+	.delta.up { color: var(--good); }
 	.chead .c,
 	.crow .c {
 		text-align: center;
