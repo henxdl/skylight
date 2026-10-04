@@ -3,8 +3,8 @@ import { env } from '$env/dynamic/private';
 import { dev } from '$app/environment';
 import { D1Driver, type D1DatabaseLike } from '@skylight/adapter-cloudflare';
 import { MemoryRateLimiter, NodeSqliteDriver } from '@skylight/adapter-node';
-import { SqlAccountStore, SqlAnalyticsStore, SqlFeedbackStore, SqlRateLimiter } from '@skylight/adapter-sql';
-import { AccountService, Analytics, Feedback, generateVapidKeys, type VapidConfig } from '@skylight/core';
+import { SqlAccountStore, SqlAnalyticsStore, SqlFeedbackStore, SqlRateLimiter, SqlReleaseStore } from '@skylight/adapter-sql';
+import { AccountService, Analytics, Feedback, generateVapidKeys, Releases, type VapidConfig } from '@skylight/core';
 import type { RateLimiter, SqlDriver } from '@skylight/ports';
 import type * as NodeFs from 'node:fs';
 import { cachedStore } from './read-cache';
@@ -18,6 +18,7 @@ export interface Services {
 	accounts: AccountService;
 	analytics: Analytics;
 	feedback: Feedback;
+	releases: Releases;
 	isAdmin(username: string): boolean; // set via ADMIN_USERNAMES
 	limiter: RateLimiter;
 	localLimiter: RateLimiter; // isolate-memory only, for high-volume low-stakes limits
@@ -93,6 +94,9 @@ async function build(pe: PlatformEnv): Promise<Services> {
 	// after the accounts migrate: feedback.user_id references users
 	const feedbackStore = new SqlFeedbackStore(db);
 	await feedbackStore.migrate();
+	// release_seen references users too
+	const releaseStore = new SqlReleaseStore(db);
+	await releaseStore.migrate();
 	const admins = new Set(
 		(secret('ADMIN_USERNAMES') ?? '')
 			.split(',')
@@ -112,6 +116,7 @@ async function build(pe: PlatformEnv): Promise<Services> {
 			...(await sqlStore.listUsersByTier(2))
 		].map((u) => u.skywardHash)),
 		feedback: new Feedback(feedbackStore, { usernameOf: async (id) => (await sqlStore.getUser(id))?.email ?? null }),
+		releases: new Releases(releaseStore),
 		isAdmin: (username) => dev || admins.has(username.toLowerCase()), // dev: everyone's an admin, no setup needed
 		limiter,
 		localLimiter: new MemoryRateLimiter(),

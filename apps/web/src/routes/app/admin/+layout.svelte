@@ -10,9 +10,12 @@
 	let { children } = $props();
 	// hoisted so the tabs stay mounted across usage/feedback switches
 	// appPath(), not page.url.pathname: the subdomain url has no /app prefix
-	const current = $derived(appPath(page.url).startsWith('/app/admin/feedback') ? 'feedback' : 'usage');
-	// usage sits left of feedback in the tab order, so slide content in from whichever side it moved toward
-	const order = { usage: 0, feedback: 1 } as const;
+	const current = $derived.by(() => {
+		const p = appPath(page.url);
+		return p.startsWith('/app/admin/feedback') ? 'feedback' : p.startsWith('/app/admin/releases') ? 'releases' : 'usage';
+	});
+	// tabs are ordered left to right, so slide content in from whichever side it moved toward
+	const order = { usage: 0, feedback: 1, releases: 2 } as const;
 </script>
 
 <div class="wrap">

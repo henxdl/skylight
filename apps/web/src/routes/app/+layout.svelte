@@ -18,6 +18,7 @@
 	import TutorialOverlay from '$lib/components/TutorialOverlay.svelte';
 	import WhatsNewPopup from '$lib/components/WhatsNewPopup.svelte';
 	import FeedbackReply from '$lib/components/FeedbackReply.svelte';
+	import ReleaseAlert from '$lib/components/ReleaseAlert.svelte';
 	import { rotateStatus } from '$lib/messages';
 	import { haptic } from '$lib/haptics';
 	import { ms, reducedMotion } from '$lib/motion';
@@ -796,6 +797,7 @@
 	<Toast />
 	<WhatsNewPopup />
 	<FeedbackReply />
+	<ReleaseAlert />
 {:else if !app.ready}
 	{@render boot()}
 {/if}

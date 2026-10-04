@@ -184,3 +184,30 @@ export interface FeedbackStore {
 	repliesFor(userId: string): Promise<FeedbackRecord[]>; // newest reply first
 	remove(id: string): Promise<void>;
 }
+
+export interface ReleaseRecord {
+	version: number;
+	title: string;
+	body: string;
+	createdAt: number;
+}
+
+export interface ReleaseSeenRow {
+	userId: string;
+	// the users.email column holds the skylight username
+	username: string;
+	userCreatedAt: number;
+	// null when the user has never dismissed a release
+	seen: number | null;
+}
+
+export interface ReleaseStore {
+	migrate(): Promise<void>;
+	latest(): Promise<ReleaseRecord | null>;
+	list(): Promise<ReleaseRecord[]>; // newest first
+	insert(rec: ReleaseRecord): Promise<void>;
+	remove(version: number): Promise<void>;
+	seenVersion(userId: string): Promise<number | null>;
+	setSeen(userId: string, version: number): Promise<void>; // never lowers it
+	seenRows(): Promise<ReleaseSeenRow[]>;
+}

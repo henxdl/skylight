@@ -1,9 +1,10 @@
 <script lang="ts">
-	let { current }: { current: 'usage' | 'feedback' } = $props();
+	let { current }: { current: 'usage' | 'feedback' | 'releases' } = $props();
 
 	const tabs = [
 		{ id: 'usage', label: 'Usage', href: '/app/admin' },
-		{ id: 'feedback', label: 'Feedback', href: '/app/admin/feedback' }
+		{ id: 'feedback', label: 'Feedback', href: '/app/admin/feedback' },
+		{ id: 'releases', label: 'Releases', href: '/app/admin/releases' }
 	] as const;
 </script>
 
