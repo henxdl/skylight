@@ -1202,7 +1202,7 @@
 		}
 	}
 	.ver {
-		margin: 28px 0 8px;
+		margin: 28px 0 0;
 		text-align: center;
 		font-size: 0.8rem;
 	}

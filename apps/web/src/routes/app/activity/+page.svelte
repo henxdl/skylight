@@ -190,15 +190,16 @@
 		const el = document.getElementById(`day-${key}`);
 		el?.scrollIntoView({ block: 'start' });
 		// animate() instead of a class, dropping a class would hand .stagger's rise back to the day and replay it
+		// a beat after the scroll so the hop reads as its own thing, shadow is the same faint one under the hop as before
 		el?.animate(
 			[
-				{ transform: 'translateY(0)', offset: 0 },
-				{ transform: 'translateY(-5px)', offset: 0.35 },
-				{ transform: 'translateY(0)', offset: 0.65 },
-				{ transform: 'translateY(-2px)', offset: 0.82 },
-				{ transform: 'translateY(0)', offset: 1 }
+				{ borderRadius: 'var(--radius)', transform: 'translateY(0)', boxShadow: '0 0 0 0 transparent', offset: 0 },
+				{ borderRadius: 'var(--radius)', transform: 'translateY(-8px)', boxShadow: '0 10px 12px -8px color-mix(in srgb, var(--text) 28%, transparent)', offset: 0.35 },
+				{ borderRadius: 'var(--radius)', transform: 'translateY(0)', boxShadow: '0 1px 4px -3px color-mix(in srgb, var(--text) 12%, transparent)', offset: 0.65 },
+				{ borderRadius: 'var(--radius)', transform: 'translateY(-3px)', boxShadow: '0 4px 6px -5px color-mix(in srgb, var(--text) 16%, transparent)', offset: 0.82 },
+				{ borderRadius: 'var(--radius)', transform: 'translateY(0)', boxShadow: '0 0 0 0 transparent', offset: 1 }
 			],
-			{ duration: ms(700), easing: 'cubic-bezier(0.3, 0.7, 0.3, 1)' }
+			{ delay: ms(250), duration: ms(1100), easing: 'cubic-bezier(0.3, 0.7, 0.3, 1)' }
 		);
 		jumpOpen = false;
 		// a day that's already in view (or at the end of the feed) can't scroll, so the click still has to land somewhere
@@ -207,7 +208,7 @@
 		clearTimeout(pinTimer);
 		pinTimer = setTimeout(() => {
 			pinned = false;
-		}, 700);
+		}, 1350);
 	}
 	// the scroll observer would pull the highlight back to the top-most day mid-scroll, hold it for the jump
 	let pinned = false;
