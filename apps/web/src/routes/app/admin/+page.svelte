@@ -178,7 +178,8 @@
 		'/app/guest': 'Guest sign-in',
 		'/app/reset': 'Password reset',
 		'/app/admin': 'This page',
-		'/app/admin/feedback': 'Admin feedback'
+		'/app/admin/feedback': 'Admin feedback',
+		'/app/admin/releases': 'Admin releases'
 	};
 	const FEATURE_NAMES: Record<string, string> = {
 		whatif: 'What-if edits',
@@ -322,6 +323,7 @@
 						aria-label="Unique students per day. The same numbers are in the day by day table."
 					>
 						<div class="peakline" aria-hidden="true"><span class="num">{fig(peak)}</span></div>
+						{#key days}
 						<div class="cols" style:--n={chartDays.length}>
 							{#each chartDays as d, i (d.day)}
 								<button
@@ -333,10 +335,11 @@
 									onfocus={() => (hover = i)}
 									onblur={() => (hover = null)}
 								>
-									<i style:height="{(d.students / peak) * 100}%"></i>
+									<i style:height="{(d.students / peak) * 100}%" style:--i={i}></i>
 								</button>
 							{/each}
 						</div>
+					{/key}
 						{#if tipDay}
 							<div class="tip" class:on={!!shown} role="status" style:--x={lastHover / Math.max(1, chartDays.length - 1)}>
 								<strong class="num">{tipDay.students}</strong> students
@@ -806,6 +809,9 @@
 		background: var(--text-3);
 		border-radius: 4px 4px 0 0;
 		transform-origin: bottom;
+		/* bars grow up from the baseline when the range changes, the cols are keyed on days */
+		animation: barin 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+		animation-delay: calc(var(--i) * 6ms);
 		transition: background-color 0.15s ease;
 	}
 	.slot.today i {
@@ -837,15 +843,24 @@
 		border: 1px solid var(--border);
 		font-size: var(--fs-sm);
 		opacity: 0;
-		/* slides along with the pointer from bar to bar, same spring as the nav indicator */
+		/* pops in from its bottom edge like the line chart tips, then slides along with the pointer from bar to bar */
+		scale: 0.75;
+		transform-origin: bottom;
 		transition:
 			left 0.28s cubic-bezier(0.34, 1.3, 0.5, 1),
 			translate 0.28s cubic-bezier(0.34, 1.3, 0.5, 1),
-			opacity 0.15s ease;
+			scale 0.22s cubic-bezier(0.34, 1.56, 0.64, 1),
+			opacity 0.12s ease;
 	}
-	.tip.on { opacity: 1; }
+	.tip.on {
+		opacity: 1;
+		scale: 1;
+	}
+	@keyframes barin {
+		from { transform: scaleY(0); }
+	}
 	@media (prefers-reduced-motion: reduce) {
-		.slot i, .tip { transition: none; }
+		.slot i, .tip { transition: none; animation: none; }
 	}
 
 	.grid {
@@ -995,7 +1010,6 @@
 		border: 0;
 		border-radius: 999px;
 		color: var(--text-3);
-		cursor: help;
 		transition: color 0.2s ease;
 	}
 	.info:hover,
