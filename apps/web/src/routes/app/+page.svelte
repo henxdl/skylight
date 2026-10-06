@@ -753,13 +753,25 @@
 		inset: 0;
 		border-radius: inherit;
 		padding: 1.5px;
-		background: radial-gradient(260px circle at var(--spot-x, 50%) var(--spot-y, 50%), var(--text), transparent 70%);
+		background: radial-gradient(260px circle at var(--spot-x, 50%) var(--spot-y, 50%), var(--accent), transparent 70%);
 		-webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
 		-webkit-mask-composite: xor;
 		mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
 		mask-composite: exclude;
 		pointer-events: none;
-		opacity: 0.6;
+		opacity: 0.75;
+		/* above the rows and table inside, which are positioned and paint later */
+		z-index: 1;
+	}
+	/* faint wash of the theme accent under the pointer, the ring alone read as plain white on tinted themes */
+	.card:global(.spotlit)::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+		background: radial-gradient(260px circle at var(--spot-x, 50%) var(--spot-y, 50%), color-mix(in srgb, var(--accent) 9%, transparent), transparent 70%);
+		pointer-events: none;
+		z-index: 1;
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.card {
@@ -828,7 +840,8 @@
 	.unread { font-size: 0.78rem; padding: 3px 10px; border-radius: 999px; background: var(--accent); color: var(--accent-text); animation: pop 0.4s ease both; }
 	.empty { margin: 12px 0 18px; }
 
-	.preview { list-style: none; margin: 6px 0 0; padding: 0; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+	/* 4px of room on the left (taken back by the margin) so the dot's ring isn't clipped by overflow-x */
+	.preview { list-style: none; margin: 6px 0 0 -4px; padding: 0 0 0 4px; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
 	/* .news is what scrolls, so stick to the bottom of its scrollport, hints at more below */
 	.preview::after {
 		content: '';
