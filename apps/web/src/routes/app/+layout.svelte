@@ -116,6 +116,25 @@
 			: { title: b.title, line: b.line };
 	});
 
+	// same drop as the toast, it overshoots a little on the way in
+	function drop(_node: Element) {
+		return {
+			duration: ms(420),
+			easing: backOut,
+			css: (t: number, u: number) => `opacity: ${Math.min(1, t)}; transform: translateY(${u * -56}px)`
+		};
+	}
+	// a block that is already there at hydration never plays its intro, so the banner waits for mount
+	let mounted = $state(false);
+	onMount(() => (mounted = true));
+	// it used to stay until dismissed, now it leaves by itself, later on desktop where it is easier to catch
+	const BANNER_MS = $derived(narrow ? 6000 : 20_000);
+	$effect(() => {
+		if (!banner) return;
+		const t = setTimeout(() => app.dismissToast(), BANNER_MS);
+		return () => clearTimeout(t);
+	});
+
 	let syncLine = $state('');
 	$effect(() => (app.syncing ? rotateStatus((l) => (syncLine = l)) : undefined));
 
@@ -699,13 +718,13 @@
 		</nav>
 
 		<main>
-			{#if banner}
+			{#if banner && mounted}
 				<div class="bannerlayer">
 				<div
 					class="banner popup-surface"
 					role="status"
-					in:fly={{ y: -16, duration: ms(380), easing: cubicOut }}
-					out:fade={{ duration: ms(200) }}
+					in:drop
+					out:fly={{ y: -32, duration: ms(300), easing: cubicOut }}
 				>
 					<Icon name="bell" size={18} />
 					<div class="text">
