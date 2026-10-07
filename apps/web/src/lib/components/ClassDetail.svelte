@@ -313,9 +313,8 @@
 			</div>
 
 			<table class="at" class:split={sections.length > 1}>
-				<thead>
-					<tr><th>Assignment</th><th class="cdue">Due</th><th class="r cpct">Grade</th><th class="cact"></th></tr>
-				</thead>
+				<!-- widths only, the column titles are gone but the fixed layout still needs them from somewhere -->
+				<colgroup><col /><col class="cdue" /><col class="cpct" /><col class="cact" /></colgroup>
 				{#each sections as sec, si (sec.key)}
 					{#if si > 0}
 						<tbody class="secdiv" aria-hidden="true"><tr><td colspan="4"></td></tr></tbody>
@@ -551,9 +550,9 @@
 
 	/* fixed columns so percent inputs line up down the card */
 	.at { table-layout: fixed; }
-	.at th.cdue { width: 96px; }
-	.at th.cpct { width: 120px; }
-	.at th.cact { width: 40px; }
+	.at col.cdue { width: 96px; }
+	.at col.cpct { width: 120px; }
+	.at col.cact { width: 40px; }
 	.at td { border-top: 0; border-bottom: 1px solid var(--border); padding: 7px 10px; }
 	.at tbody.group tr:last-child td { border-bottom: 0; }
 	.nm { overflow-wrap: anywhere; }
