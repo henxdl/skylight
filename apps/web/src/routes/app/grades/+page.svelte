@@ -927,6 +927,10 @@
 			border-radius: 0;
 			padding: 0;
 		}
+		/* the card has no fill here, so the frozen header matches the page instead of --surface */
+		.thead {
+			background: var(--bg);
+		}
 		.thead,
 		.trow {
 			grid-template-columns: 24px minmax(0, 1fr) auto !important;
