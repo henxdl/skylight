@@ -3,7 +3,7 @@
 	import { version } from '../../../../package.json';
 	import type { Snippet } from 'svelte';
 	import { untrack } from 'svelte';
-	import { cubicOut } from 'svelte/easing';
+	import { cubicOut, quartOut } from 'svelte/easing';
 	import { fade, fly, slide } from 'svelte/transition';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -155,6 +155,9 @@
 	const htitle = $derived(
 		narrow && urlMenu !== null ? (menus.find((m) => m.id === urlMenu)?.label ?? 'Settings') : 'Settings'
 	);
+	// on desktop the old page clears out first and the new one eases in a short beat later, a full 32px crossfade of two overlapping pages read as a smear
+	const hop = $derived(narrow ? 32 : 14);
+	const wait = $derived(narrow ? 0 : 90);
 	// a menu taller or shorter than the list toggles the page scrollbar, which nudged the centred column a few px sideways
 	$effect(() => {
 		if (peek) return;
@@ -983,8 +986,8 @@
 		{#if urlMenu === null}
 			<div
 				class="mlist"
-				in:fly={{ x: -32, duration: handoffMs(260), easing: cubicOut }}
-				out:fly={{ x: -32, duration: handoffMs(200), easing: cubicOut }}
+				in:fly={{ x: -hop, delay: wait, duration: handoffMs(narrow ? 260 : 340), easing: quartOut }}
+				out:fly={{ x: -hop, duration: handoffMs(narrow ? 200 : 140), easing: cubicOut }}
 			>
 				<div class="mprofile">
 					<Avatar photo={profile?.photo ?? null} name={fname} size={46} />
@@ -1018,8 +1021,8 @@
 			{#key urlMenu}
 				<div
 					class="msub"
-					in:fly={{ x: 32, duration: handoffMs(260), easing: cubicOut }}
-					out:fly={{ x: 32, duration: handoffMs(200), easing: cubicOut }}
+					in:fly={{ x: hop, delay: wait, duration: handoffMs(narrow ? 260 : 340), easing: quartOut }}
+					out:fly={{ x: hop, duration: handoffMs(narrow ? 200 : 140), easing: cubicOut }}
 				>
 					<!-- the phone header carries the name and the back arrow -->
 					{#if !narrow}
