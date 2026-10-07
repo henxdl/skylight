@@ -297,7 +297,8 @@
 		const outside = (e: PointerEvent) => {
 			if (performance.now() - openedTime < 400) return;
 			// incognito button floats above the sheet so it works without leaving it
-			if ((e.target as Element | null)?.closest?.('[data-keep-sheet]')) return;
+			// select menus are portaled to body, so picking a period there reads as a click outside the panel
+			if ((e.target as Element | null)?.closest?.('[data-keep-sheet], [role="listbox"]')) return;
 			if (!panel?.contains(e.target as Node)) close();
 		};
 		document.addEventListener('pointerdown', outside, true);

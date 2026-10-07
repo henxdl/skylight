@@ -16,7 +16,7 @@
 	import { ms } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
 	import { trackFeature } from '$lib/analytics';
-	import { courseGrade, coursePeriod, fmtDate, fmtPct, isNineWeeks, latestPeriod, periodLabel, periodView, prettyCourse, selectablePeriods } from '$lib/derive';
+	import { courseGrade, fmtDate, fmtPct, isNineWeeks, latestPeriod, periodLabel, periodView, prettyCourse, selectablePeriods } from '$lib/derive';
 	import { basePoints, countsInGpa, neededScore, round, weightedPoints, type SnapshotAssignment } from '@skylight/core';
 
 	let { courseId, highlightIds = null, highlightPeriod = null, embedded = false }: { courseId: string; highlightIds?: readonly string[] | null; highlightPeriod?: string | null; embedded?: boolean } = $props();
@@ -204,7 +204,7 @@
 					{prettyCourse(course.name)}
 				</h1>
 			</div>
-			<p class="muted sub">{[coursePeriod(app.snapshot!, course) ? `Period ${coursePeriod(app.snapshot!, course)}` : '', course.teacher, course.schedule].filter(Boolean).join(' · ')}</p>
+			{#if course.teacher}<p class="muted sub">{course.teacher}</p>{/if}
 		</div>
 		<PeriodSelect value={period} onchange={(p) => (picked = p)} />
 	</header>
@@ -589,7 +589,7 @@
 	tr.deleted td { opacity: 0.45; text-decoration: line-through; }
 	tr.deleted td.acts { text-decoration: none; opacity: 1; }
 	/* the row an activity click arrived at pulses twice and then goes back to normal, it doesn't stay marked */
-	tr.highlight td { animation: highlight-pulse 1.8s ease-in-out; }
+	tr.highlight td { animation: highlight-pulse 0.8s ease-in-out; }
 	tr.highlight td:first-child { animation-name: highlight-pulse, highlight-edge; }
 	@keyframes highlight-pulse {
 		0%, 50%, 100% { background: transparent; }
@@ -631,7 +631,7 @@
 	.mitem:hover { border-color: var(--text-3); }
 	.mitemstatic { font-size: 0.95rem; font-weight: 700; flex: none; }
 	.mitem.deleted { opacity: 0.45; text-decoration: line-through; }
-	.mitem.highlight { animation: highlight-card 1.8s ease-in-out; }
+	.mitem.highlight { animation: highlight-card 0.8s ease-in-out; }
 	@keyframes highlight-card {
 		20%, 70% { background: color-mix(in srgb, var(--accent) 22%, transparent); border-color: var(--accent); }
 	}
