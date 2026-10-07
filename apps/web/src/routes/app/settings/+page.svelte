@@ -68,7 +68,6 @@
 		| 'privacy'
 		| 'push'
 		| 'sync'
-		| 'data'
 		| 'help';
 	const menus = $derived<{ id: MenuId; label: string }[]>(
 		app.account
@@ -83,7 +82,6 @@
 					{ id: 'privacy', label: 'Incognito' },
 					{ id: 'push', label: 'Notifications' },
 					{ id: 'sync', label: 'Sync' },
-					{ id: 'data', label: 'Your data' },
 					{ id: 'help', label: 'Help' }
 				]
 			: [
@@ -93,7 +91,6 @@
 					{ id: 'privacy', label: 'Incognito' },
 					{ id: 'push', label: 'Notifications' },
 					{ id: 'sync', label: 'Sync' },
-					{ id: 'data', label: 'Your data' },
 					{ id: 'help', label: 'Help' }
 				]
 	);
@@ -112,7 +109,6 @@
 		decoys: 'privacy',
 		remember: 'sync',
 		whatsnew: 'sync',
-		data: 'data',
 		help: 'help',
 		feedback: 'help'
 	};
@@ -225,7 +221,6 @@
 		privacy: 'eye',
 		push: 'bell',
 		sync: 'refresh',
-		data: 'eye',
 		help: 'info'
 	};
 	const CATEGORY_DESC: Record<MenuId, string> = {
@@ -239,14 +234,12 @@
 		privacy: 'Fake numbers or blurred real ones',
 		push: 'Phone, browser and desktop alerts',
 		sync: "Remember your last sync, and what's new",
-		data: 'What Skylight holds, and syncing again',
 		help: 'Replay the tour, or send feedback'
 	};
 	const GROUPS: ReadonlyArray<{ label: string; ids: readonly MenuId[] }> = [
 		{ label: 'Account', ids: ['skyward', 'login', 'storage'] },
 		{ label: 'Appearance', ids: ['theme', 'defaultgpa', 'avatar', 'privacy'] },
 		{ label: 'Alerts', ids: ['push', 'sync'] },
-		{ label: 'Data', ids: ['data'] },
 		{ label: 'Support', ids: ['help'] },
 		{ label: 'Delete account', ids: ['delete'] }
 	];
@@ -902,29 +895,6 @@
 		</Toggle>
 	{/snippet}
 
-	{#snippet yourDataBody()}
-		{#if app.account}
-			<p class="muted fine">
-				Your grades are stored on the server, encrypted, and only readable while you are signed in{app
-					.account.tier === 2
-					? ' (and by the background job, which is what lets it check while you are away)'
-					: ''}.
-			</p>
-		{:else}
-			<p class="muted fine">
-				You're in guest mode. Your grades are held in this browser{app.remember
-					? ' (and remembered on this device)'
-					: ' tab only'}; your Skyward password was never stored. Signing out clears everything
-				Skylight holds.
-			</p>
-		{/if}
-		{#if !app.serverMode}
-			<div class="acts">
-				<a class="btn" href="/app/guest"><Icon name="refresh" size={16} />Sync again</a>
-			</div>
-		{/if}
-	{/snippet}
-
 	{#snippet helpBody()}
 		<p class="muted fine">Walk through the main screens again, from grades to notifications.</p>
 		<button class="btn" type="button" onclick={() => app.replayTutorial()}>Replay the tour</button>
@@ -1001,8 +971,6 @@
 				{@render setting('remember', 'Remember my last sync', 'Spot changes between visits on this device', rememberBody)}
 			{/if}
 			{@render setting('whatsnew', "What's new", "Show what's changed when you open Skylight", whatsNewBody)}
-		{:else if id === 'data'}
-			{@render setting('data', 'Your data', 'Sync again, or sign out and clear data', yourDataBody)}
 		{:else}
 			{@render setting('help', 'Replay the tour', 'Walk through the main screens again', helpBody)}
 			{@render setting('feedback', 'Send feedback', 'A bug, an idea, or anything else', feedbackBody)}
@@ -1532,11 +1500,12 @@
 		padding: 6px 12px;
 		font-size: 0.82rem;
 		color: var(--bad);
-		border-color: color-mix(in srgb, var(--bad) 45%, var(--border));
+		/* plain text, the btn border and fill are dropped */
+		border: 0;
+		background: none;
 	}
 	.mpout:hover:not(:disabled) {
-		background: color-mix(in srgb, var(--bad) 12%, var(--surface));
-		border-color: var(--bad);
+		background: color-mix(in srgb, var(--bad) 12%, transparent);
 	}
 	.mcatrow.danger .mcatlabel,
 	.mcatrow.danger .mcaticon {
