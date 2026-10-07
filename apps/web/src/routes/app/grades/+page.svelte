@@ -442,7 +442,6 @@
 	<header>
 		<div>
 			<h1 class="title">Grades<OverallWhatIf /></h1>
-			<p class="muted sub desktop-only">Every class, nine weeks by nine weeks.</p>
 		</div>
 		<div class="seg" role="radiogroup" aria-label="Which semester's columns to show" bind:this={seg}>
 			<span
@@ -591,9 +590,6 @@
 	.title {
 		display: flex;
 		align-items: center;
-	}
-	.sub {
-		margin: 2px 0 0;
 	}
 	.seg {
 		position: relative;
