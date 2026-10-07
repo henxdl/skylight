@@ -431,8 +431,8 @@
 						in:fly={{ y: 6, duration: ms(160), easing: cubicOut }}
 						out:fade={{ duration: ms(100) }}
 					>
-						Skylight carries no liability if these figures are ever wrong, but they have been
-						consistently and independently accurate.
+						Skylight carries no liability if these figures are ever wrong. They have been
+						independently reported to be accurate.
 					</span>
 				{/if}
 			</span>

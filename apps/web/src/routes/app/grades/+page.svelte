@@ -903,9 +903,6 @@
 		.thead .r {
 			text-align: right;
 		}
-		.desktop-only {
-			display: none;
-		}
 		/* one fixed view on a phone, the sem 1/sem 2/both switcher isn't needed */
 		.seg {
 			display: none;
