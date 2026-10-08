@@ -717,7 +717,7 @@
 			</div>
 		</nav>
 
-		<main>
+		<main class:flush={onAdmin}>
 			{#if banner && mounted}
 				<div class="bannerlayer">
 				<div
@@ -951,6 +951,10 @@
 	main {
 		min-width: 0;
 		padding: 6px 4px 40px;
+	}
+	/* admin pages end in a scroll fade, any padding under main would hold the content off the bottom edge, the page itself grows by the same amount */
+	main.flush {
+		padding-bottom: 0;
 	}
 	.swipe-area {
 		position: relative;

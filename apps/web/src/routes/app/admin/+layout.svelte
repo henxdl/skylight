@@ -34,9 +34,16 @@
 		display: flex;
 		flex-direction: column;
 		gap: 16px;
-		height: max(calc(100dvh - 78px), 420px);
+		/* 78px less the 40px main no longer pads under it on admin routes */
+		height: max(calc(100dvh - 38px), 420px);
 		min-height: 0;
 		overflow: clip;
+	}
+	/* phones pad 32px under main, not 40 */
+	@media (max-width: 760px) {
+		.wrap {
+			height: max(calc(100dvh - 46px), 420px);
+		}
 	}
 	.view {
 		display: flex;
