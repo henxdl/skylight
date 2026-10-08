@@ -5,7 +5,10 @@
 	import CtaBand from '$lib/marketing/CtaBand.svelte';
 	import PageHero from '$lib/marketing/PageHero.svelte';
 	import Seo from '$lib/marketing/Seo.svelte';
-	import TierTable from '$lib/marketing/TierTable.svelte';
+	import SecKeys from '$lib/marketing/SecKeys.svelte';
+	import SecTiers from '$lib/marketing/SecTiers.svelte';
+
+	let sel = $state(1);
 
 	const DETAILS = [
 		{
@@ -54,7 +57,9 @@
 			<h2>The three levels</h2>
 			<p class="lede">You pick one, and can change it in Settings. Moving down deletes what was stored.</p>
 		</div>
-		<div use:rise={{ y: 22 }}><TierTable /></div>
+		<div use:rise={{ y: 22 }}><SecTiers bind:sel /></div>
+		<p class="hint" use:rise={{ y: 10 }}>Select a level to see how it's locked.</p>
+		<div class="keysbox" use:rise={{ y: 22 }}><SecKeys bind:sel /></div>
 
 		<div class="note warn" use:rise={{ y: 16 }}>
 			<span class="mark"><Icon name="bell" size={18} /></span>
@@ -70,7 +75,7 @@
 <section class="band">
 	<div class="wrap narrow">
 		<h2 class="sub" use:rise>The details</h2>
-		<dl class="details" use:rise={{ y: 18 }}>
+		<dl class="details" use:rise={{ children: true, y: 14, stagger: 0.06 }}>
 			{#each DETAILS as d (d.term)}
 				<div>
 					<dt>{d.term}</dt>
@@ -108,6 +113,12 @@
 	}
 	.flow li::marker { color: var(--text-3); font-variant-numeric: tabular-nums; }
 	.note { margin-top: 18px; }
+	.hint { margin-top: 10px; font-size: 0.85rem; color: var(--text-3); }
+	.keysbox { margin-top: 18px; }
+	.details > div { transition: background 0.2s ease; }
+	@media (hover: hover) {
+		.details > div:hover { background: color-mix(in srgb, var(--text) 3%, transparent); }
+	}
 	.details { margin: 0; }
 	.details > div {
 		display: grid;
