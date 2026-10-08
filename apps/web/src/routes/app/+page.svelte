@@ -762,6 +762,11 @@
 		pointer-events: none;
 		opacity: 0.6;
 	}
+	/* the grades card's right edge drew thinner than the rest, so its ring reaches 1px past the box on that side only */
+	.grades:global(.spotlit)::before {
+		right: -1px;
+		padding-right: 2.5px;
+	}
 	@media (prefers-reduced-motion: reduce) {
 		.card {
 			transform: none;
