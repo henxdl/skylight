@@ -14,6 +14,25 @@
 
 	const HEAD = ['A', 'better', 'window', 'for', 'Skyward.'];
 
+	const WAYS = [
+		{
+			name: 'In Skyward',
+			steps: [
+				'Sign in to ClassLink.',
+				'Sign in through the district.',
+				'Sign in to Skyward.',
+				'Open each screen to find the number you wanted.'
+			]
+		},
+		{
+			name: 'In Skylight',
+			steps: [
+				'Open the page.',
+				'Your grades, GPA and recent changes are on one screen.'
+			]
+		}
+	];
+
 	const LEVELS = [
 		{ name: 'Guest', body: "Nothing is saved. Close the tab and it's gone." },
 		{
@@ -59,6 +78,28 @@
 		</div>
 
 		<div class="stagewrap"><HeroStage /></div>
+	</div>
+</section>
+
+<section class="band">
+	<div class="wrap ways">
+		<div class="levelcopy" use:rise={{ y: 40, blur: 8 }}>
+			<h2>Open it and it's there</h2>
+			<p class="lede">
+				Sign in once with your Skylight account, and after that it opens straight to your grades.
+			</p>
+			<p class="small">Guest mode asks for your Skyward login each visit.</p>
+		</div>
+		<div class="waylist" use:rise={{ y: 30, children: true, stagger: 0.12 }}>
+			{#each WAYS as w (w.name)}
+				<div class="card way">
+					<h3>{w.name}</h3>
+					<ol>
+						{#each w.steps as s (s)}<li>{s}</li>{/each}
+					</ol>
+				</div>
+			{/each}
+		</div>
 	</div>
 </section>
 
@@ -346,6 +387,26 @@
 		.split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 		/* mock on the left so the page doesn't read as one long column of right-hand art */
 		.split.flip .splitart { grid-row: 1; }
+	}
+
+	.ways {
+		display: grid;
+		gap: clamp(24px, 4vw, 48px);
+		align-items: center;
+	}
+	.waylist { display: grid; gap: 16px; }
+	.way { padding: 20px 22px; }
+	.way h3 { font-size: 1rem; margin-bottom: 8px; }
+	.way ol {
+		margin: 0;
+		padding-left: 1.2em;
+		display: grid;
+		gap: 6px;
+		color: var(--text-2);
+		line-height: 1.5;
+	}
+	@media (min-width: 900px) {
+		.ways { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); }
 	}
 
 	.levels {

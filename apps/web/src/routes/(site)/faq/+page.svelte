@@ -37,7 +37,11 @@
 					a: 'Reset it by signing in to Skyward on the reset page. Unless background alerts are on, your saved grades get reloaded from Skyward, since they were locked with the old password.',
 					more: { href: '/app/reset', label: 'Reset your password' }
 				},
-				{ q: 'Is it free?', a: 'Yes.' }
+				{
+						q: 'Do I have to sign in every time?',
+						a: 'No. Sign in once with your Skylight account and it opens straight to your grades on that device. In guest mode you enter your Skyward login each visit, since nothing is saved.'
+					},
+					{ q: 'Is it free?', a: 'Yes.' }
 			]
 		},
 		{
