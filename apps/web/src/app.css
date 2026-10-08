@@ -451,7 +451,15 @@ th.r, td.r { text-align: right; }
 .auth-form { display: flex; flex-direction: column; gap: 16px; }
 .auth-title { font-size: var(--fs-2xl); line-height: 1.15; letter-spacing: var(--ls-2xl); margin: 0; }
 .auth-sub { margin: 4px 0 6px; color: var(--text-2); }
-.auth-form .err { color: var(--bad); margin: 0; animation: rise 0.3s ease both; }
+/* slides open from the page (transition:slide), the shake is the nudge that says the submit was refused */
+.auth-form .err { color: var(--bad); margin: 0; animation: errshake 0.4s ease both; }
+@keyframes errshake {
+	0%, 100% { transform: translateX(0); }
+	20% { transform: translateX(-6px); }
+	40% { transform: translateX(5px); }
+	60% { transform: translateX(-3px); }
+	80% { transform: translateX(2px); }
+}
 .auth-form .fine { font-size: var(--fs-sm); color: var(--text-3); margin: 0; }
 .btn.block { width: 100%; padding: 13px 16px; font-size: 1rem; border-radius: 12px; }
 .btn.primary { box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 28%, transparent); }

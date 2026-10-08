@@ -1,5 +1,6 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
+	import { cubicOut } from 'svelte/easing';
 	import { goto } from '$app/navigation';
 	import { tick } from 'svelte';
 	import { fade, fly, slide } from 'svelte/transition';
@@ -185,7 +186,7 @@
 			{/key}
 		</div>
 
-		{#if form.error}<p class="err" role="alert">{form.error}</p>{/if}
+		{#if form.error}<p class="err" role="alert" transition:slide={{ duration: ms(240), easing: cubicOut }}>{form.error}</p>{/if}
 		{#if form.busy}<Progress value={form.progress} label={form.message} />{/if}
 
 		<div class="nav">

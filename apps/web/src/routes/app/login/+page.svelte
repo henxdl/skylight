@@ -1,5 +1,8 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
+	import { slide } from 'svelte/transition';
+	import { cubicOut } from 'svelte/easing';
+	import { ms } from '$lib/motion';
 	import { goto } from '$app/navigation';
 	import AuthShell from '$lib/components/AuthShell.svelte';
 	import Field from '$lib/components/Field.svelte';
@@ -49,7 +52,7 @@
 		<Field label="Skylight username" bind:value={username} autocomplete="username" hint="your Skyward username, unless you changed it" disabled={form.busy} />
 		<Field label="Password" type="password" bind:value={password} autocomplete="current-password" disabled={form.busy} />
 
-		{#if form.error}<p class="err" role="alert">{form.error}</p>{/if}
+		{#if form.error}<p class="err" role="alert" transition:slide={{ duration: ms(240), easing: cubicOut }}>{form.error}</p>{/if}
 
 		<button bind:this={submitBtn} class="btn primary block" type="submit" disabled={form.busy || form.done}>
 			{#if form.busy}<span class="spinner"></span> Signing in…{:else}Sign in{/if}

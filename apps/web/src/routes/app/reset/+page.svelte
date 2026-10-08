@@ -1,5 +1,8 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
+	import { slide } from 'svelte/transition';
+	import { cubicOut } from 'svelte/easing';
+	import { ms } from '$lib/motion';
 	import { goto } from '$app/navigation';
 	import AuthShell from '$lib/components/AuthShell.svelte';
 	import Field from '$lib/components/Field.svelte';
@@ -55,7 +58,7 @@
 			locked with your old password.
 		</p>
 
-		{#if form.error}<p class="err" role="alert">{form.error}</p>{/if}
+		{#if form.error}<p class="err" role="alert" transition:slide={{ duration: ms(240), easing: cubicOut }}>{form.error}</p>{/if}
 		{#if form.busy}<Progress value={form.progress} label={form.message} />{/if}
 
 		<button bind:this={submitBtn} class="btn primary block" type="submit" disabled={form.busy || form.done}>
