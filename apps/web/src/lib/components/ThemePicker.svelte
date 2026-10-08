@@ -1,9 +1,14 @@
 <script lang="ts">
+	import { scrollCues } from '$lib/scrollCues.svelte';
 	import { app } from '$lib/state.svelte';
 	import { readTheme } from '$lib/theme';
 	import { THEMES, type Theme } from '$lib/themes';
 
-	let { onpick }: { onpick?: (t: Theme) => void } = $props();
+	let { onpick, fade = false }: { onpick?: (t: Theme) => void; fade?: boolean } = $props();
+
+	// with fade the list scrolls inside its own box (the tour card) and gets edge cues
+	let scroller = $state<HTMLDivElement | null>(null);
+	const cues = scrollCues(() => (fade ? scroller : null));
 
 	let current = $state<Theme>('dark');
 	$effect(() => {
@@ -23,32 +28,52 @@
 	}
 </script>
 
-<div class="themes" role="radiogroup" aria-label="Theme">
-	{#each GROUPS as g (g.id)}
-		{#if g.label}<p class="gl">{g.label}</p>{/if}
-		<div class="grid">
-			{#each THEMES.filter((t) => t.group === g.id) as t (t.id)}
-				<button
-					class="th"
-					class:on={current === t.id}
-					type="button"
-					role="radio"
-					aria-checked={current === t.id}
-					onclick={() => pick(t.id)}
-				>
-					<span class="pv" style:background={t.swatch[0]} aria-hidden="true">
-						<i style:background={t.swatch[1]}></i>
-						<b style:background={t.swatch[1]}></b>
-					</span>
-					<span class="nm">{t.label}</span>
-				</button>
-			{/each}
-		</div>
-	{/each}
+<div class="wrap">
+	{#if fade}<i class="fade top" class:on={cues.past} aria-hidden="true"></i>{/if}
+	<div class="themes" class:scroll={fade} role="radiogroup" aria-label="Theme" bind:this={scroller}>
+		{#each GROUPS as g (g.id)}
+			{#if g.label}<p class="gl">{g.label}</p>{/if}
+			<div class="grid">
+				{#each THEMES.filter((t) => t.group === g.id) as t (t.id)}
+					<button
+						class="th"
+						class:on={current === t.id}
+						type="button"
+						role="radio"
+						aria-checked={current === t.id}
+						onclick={() => pick(t.id)}
+					>
+						<span class="pv" style:background={t.swatch[0]} aria-hidden="true">
+							<i style:background={t.swatch[1]}></i>
+							<b style:background={t.swatch[1]}></b>
+						</span>
+						<span class="nm">{t.label}</span>
+					</button>
+				{/each}
+			</div>
+		{/each}
+	</div>
+	{#if fade}<i class="fade bottom" class:on={cues.more} aria-hidden="true"></i>{/if}
 </div>
 
 <style>
+	.wrap { position: relative; }
 	.themes { display: flex; flex-direction: column; gap: 8px; }
+	/* padding keeps the focus ring and selected outline from clipping, none below so the list runs right to the fade */
+	.themes.scroll { max-height: min(46vh, 360px); overflow-y: auto; padding: 2px 2px 0; overscroll-behavior: contain; }
+	/* scoped here, a global .fade would collide with the other components' */
+	.fade {
+		position: absolute;
+		left: 0;
+		right: 0;
+		height: 32px;
+		opacity: 0;
+		transition: opacity 0.2s ease;
+		pointer-events: none;
+	}
+	.fade.top { top: 0; background: linear-gradient(to top, color-mix(in srgb, var(--surface) 0%, transparent), var(--surface)); }
+	.fade.bottom { bottom: 0; background: linear-gradient(to bottom, color-mix(in srgb, var(--surface) 0%, transparent), var(--surface)); }
+	.fade.on { opacity: 1; }
 	.gl { margin: 6px 0 0; font-size: var(--fs-xs); letter-spacing: var(--ls-xs); font-weight: 600; color: var(--text-3); }
 	.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
 	.th {

@@ -114,7 +114,7 @@
 			{
 				title: 'Done',
 				path: '/app',
-				body: guestMode ? 'An account syncs devices and unlocks alerts.' : 'Go check your grades.'
+				body: guestMode ? 'An account syncs devices and unlocks alerts.' : 'Go check your grades!'
 			}
 		];
 	});
@@ -418,7 +418,7 @@
 		<p>{step.body}</p>
 
 		{#if step.theme}
-			<div class="theme-row"><ThemePicker /></div>
+			<div class="theme-row"><ThemePicker fade /></div>
 		{/if}
 
 		{#if step.notify}
@@ -611,7 +611,7 @@
 	.steps { display: flex; align-items: center; gap: 8px; }
 	.linkbtn { background: none; border: 0; color: var(--text-2); }
 	/* the full list is long, so it scrolls inside the panel instead of pushing the buttons off screen */
-	.theme-row { margin-top: 12px; max-height: min(46vh, 360px); overflow-y: auto; padding: 2px; }
+	.theme-row { margin-top: 12px; }
 	@media (max-width: 700px) {
 		.panel {
 			position: fixed;
