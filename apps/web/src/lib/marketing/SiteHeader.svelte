@@ -21,6 +21,34 @@
 
 	afterNavigate(() => (open = false));
 
+	// sliding underline for the current page, measured from the active link
+	let nav = $state<HTMLElement>();
+	let ind = $state({ x: 0, w: 0, y: 0, on: false, ready: false });
+
+	function measure() {
+		const a = nav?.querySelector<HTMLElement>('a[aria-current="page"]');
+		if (!a) {
+			ind.on = false;
+			return;
+		}
+		// 11px matches the link's horizontal padding, 7px puts the 2px bar in its bottom padding
+		ind.x = a.offsetLeft + 11;
+		ind.w = a.offsetWidth - 22;
+		ind.y = a.offsetTop + a.offsetHeight - 7;
+		ind.on = true;
+		// no slide on the first placement, only on later route changes
+		requestAnimationFrame(() => (ind.ready = true));
+	}
+
+	$effect(() => {
+		page.url.pathname;
+		if (!nav) return;
+		measure();
+		const ro = new ResizeObserver(measure);
+		ro.observe(nav);
+		return () => ro.disconnect();
+	});
+
 	// re-reads on nav so a theme change on the settings page also sticks here
 	$effect(() => {
 		theme = readTheme();
@@ -80,10 +108,18 @@
 			<span>Skylight</span>
 		</a>
 
-		<nav class="links" aria-label="Primary">
+		<nav class="links" aria-label="Primary" bind:this={nav}>
 			{#each PRIMARY as l (l.href)}
 				<a href={l.href} aria-current={current(l.href)}>{l.label}</a>
 			{/each}
+			<span
+				class="ind"
+				class:on={ind.on}
+				class:ready={ind.ready}
+				style:width="{ind.w}px"
+				style:transform="translate({ind.x}px, {ind.y}px)"
+				aria-hidden="true"
+			></span>
 		</nav>
 
 		<div class="right">
@@ -156,6 +192,26 @@
 </header>
 
 <style>
+	.ind {
+		position: absolute;
+		left: 0;
+		top: 0;
+		height: 2px;
+		border-radius: 2px;
+		background: var(--text);
+		opacity: 0;
+		pointer-events: none;
+	}
+	.ind.on { opacity: 1; }
+	.ind.ready {
+		transition:
+			transform 0.35s cubic-bezier(0.3, 1.3, 0.5, 1),
+			width 0.35s cubic-bezier(0.3, 1.3, 0.5, 1),
+			opacity 0.2s ease;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.ind.ready { transition: none; }
+	}
 	.drawer-cta {
 		display: grid;
 		gap: 8px;
