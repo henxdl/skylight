@@ -218,7 +218,8 @@
 		ro.observe(ul);
 		return () => ro.disconnect();
 	});
-	const recentPreview = $derived(recent.slice(0, fit));
+	// a few rows past what fits, the card clips them under its fade so the bottom is never left empty
+	const recentPreview = $derived(recent.slice(0, fit + 3));
 
 	const att = $derived(snap.attendance);
 	const lastAbsence = $derived(att?.days[0] ?? null);
@@ -707,7 +708,7 @@
 						{/each}
 					</ul>
 					<a class="btn all" href="/app/activity"
-						>{recent.length > recentPreview.length ? `${recent.length - recentPreview.length} more` : 'All activity'}
+						>{recent.length > fit ? `${recent.length - fit} more` : 'All activity'}
 						<Icon name="arrow" size={15} /></a
 					>
 				{/if}
@@ -753,25 +754,13 @@
 		inset: 0;
 		border-radius: inherit;
 		padding: 1.5px;
-		background: radial-gradient(260px circle at var(--spot-x, 50%) var(--spot-y, 50%), var(--accent), transparent 70%);
+		background: radial-gradient(260px circle at var(--spot-x, 50%) var(--spot-y, 50%), var(--text), transparent 70%);
 		-webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
 		-webkit-mask-composite: xor;
 		mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
 		mask-composite: exclude;
 		pointer-events: none;
-		opacity: 0.75;
-		/* above the rows and table inside, which are positioned and paint later */
-		z-index: 1;
-	}
-	/* faint wash of the theme accent under the pointer, the ring alone read as plain white on tinted themes */
-	.card:global(.spotlit)::after {
-		content: '';
-		position: absolute;
-		inset: 0;
-		border-radius: inherit;
-		background: radial-gradient(260px circle at var(--spot-x, 50%) var(--spot-y, 50%), color-mix(in srgb, var(--accent) 9%, transparent), transparent 70%);
-		pointer-events: none;
-		z-index: 1;
+		opacity: 0.6;
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.card {
@@ -841,18 +830,10 @@
 	.empty { margin: 12px 0 18px; }
 
 	/* 4px of room on the left (taken back by the margin) so the dot's ring isn't clipped by overflow-x */
-	.preview { list-style: none; margin: 6px 0 0 -4px; padding: 0 0 0 4px; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
-	/* .news is what scrolls, so stick to the bottom of its scrollport, hints at more below */
-	.preview::after {
-		content: '';
-		position: sticky;
-		bottom: 0;
-		display: block;
-		height: 24px;
-		margin-top: -24px;
-		background: linear-gradient(to bottom, transparent, var(--surface));
-		pointer-events: none;
-	}
+	.preview { list-style: none; margin: 6px 0 0 -4px; padding: 0 0 0 4px; flex: 1; min-height: 0; overflow: hidden;
+		/* no scrolling, more rows are rendered than fit and the last one just fades out at the card's bottom edge */
+		-webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+		mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent); }
 	.all { margin-top: 8px; width: 100%; justify-content: center; padding: 6px 12px; font-size: 0.83rem; background: var(--surface-2); }
 	.all:hover { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
 
@@ -978,14 +959,14 @@
 		/* no fixed height to share out, so don't force an inner scrollbar on a list already capped to 6 */
 		.side > .card { overflow-y: visible; }
 		.preview { overflow-y: visible; }
-		.preview::after { content: none; }
+		.preview { -webkit-mask-image: none; mask-image: none; }
 	}
 	@media (max-height: 760px) and (min-width: 1101px) {
 		.home { height: auto; overflow: visible; }
 		.table .cascade { overflow-y: visible; }
 		.side > .card { overflow-y: visible; }
 		.preview { overflow-y: visible; }
-		.preview::after { content: none; }
+		.preview { -webkit-mask-image: none; mask-image: none; }
 	}
 	.mobile-only { display: none; }
 
