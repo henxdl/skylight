@@ -7,7 +7,8 @@ import type { Snapshot } from '../snapshot/types.js';
 
 // each blob is bound to owner+kind via the aes-gcm aad, so rows can't get swapped between users even with db access
 
-export const MAX_ACTIVITY = 50;
+// a sync that finds changes adds one set (a few KB), so 500 keeps roughly a school year and the sealed blob well under a megabyte
+export const MAX_ACTIVITY = 500;
 
 export class Vault {
 	constructor(

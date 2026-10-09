@@ -31,7 +31,8 @@ const K = {
 const AUTO_CHECK_MS = 15 * 60 * 1000;
 const PULL_MS = 5 * 60 * 1000;
 const AUTO_CHECK_HEARTBEAT_MS = 30 * 1000;
-const MAX_ACTIVITY = 50;
+// same bound as the vault, guests keep it in localStorage so it stays far below the quota
+const MAX_ACTIVITY = 500;
 const MAX_SYNC_RUNS = 4;
 // bump to re-show the tour once more for everyone
 const TUTORIAL_VERSION = 1;

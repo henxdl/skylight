@@ -4,3 +4,4 @@ export * from './describe.js';
 export * from './dedupe.js';
 export * from './grounded.js';
 export * from './overview.js';
+export * from './history.js';

@@ -2,7 +2,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { fade } from 'svelte/transition';
-	import { briefEvent, type ChangeEvent, type ReplyView } from '@skylight/core';
+	import { briefEvent, buildHistory, type ChangeEvent, type ReplyView } from '@skylight/core';
 	import { gotoApp } from '$lib/navigate';
 	import { openCourseSheet } from '$lib/components/ClassDetailSheet.svelte';
 	import Icon from '$lib/components/Icon.svelte';
@@ -98,31 +98,57 @@
 
 	interface Row {
 		at: string;
+		// district day the row sits under, history rows only have a date so this can't come from `at`
+		day: string;
 		set: (typeof app.activity)[number] | null;
 		reply: ReplyView | null;
+		// derived from skyward's records, not a sync we saw, so never "new"
+		hist: boolean;
 	}
 
-	// newest first, this slots sync-sets and replies into their day
-	const groups = $derived.by(() => {
+	// older days load in batches so a year of records doesn't render at once
+	const DAYS_AT_ONCE = 14;
+	let shownDays = $state(DAYS_AT_ONCE);
+
+	// what skyward already knows from before we were watching, minus anything a stored set covers
+	const history = $derived(app.snapshot ? buildHistory(app.snapshot, app.activity) : []);
+
+	// newest first, this slots sync-sets, replies and skyward history into their day
+	const allGroups = $derived.by(() => {
 		const rows: Row[] = [
-			...app.activity.map((set): Row => ({ at: set.at, set, reply: null })),
-			...replies.map((reply): Row => ({ at: new Date(reply.at).toISOString(), set: null, reply }))
-		].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+			...app.activity.map((set): Row => ({ at: set.at, day: districtDate(set.at), set, reply: null, hist: false })),
+			...replies.map((reply): Row => {
+				const at = new Date(reply.at).toISOString();
+				return { at, day: districtDate(at), set: null, reply, hist: false };
+			}),
+			...history.map(
+				(h): Row => ({
+					at: '',
+					day: h.date,
+					set: { at: h.date, events: h.events, gpaBefore: null, gpaAfter: null },
+					reply: null,
+					hist: true
+				})
+			)
+		].sort((a, b) =>
+			a.day !== b.day ? (a.day < b.day ? 1 : -1) : a.hist !== b.hist ? (a.hist ? 1 : -1) : a.at < b.at ? 1 : a.at > b.at ? -1 : 0
+		);
 		const out: { key: string; label: string; sets: Row[] }[] = [];
 		for (const row of rows) {
-			const key = districtDate(row.at);
 			const last = out.at(-1);
-			if (last?.key === key) last.sets.push(row);
-			else out.push({ key, label: dayLabel(key), sets: [row] });
+			if (last?.key === row.day) last.sets.push(row);
+			else out.push({ key: row.day, label: dayLabel(row.day), sets: [row] });
 		}
 		return out;
 	});
+	const groups = $derived(allGroups.slice(0, shownDays));
+	const hasMore = $derived(allGroups.length > shownDays);
 
 	const when = (iso: string) =>
 		new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 	const isNew = (at: string) => at > seenBefore;
 	const hasNew = (g: (typeof groups)[number]) =>
-		g.sets.some((s) => (s.reply ? !s.reply.seen : isNew(s.at)));
+		g.sets.some((s) => (s.reply ? !s.reply.seen : !s.hist && isNew(s.at)));
 	const tone = (b: number | null, a: number | null) =>
 		b == null || a == null || Math.abs(a - b) < 0.005
 			? 'var(--text-2)'
@@ -304,18 +330,18 @@
 	<div class="pghead" class:stuck={scrolledPastTop}>
 		<h1>Activity</h1>
 		<p class="muted sub">
-			Grade, attendance and schedule changes over time.
+			Grade, attendance and schedule changes Skylight has seen, plus graded work and absences already in Skyward's records, marked From Skyward.
 		</p>
 	</div>
 
-	{#if app.activity.length === 0 && replies.length === 0}
+	{#if allGroups.length === 0}
 		<div class="card empty">
-			<p class="muted">Nothing yet. New grades, absences and schedule changes show up here.</p>
+			<p class="muted">Nothing yet. Graded work and absences from Skyward show up here, along with changes Skylight notices later.</p>
 			{#if app.hasCredentials}<p class="faint">Auto-check is on, every 15 minutes.</p>{/if}
 		</div>
 	{:else}
 		{#snippet daySection(sets: Row[])}
-			{#each sets as row (row.reply ? `r${row.reply.id}` : row.at)}
+			{#each sets as row (row.reply ? `r${row.reply.id}` : row.hist ? `h${row.day}` : row.at)}
 				{#if row.reply}
 					<section class="card" class:new={!row.reply.seen}>
 						<header>
@@ -338,10 +364,11 @@
 					</section>
 				{:else if row.set}
 				{@const set = row.set}
-				<section class="card" class:new={isNew(set.at)} class:incog={app.incognito}>
+				{@const fresh = !row.hist && isNew(set.at)}
+				<section class="card" class:new={fresh} class:incog={app.incognito}>
 					<header>
 						<h2>
-							{when(set.at)}{#if isNew(set.at)}<em class="tag">new</em>{/if}
+							{#if row.hist}<span class="faint">From Skyward</span>{:else}{when(set.at)}{#if fresh}<em class="tag">new</em>{/if}{/if}
 						</h2>
 						{#if set.gpaBefore != null && set.gpaAfter != null && Math.abs(set.gpaAfter - set.gpaBefore) >= 0.0005}
 							<span class="num small" style:color={tone(set.gpaBefore, set.gpaAfter)}
@@ -355,6 +382,7 @@
 					<ul>
 						{#each set.events as e, i (i)}
 							{@const b = briefEvent(e)}
+								{@const multi = row.hist && e.type === 'grade' && e.items.length > 1}
 							{@const clickable = opensCourse(e)}
 							<!-- svelte-ignore a11y_no_noninteractive_tabindex -- role/tabindex/keydown all toggle together, the linter just can't see that from a dynamic role -->
 							<li
@@ -368,7 +396,7 @@
 									<div class="t">
 										<strong>{b.title}</strong>
 										{#if e.type === 'grade'}<span class="line"
-												>{#each lineParts(b.line, e.items.length === 1 ? e.items[0]?.name : undefined) as p, k (k)}{#if p.n}<span
+												>{#each lineParts(multi ? `${e.items.length} grades` : b.line, e.items.length === 1 ? e.items[0]?.name : undefined) as p, k (k)}{#if p.n}<span
 															class="gv">{p.t}</span
 														>{:else}{p.t}{/if}{/each}</span
 											>{:else if e.type === 'missing'}<span class="line">{b.line}</span>{/if}
@@ -443,6 +471,7 @@
 					{@render daySection(g.sets)}
 				</div>
 			{/each}
+			{#if hasMore}<button type="button" class="older" onclick={() => (shownDays += DAYS_AT_ONCE)}>Show older</button>{/if}
 		{/snippet}
 
 		<!-- desktop: timeline down the left, the whole feed on the right, the timeline only jumps the feed -->
@@ -520,7 +549,8 @@
 	.wrap {
 		display: flex;
 		flex-direction: column;
-		height: max(calc(100dvh - 78px), 420px);
+		/* main no longer pads under this page, so it grows by that padding */
+		height: max(calc(100dvh - 38px), 420px);
 		min-height: 0;
 		/* clip, not hidden: hidden makes .wrap a scroll container and the sticky header would stick to it */
 		overflow: clip;
@@ -894,6 +924,21 @@
 			transition: none;
 		}
 	}
+	.older {
+		display: block;
+		margin: 0 auto;
+		padding: 8px 16px;
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		background: var(--surface);
+		color: var(--text-2);
+		font: inherit;
+		font-size: 0.85rem;
+		cursor: pointer;
+		transition: color 0.2s ease;
+	}
+	.older:hover { color: var(--text); }
+	.older:focus-visible { outline: 2px solid var(--text-3); outline-offset: 2px; }
 	.tag {
 		font-style: normal;
 		font-size: 0.7rem;
@@ -1028,12 +1073,12 @@
 	/* title stays put, only the feed scrolls, shell/main padding shrink with the viewport (see +layout.svelte, bottom nav adds 84px) */
 	@media (max-width: 1024px) {
 		.wrap {
-			height: max(calc(100dvh - 60px), 420px);
+			height: max(calc(100dvh - 28px), 420px);
 		}
 	}
 	@media (max-width: 760px) {
 		.wrap {
-			height: max(calc(100dvh - 132px), 420px);
+			height: max(calc(100dvh - 100px), 420px);
 		}
 	}
 </style>
