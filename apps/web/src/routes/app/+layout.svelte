@@ -83,6 +83,7 @@
 		href === '/app' ? appPath(page.url) === '/app' : appPath(page.url).startsWith(href);
 	const onSettings = $derived(appPath(page.url).startsWith('/app/settings'));
 	const onAdmin = $derived(appPath(page.url).startsWith('/app/admin'));
+	const onActivity = $derived(appPath(page.url).startsWith('/app/activity'));
 	// usage/feedback share one key so switching them doesn't replay the page transition
 	const pageKey = $derived(onAdmin ? '/app/admin' : appPath(page.url));
 
@@ -717,7 +718,7 @@
 			</div>
 		</nav>
 
-		<main class:flush={onAdmin}>
+		<main class:flush={onAdmin || onActivity}>
 			{#if banner && mounted}
 				<div class="bannerlayer">
 				<div
@@ -952,7 +953,7 @@
 		min-width: 0;
 		padding: 6px 4px 40px;
 	}
-	/* admin pages end in a scroll fade, any padding under main would hold the content off the bottom edge, the page itself grows by the same amount */
+	/* admin and activity pages end in a scroll fade, any padding under main would hold the content off the bottom edge, the page itself grows by the same amount */
 	main.flush {
 		padding-bottom: 0;
 	}
