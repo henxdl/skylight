@@ -2,7 +2,8 @@
 <script lang="ts">
 	// popup for the latest release note, fetches its own and marks it seen server-side on close
 	import { tick } from 'svelte';
-	import { fade, scale } from 'svelte/transition';
+	import { backOut, cubicIn } from 'svelte/easing';
+	import { fade } from 'svelte/transition';
 	import type { ReleaseView } from '@skylight/core';
 	import Icon from '$lib/components/Icon.svelte';
 	import { ms } from '$lib/motion';
@@ -34,6 +35,22 @@
 			});
 	});
 
+	// the transitions are global, they sit inside {#key} inside {#if} and a local one only plays when its own block changes, so they never ran
+	function pop(_node: Element) {
+		return {
+			duration: ms(380),
+			easing: backOut,
+			css: (t: number, u: number) => `opacity: ${Math.min(1, t * 2)}; transform: translateY(${u * 22}px) scale(${0.88 + 0.12 * t})`
+		};
+	}
+	function away(_node: Element) {
+		return {
+			duration: ms(200),
+			easing: cubicIn,
+			css: (t: number, u: number) => `opacity: ${t}; transform: translateY(${u * 10}px) scale(${0.96 + 0.04 * t})`
+		};
+	}
+
 	function close() {
 		if (!cur) return;
 		cur = null;
@@ -49,7 +66,7 @@
 
 {#if cur}
 	{#key cur.version}
-		<div class="popup-backdrop" aria-hidden="true" onclick={close} transition:fade={{ duration: ms(240) }}></div>
+		<div class="popup-backdrop" aria-hidden="true" onclick={close} transition:fade|global={{ duration: ms(240) }}></div>
 		<!-- the wrap covers the backdrop, so a click on its own padding is the outside click -->
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -- escape closes it from the window keydown -->
 		<div class="wrap" onclick={(e) => e.target === e.currentTarget && close()}>
@@ -60,7 +77,8 @@
 				aria-labelledby="rel-title"
 				bind:this={panel}
 				tabindex="-1"
-				transition:scale={{ start: 0.94, duration: ms(260) }}
+				in:pop|global
+				out:away|global
 			>
 				<div class="head">
 					<span class="badge" aria-hidden="true"><Icon name="message" size={18} /></span>
