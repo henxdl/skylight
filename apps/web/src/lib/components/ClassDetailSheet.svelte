@@ -407,6 +407,9 @@
 		pointer-events: none;
 	}
 	.sheet {
+		/* one value for the sides and the bottom so the frame stays even, it lives on the panel because padding inside the scroller would sit under the fade */
+		--pad: 28px;
+		padding-bottom: var(--pad);
 		pointer-events: auto;
 		width: min(1040px, 100%);
 		max-height: min(88vh, 900px);
@@ -486,7 +489,7 @@
 		overflow-y: auto;
 		/* no native bounce or chain, the sheet's own pull-down is the overscroll */
 		overscroll-behavior: contain;
-		padding: 4px 28px 0;
+		padding: 4px var(--pad) 0;
 	}
 	/* outside the scroller, a sticky ::after in .body got pushed up by its bottom padding */
 	.bodywrap {
@@ -524,6 +527,9 @@
 			align-items: flex-end;
 		}
 		.sheet {
+			--pad: 16px;
+			/* home indicator area comes on top of the even gap */
+			padding-bottom: calc(var(--pad) + env(safe-area-inset-bottom, 0px));
 			width: 100%;
 			max-height: 94vh;
 			height: 94vh;
@@ -536,7 +542,7 @@
 			padding: 10px 8px 4px;
 		}
 		.body {
-			padding: 4px 16px 24px;
+			padding: 4px var(--pad) 0;
 		}
 		.fade {
 			height: 32px;

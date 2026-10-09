@@ -1,7 +1,7 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	// courseId is a prop, not read from page.params, so the sheet can stay open over any page
-	import { cubicOut } from 'svelte/easing';
+	import { backOut, cubicOut } from 'svelte/easing';
 	import { fly } from 'svelte/transition';
 	import CountUp from '$lib/components/CountUp.svelte';
 	import GradeChart from '$lib/components/GradeChart.svelte';
@@ -49,6 +49,41 @@
 			highlightPeriod ??
 			(app.snapshot ? (selectablePeriods(app.snapshot).filter(isNineWeeks).at(-1) ?? latestPeriod(app.snapshot)) : app.period)
 	);
+	// 1 going to a later period, -1 to an earlier one, read when the pane transitions run
+	let dir = $state(1);
+	function pick(p: string) {
+		const order = app.snapshot ? selectablePeriods(app.snapshot) : [];
+		dir = order.indexOf(p) >= order.indexOf(period) ? 1 : -1;
+		picked = p;
+	}
+	// old pane fades fast, new one slides in from the side it is heading to
+	function enter(_node: Element, { dir: d }: { dir: number }) {
+		return {
+			duration: ms(220),
+			delay: ms(60),
+			easing: backOut,
+			css: (t: number, u: number) => `transform: translateX(${d * 14 * u}px); opacity: ${Math.min(1, t * 1.6)}`
+		};
+	}
+	function leave(_node: Element, { dir: d }: { dir: number }) {
+		return {
+			duration: ms(110),
+			easing: cubicOut,
+			css: (t: number, u: number) => `transform: translateX(${-d * 6 * u}px); opacity: ${t}; pointer-events: none`
+		};
+	}
+	// last populated pane's height is held as the stage's min-height, so an empty period leaves blank
+	// space below its message instead of shrinking the popup
+	let reserve = $state(0);
+	function measure(node: HTMLElement, p: string) {
+		const ro = new ResizeObserver(() => {
+			// a pane on its way out must not overwrite the reserve
+			if (p !== period || empty || !node.offsetHeight) return;
+			reserve = node.offsetHeight;
+		});
+		ro.observe(node);
+		return { destroy: () => ro.disconnect() };
+	}
 	const editable = $derived(isNineWeeks(period));
 	const source = $derived(course?.periods[period]);
 
@@ -206,16 +241,10 @@
 			</div>
 			{#if course.teacher}<p class="muted sub">{course.teacher}</p>{/if}
 		</div>
-		<PeriodSelect value={period} onchange={(p) => (picked = p)} />
+		<PeriodSelect value={period} onchange={pick} />
 	</header>
 
-	{#if empty}
-		<div class="card blank">
-			<h2>No grades in {periodLabel(period)} yet.</h2>
-			<p class="muted">{emptyMsg}</p>
-		</div>
-	{:else}
-		{#snippet gpaCard()}
+	{#snippet gpaCard()}
 			{#if gp}
 				<div class="card gpacard">
 					<div class="gphead">
@@ -251,6 +280,16 @@
 			{/if}
 		{/snippet}
 
+		<!-- old and new pane share one grid cell so they overlap instead of stacking, height is held by the reserve -->
+		<div class="stage" style:min-height={reserve ? `${reserve}px` : null}>
+			{#key period}
+			<div class="pane" use:measure={period} in:enter={{ dir }} out:leave={{ dir }}>
+			{#if empty}
+				<div class="card blank">
+					<h2>No grades in {periodLabel(period)} yet.</h2>
+					<p class="muted">{emptyMsg}</p>
+				</div>
+			{:else}
 		<div class="top stagger desktop-only">
 			<div class="main">
 			<div class="card overview">
@@ -453,8 +492,14 @@
 			{@render gpaCard()}
 			{@render toolButtons()}
 		</div>
+			{/if}
+			</div>
+			{/key}
+		</div>
 
-		{#if popup === 'hypo'}
+		{#if empty}
+			<!-- the tool buttons are gone with the pane, so no popups either -->
+		{:else if popup === 'hypo'}
 			<ToolPopup title="Add a hypothetical" onclose={() => (popup = null)}>
 				<form class="tform" onsubmit={(e) => { e.preventDefault(); add(); popup = null; }}>
 					<label>Name<input type="text" bind:value={newName} /></label>
@@ -490,7 +535,6 @@
 				</div>
 			</ToolPopup>
 		{/if}
-	{/if}
 {/if}
 
 <style>
@@ -505,6 +549,8 @@
 	.sub { margin: 4px 0 0; font-size: 0.85rem; }
 	.link { text-decoration: underline; }
 	.small { font-size: 0.8rem; }
+	.stage { display: grid; }
+	.pane { grid-area: 1 / 1; min-width: 0; }
 	/* both columns stretch to the row, the last card soaks up the slack */
 	.top { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; margin-bottom: 16px; align-items: stretch; }
 	.main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
