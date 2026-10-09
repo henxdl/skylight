@@ -2,9 +2,18 @@
 <script lang="ts">
 	import '../app.css';
 	import '../motion.css';
+	import { onMount } from 'svelte';
+	import Cursor from '$lib/components/Cursor.svelte';
 	import FeedbackPopup from '$lib/components/FeedbackPopup.svelte';
+	import { cursorPref, loadCursorPref } from '$lib/cursorPref.svelte';
 	let { children } = $props();
+
+	onMount(loadCursorPref);
 </script>
 
 {@render children()}
 <FeedbackPopup />
+<!-- off by default, a device setting -->
+{#if cursorPref.on}
+	<Cursor />
+{/if}

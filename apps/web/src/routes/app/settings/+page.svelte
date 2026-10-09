@@ -15,6 +15,7 @@
 	import Select from '$lib/components/Select.svelte';
 	import Toggle from '$lib/components/Toggle.svelte';
 	import { DEFAULT_GPAS, type DefaultGpa } from '$lib/defaultGpa';
+	import { cursorPref, setCursorPref } from '$lib/cursorPref.svelte';
 	import { ms } from '$lib/motion';
 	import { handoffMs, isPeek, peekList } from '$lib/peek';
 	import { PHONE_GRADES, type PhoneGrade } from '$lib/phoneGrade';
@@ -65,6 +66,7 @@
 		| 'theme'
 		| 'defaultgpa'
 		| 'avatar'
+		| 'cursor'
 		| 'privacy'
 		| 'push'
 		| 'sync'
@@ -103,6 +105,7 @@
 		delete: 'delete',
 		appearance: 'theme',
 		hideavatar: 'avatar',
+		cursor: 'cursor',
 		defaultgpa: 'defaultgpa',
 		notifications: 'push',
 		desktop: 'push',
@@ -212,7 +215,7 @@
 
 	const CATEGORY_ICON: Record<
 		MenuId,
-		'user' | 'lock' | 'shield' | 'x' | 'sun' | 'gpa' | 'bell' | 'message' | 'refresh' | 'eye' | 'info'
+		'user' | 'lock' | 'shield' | 'x' | 'sun' | 'gpa' | 'bell' | 'message' | 'refresh' | 'eye' | 'info' | 'arrow'
 	> = {
 		skyward: 'user',
 		login: 'lock',
@@ -221,6 +224,7 @@
 		theme: 'sun',
 		defaultgpa: 'gpa',
 		avatar: 'user',
+		cursor: 'arrow',
 		privacy: 'eye',
 		push: 'bell',
 		sync: 'refresh',
@@ -234,6 +238,7 @@
 		theme: 'Pick a color theme',
 		defaultgpa: 'Which GPA and which grade lead on the phone home screen',
 		avatar: 'Show your initial instead of your photo',
+		cursor: 'Use a custom mouse cursor',
 		privacy: 'Fake numbers or blurred real ones',
 		push: 'Phone, browser and desktop alerts',
 		sync: "Remember your last sync, and what's new",
@@ -241,7 +246,7 @@
 	};
 	const GROUPS: ReadonlyArray<{ label: string; ids: readonly MenuId[] }> = [
 		{ label: 'Account', ids: ['skyward', 'login', 'storage'] },
-		{ label: 'Appearance', ids: ['theme', 'defaultgpa', 'avatar', 'privacy'] },
+		{ label: 'Appearance', ids: ['theme', 'defaultgpa', 'avatar', 'cursor', 'privacy'] },
 		{ label: 'Alerts', ids: ['push', 'sync'] },
 		{ label: 'Support', ids: ['help'] },
 		{ label: 'Delete account', ids: ['delete'] }
@@ -619,6 +624,19 @@
 		</Toggle>
 	{/snippet}
 
+	{#snippet cursorBody()}
+		<Toggle
+			label="Custom cursor"
+			checked={cursorPref.on}
+			onchange={(v) => {
+				setCursorPref(v);
+				showToast('Saved.');
+			}}
+		>
+			Replace the mouse pointer with a dot and a ring that follows it. Mouse and trackpad only, touch screens are not affected.
+		</Toggle>
+	{/snippet}
+
 	{#snippet defaultGpaBody()}
 		<label class="fb-field pick-field">
 			<span class="fb-l">Home screen GPA tile leads with (phone)</span>
@@ -957,6 +975,8 @@
 			{@render setting('appearance', 'Theme', 'Pick a color theme', themeBody)}
 		{:else if id === 'avatar'}
 			{@render setting('hideavatar', 'Hide profile picture', 'Show your initial instead of your photo, everywhere in the app', hideAvatarBody)}
+		{:else if id === 'cursor'}
+			{@render setting('cursor', 'Custom cursor', 'Use a custom mouse cursor', cursorBody)}
 		{:else if id === 'defaultgpa'}
 			{@render setting('defaultgpa', 'Home screen', 'Which GPA and grade lead on the phone home screen', defaultGpaBody)}
 		{:else if id === 'privacy'}
