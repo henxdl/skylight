@@ -541,6 +541,7 @@
 				{cols.label} · synced {timeAgo(app.lastChecked || snap.fetchedAt)}{#if nextSync} · next sync {nextSync}{/if} ·
 				{#if app.canRefresh}
 					<button class="link" onclick={refresh} disabled={app.syncing}>{#if app.syncing}<span class="spinner"></span> refreshing{:else}refresh{/if}</button>
+				{:else if app.demo}<a class="link" href="/app/login">sign in</a>
 				{:else}<a class="link" href="/app/guest">refresh</a>{/if}
 			</p>
 			{#if app.syncing}<div class="bar"><Progress value={0.6} label={status} /></div>{/if}

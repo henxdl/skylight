@@ -39,6 +39,13 @@
 			await goto('/app');
 		});
 	};
+
+	let demoBtn = $state<HTMLButtonElement>();
+	const tryIt = async () => {
+		app.startDemo();
+		await shell.playSuccess(demoBtn);
+		await goto('/app');
+	};
 </script>
 
 <svelte:head><title>Sign in · Skylight</title></svelte:head>
@@ -64,5 +71,6 @@
 			<a class="btn" href="/app/guest">Continue as guest</a>
 			<a class="btn" href="/app/signup">Create an account</a>
 		</div>
+		<button bind:this={demoBtn} class="btn block" type="button" disabled={form.busy || form.done} onclick={tryIt}>Try it with sample data</button>
 	</form>
 </AuthShell>

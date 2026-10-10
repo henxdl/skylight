@@ -2,6 +2,7 @@
 import { classYearOf, diffSnapshots, gpaConfigFor, schoolYearOf, type ChangeSet, type Snapshot, type SnapshotAssignment, type SyncProgress, type WhatIf } from '@skylight/core';
 import { latestPeriod, selectablePeriods, type CourseWhatIf, type PeriodOverrides } from './derive';
 import { trackFeature } from './analytics';
+import { demoActivity, demoSnapshot } from './demo';
 import { isDefaultGpa, readDefaultGpa, writeDefaultGpa, type DefaultGpa } from './defaultGpa';
 import { isPhoneGrade, readPhoneGrade, writePhoneGrade, type PhoneGrade } from './phoneGrade';
 import { showDesktop } from './notify';
@@ -25,7 +26,8 @@ const K = {
 	tutorial: 'skylight:tutorial',
 	incognito: 'skylight:incognito',
 	hideAvatar: 'skylight:hide-avatar',
-	decoys: 'skylight:decoys'
+	decoys: 'skylight:decoys',
+	demo: 'skylight:demo'
 } as const;
 
 const AUTO_CHECK_MS = 15 * 60 * 1000;
@@ -119,6 +121,8 @@ class AppState {
 	// typed-in nine-weeks and exam percents from the gpa what-if, by course id then period id
 	overall = $state<Record<string, PeriodOverrides>>({});
 	ready = $state(false);
+	// "try it" mode: a made-up student in memory, no login and no server
+	demo = $state(false);
 	// true once the quick "who am I" call resolves, before the snapshot pull, so auth pages redirect early
 	meChecked = $state(false);
 
@@ -242,6 +246,10 @@ class AppState {
 			if (s && s.version === 3) {
 				this.snapshot = s;
 				this.period = latestPeriod(s);
+				if (getRaw('session', K.demo) === '1') {
+					this.demo = true;
+					this.activity = demoActivity(s);
+				}
 			}
 		}
 		await this.#refreshTutorialOpen();
@@ -644,8 +652,21 @@ class AppState {
 		this.signOut(true);
 	}
 
+	startDemo() {
+		this.signOut(false);
+		const snap = demoSnapshot();
+		this.demo = true;
+		this.snapshot = snap;
+		this.activity = demoActivity(snap);
+		this.period = latestPeriod(snap);
+		write('session', K.snap, snap);
+		write('session', K.demo, '1');
+	}
+
 	signOut(forgetDevice = true) {
 		this.forgetCredentials();
+		this.demo = false;
+		drop('session', K.demo);
 		this.snapshot = null;
 		this.whatIf = {};
 		this.overall = {};
