@@ -164,7 +164,7 @@ export function demoSnapshot(now = Date.now()): Snapshot {
 			]
 		},
 		gradeLevel: 10,
-		profile: { firstName: 'Chad', lastName: '', photo: null }
+		profile: { firstName: 'Chad', lastName: '', photo: '/demo/chad.jpg' }
 	};
 }
 
