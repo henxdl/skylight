@@ -869,8 +869,8 @@
 	.unread { font-size: 0.78rem; padding: 3px 10px; border-radius: 999px; background: var(--accent); color: var(--accent-text); animation: pop 0.4s ease both; }
 	.empty { margin: 12px 0 18px; }
 
-	/* 4px of room on the left (taken back by the margin) so the dot's ring isn't clipped by overflow-x */
-	.preview { list-style: none; margin: 6px 0 0 -4px; padding: 0 0 0 4px; flex: 1; min-height: 0; overflow: hidden;
+	/* 8px of room on the left (taken back by the margin), the dot ring is 4px and exactly that much room still got shaved by overflow clipping */
+	.preview { list-style: none; margin: 6px 0 0 -8px; padding: 0 0 0 8px; flex: 1; min-height: 0; overflow: hidden;
 		/* no scrolling, more rows are rendered than fit and the last one just fades out at the card's bottom edge */
 		-webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
 		mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent); }
