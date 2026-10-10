@@ -452,13 +452,24 @@
 		let px = 0;
 		let py = 0;
 		let lit = new Set<HTMLElement>();
+		// cards fading out keep their last position until the fade ends, so the glow shrinks in place
+		const fading = new Map<HTMLElement, ReturnType<typeof setTimeout>>();
 		const clear = (el: HTMLElement) => {
-			el.classList.remove('spotlit');
+			clearTimeout(fading.get(el));
+			fading.delete(el);
+			el.classList.remove('spotlit', 'spot-on');
 			el.style.removeProperty('--spot-x');
 			el.style.removeProperty('--spot-y');
 			el.style.removeProperty('--card-rx');
 			el.style.removeProperty('--card-ry');
 		};
+		function fade(el: HTMLElement) {
+			el.classList.remove('spot-on');
+			el.style.setProperty('--card-rx', '0deg');
+			el.style.setProperty('--card-ry', '0deg');
+			clearTimeout(fading.get(el));
+			fading.set(el, setTimeout(() => clear(el), ms(300)));
+		}
 		function paint() {
 			raf = 0;
 			const next = new Set<HTMLElement>();
@@ -469,7 +480,15 @@
 				const dy = Math.max(r.top - py, 0, py - r.bottom);
 				if (Math.hypot(dx, dy) > SPOT_REACH) continue;
 				next.add(card);
-				card.classList.add('spotlit');
+				if (fading.has(card)) {
+					clearTimeout(fading.get(card));
+					fading.delete(card);
+				} else if (!card.classList.contains('spotlit')) {
+					card.classList.add('spotlit');
+					// commit the faded-out state first so the fade in actually transitions
+					void card.offsetWidth;
+				}
+				card.classList.add('spot-on');
 				const x = ((px - r.left) / r.width) * 100;
 				const y = ((py - r.top) / r.height) * 100;
 				card.style.setProperty('--spot-x', `${x.toFixed(1)}%`);
@@ -479,7 +498,7 @@
 				card.style.setProperty('--card-rx', inside ? `${((y / 100 - 0.5) * -3).toFixed(2)}deg` : '0deg');
 				card.style.setProperty('--card-ry', inside ? `${((x / 100 - 0.5) * 3).toFixed(2)}deg` : '0deg');
 			}
-			for (const el of lit) if (!next.has(el)) clear(el);
+			for (const el of lit) if (!next.has(el)) fade(el);
 			lit = next;
 		}
 		function onMove(e: PointerEvent) {
@@ -490,15 +509,23 @@
 		function onLeave() {
 			if (raf) cancelAnimationFrame(raf);
 			raf = 0;
-			for (const el of lit) clear(el);
+			for (const el of lit) fade(el);
 			lit = new Set();
 		}
+		const onOut = (e: PointerEvent) => {
+			if (!e.relatedTarget) onLeave();
+		};
 		document.addEventListener('pointermove', onMove, { passive: true });
 		document.documentElement.addEventListener('pointerleave', onLeave);
+		document.addEventListener('pointerout', onOut);
+		window.addEventListener('blur', onLeave);
 		return () => {
 			document.removeEventListener('pointermove', onMove);
 			document.documentElement.removeEventListener('pointerleave', onLeave);
-			onLeave();
+			document.removeEventListener('pointerout', onOut);
+			window.removeEventListener('blur', onLeave);
+			if (raf) cancelAnimationFrame(raf);
+			for (const el of new Set([...lit, ...fading.keys()])) clear(el);
 		};
 	});
 </script>
@@ -760,7 +787,12 @@
 		mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
 		mask-composite: exclude;
 		pointer-events: none;
+		opacity: 0;
+		transition: opacity 0.25s ease;
+	}
+	.card:global(.spot-on)::before {
 		opacity: 0.6;
+		transition-duration: 0.2s;
 	}
 	/* the grades card's right edge drew thinner than the rest, so its ring reaches 1px past the box on that side only */
 	.grades:global(.spotlit)::before {
@@ -770,6 +802,9 @@
 	@media (prefers-reduced-motion: reduce) {
 		.card {
 			transform: none;
+			transition: none;
+		}
+		.card:global(.spotlit)::before {
 			transition: none;
 		}
 		.r,
