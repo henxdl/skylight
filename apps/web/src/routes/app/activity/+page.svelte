@@ -106,6 +106,21 @@
 		hist: boolean;
 	}
 
+	// one of these closes the feed, picked after mount so the server render and the client agree
+	const END_NOTES = [
+		"That's everything. Go touch some grass.",
+		"That's the lot. Go do something that isn't refreshing grades.",
+		'End of the feed. Your grades will still be there later.',
+		"That's all of it. Drink some water.",
+		"You've reached the bottom. The grades will wait.",
+		"That's everything. Stretch, then back to it.",
+		"Nothing older than this. Go outside, it's still there."
+	];
+	let endNote = $state('');
+	onMount(() => {
+		endNote = END_NOTES[Math.floor(Math.random() * END_NOTES.length)]!;
+	});
+
 	// older days load in batches so a year of records doesn't render at once
 	const DAYS_AT_ONCE = 90;
 	let shownDays = $state(DAYS_AT_ONCE);
@@ -516,6 +531,7 @@
 			{#if hasMore}<button type="button" class="older" onclick={loadMore}
 					><span>Load more</span><span class="left faint">{allGroups.length - shownDays} more {allGroups.length - shownDays === 1 ? 'day' : 'days'}</span><Icon name="arrow" size={15} /></button
 				>{/if}
+			{#if !hasMore && groups.length && endNote}<p class="endnote faint">{endNote}</p>{/if}
 		{/snippet}
 
 		<!-- desktop: timeline down the left, the whole feed on the right, the timeline only jumps the feed -->
@@ -986,6 +1002,7 @@
 		}
 	}
 	.tlin { animation: rise 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+	.endnote { margin: 22px 0 0; text-align: center; font-size: var(--fs-sm); }
 	.older {
 		display: flex;
 		align-items: center;
