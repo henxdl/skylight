@@ -109,6 +109,13 @@
 	// older days load in batches so a year of records doesn't render at once
 	const DAYS_AT_ONCE = 14;
 	let shownDays = $state(DAYS_AT_ONCE);
+	// first index of the batch just loaded, only those days rise in (staggered from the batch start, not from the top of the feed)
+	let batchFrom = $state(Infinity);
+	const loadMore = () => {
+		batchFrom = shownDays;
+		shownDays += DAYS_AT_ONCE;
+	};
+	const batchDelay = (i: number): string | undefined => (i >= batchFrom ? `${Math.min(i - batchFrom, 10) * 55}ms` : undefined);
 
 	// what skyward already knows from before we were watching, minus anything a stored set covers
 	const history = $derived(app.snapshot ? buildHistory(app.snapshot, app.activity) : []);
@@ -252,14 +259,14 @@
 		const el = document.getElementById(`day-${key}`);
 		if (el) glideTo(el);
 		// animate() instead of a class, dropping a class would hand .stagger's rise back to the day and replay it
-		// the shadow swells and fades twice once the glide has first reached the day
+		// heartbeat: two quick beats, the shadow snaps out fast and drains slower, first one lands as the glide reaches the day
 		el?.animate(
 			[
-				{ borderRadius: 'var(--radius)', boxShadow: '0 0 0 0 transparent' },
-				{ borderRadius: 'var(--radius)', boxShadow: '0 10px 28px -4px color-mix(in srgb, var(--text) 34%, transparent)', offset: 0.45 },
+				{ borderRadius: 'var(--radius)', boxShadow: '0 0 0 0 transparent', easing: 'cubic-bezier(0.1, 0.8, 0.3, 1)' },
+				{ borderRadius: 'var(--radius)', boxShadow: '0 8px 24px -2px color-mix(in srgb, var(--text) 38%, transparent)', offset: 0.22, easing: 'ease-in' },
 				{ borderRadius: 'var(--radius)', boxShadow: '0 0 0 0 transparent' }
 			],
-			{ delay: ms(420), duration: ms(750), iterations: 2, easing: 'ease-in-out' }
+			{ delay: ms(380), duration: ms(340), iterations: 2 }
 		);
 		jumpOpen = false;
 		// a day that's already in view (or at the end of the feed) can't scroll, so the click still has to land somewhere
@@ -499,23 +506,25 @@
 		<!-- shared by the desktop timeline and the phone feed, every day stacked with an id/data-day the pickers jump to -->
 		<!-- the label sticks on a phone (mobile-only css below) so it shows which day you're on -->
 		{#snippet feedAll()}
-			{#each groups as g (g.key)}
-				<div id="day-{g.key}" data-day={g.key} class="daygroup">
+			{#each groups as g, gi (g.key)}
+				<div id="day-{g.key}" data-day={g.key} class="daygroup" style:animation-delay={batchDelay(gi)}>
 					<div class="muted daylabel">{g.label}</div>
 					{@render daySection(g.sets)}
 				</div>
 			{/each}
-			{#if hasMore}<button type="button" class="older" onclick={() => (shownDays += DAYS_AT_ONCE)}>Show older</button>{/if}
+			{#if hasMore}<button type="button" class="older" onclick={loadMore}>Load more</button>{/if}
 		{/snippet}
 
 		<!-- desktop: timeline down the left, the whole feed on the right, the timeline only jumps the feed -->
 		<div class="desktop-only dlayout">
 			<nav class="timeline" aria-label="Jump to day" bind:this={tlEl}>
 				<i class="fade top" class:on={tlPastTop} aria-hidden="true"></i>
-				{#each groups as g (g.key)}
+				{#each groups as g, gi (g.key)}
 					<button
 						type="button"
 						class="tlitem"
+						class:tlin={gi >= batchFrom}
+						style:animation-delay={batchDelay(gi)}
 						class:on={activeKey === g.key}
 						onclick={() => scrollToDay(g.key)}
 					>
@@ -964,6 +973,7 @@
 			transition: none;
 		}
 	}
+	.tlin { animation: rise 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 	.older {
 		display: block;
 		margin: 0 auto;
