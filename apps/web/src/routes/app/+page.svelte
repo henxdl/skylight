@@ -585,7 +585,7 @@
 					<div>{#if filling}<i class="skeleton minisk"></i>{:else}<b class="num"><CountUp value={week.length} decimals={0} /></b>{/if}<span>Graded</span></div>
 					<div><b class="num"><CountUp value={daysLeft} decimals={0} fallback="–" /></b><span>Days left</span></div>
 				</div>
-				<div class="summary-ai"><AiOverview {digest} /></div>
+				{#if !app.incognito}<div class="summary-ai"><AiOverview {digest} /></div>{/if}
 				<!-- phone-only: replaces .mini and .trendfull, see heroDelta/heroSpark -->
 				<div class="herospark mobile-only">
 					<span class="num herodelta" style:color={heroDeltaColor}>{#if heroDelta != null}<span class="dc" style:--i="2" style:--dc={dcol('herodelta')} data-decoy={decoyOn ? `+${dnudge('herodelta').toFixed(1)}` : undefined}>{signed(heroDelta)}</span> this grading period{/if}</span>
@@ -599,7 +599,8 @@
 			<div class="trendfull">
 				<div class="row"><span class="cap">Trend</span>{#if trend.length}<b class="num" class:dc={trend.at(-1)?.percent != null} style:--i="3" style:--dc={gradeColor(headDecoy)} data-decoy={decoyOn ? `${headDecoy.toFixed(1)}%` : undefined} style:color={gradeColor(trend.at(-1)?.percent)}>{fmtPct(trend.at(-1)?.percent)}</b>{/if}</div>
 				<div class="chart" class:dc={trend.length > 0} style:--i="4">
-					<OverallChart points={trend} />
+					<!-- wrapped so the incognito rules (scoped to this page) can reach it, a child component's own root never carries this page's scope class -->
+					<div class="rchart"><OverallChart points={trend} /></div>
 					<!-- same component in the same box, so the fake chart has exactly the real one's geometry -->
 					{#if decoyOn && trend.length}<div class="dchart" aria-hidden="true"><OverallChart points={decoyTrend} /></div>{/if}
 				</div>
@@ -930,6 +931,7 @@
 	.second .dc, .herodelta .dc { display: inline-block; }
 	.alt { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end; gap: 8px; font-size: inherit; color: var(--dc); opacity: 0; pointer-events: none; }
 	.mgrade .alt { flex-direction: column; align-items: flex-end; justify-content: center; gap: 2px; }
+	.rchart { position: absolute; inset: 0; }
 	.dchart { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
 	:is(.trow, .mrow, .news li).incog:not(:is(:hover, :focus, :focus-within, :active)) .dc,
 	.stats.incog:not(:is(:hover, :focus-within)) .dc {
@@ -962,7 +964,7 @@
 		.home .dc, .home .dc > *, .dc::after { transition: none; }
 	}
 	/* the gpa figures are the real numbers, plainly blurred, no decoy */
-	.compact.incog:not(:is(:hover, :focus-within)) .gpas b { filter: blur(3px); }
+	.compact.incog:not(:is(:hover, :focus-within)) .gpas b { filter: blur(4px); }
 	.r { text-align: right; transition: filter 0.2s ease; }
 	.sm { font-size: 0.92rem; }
 	/* center, not baseline: the letter is much smaller than the percent and floated above its center */

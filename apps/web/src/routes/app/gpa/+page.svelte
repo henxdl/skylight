@@ -1140,7 +1140,7 @@
 	.tile.incog .tyline,
 	.tile.incog strong,
 	.tile.incog .companion {
-		filter: blur(9px);
+		filter: blur(11px);
 	}
 	.tile.incog:hover .tyline,
 	.tile.incog:hover strong,
@@ -1164,7 +1164,7 @@
 		transition: filter 0.2s ease;
 	}
 	.acc.incog .ygpa .num {
-		filter: blur(6px);
+		filter: blur(7.5px);
 	}
 	.acc.incog .yr:hover .ygpa .num,
 	.acc.incog .yr:focus-visible .ygpa .num {

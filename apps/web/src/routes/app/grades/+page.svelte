@@ -552,7 +552,7 @@
 											>{#if v == null}<i class="dash" aria-hidden="true"></i>{:else}<b class="letter">{letter(v)}</b>{Math.round(
 													v
 												)}{/if}</span
-										>{#if v != null && app.decoys !== false}<span class="dc" aria-hidden="true" style:color={gradeColor(dv)}>{Math.round(dv)}%</span>{/if}
+										>{#if v != null && app.decoys !== false}<span class="dc" aria-hidden="true" style:color={gradeColor(dv)}>{Math.round(dv)}</span>{/if}
 									</span
 								>
 							{/each}
