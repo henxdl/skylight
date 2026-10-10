@@ -5,9 +5,12 @@
 	import { slide } from 'svelte/transition';
 	import { RELEASE_BODY_MAX, RELEASE_TITLE_MAX, type ReleaseAdminView } from '@skylight/core';
 	import { ms } from '$lib/motion';
+	import { scrollCues } from '$lib/scrollCues.svelte';
 	import { apiCall, ApiError } from '$lib/state.svelte';
 	import { showToast } from '$lib/toast.svelte';
 
+	let scroller = $state<HTMLDivElement | null>(null);
+	const cues = scrollCues(() => scroller);
 	let data = $state<ReleaseAdminView | null>(null);
 	let loading = $state(true);
 	let denied = $state(false);
@@ -82,7 +85,9 @@
 			<h1>Releases</h1>
 			<p class="muted sub">Every signed-in user sees the latest release once. The version is the previous one plus 1.</p>
 		</header>
-		<div class="scroller">
+		<div class="bodywrap">
+			<i class="fade top" class:on={cues.past} aria-hidden="true"></i>
+			<div class="scroller" bind:this={scroller}>
 			{#if err}<p class="banner err" role="alert">{err}</p>{/if}
 
 			<form
@@ -154,6 +159,8 @@
 					{/if}
 				</section>
 			{/if}
+			</div>
+			<i class="fade bottom" class:on={cues.more} aria-hidden="true"></i>
 		</div>
 	</div>
 {/if}
@@ -164,6 +171,11 @@
 	.sub { margin: 4px 0 0; }
 	.small { font-size: var(--fs-sm); }
 	/* the header stays put and only the body scrolls, same as the feedback page */
+	.bodywrap { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; }
+	.fade { position: absolute; left: 0; right: 0; height: 28px; pointer-events: none; opacity: 0; transition: opacity 0.2s ease; }
+	.fade.on { opacity: 1; }
+	.fade.top { top: 0; background: linear-gradient(to bottom, var(--bg), transparent); }
+	.fade.bottom { bottom: 0; background: linear-gradient(to top, var(--bg), transparent); }
 	.scroller { display: flex; flex-direction: column; gap: 12px; flex: 1; min-height: 0; overflow-y: auto; }
 	h2 { margin: 0 0 8px; font-size: 1rem; }
 	.banner.err { color: var(--bad); margin: 0; }
