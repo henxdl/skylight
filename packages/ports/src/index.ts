@@ -107,7 +107,7 @@ export interface RateLimiter {
 }
 
 // alltime has one fixed period and is never rolled up
-export type AnalyticsScope = 'day' | 'month' | 'alltime';
+export type AnalyticsScope = 'day' | 'week' | 'month' | 'alltime';
 
 export interface AnalyticsStore {
 	migrate(): Promise<void>;

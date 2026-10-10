@@ -20,6 +20,12 @@ export function periodsAt(ms: number): { day: string; month: string } {
 	return { day, month: day.slice(0, 7) };
 }
 
+// weeks run monday to sunday and are named by their monday, which is also the day a closed week's count is filed under
+export function weekOf(day: string): string {
+	const t = Date.parse(`${day}T12:00:00Z`);
+	return new Date(t - ((new Date(t).getUTCDay() + 6) % 7) * 86_400_000).toISOString().slice(0, 10);
+}
+
 export interface AnalyticsRow {
 	day: string;
 	event: string;
@@ -34,7 +40,9 @@ export interface AnalyticsReport {
 	live: {
 		day: string;
 		month: string;
+		week: string;
 		today: Record<UniqueKind, number>;
+		thisWeek: Record<UniqueKind, number>;
 		thisMonth: Record<UniqueKind, number>;
 		allTime: Record<UniqueKind, number>;
 	};
@@ -92,6 +100,7 @@ export class Analytics {
 		// alltime keeps one salt forever to dedupe across time, so rollup() must never close it
 		for (const [scope, period] of [
 			['day', day],
+			['week', weekOf(day)],
 			['month', month],
 			['alltime', 'all']
 		] as const) {
@@ -104,8 +113,9 @@ export class Analytics {
 		const { day, month } = periodsAt(this.now());
 		for (const { scope, period } of await this.store.openPeriods()) {
 			if (scope === 'alltime') continue;
-			if (period === (scope === 'day' ? day : month)) continue;
-			await this.store.close(scope, period, scope === 'day' ? period : `${period}-01`);
+			const current = scope === 'day' ? day : scope === 'week' ? weekOf(day) : month;
+			if (period === current) continue;
+			await this.store.close(scope, period, scope === 'month' ? `${period}-01` : period);
 		}
 	}
 
@@ -133,7 +143,9 @@ export class Analytics {
 			live: {
 				day,
 				month,
+				week: weekOf(day),
 				today: await live('day', day),
+				thisWeek: await live('week', weekOf(day)),
 				thisMonth: await live('month', month),
 				allTime
 			}

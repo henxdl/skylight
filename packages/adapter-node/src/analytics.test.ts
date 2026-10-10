@@ -1,7 +1,7 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import { beforeEach, describe, expect, it } from 'vitest';
 import { SqlAnalyticsStore } from '@skylight/adapter-sql';
-import { Analytics, periodsAt } from '@skylight/core';
+import { Analytics, periodsAt, weekOf } from '@skylight/core';
 import { NodeSqliteDriver } from './index.js';
 
 const at = (iso: string) => Date.parse(iso);
@@ -29,7 +29,29 @@ describe('periodsAt', () => {
 	});
 });
 
+describe('weekOf', () => {
+	it('names a week by its monday', () => {
+		expect(weekOf('2026-09-21')).toBe('2026-09-21');
+		expect(weekOf('2026-09-27')).toBe('2026-09-21');
+		expect(weekOf('2026-09-28')).toBe('2026-09-28');
+		expect(weekOf('2026-10-01')).toBe('2026-09-28');
+	});
+});
+
 describe('Analytics', () => {
+	it('counts a person once a week, then files the week under its monday', async () => {
+		await a.seen('student', 'alice');
+		now = at('2026-09-23T15:00:00Z');
+		await a.seen('student', 'alice');
+		await a.seen('student', 'bob');
+		expect((await a.report()).live.thisWeek).toEqual({ student: 2, visitor: 0 });
+
+		now = at('2026-09-29T15:00:00Z');
+		await a.seen('student', 'alice');
+		expect((await a.report()).live.thisWeek).toEqual({ student: 1, visitor: 0 });
+		expect(await uniques('student:week')).toEqual([['2026-09-21', 2]]);
+	});
+
 	it('adds up events per day', async () => {
 		await a.count('pageview', '/');
 		await a.count('pageview', '/');
@@ -112,8 +134,8 @@ describe('Analytics', () => {
 		);
 		const keys = await db.all<{ period: string }>('SELECT period FROM analytics_salts');
 		expect(left[0]!.n).toBe(0);
-		// alltime is never rolled up, so its salt outlives the closed day
-		expect(keys.map((k) => k.period).sort()).toEqual(['alltime:all', 'month:2026-09']);
+		// alltime is never rolled up, so its salt outlives the closed day, the week and month are still open
+		expect(keys.map((k) => k.period).sort()).toEqual(['alltime:all', 'month:2026-09', 'week:2026-09-21']);
 	});
 
 	it('rolls a finished month up under its first day', async () => {

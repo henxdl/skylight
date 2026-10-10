@@ -286,9 +286,14 @@
 			<div class="body" class:stale={loading}>
 				<section class="kpis">
 					<div class="card hero">
-						<span class="label">Students this month</span>
+						<span class="label">Monthly active students</span>
 						<strong class="value">{fig(report.live.thisMonth.student)}</strong>
 						<span class="faint note">{monthLabel(report.live.month)}, so far</span>
+					</div>
+					<div class="card tile">
+						<span class="label">Weekly active students</span>
+						<strong class="value">{fig(report.live.thisWeek.student)}</strong>
+						<span class="faint note">since Monday</span>
 					</div>
 					<div class="card tile">
 						<span class="label">Students, all time</span>
