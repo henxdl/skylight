@@ -107,7 +107,7 @@
 	}
 
 	// older days load in batches so a year of records doesn't render at once
-	const DAYS_AT_ONCE = 14;
+	const DAYS_AT_ONCE = 90;
 	let shownDays = $state(DAYS_AT_ONCE);
 	// first index of the batch just loaded, only those days rise in (staggered from the batch start, not from the top of the feed)
 	let batchFrom = $state(Infinity);
@@ -259,11 +259,11 @@
 		const el = document.getElementById(`day-${key}`);
 		if (el) glideTo(el);
 		// animate() instead of a class, dropping a class would hand .stagger's rise back to the day and replay it
-		// heartbeat: two quick beats, the shadow snaps out fast and drains slower, first one lands as the glide reaches the day
+		// heartbeat: two quick beats, the glow snaps out fast and drains slower, first one lands as the glide reaches the day
 		el?.animate(
 			[
 				{ borderRadius: 'var(--radius)', boxShadow: '0 0 0 0 transparent', easing: 'cubic-bezier(0.1, 0.8, 0.3, 1)' },
-				{ borderRadius: 'var(--radius)', boxShadow: '0 8px 24px -2px color-mix(in srgb, var(--text) 38%, transparent)', offset: 0.22, easing: 'ease-in' },
+				{ borderRadius: 'var(--radius)', boxShadow: '0 0 36px 6px color-mix(in srgb, var(--text) 30%, transparent)', offset: 0.22, easing: 'ease-in' },
 				{ borderRadius: 'var(--radius)', boxShadow: '0 0 0 0 transparent' }
 			],
 			{ delay: ms(380), duration: ms(340), iterations: 2 }
@@ -512,7 +512,9 @@
 					{@render daySection(g.sets)}
 				</div>
 			{/each}
-			{#if hasMore}<button type="button" class="older" onclick={loadMore}>Load more</button>{/if}
+			{#if hasMore}<button type="button" class="older" onclick={loadMore}
+					><span>Load more</span><span class="left faint">{allGroups.length - shownDays} more {allGroups.length - shownDays === 1 ? 'day' : 'days'}</span><Icon name="arrow" size={15} /></button
+				>{/if}
 		{/snippet}
 
 		<!-- desktop: timeline down the left, the whole feed on the right, the timeline only jumps the feed -->
@@ -673,7 +675,15 @@
 	}
 	.tlitem:hover {
 		color: var(--text);
-		background: var(--surface-2);
+	}
+	/* only the label moves, the dots stay on the line that joins them */
+	.tlitem:hover .tllabel,
+	.tlitem:focus-visible .tllabel {
+		transform: translateX(5px);
+		background-size: 100% 1px;
+	}
+	.tlitem:hover .tldot {
+		transform: scale(1.5);
 	}
 	.tlitem.on {
 		color: var(--text);
@@ -713,14 +723,20 @@
 		background: var(--accent);
 		transform: scale(1.3);
 	}
+	/* underline is a gradient drawn in from the left, so it hugs the text instead of the stretched label box */
 	.tllabel {
-		flex: 1 1 auto;
+		flex: 0 1 auto;
 		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+		background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat;
+		transition:
+			transform 0.35s cubic-bezier(0.3, 1.4, 0.5, 1),
+			background-size 0.3s cubic-bezier(0.2, 0.7, 0.2, 1);
 	}
 	.tlnew {
+		margin-left: auto;
 		width: 6px;
 		height: 6px;
 		border-radius: 50%;
@@ -852,22 +868,24 @@
 	}
 	section > ul > li {
 		padding: 12px 0;
+	}
+	/* a line only between events, none under the header */
+	section > ul > li + li {
 		border-top: 1px solid var(--border);
 	}
 	/* the card already pads its bottom edge */
 	@media (min-width: 761px) {
 		section > ul > li:last-child { padding-bottom: 0; }
 	}
+	/* hover slides the row in from a bar on the left instead of filling a box */
 	section > ul > li.clickable {
-		margin: 0 -10px;
-		padding: 12px 10px;
-		border-radius: 10px;
 		cursor: pointer;
-		transition: background-color 0.2s ease;
+		transition: padding-left 0.25s cubic-bezier(0.3, 1.3, 0.5, 1), box-shadow 0.25s ease;
 	}
 	section > ul > li.clickable:hover,
 	section > ul > li.clickable:focus-visible {
-		background: var(--surface-2);
+		padding-left: 12px;
+		box-shadow: inset 2px 0 0 var(--text-3);
 	}
 	section > ul > li.clickable:focus-visible {
 		outline: 2px solid var(--text-3);
@@ -975,19 +993,28 @@
 	}
 	.tlin { animation: rise 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 	.older {
-		display: block;
-		margin: 0 auto;
-		padding: 8px 16px;
-		border: 1px solid var(--border);
-		border-radius: 999px;
-		background: var(--surface);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 10px;
+		width: 100%;
+		margin: 6px 0 0;
+		padding: 12px 18px;
+		border: 1px dashed var(--border);
+		border-radius: var(--radius);
+		background: transparent;
 		color: var(--text-2);
 		font: inherit;
-		font-size: 0.85rem;
+		font-size: 0.9rem;
+		font-weight: 500;
 		cursor: pointer;
-		transition: color 0.2s ease;
+		transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
 	}
-	.older:hover { color: var(--text); }
+	.older .left { font-size: 0.8rem; font-weight: 400; }
+	.older :global(svg) { transform: rotate(90deg); transition: transform 0.35s cubic-bezier(0.3, 1.4, 0.5, 1); }
+	.older:hover { color: var(--text); background: var(--surface); border-style: solid; border-color: var(--text-3); }
+	.older:hover :global(svg) { transform: rotate(90deg) translateX(3px); }
+	.older:active { transform: scale(0.99); }
 	.older:focus-visible { outline: 2px solid var(--text-3); outline-offset: 2px; }
 	.tag {
 		font-style: normal;
@@ -1117,7 +1144,13 @@
 			margin-bottom: 0;
 		}
 		section > ul > li.clickable {
-			margin: 0 0 8px;
+			transition: border-color 0.2s ease;
+		}
+		section > ul > li.clickable:hover,
+		section > ul > li.clickable:focus-visible {
+			padding-left: 12px;
+			box-shadow: none;
+			border-color: var(--text-3);
 		}
 	}
 	/* title stays put, only the feed scrolls, shell/main padding shrink with the viewport (see +layout.svelte, bottom nav adds 84px) */
