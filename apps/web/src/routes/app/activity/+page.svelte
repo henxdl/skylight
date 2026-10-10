@@ -211,21 +211,55 @@
 		void goToCourse(e);
 	}
 
+	// damped spring from rest, overshoots the target a little and settles back (about 5% of the distance)
+	const spring = (t: number): number => 1 - Math.exp(-6.5 * t) * (Math.cos(7 * t) + (6.5 / 7) * Math.sin(7 * t));
+	let glideId = 0;
+	function glideTo(el: HTMLElement) {
+		// the desktop and phone feeds are separate, only one is displayed
+		const sc = [feedEl, mfeedEl].find((x) => x && x.offsetParent !== null);
+		if (!sc) return el.scrollIntoView({ block: 'start' });
+		const from = sc.scrollTop;
+		const margin = parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
+		const want = from + el.getBoundingClientRect().top - sc.getBoundingClientRect().top - margin;
+		const to = Math.max(0, Math.min(want, sc.scrollHeight - sc.clientHeight));
+		const d = to - from;
+		const dur = ms(1000);
+		const id = ++glideId;
+		if (!dur || Math.abs(d) < 1) {
+			sc.scrollTop = to;
+			return;
+		}
+		// long jumps would swing hundreds of px past, so the overshoot is capped
+		const cap = Math.min(1, 40 / (0.054 * Math.abs(d)));
+		const t0 = performance.now();
+		const stop = () => {
+			glideId++;
+		};
+		sc.addEventListener('wheel', stop, { once: true, passive: true });
+		sc.addEventListener('touchstart', stop, { once: true, passive: true });
+		const step = (now: number) => {
+			if (id !== glideId) return;
+			const t = Math.min(1, (now - t0) / dur);
+			let k = spring(t) - 1;
+			if (k > 0) k *= cap;
+			sc.scrollTop = t >= 1 ? to : to + d * k;
+			if (t < 1) requestAnimationFrame(step);
+		};
+		requestAnimationFrame(step);
+	}
 	// day picker jumps within one continuous feed, side timeline on desktop, sticky date header + jump sheet on a phone
 	function scrollToDay(key: string) {
 		const el = document.getElementById(`day-${key}`);
-		el?.scrollIntoView({ block: 'start' });
+		if (el) glideTo(el);
 		// animate() instead of a class, dropping a class would hand .stagger's rise back to the day and replay it
-		// a beat after the scroll so the hop reads as its own thing, shadow is the same faint one under the hop as before
+		// the shadow swells and fades twice once the glide has first reached the day
 		el?.animate(
 			[
-				{ borderRadius: 'var(--radius)', transform: 'translateY(0)', boxShadow: '0 0 0 0 transparent', offset: 0 },
-				{ borderRadius: 'var(--radius)', transform: 'translateY(-8px)', boxShadow: '0 10px 12px -8px color-mix(in srgb, var(--text) 28%, transparent)', offset: 0.35 },
-				{ borderRadius: 'var(--radius)', transform: 'translateY(0)', boxShadow: '0 1px 4px -3px color-mix(in srgb, var(--text) 12%, transparent)', offset: 0.65 },
-				{ borderRadius: 'var(--radius)', transform: 'translateY(-3px)', boxShadow: '0 4px 6px -5px color-mix(in srgb, var(--text) 16%, transparent)', offset: 0.82 },
-				{ borderRadius: 'var(--radius)', transform: 'translateY(0)', boxShadow: '0 0 0 0 transparent', offset: 1 }
+				{ borderRadius: 'var(--radius)', boxShadow: '0 0 0 0 transparent' },
+				{ borderRadius: 'var(--radius)', boxShadow: '0 10px 28px -4px color-mix(in srgb, var(--text) 34%, transparent)', offset: 0.45 },
+				{ borderRadius: 'var(--radius)', boxShadow: '0 0 0 0 transparent' }
 			],
-			{ delay: ms(250), duration: ms(1100), easing: 'cubic-bezier(0.3, 0.7, 0.3, 1)' }
+			{ delay: ms(420), duration: ms(750), iterations: 2, easing: 'ease-in-out' }
 		);
 		jumpOpen = false;
 		// a day that's already in view (or at the end of the feed) can't scroll, so the click still has to land somewhere
@@ -602,8 +636,13 @@
 		gap: 2px;
 		min-height: 0;
 		overflow-y: auto;
+		/* rtl puts the scrollbar on the left, the children flip back so nothing else changes */
+		direction: rtl;
 		padding-right: 10px;
 		border-right: 1px solid var(--border);
+	}
+	.timeline > :global(*) {
+		direction: ltr;
 	}
 	.tlitem {
 		position: relative;
@@ -758,8 +797,9 @@
 	.daygroup .card + .card {
 		margin-top: 14px;
 	}
+	/* unread is the tag and a faint tint, a heavier border read as a stray outline */
 	section.new {
-		border-color: var(--text-3);
+		background: color-mix(in srgb, var(--text) 4%, var(--surface));
 	}
 	header {
 		display: flex;
