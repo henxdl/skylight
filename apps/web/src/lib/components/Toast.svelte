@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { backOut, cubicOut } from 'svelte/easing';
-	import { fade } from 'svelte/transition';
 	import Icon from '$lib/components/Icon.svelte';
 	import { ms } from '$lib/motion';
 	import { TOAST_MS, toast } from '$lib/toast.svelte';
@@ -12,6 +11,15 @@
 			easing: backOut,
 			css: (t: number, u: number) =>
 				`opacity: ${Math.min(1, t)}; transform: translateY(${u * -56}px)`
+		};
+	}
+
+	// the intro played backwards: an outro's progress runs 0 to 1 while t falls, so flipping the easing mirrors backOut exactly
+	function dropOut(_node: Element) {
+		return {
+			duration: ms(420),
+			easing: (p: number) => 1 - backOut(1 - p),
+			css: (t: number) => `opacity: ${Math.min(1, t)}; transform: translateY(${(1 - t) * -56}px)`
 		};
 	}
 
@@ -47,7 +55,7 @@
 <div class="layer">
 	{#if toast.current}
 		<!-- local intros only play when their own block re-ran: wrapper on the first toast, inner box on a replacement -->
-		<div class="wrap" in:drop out:fade={{ duration: ms(160) }}>
+		<div class="wrap" in:drop out:dropOut>
 			{#key toast.current.id}
 				<div class="toast popup-surface" class:warn={toast.current.kind === 'warn'} role={toast.current.kind === 'warn' ? 'alert' : 'status'} aria-live="polite" in:drop>
 					<div class="msg">
