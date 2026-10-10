@@ -83,6 +83,14 @@
 		href === '/app' ? appPath(page.url) === '/app' : appPath(page.url).startsWith(href);
 	const onSettings = $derived(appPath(page.url).startsWith('/app/settings'));
 	const onAdmin = $derived(appPath(page.url).startsWith('/app/admin'));
+	// the settings icon sits below the tabs, so the highlight rides down to it instead of snapping back to the first tab while it fades
+	let linksEl = $state<HTMLElement>();
+	let setEl = $state<HTMLElement>();
+	let setY = $state(0);
+	$effect(() => {
+		if (!onSettings || !linksEl || !setEl) return;
+		setY = setEl.getBoundingClientRect().top - linksEl.getBoundingClientRect().top;
+	});
 	const onActivity = $derived(appPath(page.url).startsWith('/app/activity'));
 	// usage/feedback share one key so switching them doesn't replay the page transition
 	const pageKey = $derived(onAdmin ? '/app/admin' : appPath(page.url));
@@ -682,8 +690,8 @@
 				>
 			</a>
 
-			<div class="links" style:--idx={Math.max(activeIdx, 0)}>
-				<i class="ind" class:hidden={activeIdx < 0} aria-hidden="true"></i>
+			<div class="links" bind:this={linksEl} style:--idx={Math.max(activeIdx, 0)} style:--sy="{setY}px">
+				<i class="ind" class:hidden={activeIdx < 0} class:toset={onSettings} aria-hidden="true"></i>
 				{#each nav as n, i (n.href)}
 					<a
 						href={n.href}
@@ -706,6 +714,7 @@
 
 			<div class="foot">
 				<a
+					bind:this={setEl}
 					class="settings"
 					class:active={onSettings}
 					aria-current={onSettings ? 'page' : undefined}
@@ -922,6 +931,15 @@
 	}
 	.ind.hidden {
 		opacity: 0;
+	}
+	/* lands on the settings icon first, then fades into that icon's own fill */
+	.ind.toset {
+		transform: translateY(var(--sy, 0px));
+	}
+	.ind.toset.hidden {
+		transition:
+			transform 0.45s cubic-bezier(0.3, 1.25, 0.5, 1),
+			opacity 0.2s ease 0.3s;
 	}
 	.foot {
 		display: flex;
