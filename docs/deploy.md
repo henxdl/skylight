@@ -3,8 +3,8 @@
 This guide is for anyone who wants their Skyward login to only ever touch a server they control. You don't
 need to be a developer, but you will type some commands into a terminal. Plan on about 30 minutes.
 
-When you run your own copy, you are the operator. Everything [`security-model.md`](./security-model.md) says
-about "the person running the server" now means you.
+When you run your own copy, the server is yours. Wherever [`security-model.md`](./security-model.md) says
+"me" or "my server", read it as you.
 
 ## What you need
 
