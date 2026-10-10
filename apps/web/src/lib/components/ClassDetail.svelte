@@ -634,7 +634,8 @@
 	tr.deleted td { opacity: 0.45; text-decoration: line-through; }
 	tr.deleted td.acts { text-decoration: none; opacity: 1; }
 	/* the row an activity click arrived at pulses twice and then goes back to normal, it doesn't stay marked */
-	tr.highlight td { animation: highlight-pulse 0.8s ease-in-out; }
+	/* held back a beat so the popup or scroll has landed before it starts */
+	tr.highlight td { animation: highlight-pulse 0.8s ease-in-out 0.55s; }
 	tr.highlight td:first-child { animation-name: highlight-pulse, highlight-edge; }
 	@keyframes highlight-pulse {
 		0%, 50%, 100% { background: transparent; }
@@ -676,7 +677,7 @@
 	.mitem:hover { border-color: var(--text-3); }
 	.mitemstatic { font-size: 0.95rem; font-weight: 700; flex: none; }
 	.mitem.deleted { opacity: 0.45; text-decoration: line-through; }
-	.mitem.highlight { animation: highlight-card 0.8s ease-in-out; }
+	.mitem.highlight { animation: highlight-card 0.8s ease-in-out 0.55s; }
 	@keyframes highlight-card {
 		20%, 70% { background: color-mix(in srgb, var(--accent) 22%, transparent); border-color: var(--accent); }
 	}
