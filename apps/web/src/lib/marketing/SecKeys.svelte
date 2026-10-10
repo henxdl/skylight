@@ -22,7 +22,7 @@
 			tier: 'Background alerts',
 			login: 'Encrypted, plus a server-key copy',
 			grades: 'Encrypted, plus a server-key copy',
-			note: 'Optional. The server can open it without you.',
+			note: 'The default for new accounts. The server can open it without you.',
 			main: true,
 			srv: true
 		}

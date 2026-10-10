@@ -24,7 +24,11 @@
 	let samePw = $state(true);
 	let password = $state('');
 	let confirm = $state('');
-	let tier = $state<1 | 2>(1);
+	let tier = $state<1 | 2>(2);
+	// background alerts are the default, a server without them falls back to the plain tier once it has said so
+	$effect(() => {
+		if (app.meChecked && !app.features.backgroundSync) tier = 1;
+	});
 	let skyUser = $state('');
 	let skyPw = $state('');
 	const form = new AuthForm();
@@ -46,14 +50,14 @@
 
 	const tiers = [
 		{
+			id: 2 as const,
+			name: 'Background alerts',
+			body: 'The default. Checks every 15 minutes and can notify your phone, at some cost to privacy.'
+		},
+		{
 			id: 1 as const,
 			name: 'Saved & encrypted',
 			body: 'Only your password can unlock your data. Checks for new grades while the app is open.'
-		},
-		{
-			id: 2 as const,
-			name: 'Background alerts',
-			body: 'Also checks every 15 minutes and can notify your phone, at some cost to privacy.'
 		}
 	];
 

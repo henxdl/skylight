@@ -88,7 +88,7 @@
 				},
 				{
 					q: "What's the downside of background alerts?",
-					a: "The server keeps its own copy of your key so it can check without you. That's less private than leaving them off, and you can turn them off any time."
+					a: "The server keeps its own copy of your key so it can check without you. That's less private than leaving them off. They're on by default for new accounts, and you can turn them off any time."
 				},
 				{
 					q: 'Does Incognito mode hide my grades from the server?',

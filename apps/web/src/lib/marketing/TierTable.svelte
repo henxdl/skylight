@@ -23,7 +23,7 @@
 			login: 'Encrypted, plus a server-key copy',
 			grades: 'Encrypted, plus a server-key copy',
 			background: 'Every 15 min',
-			note: 'Optional. The server can open it without you.'
+			note: 'The default for new accounts. The server can open it without you.'
 		}
 	];
 </script>
