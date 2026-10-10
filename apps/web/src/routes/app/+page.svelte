@@ -568,7 +568,7 @@
 	<section class="top stagger">
 		<div class="card stats" class:incog={app.incognito}>
 			<div class="statcol">
-				<div class="avg">
+				<div class="avg grp">
 					<!-- phone-only: room to show the current nine weeks beside the semester figure -->
 					<div class="nwfig">
 						<strong class="num" class:dc={nwHeadline != null} style:--i="0" style:--dc={dcol('nw')} data-decoy={dt('nw')} style:color={gradeColor(nwHeadline)}><CountUp value={nwHeadline} suffix="%" /></strong>
@@ -581,13 +581,13 @@
 					</span>
 				</div>
 				<div class="mini">
-					<div>{#if filling}<i class="skeleton minisk"></i>{:else}<b class="num" class:dc={weekAvg != null} style:--i="2" style:--dc={dcol('week')} data-decoy={dt('week')} style:color={gradeColor(weekAvg)}><CountUp value={weekAvg} suffix="%" /></b>{/if}<span>This week</span></div>
+					<div class="grp">{#if filling}<i class="skeleton minisk"></i>{:else}<b class="num" class:dc={weekAvg != null} style:--i="2" style:--dc={dcol('week')} data-decoy={dt('week')} style:color={gradeColor(weekAvg)}><CountUp value={weekAvg} suffix="%" /></b>{/if}<span>This week</span></div>
 					<div>{#if filling}<i class="skeleton minisk"></i>{:else}<b class="num"><CountUp value={week.length} decimals={0} /></b>{/if}<span>Graded</span></div>
 					<div><b class="num"><CountUp value={daysLeft} decimals={0} fallback="–" /></b><span>Days left</span></div>
 				</div>
 				<div class="summary-ai" class:incog={app.incognito}><AiOverview {digest} /></div>
 				<!-- phone-only: replaces .mini and .trendfull, see heroDelta/heroSpark -->
-				<div class="herospark mobile-only">
+				<div class="herospark mobile-only grp">
 					<span class="num herodelta" style:color={heroDeltaColor}>{#if heroDelta != null}<span class="dc" style:--i="2" style:--dc={dcol('herodelta')} data-decoy={decoyOn ? `+${dnudge('herodelta').toFixed(1)}` : undefined}>{signed(heroDelta)}</span> this grading period{/if}</span>
 					{#if heroSpark}
 						<svg width="64" height="22" viewBox="0 0 64 22" fill="none" aria-hidden="true">
@@ -596,7 +596,7 @@
 					{/if}
 				</div>
 			</div>
-			<div class="trendfull">
+			<div class="trendfull grp">
 				<div class="row"><span class="cap">Trend</span>{#if trend.length}<b class="num" class:dc={trend.at(-1)?.percent != null} style:--i="3" style:--dc={gradeColor(headDecoy)} data-decoy={decoyOn ? `${headDecoy.toFixed(1)}%` : undefined} style:color={gradeColor(trend.at(-1)?.percent)}>{fmtPct(trend.at(-1)?.percent)}</b>{/if}</div>
 				<div class="chart" class:dc={trend.length > 0} style:--i="4">
 					<!-- wrapped so the incognito rules (scoped to this page) can reach it, a child component's own root never carries this page's scope class -->
@@ -837,6 +837,7 @@
 
 	.top { display: grid; gap: 14px; }
 	/* trend takes the full card height as its own column beside the stats */
+	/* each .grp (headline, week average, trend with its chart) unblurs on its own hover or focus, not the whole card */
 	.stats { padding: 13px 20px; display: flex; align-items: stretch; gap: 22px; }
 	.statcol { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
 	.avg { display: flex; align-items: center; gap: 12px; }
@@ -937,21 +938,21 @@
 	.rchart { position: absolute; inset: 0; }
 	.dchart { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
 	:is(.trow, .mrow, .news li).incog:not(:is(:hover, :focus, :focus-within, :active)) .dc,
-	.stats.incog:not(:is(:hover, :focus-within)) .dc {
+	.stats.incog .grp:not(:is(:hover, :focus-within)) .dc {
 		filter: blur(7px);
 	}
 	.dcon :is(.trow, .mrow, .news li).incog:not(:is(:hover, :focus, :focus-within, :active)) .dc,
-	.dcon .stats.incog:not(:is(:hover, :focus-within)) .dc {
+	.dcon .stats.incog .grp:not(:is(:hover, :focus-within)) .dc {
 		color: transparent !important;
 	}
 	.dcon :is(.trow, .mrow, .news li).incog:not(:is(:hover, :focus, :focus-within, :active)) .dc[data-decoy]::after,
-	.dcon .stats.incog:not(:is(:hover, :focus-within)) .dc[data-decoy]::after,
+	.dcon .stats.incog .grp:not(:is(:hover, :focus-within)) .dc[data-decoy]::after,
 	.dcon :is(.trow, .mrow, .news li).incog:not(:is(:hover, :focus, :focus-within, :active)) .alt,
-	.dcon .stats.incog:not(:is(:hover, :focus-within)) .dchart {
+	.dcon .stats.incog .grp:not(:is(:hover, :focus-within)) .dchart {
 		opacity: 1;
 	}
 	.dcon :is(.trow, .mrow, .news li).incog:not(:is(:hover, :focus, :focus-within, :active)) .dc > :not(.alt, .dchart),
-	.dcon .stats.incog:not(:is(:hover, :focus-within)) .dc > :not(.alt, .dchart) {
+	.dcon .stats.incog .grp:not(:is(:hover, :focus-within)) .dc > :not(.alt, .dchart) {
 		opacity: 0;
 	}
 	/* turning incognito on or off: blur settles over half a second while the two layers cross-fade, rows start a beat apart (--i is the row or figure index) */
