@@ -30,9 +30,10 @@
 		const start = performance.now();
 		let raf = 0;
 		const step = (now: number) => {
-			const el = now - start;
+			// the frame timestamp can predate performance.now() above, a negative elapsed with no fill divided by zero and froze the bar
+			const el = Math.max(0, now - start);
 			remaining =
-				el < fill
+				fill > 0 && el < fill
 					? from + (1 - from) * cubicOut(el / fill)
 					: Math.max(0, 1 - (el - fill) / (TOAST_MS - fill));
 			if (remaining > 0) raf = requestAnimationFrame(step);
