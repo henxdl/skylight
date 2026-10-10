@@ -26,7 +26,7 @@
 				},
 				{
 					q: 'Do I need an account?',
-					a: 'No. Guest mode shows your grades and saves nothing. An account remembers your login and grades, and can send alerts.'
+					a: 'No. Guest mode shows your grades and saves nothing on my server. An account remembers your login and grades, and can send alerts.'
 				},
 				{
 					q: "Why isn't there an email address?",
@@ -39,7 +39,7 @@
 				},
 				{
 					q: 'Do I have to sign in every time?',
-					a: 'No. Sign in once with your Skylight account and it opens straight to your grades on that device. In guest mode you enter your Skyward login each visit, since nothing is saved.'
+					a: 'No. Sign in once with your Skylight account and it opens straight to your grades on that device. In guest mode you enter your Skyward login each visit, since your password is never saved.'
 				},
 				{ q: 'Is it free?', a: 'Yes.' }
 			]
@@ -74,7 +74,7 @@
 				},
 				{
 					q: 'How often does it check?',
-					a: 'Every 15 minutes, with background alerts on. Otherwise it checks while you have it open.'
+					a: "Every 5 minutes while you have it open. With background alerts on, it also checks every 15 minutes while it's closed."
 				}
 			]
 		},
@@ -83,15 +83,15 @@
 			items: [
 				{
 					q: 'Is my Skyward password safe?',
-					a: "In guest mode it's never stored. With an account it's encrypted with a key from your Skylight password, which the server doesn't keep.",
+					a: "In guest mode it's never stored. With an account it's encrypted with a key from your Skylight password, which my server doesn't keep.",
 					more: { href: '/security', label: 'How your login is protected' }
 				},
 				{
 					q: "What's the downside of background alerts?",
-					a: "The server keeps its own copy of your key so it can check without you. That's less private than leaving them off. They're on by default for new accounts, and you can turn them off any time."
+					a: "My server keeps its own copy of your key so it can check while you're away. That makes them less private than Saved & encrypted. They're on by default for new accounts, and switching back in Settings deletes that copy."
 				},
 				{
-					q: 'Does Incognito mode hide my grades from the server?',
+					q: 'Does Incognito mode hide my grades from your server?',
 					a: 'No. It only blurs them on your screen, and the setting is stored in your browser.',
 					more: { href: '/features#incognito', label: 'What Incognito mode does' }
 				},
@@ -106,11 +106,11 @@
 			items: [
 				{
 					q: 'Is this made by Skyward or the school?',
-					a: "No, it's an independent project."
+					a: "No. It's an independent project I run on my own."
 				},
 				{
 					q: 'Will it break?',
-					a: 'Maybe. If Skyward changes its site, Skylight can stop working until it gets updated.'
+					a: 'Maybe. If Skyward changes its site, Skylight can stop working until I update it.'
 				}
 			]
 		}

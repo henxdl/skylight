@@ -8,11 +8,11 @@ hold as few secrets as possible, and make the ones you hold useless to anyone wi
 
 ## Storage tiers
 
-| Tier                     | Skyward login stored | Grades cached    | Background checks   | Notes                                                                                                         |
-| ------------------------ | -------------------- | ---------------- | ------------------- | ------------------------------------------------------------------------------------------------------------- |
-| **Guest**                | no                   | browser tab only | no                  | No account. An optional "remember on this device" toggle keeps grades, never the password, in `localStorage`. |
-| **1: Saved & encrypted** | yes, encrypted       | yes, encrypted   | while a tab is open | The server can read the data only while the user is signed in.                                                |
-| **2: Background alerts** | yes, encrypted       | yes, encrypted   | yes, on a schedule  | Adds a server-held copy of the data key so background checks can run unattended. Strictly weaker than tier 1. |
+| Tier                     | Skyward login stored | Grades cached    | Background checks   | Notes                                                                                                      |
+| ------------------------ | -------------------- | ---------------- | ------------------- | ---------------------------------------------------------------------------------------------------------- |
+| **Guest**                | no                   | this device only | while a tab is open | No account. The last sync is kept in `localStorage`, never the password, which stays in tab memory.        |
+| **1: Saved & encrypted** | yes, encrypted       | yes, encrypted   | while a tab is open | The server can read the data only while the user is signed in.                                             |
+| **2: Background alerts** | yes, encrypted       | yes, encrypted   | yes, on a schedule  | Adds a server-held copy of the data key so background checks can run unattended. Less private than tier 1. |
 
 Tiers are switched in Settings. The data key is rewrapped; nothing is lost or regenerated.
 
@@ -37,8 +37,8 @@ and a database row backs each session so it can be revoked on logout or password
 For tier 1, a stolen database alone is useless without the user's password. A stolen database plus the
 server's own secrets is _still_ useless, since neither contains the KEK. For tier 2, the server can open the
 DEK with `MASTER_KEK`, so someone with both the database and that secret could recover those users' Skyward
-logins. That's why tier 2 is opt-in and shown with a plain-language warning. It protects against a database
-dump, not a full server compromise.
+logins. Tier 2 is the signup default, the signup and settings pages state this before you choose, and
+switching back to tier 1 deletes `wrapSrv`. It protects against a database dump, not a full server compromise.
 
 Every ciphertext is bound to its owner and kind through AAD, so rows can't be swapped between users (a test
 covers this). Changing a password rewraps the same DEK and revokes every other session. Rotating

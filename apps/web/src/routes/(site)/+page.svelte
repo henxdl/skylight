@@ -34,14 +34,14 @@
 	];
 
 	const LEVELS = [
-		{ name: 'Guest', body: "Nothing is saved. Close the tab and it's gone." },
+		{ name: 'Guest', body: 'Nothing is saved on my server. Your grades stay on your device.' },
 		{
 			name: 'Account',
 			body: 'Your Skyward login and grades are encrypted with your Skylight password.'
 		},
 		{
 			name: 'Background alerts',
-			body: "On by default for new accounts. Lets Skylight check while you're away, at some cost to privacy."
+			body: "On by default for new accounts. My server keeps a copy of your key so it can check while you're away."
 		}
 	];
 </script>
@@ -155,7 +155,7 @@
 	<div class="wrap levels">
 		<div class="levelcopy" use:rise={{ y: 40, blur: 8 }}>
 			<h2>You choose what's stored</h2>
-			<p class="lede">Start as a guest and nothing is saved. Make an account when you want more.</p>
+			<p class="lede">Start as a guest and nothing is saved on my server. Make an account when you want more.</p>
 			<a class="u" href="/security">How your login is protected</a>
 		</div>
 		<dl class="card levellist" use:rise={{ y: 30, children: true, stagger: 0.12 }}>

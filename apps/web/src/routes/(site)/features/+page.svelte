@@ -31,7 +31,7 @@
 		'A feed of every grade change, with your average before and after.',
 		'Notifications on your phone, even with the app closed.',
 		'Works from your home screen, no app store.',
-		'Background checks every 15 minutes, if you turn them on.'
+		'Checks every 5 minutes while the app is open, and every 15 minutes in the background with background alerts on.'
 	];
 
 	// made-up classes, only here to show what the blur looks like
@@ -46,7 +46,7 @@
 		{ title: 'Attendance', body: 'Absences and tardies, by class and by day.' },
 		{ title: 'Schedule', body: 'Your classes by period, with teachers.' },
 		{ title: 'Themes', body: 'Dark, light, high contrast and six others.' },
-		{ title: 'Guest mode', body: 'Use it without an account. Nothing is saved.' },
+		{ title: 'Guest mode', body: 'Use it without an account. Nothing is saved on my server.' },
 		{ title: 'AI overview', body: 'An optional short summary of how your classes are going.' },
 		{ title: 'Install it', body: 'Add it to your home screen and it opens like an app.' }
 	];

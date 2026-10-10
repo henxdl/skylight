@@ -64,9 +64,9 @@
 		<div class="note warn" use:rise={{ y: 16 }}>
 			<span class="mark"><Icon name="bell" size={18} /></span>
 			<p>
-				Background alerts let the server open your data without you, so it keeps a second copy of
-				your key locked with a server secret. If someone got both the database and that secret,
-				they could read your Skyward login.
+				Background alerts give my server its own copy of your key so it can check while you're away.
+				That makes them less private than Saved & encrypted. You can switch back in Settings any
+				time, which deletes that copy.
 			</p>
 		</div>
 	</div>

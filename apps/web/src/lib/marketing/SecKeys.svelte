@@ -5,8 +5,8 @@
 		{
 			tier: 'Guest',
 			login: 'Never stored',
-			grades: 'This browser tab only',
-			note: 'Nothing is saved on the server.',
+			grades: 'On this device only',
+			note: 'Nothing is saved on my server.',
 			main: false,
 			srv: false
 		},
@@ -22,7 +22,7 @@
 			tier: 'Background alerts',
 			login: 'Encrypted, plus a server-key copy',
 			grades: 'Encrypted, plus a server-key copy',
-			note: 'The default for new accounts. The server can open it without you.',
+			note: "The default for new accounts. My server can open it to check while you're away.",
 			main: true,
 			srv: true
 		}
@@ -34,7 +34,7 @@
 		'A data key made just for you',
 		'Your Skyward login and grades, AES-256-GCM encrypted'
 	];
-	const SRV = ['A server secret', 'A second copy of your key'];
+	const SRV = ["My server's secret", 'A second copy of your key'];
 
 	let { sel = $bindable(0) }: { sel?: number } = $props();
 
@@ -79,7 +79,7 @@
 				</li>
 			{/each}
 		</ol>
-		<ol class="chain srv" aria-label="The server's copy">
+		<ol class="chain srv" aria-label="My server's copy">
 			{#each SRV as t, i (t)}
 				<li class="node warn" class:off={!lv.srv} style:--i={i + 1}>
 					<span class="t">{t}</span>

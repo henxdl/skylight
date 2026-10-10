@@ -6,9 +6,9 @@
 			tier: 'Guest',
 			account: 'None',
 			login: 'Never stored',
-			grades: 'This browser tab only',
+			grades: 'On this device only',
 			background: 'No',
-			note: 'Nothing is saved on the server.'
+			note: 'Nothing is saved on my server.'
 		},
 		{
 			tier: 'Saved & encrypted',
@@ -24,7 +24,7 @@
 			login: 'Encrypted, plus a server-key copy',
 			grades: 'Encrypted, plus a server-key copy',
 			background: 'Every 15 min',
-			note: 'The default for new accounts. The server can open it without you.'
+			note: "The default for new accounts. My server can open it to check while you're away."
 		}
 	];
 

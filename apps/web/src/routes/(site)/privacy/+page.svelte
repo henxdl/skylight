@@ -24,7 +24,10 @@
 		<div class="col" bind:this={root}>
 			<div use:rise={{ y: 18 }}>
 				<SecFold title="What's stored">
-					<p>Guest mode stores nothing on the server. With an account, Skylight stores:</p>
+					<p>
+						Guest mode stores nothing on my server. It keeps your last sync in your browser, never your
+						password. With an account, Skylight stores:
+					</p>
 					<ul>
 						<li>your Skylight username and settings</li>
 						<li>your Skyward login, encrypted</li>
@@ -40,7 +43,10 @@
 
 			<section class="prose" use:rise={{ y: 18 }}>
 				<h2>Feedback</h2>
-				<p>Images attached to feedback are kept with the message and only the Skylight team can see them.</p>
+				<p>
+					Feedback sent from guest mode includes your Skyward username so I can reply. Images attached to
+					feedback are kept with the message, and only I can see them.
+				</p>
 			</section>
 
 			<div use:rise={{ y: 18 }}>
@@ -87,15 +93,15 @@
 				<p>
 					Settings has a Delete everything button. It removes your account, keys, encrypted data,
 					settings, sessions and audit log, and none of it can be recovered. Turning off background
-					alerts deletes the server's copy of your key and your push subscriptions.
+					alerts deletes my server's copy of your key and your push subscriptions.
 				</p>
 			</section>
 
 			<section class="prose" use:rise={{ y: 18 }}>
 				<h2>Changes</h2>
 				<p>
-					If what Skylight stores changes, this page will be updated. New kinds of storage start
-					switched off.
+					If what Skylight stores changes, I'll update this page. New kinds of storage start switched
+					off.
 				</p>
 			</section>
 		</div>

@@ -14,17 +14,17 @@ It's free, it's open source, and it isn't made by Skyward or Plano ISD.
 
 Giving a website your school login should make you a little nervous. Here's what actually happens to it.
 
-**You don't have to store anything.** Guest mode uses your login once to fetch your grades, then forgets it.
-Nothing about you is saved on the server.
+**You don't have to store anything.** Guest mode keeps your login only in the open tab and forgets it when
+you close it. Nothing about you is saved on my server.
 
 **If you make an account, your login is locked with your Skylight password.** Your Skyward login is
 encrypted, and the key to unlock it is never saved anywhere. It's rebuilt from your Skylight password each
-time you sign in. If someone stole the whole database, they'd get scrambled data they can't open, and that
-includes me, the person running Skylight.
+time you sign in. If someone stole the whole database, they'd get scrambled data they can't open, and I
+can't open it either.
 
-**Background alerts are the one trade-off, and they're off by default.** To check for new grades while you're
-away, the server needs a way to unlock your login without you. Turning alerts on creates that second key.
-Turning them off deletes it immediately. The sign-up page explains this before you choose.
+**Background alerts are the one trade-off.** They're on by default for new accounts. To check for new grades
+while you're away, my server keeps its own copy of your key, so it's less private than Saved & encrypted. You
+can switch back in Settings any time, which deletes that copy.
 
 **You can check all of this yourself.** The code is public so nobody has to take these claims on faith.
 
@@ -34,7 +34,7 @@ through it.
 
 A few limits:
 
-- Your password passes through the server when you sign in. That's how it reaches Skyward.
+- Your password passes through my server when you sign in. That's how it reaches Skyward.
 - Anyone who already has your Skyward password can see your grades in Skyward itself. Skylight can't
   change that.
 

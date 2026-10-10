@@ -15,7 +15,7 @@ Once authenticated (`docs/sso-chain.md`), each screen is two calls:
    `p` = page load). The HTML carries everything else needed.
 2. **Fetch the data grid.** The table is not in the landing HTML. The page's own JS fires
    `POST /{routeModule}/{routeObject}/GetBrowse?w=…&p=…` and gets `{"html": "<table…>"}`, a
-   JSON-wrapped HTML fragment. Our existing `htmlparser2` + `css-select` tooling parses it.
+   JSON-wrapped HTML fragment. The existing `htmlparser2` + `css-select` tooling parses it.
    Confirmed real content: course names (`data-coursedescription`), per-period grades under
    `NW1 NW2 SE1 S1 NW3 NW4 SE2 S2 FIN`, and per-cell drill-down links
    (`Gradebook/ProgressReport/GradeBucketBreakdownStudentAccess`) into category/assignment detail.

@@ -1,7 +1,7 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	import { cubicOut } from 'svelte/easing';
-	import { goto } from '$app/navigation';
+	import { gotoApp } from '$lib/navigate';
 	import { tick } from 'svelte';
 	import { fade, fly, slide } from 'svelte/transition';
 	import AuthShell from '$lib/components/AuthShell.svelte';
@@ -52,12 +52,12 @@
 		{
 			id: 2 as const,
 			name: 'Background alerts',
-			body: 'The default. Checks every 15 minutes and can notify your phone, at some cost to privacy.'
+			body: 'The default. Checks every 15 minutes and can notify your phone, even with Skylight closed.'
 		},
 		{
 			id: 1 as const,
 			name: 'Saved & encrypted',
-			body: 'Only your password can unlock your data. Checks for new grades while the app is open.'
+			body: 'Only your password can unlock your data. Checks for new grades every 5 minutes while the app is open.'
 		}
 	];
 
@@ -107,7 +107,7 @@
 			void app.beginSync();
 			form.done = true;
 			await shell.playSuccess(submitBtn);
-			await goto('/app');
+			await gotoApp(location.hostname, '/app');
 		});
 	};
 </script>
@@ -180,8 +180,9 @@
 						{#if tier === 2}
 							<p class="trust-note" transition:slide={{ duration: ms(260) }}>
 								<span in:fly={{ y: -6, duration: ms(260), delay: ms(80) }}>
-									This lets the server unlock your data on its own, which is a little less private. You can switch
-									back in Settings.
+									My server keeps its own copy of your key so it can check while you're away, which makes this
+									less private than Saved & encrypted. You can switch back in Settings any time, and that deletes
+									the copy.
 								</span>
 							</p>
 						{/if}

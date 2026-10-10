@@ -8,19 +8,21 @@ three modes below are three answers to one question: who else could open that lo
 
 ## Guest mode
 
-No account and no stored login. You type your Skyward login, Skylight uses it once to fetch your grades,
-and shows them to you. My server keeps no guest data afterward, so there is nothing to delete later.
+No account and no stored login. You type your Skyward login, Skylight uses it to fetch your grades,
+and shows them to you. My server keeps no guest data afterward, other than feedback you choose to send, so
+there is nothing to delete later.
 
-Guest mode is not fully stateless, though. The server keeps short-lived rate-limit counters (about 15 minutes)
+Guest mode is not fully stateless, though. My server keeps short-lived rate-limit counters (about 15 minutes)
 keyed by a SHA-256 hash of the username, not the username itself, and it adds anonymous daily counts for
 usage statistics. Those counts are keyed by a random per-period value that is deleted at rollup.
 
-Your password passes through the server's memory on every sign-in: guest, signup and login alike. That's
+Your password passes through my server's memory on every sign-in: guest, signup and login alike. That's
 how it reaches Skyward. The guarantees here assume the deployed code matches this repository.
 
-"Remember this device" is a choice about your device, not the server. It caches your grades (never your
-password) in the browser's local storage so the page loads faster. That data stays on the device, and the
-server doesn't see it again after the first fetch.
+Guest mode keeps your last sync on your device. It caches your grades (never your password) in the
+browser's local storage so the page loads faster, and my server doesn't see that copy. While the tab is open,
+the page holds your password in memory and checks for new grades every 5 minutes, each check going through
+my server like the first fetch. Closing the tab forgets the password.
 
 ## Tier 1: "Saved & encrypted"
 
@@ -33,36 +35,33 @@ me.** Whoever gets the database (a leak, a stolen backup) gets ciphertext. I hav
 any configuration.
 
 The one window is while you're signed in. The key lives in your session (an encrypted cookie), which is how
-the server shows you your grades. A server compromised badly enough to watch live sessions could see what
-you see during that time, as with any site you're logged into. It also means there's no key around for a
-background job to check Skyward while you're away.
+my server shows you your grades. If my server were compromised badly enough to watch live sessions, the
+attacker could see what you see during that time, as with any site you're logged into. It also means there's
+no key around for a background job to check Skyward while you're away.
 
 ## Tier 2: "Background alerts"
 
 Everything in tier 1, plus checks for new grades every 15 minutes and push notifications with Skylight
 closed.
 
-To check Skyward while you're signed out, the server needs a way to open your login on its own. So turning
-alerts on makes a second copy of your encryption key, locked with a secret that only the server holds. Your
-password-derived key still works exactly as in tier 1.
+To check Skyward while you're signed out, my server keeps its own copy of your encryption key, locked with a
+secret only my server holds. That secret is an encrypted Cloudflare secret, kept apart from the database and
+the code. Your password-derived key still works exactly as in tier 1.
 
-What changes is that a database leak alone is still not enough, but a leak of the database together with
-that server secret would be. The secret is stored separately from the database as an encrypted Cloudflare
-secret, not in the database or the code. It also means my server can open your login when it runs a check,
-since that's the whole point of the feature.
+The trade-off is that my server can open your login when it runs a check, so tier 2 is less private than
+tier 1.
 
-Turning alerts off deletes the server-held copy right away and puts you back on tier 1. Nothing else about
-your account changes. Alerts are off by default, and the signup and settings pages explain this before you
-choose.
+Switching back to tier 1 in Settings deletes my server's copy right away. Nothing else about your account
+changes. New accounts start on tier 2, and the signup and settings pages explain it before you choose.
 
 ## Side by side
 
 |                                                | Guest | Tier 1         | Tier 2                    |
 | ---------------------------------------------- | ----- | -------------- | ------------------------- |
 | Skyward login stored?                          | No    | Yes, encrypted | Yes, encrypted (two ways) |
-| Server can decrypt it while you're signed out? | N/A   | No             | Yes, to run checks        |
+| My server can open it while you're signed out? | N/A   | No             | Yes, to run checks        |
 | Database leak alone exposes your login?        | No    | No             | No                        |
-| Database leak _and_ server secret together?    | No    | No             | Yes                       |
+| Database leak _and_ my server's secret?        | No    | No             | Yes                       |
 | Background checks / push alerts                | No    | No             | Yes                       |
 
 ## What none of this protects against
@@ -70,7 +69,7 @@ choose.
 Skyward is the ceiling. Anyone with your Skyward username and password can see everything Skylight shows by
 signing into Skyward directly, and nothing I do on Skylight's side changes that.
 
-Encryption also only protects data at rest on the server. Malware on your computer, a keylogger, or someone
+Encryption also only protects data at rest on my server. Malware on your computer, a keylogger, or someone
 holding your unlocked phone sees whatever you see, in any tier.
 
 Skylight is a small open-source project I run on my own (PolyForm Noncommercial 1.0.0), with no affiliation
@@ -79,10 +78,10 @@ it.
 
 Forgotten passwords follow the same split. There's no email, so you prove who you are by signing into
 Skyward again. On tier 1, the old encrypted data can't be opened without the old password, so it's
-discarded. On tier 2, the server-held key recovers it, so a reset keeps your history.
+discarded. On tier 2, my server's copy of the key recovers it, so a reset keeps your history.
 
 ## If you want the strongest guarantee
 
 Use guest mode or tier 1. In both, nobody, including me, can open your stored Skyward login without your
-password. Guest mode goes further and stores nothing. Tier 2 is there if you want alerts, and you can go
-back to tier 1 whenever you like, which deletes the server's key copy right away.
+password. Guest mode goes further and stores nothing on my server. Tier 2 is there if you want alerts, and you can go
+back to tier 1 whenever you like, which deletes my server's copy of your key right away.
