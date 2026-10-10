@@ -89,7 +89,8 @@
 </div>
 
 <style>
-	.auth { position: relative; min-height: 100dvh; overflow: hidden; }
+	/* clip, not hidden: pgup/pgdn can still scroll an overflow:hidden box, which dragged the whole page out of place */
+	.auth { position: relative; min-height: 100dvh; overflow: clip; }
 
 	.bg { position: absolute; inset: 0; pointer-events: none; }
 	.blob { position: absolute; border-radius: 50%; filter: blur(90px); opacity: 0.55; background: color-mix(in srgb, var(--text) 16%, transparent); animation: drift 22s ease-in-out infinite alternate; }
