@@ -259,14 +259,15 @@
 		const el = document.getElementById(`day-${key}`);
 		if (el) glideTo(el);
 		// animate() instead of a class, dropping a class would hand .stagger's rise back to the day and replay it
-		// heartbeat: two quick beats, the glow snaps out fast and drains slower, first one lands as the glide reaches the day
+		// lifts off the page, holds for a beat, settles back, starts once the glide has first reached the day
 		el?.animate(
 			[
-				{ borderRadius: 'var(--radius)', boxShadow: '0 0 0 0 transparent', easing: 'cubic-bezier(0.1, 0.8, 0.3, 1)' },
-				{ borderRadius: 'var(--radius)', boxShadow: '0 0 36px 6px color-mix(in srgb, var(--text) 30%, transparent)', offset: 0.22, easing: 'ease-in' },
-				{ borderRadius: 'var(--radius)', boxShadow: '0 0 0 0 transparent' }
+				{ transform: 'translate3d(0, 0, 0)', easing: 'cubic-bezier(0.3, 0, 0.2, 1)' },
+				{ transform: 'translate3d(0, -10px, 0)', offset: 0.38 },
+				{ transform: 'translate3d(0, -10px, 0)', offset: 0.6, easing: 'cubic-bezier(0.5, 0, 0.7, 1)' },
+				{ transform: 'translate3d(0, 0, 0)' }
 			],
-			{ delay: ms(380), duration: ms(340), iterations: 2 }
+			{ delay: ms(420), duration: ms(900) }
 		);
 		jumpOpen = false;
 		// a day that's already in view (or at the end of the feed) can't scroll, so the click still has to land somewhere
@@ -647,13 +648,13 @@
 		gap: 2px;
 		min-height: 0;
 		overflow-y: auto;
-		/* rtl puts the scrollbar on the left, the children flip back so nothing else changes */
-		direction: rtl;
+		/* no scrollbar, the fades above and below say there's more */
+		scrollbar-width: none;
 		padding-right: 10px;
 		border-right: 1px solid var(--border);
 	}
-	.timeline > :global(*) {
-		direction: ltr;
+	.timeline::-webkit-scrollbar {
+		display: none;
 	}
 	.tlitem {
 		position: relative;
@@ -877,15 +878,8 @@
 	@media (min-width: 761px) {
 		section > ul > li:last-child { padding-bottom: 0; }
 	}
-	/* hover slides the row in from a bar on the left instead of filling a box */
 	section > ul > li.clickable {
 		cursor: pointer;
-		transition: padding-left 0.25s cubic-bezier(0.3, 1.3, 0.5, 1), box-shadow 0.25s ease;
-	}
-	section > ul > li.clickable:hover,
-	section > ul > li.clickable:focus-visible {
-		padding-left: 12px;
-		box-shadow: inset 2px 0 0 var(--text-3);
 	}
 	section > ul > li.clickable:focus-visible {
 		outline: 2px solid var(--text-3);
@@ -1142,15 +1136,6 @@
 		}
 		section > ul > li:last-child {
 			margin-bottom: 0;
-		}
-		section > ul > li.clickable {
-			transition: border-color 0.2s ease;
-		}
-		section > ul > li.clickable:hover,
-		section > ul > li.clickable:focus-visible {
-			padding-left: 12px;
-			box-shadow: none;
-			border-color: var(--text-3);
 		}
 	}
 	/* title stays put, only the feed scrolls, shell/main padding shrink with the viewport (see +layout.svelte, bottom nav adds 84px) */
