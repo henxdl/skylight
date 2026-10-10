@@ -1,59 +1,137 @@
-# Deploying your own instance
+# Running your own copy
 
-Skylight runs on Cloudflare: a Pages project (SvelteKit app + Pages Functions), a D1 database,
-Workers AI, and a small second Worker for the scheduled background sync. You need your
-own Cloudflare account. There's no shared infrastructure, so you set all of it up yourself.
+This guide is for anyone who wants their Skyward login to only ever touch a server they control. You don't
+need to be a developer, but you will type some commands into a terminal. Plan on about 30 minutes.
 
-## What you're creating
+When you run your own copy, you are the operator. Everything [`security-model.md`](./security-model.md) says
+about "the person running the server" now means you.
 
-| Resource             | Binding | Purpose                                                                                                                                     |
-| -------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Pages project        | -       | The SvelteKit app and its API routes                                                                                                        |
-| Worker (`apps/cron`) | -       | Runs on a schedule; lists users due for a background check and calls the app once per user                                                  |
-| D1 database          | `DB`    | Accounts, keys, encrypted blobs, push subscriptions. Tables are created on first start, no migration step needed                            |
-| Workers AI           | `AI`    | Powers the optional, opt-in AI grade overview                                                                                               |
-| Secrets              | -       | `SESSION_SECRET`, `IDENTITY_SECRET`, `MASTER_KEK`, `CRON_SECRET`, `VAPID_*`. See [`docs/security.md`](./security.md) for what each one does |
+## What you need
 
-## First-time setup
+- A free [Cloudflare](https://dash.cloudflare.com/sign-up) account.
+- [Node.js](https://nodejs.org) 22 or newer.
+- [Git](https://git-scm.com), to download the code.
+- A password manager, or somewhere safe to keep a few secret keys.
+
+The free Cloudflare plan is enough for a handful of students. See [Request limits](#request-limits-and-syncing)
+for what it changes.
+
+## Step 1: download the code
 
 ```sh
+git clone https://github.com/henxdl/skylight.git
+cd skylight
+corepack enable        # turns on pnpm, which ships with Node
 pnpm install
+```
 
+## Step 2: sign into Cloudflare
+
+```sh
 cd apps/web
-pnpm exec wrangler d1 create skylight               # copy the returned id into wrangler.jsonc
-pnpm exec wrangler pages project create skylight    # pick your own project name; it must be globally unique
+pnpm exec wrangler login
+```
 
-pnpm secrets                                         # generates fresh secrets, prints them, writes nothing to disk
-pnpm exec wrangler pages secret bulk .prod-secrets.local --project-name <your-project-name>
-# then delete .prod-secrets.local locally. It's gitignored, but don't leave it lying around either
+A browser window opens. Approve it, then come back to the terminal.
 
+## Step 3: create the database
+
+```sh
+pnpm exec wrangler d1 create skylight
+```
+
+This prints a `database_id`. Open `apps/web/wrangler.jsonc` and replace the existing `database_id` with yours.
+The tables are created automatically the first time the app starts.
+
+## Step 4: create the site
+
+Pick a name for your site. It becomes your address, `https://<name>.pages.dev`, so it has to be unique
+across all of Cloudflare.
+
+```sh
+pnpm exec wrangler pages project create <name>
+```
+
+Then open `apps/web/package.json` and change both `--project-name skylight` to `--project-name <name>`.
+
+## Step 5: generate your secret keys
+
+Go back to the top folder of the project and generate a fresh set of keys:
+
+```sh
+cd ../..
+pnpm secrets > apps/web/.prod-secrets.local
+```
+
+Open `apps/web/.prod-secrets.local` and change `VAPID_SUBJECT` to `mailto:` followed by an email address you
+check. Push notification services use it to contact you if something goes wrong.
+
+**Copy the whole file into your password manager now.** The keys can't be recovered if you lose them:
+
+- Losing `MASTER_KEK` makes background alerts stop working for every user until they sign in again.
+- Losing `IDENTITY_SECRET` breaks password reset for every existing account.
+
+Upload them to Cloudflare, then delete the local file:
+
+```sh
+cd apps/web
+pnpm exec wrangler pages secret bulk .prod-secrets.local --project-name <name>
+rm .prod-secrets.local
+```
+
+[`security.md`](./security.md) explains what each key does.
+
+## Step 6: deploy
+
+```sh
+cd ../..
 pnpm deploy:web
 ```
 
-**Save the generated secrets somewhere durable (a password manager) before you move on.** They can't be
-recovered if you lose them:
+Open `https://<name>.pages.dev/app`. You should see the Skylight sign-in page. The first request after a
+deploy can fail for a few seconds while Cloudflare rolls out the new version, so refresh if it does.
 
-- Losing `MASTER_KEK` makes every tier-2 user's background-sync data unreadable until they sign in again.
-- Losing `IDENTITY_SECRET` breaks password reset for every existing account.
+At this point guest mode and accounts work. The next step is only needed for background alerts.
 
-Then the cron worker:
+## Step 7 (optional): background alerts
+
+Background alerts need a second small program that runs every 15 minutes and asks your site to check each
+user for new grades.
+
+Open `apps/cron/wrangler.jsonc` and set `TARGET_URL` to your site's address, with no trailing slash
+(`https://<name>.pages.dev`). Then deploy it and give it the same `CRON_SECRET` from your password manager:
 
 ```sh
 cd apps/cron
 ../web/node_modules/.bin/wrangler deploy
-../web/node_modules/.bin/wrangler secret put CRON_SECRET   # same value you generated above
+../web/node_modules/.bin/wrangler secret put CRON_SECRET
 ```
 
-By default the cron worker reaches the app through a Cloudflare **service binding** (`APP`). That only works
-when both are on the same account and the binding is configured in `apps/cron/wrangler.jsonc`. To use a
-public URL instead, remove the binding and set `TARGET_URL` to your Pages app's address.
+## Optional settings
 
-## Redeploying
+- **AI overview.** The app has an opt-in AI summary of your grades, using Cloudflare Workers AI. To turn it
+  off, delete the `"ai"` line from `apps/web/wrangler.jsonc`. It only ever receives course names and grades,
+  never a name, photo or login, and it throws away any answer that states a number it wasn't given
+  (`numbersAreGrounded` in the source).
+- **Location pinning.** Both `wrangler.jsonc` files pin the app to run near Plano ISD's sign-in server
+  (`dirsync.pisd.edu`). Leave it as is for Plano.
+- **Service binding.** If the cron worker and the site are on the same Cloudflare account, you can add a
+  service binding named `APP` to `apps/cron/wrangler.jsonc` and the worker will call the site directly
+  instead of over the public internet. It still needs `TARGET_URL` set.
+
+## Updating
+
+Pull the latest code and deploy again. Your database and keys are kept.
 
 ```sh
-pnpm deploy:web                      # build, then wrangler pages deploy
-pnpm --filter @skylight/cron deploy  # cron worker (you'll rarely need this one)
+git pull
+pnpm install
+pnpm deploy:web
+pnpm --filter @skylight/cron deploy   # only if apps/cron changed
 ```
+
+If an update goes wrong, roll back from the Cloudflare dashboard: your Pages project, Deployments, then
+Rollback on the last good one.
 
 ## Request limits and syncing
 
@@ -84,38 +162,29 @@ Local dev never touches Cloudflare. It uses a SQLite file at `apps/web/.data/`, 
 `apps/web/.data/dev-secrets.json` on first run, and leaves the AI binding off, since calling it would hit
 Cloudflare's real service. Set `SKYLIGHT_DEV_AI=1` to use it locally anyway.
 
-## Limits
+## Platform limits
 
 - **PBKDF2 is capped at 100,000 iterations per call on Workers** (`NotSupportedError` above that). The app
   needs 600,000 total, so it runs six chained rounds. See `packages/core/src/crypto/kdf.ts` if you change
   the KDF parameters.
 - **A Worker can't call another Worker's public `*.workers.dev` URL on the same account** (Cloudflare
-  returns error 1042). That's why the cron worker uses a service binding by default.
+  returns error 1042). The cron worker calls the Pages address, which isn't affected, or a service binding.
 - **Workers AI models get deprecated with little warning.** If the AI overview starts failing, check the
   error first (the endpoint logs the underlying model-service message), then pick a current model with
   `wrangler ai models list`.
-- The AI overview only receives course names and grades, never your name, photo or login. Its response is
-  discarded if it states any number that can't be traced back to those facts (`numbersAreGrounded` in the
-  source).
-- The first request after a deploy or secret change can briefly 500 while the new version rolls out. Retry
-  in a few seconds.
 
 ## Operating it
 
 ```sh
-pnpm exec wrangler pages deployment tail --project-name <your-project-name> --format pretty
+pnpm exec wrangler pages deployment tail --project-name <name> --format pretty
 pnpm exec wrangler d1 execute skylight --remote --command "SELECT count(*) FROM users"
 curl -X POST https://<your-cron-worker>.workers.dev -H "authorization: Bearer $CRON_SECRET"   # trigger the schedule manually
 ```
-
-If a deploy goes bad, roll back from the Pages dashboard (Deployments → Rollback). Set `VAPID_SUBJECT` to a
-real `mailto:` address you monitor, because push services use it to contact you about problems with your
-subscriptions.
 
 ## Running somewhere other than Cloudflare
 
 Only three places know about Cloudflare: `apps/web/src/lib/server/container.ts`, `svelte.config.js` and the
 `wrangler.jsonc` files. To move off it, swap the SvelteKit adapter, write a new backend for the
 `AccountStore` and `RateLimiter` ports (both small interfaces, see `packages/ports`), set up your own
-database in place of D1, and point your scheduler at `POST /app/api/cron`. The separate cron
-worker exists only because Pages has no native cron triggers.
+database in place of D1, and point your scheduler at `POST /app/api/cron`. The separate cron worker exists
+only because Pages has no native cron triggers.

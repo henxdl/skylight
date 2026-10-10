@@ -1,8 +1,10 @@
 # Reading grade data out of Skyward Qmlativ
 
-Plain HTTP is enough: no
-browser, no jsdom, no JS execution, no Cloudflare-hostile dependency. Working reference:
-`tools/capture/src/get-browse.ts`.
+How Skylight reads grades, attendance and schedules from Skyward once it's signed in. This is developer
+reference; you don't need it to use or host Skylight.
+
+Plain HTTP is enough: no browser, no jsdom, no JS execution, no Cloudflare-hostile dependency. Working
+reference: `tools/capture/src/get-browse.ts`.
 
 ## How it works
 

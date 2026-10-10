@@ -1,5 +1,8 @@
 # The Skyward SSO chain
 
+How Skylight signs into Plano ISD's Skyward over plain HTTP, following the same ClassLink and district
+sign-in pages a browser does. This is developer reference; you don't need it to use or host Skylight.
+
 Implementation: `packages/core/src/skyward/auth/classlink-adfs.ts`
 Tests (fixture-driven, no network): `packages/core/src/skyward/auth/classlink-adfs.test.ts`
 District config: `packages/core/src/skyward/districts/plano.ts`
@@ -100,10 +103,10 @@ way to read multiple cookies off one response.
 
 **Validating a session by substring-matching the word "StudentAccess" in a
 redirect target.** This is what the prior implementation did, and it's wrong: an
-*unauthenticated* request to `/Home/StudentAccess/Home` redirects to
+_unauthenticated_ request to `/Home/StudentAccess/Home` redirects to
 `.../Session/Signin?area=Home&controller=StudentAccess&action=Home`, whose query
 string contains that exact word. `ClassLinkAdfsProvider#redirectsIntoApp` instead
-checks the redirect's *path prefix* against the app path, and explicitly excludes
+checks the redirect's _path prefix_ against the app path, and explicitly excludes
 anything under the STS path (`appPath` and `stsPath` share a string prefix, so this
 needs a real boundary check, not a bare `startsWith`).
 

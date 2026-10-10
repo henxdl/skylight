@@ -1,5 +1,8 @@
 # Accounts, storage tiers and security
 
+The technical reference for how Skylight stores and protects logins, for developers and anyone reviewing the
+code. For the plain-language version, read [`security-model.md`](./security-model.md).
+
 Skylight signs students into Skyward with their real school login. The design follows from one constraint:
 hold as few secrets as possible, and make the ones you hold useless to anyone with only the database.
 

@@ -1,4 +1,4 @@
-# Security model, in plain language
+# Security model
 
 This is for picking a mode, not for developers. For key sizes, iteration counts and wire formats, see
 [`docs/security.md`](./security.md). If this file ever disagrees with the code, trust the code.
@@ -90,3 +90,7 @@ Use guest mode or tier 1. In both, nobody (including whoever runs the server) ca
 login without your password. Guest mode goes further and stores nothing. Move to tier 2 only if background
 alerts are worth extending that trust to the operator. You can go back to tier 1 whenever you like, which
 deletes the server's key copy right away.
+
+Every mode still asks you to trust that the server runs the code in this repository, since your password
+passes through it at sign-in. If you don't want to trust the operator at all, run your own copy and be the
+operator yourself. [`deploy.md`](./deploy.md) walks through it on a free Cloudflare account.
