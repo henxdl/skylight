@@ -585,7 +585,7 @@
 					<div>{#if filling}<i class="skeleton minisk"></i>{:else}<b class="num"><CountUp value={week.length} decimals={0} /></b>{/if}<span>Graded</span></div>
 					<div><b class="num"><CountUp value={daysLeft} decimals={0} fallback="–" /></b><span>Days left</span></div>
 				</div>
-				{#if !app.incognito}<div class="summary-ai"><AiOverview {digest} /></div>{/if}
+				<div class="summary-ai" class:incog={app.incognito}><AiOverview {digest} /></div>
 				<!-- phone-only: replaces .mini and .trendfull, see heroDelta/heroSpark -->
 				<div class="herospark mobile-only">
 					<span class="num herodelta" style:color={heroDeltaColor}>{#if heroDelta != null}<span class="dc" style:--i="2" style:--dc={dcol('herodelta')} data-decoy={decoyOn ? `+${dnudge('herodelta').toFixed(1)}` : undefined}>{signed(heroDelta)}</span> this grading period{/if}</span>
@@ -848,6 +848,9 @@
 	.mini { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; border-top: 1px solid var(--border); padding-top: 8px; transition: filter 0.2s ease; }
 	.mini b, .gpas b { font-size: 1.15rem; font-weight: 650; display: block; transition: filter 0.2s ease; }
 	.mini span, .gpas span { color: var(--text-3); font-size: 0.76rem; }
+	/* incognito blurs the overview like the other figures, hover or focus reveals */
+	.summary-ai { transition: filter 0.2s ease; }
+	.summary-ai.incog:not(:is(:hover, :focus-within)) { filter: blur(7px); }
 	.summary-ai :global(.ai) { margin-top: 0; padding-top: 6px; }
 	.summary-ai :global(.out span) { -webkit-line-clamp: 1; line-clamp: 1; }
 	.trendfull { flex: 1; min-width: 0; max-width: 420px; display: flex; flex-direction: column; border-left: 1px solid var(--border); padding-left: 22px; }
