@@ -241,8 +241,10 @@
 		const sc = [feedEl, mfeedEl].find((x) => x && x.offsetParent !== null);
 		if (!sc) return el.scrollIntoView({ block: 'start' });
 		const from = sc.scrollTop;
-		const margin = parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
-		const want = from + el.getBoundingClientRect().top - sc.getBoundingClientRect().top - margin;
+		const box = el.getBoundingClientRect();
+		// a day that fits sits in the middle of the feed, one taller than the view starts at the top (under the sticky date on a phone)
+		const gap = box.height < sc.clientHeight ? (sc.clientHeight - box.height) / 2 : parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
+		const want = from + box.top - sc.getBoundingClientRect().top - gap;
 		const to = Math.max(0, Math.min(want, sc.scrollHeight - sc.clientHeight));
 		const d = to - from;
 		const dur = ms(1000);
