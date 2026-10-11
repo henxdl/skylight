@@ -3,7 +3,7 @@
 	import { slide } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
 	import { ms } from '$lib/motion';
-	import { goto } from '$app/navigation';
+	import { gotoApp } from '$lib/navigate';
 	import AuthShell from '$lib/components/AuthShell.svelte';
 	import Field from '$lib/components/Field.svelte';
 	import { AuthForm } from '$lib/authform.svelte';
@@ -36,7 +36,7 @@
 			form.done = true;
 			if (!app.snapshot) void app.beginSync();
 			await shell.playSuccess(submitBtn);
-			await goto('/app');
+			await gotoApp(location.hostname, '/app');
 		});
 	};
 
@@ -44,7 +44,7 @@
 	const tryIt = async () => {
 		app.startDemo();
 		await shell.playSuccess(demoBtn);
-		await goto('/app');
+		await gotoApp(location.hostname, '/app');
 	};
 </script>
 

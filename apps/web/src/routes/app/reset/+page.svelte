@@ -3,7 +3,7 @@
 	import { slide } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
 	import { ms } from '$lib/motion';
-	import { goto } from '$app/navigation';
+	import { gotoApp } from '$lib/navigate';
 	import AuthShell from '$lib/components/AuthShell.svelte';
 	import Field from '$lib/components/Field.svelte';
 	import Progress from '$lib/components/Progress.svelte';
@@ -34,7 +34,7 @@
 			if (!app.snapshot) void app.beginSync();
 			form.done = true;
 			await shell.playSuccess(submitBtn);
-			await goto('/app');
+			await gotoApp(location.hostname, '/app');
 		});
 	};
 </script>

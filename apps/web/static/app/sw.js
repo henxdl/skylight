@@ -35,7 +35,10 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
 	event.notification.close();
-	const target = new URL(event.notification.data?.url ?? '/app/activity', self.location.origin).href;
+	// on app.<domain> the app is the root, so the /app prefix comes off
+	let path = event.notification.data?.url ?? '/app/activity';
+	if (self.location.hostname.startsWith('app.')) path = path.replace(/^\/app(?=\/|$)/, '') || '/';
+	const target = new URL(path, self.location.origin).href;
 	event.waitUntil(
 		(async () => {
 			const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
