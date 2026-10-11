@@ -9,7 +9,8 @@
 	import { gradeColor } from '$lib/color';
 	import { ms } from '$lib/motion';
 	import { isPeek } from '$lib/peek';
-	import { apiCall, app } from '$lib/state.svelte';
+	import { app } from '$lib/state.svelte';
+	import { loadReplies } from '$lib/feedbackReplies';
 	import { dayLabel, districtDate, fmtPct, fmtPts, periodLabel } from '$lib/derive';
 
 	// captured once at mount so "new" tags stay up for this visit even after markSeen runs
@@ -90,9 +91,12 @@
 	// feedback replies are server data, not snapshot history, so they're fetched apart and merged in by time
 	let replies = $state<ReplyView[]>([]);
 	onMount(() => {
-		if (peek || !app.account) return;
-		apiCall<{ replies: ReplyView[] }>('GET', '/app/api/feedback')
-			.then((r) => (replies = r.replies))
+		if (peek) return;
+		// guests read theirs with the token from their last sync, so wait for load to know which
+		app
+			.load()
+			.then(() => loadReplies(!!app.account))
+			.then((r) => (replies = r))
 			.catch(() => {});
 	});
 
@@ -396,7 +400,7 @@
 	{#if allGroups.length === 0}
 		<div class="card empty">
 			<p class="muted">Nothing yet. Graded work and absences from Skyward show up here, along with changes Skylight notices later.</p>
-			{#if app.hasCredentials}<p class="faint">Auto-check is on, every 15 minutes.</p>{/if}
+			{#if app.hasCredentials}<p class="faint">Auto-check is on, every 5 minutes.</p>{/if}
 		</div>
 	{:else}
 		{#snippet daySection(sets: Row[])}
@@ -409,7 +413,7 @@
 							</h2>
 						</header>
 						<div class="reply">
-							<strong>The Skylight team has responded to your feedback</strong>
+							<strong>I replied to your feedback</strong>
 							<div class="rblk">
 								<span class="rlab faint">Your feedback</span>
 								<p class="rquote faint">{row.reply.message}</p>
@@ -417,7 +421,7 @@
 							<div class="rblk resp">
 								<span class="rlab faint">Response</span>
 								<p class="rbody">{row.reply.reply}</p>
-								<p class="rsign faint">The Skylight team</p>
+								<p class="rsign faint">henxdl</p>
 							</div>
 						</div>
 					</section>

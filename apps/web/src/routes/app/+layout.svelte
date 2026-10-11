@@ -19,7 +19,6 @@
 	import WhatsNewPopup from '$lib/components/WhatsNewPopup.svelte';
 	import FeedbackReply from '$lib/components/FeedbackReply.svelte';
 	import ReleaseAlert from '$lib/components/ReleaseAlert.svelte';
-	import { rotateStatus } from '$lib/messages';
 	import { haptic } from '$lib/haptics';
 	import { ms, reducedMotion } from '$lib/motion';
 	import { handoff } from '$lib/peek';
@@ -144,16 +143,10 @@
 		return () => clearTimeout(t);
 	});
 
-	let syncLine = $state('');
-	$effect(() => (app.syncing ? rotateStatus((l) => (syncLine = l)) : undefined));
-
-	async function syncNow() {
-		try {
-			await app.sync();
-		} catch (e) {
-			app.syncError = e instanceof Error ? e.message : 'Sync failed.';
-		}
-	}
+	// first sync died with nothing to show; guests keep the skeleton too instead of bouncing to login unexplained
+	const syncFailed = $derived(!!app.syncError && !app.snapshot && !app.signingIn && !app.syncing);
+	// a bad or missing skyward login needs settings, retrying won't fix it
+	const credsFailed = $derived(/username or password|credentials/i.test(app.syncError));
 
 	onMount(() => app.load());
 
@@ -181,7 +174,7 @@
 		return () => document.removeEventListener('click', onDocClick, true);
 	});
 	$effect(() => {
-		if (app.ready && !app.snapshot && !app.serverMode && !app.signingIn && !onAuth)
+		if (app.ready && !app.snapshot && !app.serverMode && !app.signingIn && !app.syncing && !app.syncError && !onAuth)
 			void gotoApp(location.hostname, '/app/login', { replaceState: true });
 	});
 
@@ -647,6 +640,21 @@
 	</div>
 {/snippet}
 
+{#snippet syncFail()}
+	<div class="fail">
+		<p class="err" role="alert">{app.syncError}</p>
+		<div class="failacts">
+			{#if app.serverMode}
+				<button class="btn primary" type="button" onclick={() => app.beginSync()}>Try again</button>
+				{#if credsFailed}<a class="btn" href="/app/settings#skyward">Update your Skyward login</a>{/if}
+			{:else}
+				<!-- guests hold no login after a failed sign-in, so the only retry is signing in again -->
+				<a class="btn primary" href="/app/guest">Sign in again</a>
+			{/if}
+		</div>
+	</div>
+{/snippet}
+
 <svelte:head>
 	<meta name="robots" content="noindex, nofollow" />
 </svelte:head>
@@ -657,7 +665,7 @@
 	{:else}
 		{@render boot()}
 	{/if}
-{:else if app.snapshot || app.serverMode || app.signingIn}
+{:else if app.snapshot || app.serverMode || app.signingIn || app.syncing || app.syncError}
 	<div class="shell" class:instant bind:this={shell} in:fade={{ duration: ms(350) }}>
 		<nav aria-label="Main">
 			<a class="me" href="/app" aria-label="Skylight home" title="Skylight">
@@ -794,24 +802,9 @@
 					>
 						{#if app.snapshot || onSettings || onAdmin}
 							{@render children()}
-						{:else if app.signingIn || app.syncing}
-							<DashboardSkeleton />
 						{:else}
-							<div class="card first">
-								<h1>Load your grades</h1>
-								<p class="muted">
-									Nothing has been synced to your account yet. Skylight will sign in to Skyward with
-									the login you saved.
-								</p>
-								{#if app.syncError}<p class="err">
-										{app.syncError}
-										<a class="underline" href="/app/settings">Update your Skyward login</a>
-									</p>{/if}
-								<button class="btn primary" onclick={syncNow} disabled={app.syncing}
-									>{#if app.syncing}<span class="spinner"></span>
-										{syncLine || 'Syncing'}…{:else}Sync now{/if}</button
-								>
-							</div>
+							<!-- no data yet: always the skeleton, a failed first sync just swaps its progress bar for the error -->
+							<DashboardSkeleton failed={syncFailed ? syncFail : null} />
 						{/if}
 					</div>
 				{/key}
@@ -1008,20 +1001,11 @@
 	.shell.instant :global(*) {
 		animation-delay: -60s !important;
 	}
-	.first {
-		max-width: 520px;
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-	}
-	.first p {
-		margin: 0;
-	}
+	.fail { display: flex; flex-direction: column; gap: 10px; }
+	.fail p { margin: 0; }
+	.failacts { display: flex; flex-wrap: wrap; gap: 8px; }
 	.err {
 		color: var(--bad);
-	}
-	.underline {
-		text-decoration: underline;
 	}
 	/* overlay like the settings toasts, out of flow, wrapper because fly owns the banner's transform */
 	.bannerlayer {

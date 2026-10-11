@@ -5,6 +5,8 @@ import {
 	PHOTO_REV,
 	districtChanged,
 	isFresh,
+	bucketCost,
+	carriedOver,
 	periodReusable,
 	photoNeedsFetch,
 	reusableHistory
@@ -119,5 +121,28 @@ describe('reusableHistory', () => {
 	it('reads it again once the copy is stale or there is none', () => {
 		expect(reusableHistory(snap('plano-isd-tx', history), false)).toBeNull();
 		expect(reusableHistory(null, true)).toBeNull();
+	});
+});
+
+describe('carriedOver', () => {
+	const part = (): Snapshot => ({ ...snap('plano-isd-tx'), incomplete: true });
+
+	it('carries a fresh incomplete part into the run that finishes it', () => {
+		const p = part();
+		expect(carriedOver(p, true)).toBe(p);
+	});
+
+	it('refetches for a whole copy, a stale one, or none', () => {
+		expect(carriedOver(snap('plano-isd-tx'), true)).toBeNull();
+		expect(carriedOver(part(), false)).toBeNull();
+		expect(carriedOver(null, true)).toBeNull();
+	});
+});
+
+describe('bucketCost', () => {
+	// skyward 302s every panel post for host normalisation, see fetchPanel
+	it('counts both panels as two requests each, plus the browse', () => {
+		expect(bucketCost(false)).toBe(5);
+		expect(bucketCost(true)).toBe(3);
 	});
 });

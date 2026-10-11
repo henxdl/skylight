@@ -1,8 +1,12 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import Progress from '$lib/components/Progress.svelte';
 	import { rotateStatus } from '$lib/messages';
 	import { app } from '$lib/state.svelte';
+
+	// shown in place of the progress bar when the first sync fails, so the page keeps its shape
+	let { failed = null }: { failed?: Snippet | null } = $props();
 
 	let status = $state('');
 	$effect(() => rotateStatus((line) => (status = line)));
@@ -18,8 +22,12 @@
 	</header>
 
 	<div class="load rise">
-		<Progress value={app.loadFraction} label={app.loadText} />
-		<p class="flavor faint">{status}</p>
+		{#if failed}
+			{@render failed()}
+		{:else}
+			<Progress value={app.loadFraction} label={app.loadText} />
+			<p class="flavor faint">{status}</p>
+		{/if}
 	</div>
 
 	<section class="top stagger">

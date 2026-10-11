@@ -7,6 +7,7 @@ import { isDefaultGpa, readDefaultGpa, writeDefaultGpa, type DefaultGpa } from '
 import { isPhoneGrade, readPhoneGrade, writePhoneGrade, type PhoneGrade } from './phoneGrade';
 import { showDesktop } from './notify';
 import { describeProgress, progressFraction, runSync, type Credentials } from './sync';
+import { dropGuestToken } from './guestToken';
 import { applyTheme, paintTheme } from './theme';
 import { isTheme, type Theme } from './themes';
 
@@ -16,6 +17,7 @@ const K = {
 	user: 'skylight:username',
 	remember: 'skylight:remember',
 	last: 'skylight:last',
+	lastOwner: 'skylight:last-owner', // username hash of whoever the remembered sync belongs to
 	activity: 'skylight:activity',
 	seen: 'skylight:seen',
 	whatsNew: 'skylight:whats-new',
@@ -30,7 +32,7 @@ const K = {
 	demo: 'skylight:demo'
 } as const;
 
-const AUTO_CHECK_MS = 15 * 60 * 1000;
+const AUTO_CHECK_MS = 5 * 60 * 1000;
 const PULL_MS = 5 * 60 * 1000;
 const AUTO_CHECK_HEARTBEAT_MS = 30 * 1000;
 // same bound as the vault, guests keep it in localStorage so it stays far below the quota
@@ -175,6 +177,8 @@ class AppState {
 	};
 	#serverSettings: Record<string, unknown> | null = null;
 	#guestUsernameHash: string | null = null;
+	// device copy of this guest's last sync while a sync runs, what it diffs against and reuses
+	#remembered: Snapshot | null = null;
 
 	get unseen(): ChangeSet[] {
 		return this.activity.filter((c) => c.at > this.seenAt);
@@ -229,9 +233,8 @@ class AppState {
 		this.#applyDefaultGpa();
 
 		if (this.serverMode) {
-			this.#schedule();
 			this.#applyAccountTheme();
-			// pull() doesn't touch signingIn, so set it here to show the skeleton instead of the empty card
+			// pull() doesn't touch signingIn, so set it here to keep the skeleton up while it runs
 			this.signingIn = true;
 			try {
 				await this.pull(false);
@@ -240,6 +243,10 @@ class AppState {
 			} finally {
 				this.signingIn = false;
 			}
+			// nothing synced yet, so read skyward now behind the skeleton; same tick as the finally so it never blinks empty
+			if (!this.snapshot && !this.syncError) void this.beginSync();
+			// after the kick, otherwise the first check would start a second sync alongside it
+			this.#schedule();
 		} else {
 			if (this.remember) this.activity = read<ChangeSet[]>('local', K.activity) ?? [];
 			const s = read<Snapshot>('session', K.snap);
@@ -320,7 +327,7 @@ class AppState {
 				this.announce(serverChanges);
 			}
 		} else {
-			const prev = this.snapshot ?? (this.remember ? read<Snapshot>('local', K.last) : null);
+			const prev = this.snapshot ?? this.#remembered;
 			if (prev && prev.version === 3 && prev.districtId === next.districtId) {
 				const set = diffSnapshots(prev, next);
 				if (set) {
@@ -348,9 +355,11 @@ class AppState {
 		if (!c && !useStored) throw new Error('Sign in again to refresh.');
 		this.syncing = true;
 		try {
+			const owner = c && !this.serverMode ? await hashUsername(c.username) : null;
+			this.#remembered = owner ? this.#rememberedFor(owner) : null;
 			// a sync too big for one request budget comes back flagged incomplete, re-run with
 			// what we've got until it's whole or we hit MAX_SYNC_RUNS
-			let prev: Snapshot | null = this.snapshot;
+			let prev: Snapshot | null = this.snapshot ?? this.#remembered;
 			for (let run = 1; run <= MAX_SYNC_RUNS; run++) {
 				const r = await runSync(useStored ? { useStored: true } : c!, onProgress, prev);
 				this.apply(r.snapshot, r.changes);
@@ -358,13 +367,23 @@ class AppState {
 				if (!r.snapshot.incomplete) break;
 				onProgress?.({ stage: 'more', run: run + 1, of: MAX_SYNC_RUNS });
 			}
+			if (owner && this.remember) write('local', K.lastOwner, owner);
 			this.#markChecked();
 			this.lastAttempt = this.lastChecked;
 			this.#scheduleNext();
 			this.syncError = '';
 		} finally {
+			this.#remembered = null;
 			this.syncing = false;
 		}
+	}
+
+	// a new tab starts without a snapshot, so a guest's sync would be cold every time and take several
+	// runs; the device copy warms it, but only if it's this student's and not a sibling's on the same browser
+	#rememberedFor(owner: string): Snapshot | null {
+		if (!this.remember || getRaw('local', K.lastOwner) !== owner) return null;
+		const s = read<Snapshot>('local', K.last);
+		return s && s.version === 3 ? s : null;
 	}
 
 	// resolves as soon as skyward accepts the login, rest of the sync runs behind a skeleton
@@ -472,7 +491,7 @@ class AppState {
 		if (this.autoCheck && this.#due()) void this.#runCheck();
 	}
 
-	// 15, 30, then 60 minutes between tries after failures
+	// 5, 10, then 20 minutes between tries after failures
 	#interval(): number {
 		return this.#checkEveryMs * 2 ** Math.min(this.#failures, 2);
 	}
@@ -529,7 +548,7 @@ class AppState {
 			write('local', K.remember, '1');
 			this.persistRemembered();
 		} else {
-			drop('local', K.remember, K.last, K.activity);
+			drop('local', K.remember, K.last, K.lastOwner, K.activity);
 		}
 	}
 
@@ -671,11 +690,13 @@ class AppState {
 		this.whatIf = {};
 		this.overall = {};
 		this.toast = null;
+		this.syncError = '';
 		drop('session', K.snap);
 		if (forgetDevice) {
 			this.activity = [];
 			this.remember = false;
-			drop('local', K.remember, K.last, K.activity, K.seen, K.session);
+			drop('local', K.remember, K.last, K.lastOwner, K.activity, K.seen, K.session);
+			dropGuestToken();
 		}
 	}
 

@@ -23,6 +23,7 @@
 	import { currentSubscription, disablePush, enablePush, PushBlockedError, pushSupported } from '$lib/push';
 	import { gotoApp } from '$lib/navigate';
 	import { app, apiCall, type Account } from '$lib/state.svelte';
+	import { readGuestToken } from '$lib/guestToken';
 	import { showToast } from '$lib/toast.svelte';
 
 	// a peek is the list shown under the page being swiped away, so it ignores the url and skips every side effect
@@ -110,7 +111,6 @@
 		notifications: 'push',
 		desktop: 'push',
 		decoys: 'privacy',
-		remember: 'sync',
 		whatsnew: 'sync',
 		help: 'help',
 		feedback: 'help'
@@ -292,10 +292,6 @@
 	}
 
 	// toggles save the moment they flip, so say so, otherwise nobody can tell it took
-	const toggleRemember = (on: boolean) => {
-		app.setRemember(on);
-		showToast('Saved.');
-	};
 	const toggleDecoys = (on: boolean) => {
 		app.setDecoys(on);
 		showToast('Saved.');
@@ -507,7 +503,7 @@
 	const fbCanSend = $derived(fbText.trim().length > 0 && !fbBusy);
 	const fbNote = $derived(
 		!app.account
-			? 'Guests send without an account. Only your message, its category and the time are kept, and the Skylight team cannot reply.'
+			? "Sent with your Skyward username so I can reply. My reply shows up in Activity while you're signed in as a guest on this device."
 			: 'Kept with your account.'
 	);
 
@@ -518,7 +514,8 @@
 		try {
 			await apiCall('POST', '/app/api/feedback', {
 				message: fbText,
-				category: fbCategory
+				category: fbCategory,
+				...(app.account ? {} : { guestToken: readGuestToken() ?? '' })
 			});
 			fbText = '';
 			fbCategory = 'idea';
@@ -532,8 +529,8 @@
 
 	const tierNames = { 1: 'Saved & encrypted', 2: 'Background alerts' } as const;
 	const tierBlurbs = {
-		1: 'Your Skyward login and grades stay on the server, encrypted with a key made only from your Skylight password. Nobody, including us, can open that without it, but Skylight can only check for changes while you have it open.',
-		2: "Also checks Skyward on a schedule and can alert your phone with Skylight closed. To do that without you signed in, the server keeps a second key of its own that can open your data. That's a real trade-off. See below."
+		1: 'Your Skyward login and grades are stored on my server, encrypted with a key made only from your Skylight password. Nobody, including me, can open them without it. Skylight checks for changes only while you have it open.',
+		2: 'Also checks Skyward on a schedule and can alert your phone with Skylight closed. To do that, my server keeps its own copy of your key.'
 	} as const;
 </script>
 
@@ -777,11 +774,10 @@
 		</div>
 		{#if pendingTier === 2}
 			<div class="trust-note">
-				<strong>Before you switch:</strong> checking Skyward while you're away means the server has
-				to be able to open your login without you present, so it holds a second key that can do that
-				on its own. If our database and that server key were ever both exposed, a Skyward login could
-				be read from them; with Saved &amp; encrypted alone, your password is the only way in, so that
-				risk doesn't exist. You can switch back here any time, which deletes the extra key.
+				<strong>Before you switch:</strong> my server keeps its own copy of your key so it can check
+				Skyward while you're away and alert your phone. That's less private than Saved &amp; encrypted,
+				where only your password unlocks your data. You can switch back here any time, which deletes
+				that key.
 			</div>
 		{/if}
 		{#if pendingTier}
@@ -896,13 +892,6 @@
 		</Toggle>
 	{/snippet}
 
-	{#snippet rememberBody()}
-		<Toggle label="Remember my last sync on this device" checked={app.remember} onchange={toggleRemember}>
-			Lets Skylight spot changes between visits. Stores your grades in this browser, never
-			your password.
-		</Toggle>
-	{/snippet}
-
 	{#snippet decoysBody()}
 		<Toggle label="Use decoys" checked={app.decoys} onchange={toggleDecoys}>
 			Incognito shows believable fake numbers, so it looks better and a glance at your screen shows
@@ -990,9 +979,7 @@
 				desktopBody
 			)}
 		{:else if id === 'sync'}
-			{#if !app.serverMode}
-				{@render setting('remember', 'Remember my last sync', 'Spot changes between visits on this device', rememberBody)}
-			{/if}
+			<!-- no remember toggle: guests always keep their last sync on the device, accounts keep it server-side -->
 			{@render setting('whatsnew', "What's new", "Show what's changed when you open Skylight", whatsNewBody)}
 		{:else}
 			{@render setting('help', 'Replay the tour', 'Walk through the main screens again', helpBody)}
@@ -1075,8 +1062,8 @@
 					{#if !app.account}That needs an account.
 					{:else if !app.features.backgroundSync}This server doesn't have background alerts
 						enabled.
-					{:else}Switching storage to Background alerts gives the server a second key to do that.
-						You can switch back any time.{/if}
+					{:else}Switching storage to Background alerts lets my server keep its own copy of your key
+						to do that. You can switch back any time.{/if}
 				</p>
 				<div class="acts">
 					<button class="btn" type="button" onclick={() => (needBgOpen = false)}>Not now</button>

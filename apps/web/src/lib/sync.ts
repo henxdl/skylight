@@ -1,5 +1,6 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import type { ChangeSet, Snapshot, SyncProgress } from '@skylight/core';
+import { writeGuestToken } from './guestToken';
 
 export interface Credentials {
 	username: string;
@@ -21,7 +22,11 @@ export async function runSync(
 		headers: { 'content-type': 'application/json' },
 		body: JSON.stringify('useStored' in source || !prev ? source : { ...source, previous: prev })
 	});
-	if (!res.ok || !res.body) throw new Error(`Request failed (HTTP ${res.status}).`);
+	if (!res.ok || !res.body) {
+		// a 429 from the sync limits carries a readable reason, show that instead of the bare status
+		const err = (await res.json().catch(() => null)) as { error?: unknown } | null;
+		throw new Error(typeof err?.error === 'string' ? err.error : `Request failed (HTTP ${res.status}).`);
+	}
 
 	const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
 	let buf = '';
@@ -37,7 +42,10 @@ export async function runSync(
 			if (!line.trim()) continue;
 			const msg = JSON.parse(line);
 			if (msg.type === 'progress') onProgress(msg as SyncProgress);
-			else if (msg.type === 'done') result = { snapshot: msg.snapshot as Snapshot, changes: (msg.changes as ChangeSet | null) ?? null };
+			else if (msg.type === 'done') {
+				result = { snapshot: msg.snapshot as Snapshot, changes: (msg.changes as ChangeSet | null) ?? null };
+				if (typeof msg.guestToken === 'string') writeGuestToken(msg.guestToken);
+			}
 			else if (msg.type === 'error') throw new Error(msg.message);
 		}
 	}

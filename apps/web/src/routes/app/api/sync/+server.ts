@@ -11,15 +11,16 @@ import {
 	type SkywardErrorKind
 } from '@skylight/core';
 import { HttpFail, api, clientIp, enforce, readJson, record, requireSession, str } from '$lib/server/api';
+import { guestToken } from '$lib/server/guest';
 
 // guest mode: password only lives for this one request, never stored
 const MESSAGES: Record<SkywardErrorKind, string> = {
 	credentials: 'Skyward rejected that username or password.',
 	expired: 'The Skyward session expired mid-sync. Please try again.',
 	transport: "Couldn't reach Skyward. Please try again in a moment.",
-	protocol: 'Skyward responded in a way we did not expect. Please try again.',
-	parse: 'Skyward returned data we could not read. Please try again.',
-	'rate-limited': 'Skyward asked us to slow down. Wait a minute and try again.'
+	protocol: 'Skyward responded in an unexpected way. Please try again.',
+	parse: "Skyward returned data Skylight couldn't read. Please try again.",
+	'rate-limited': 'Skyward is limiting sign-ins right now. Wait a minute and try again.'
 };
 
 export const POST = api(async (event) => {
@@ -47,8 +48,10 @@ export const POST = api(async (event) => {
 		const username = str(b.username).trim();
 		const password = str(b.password);
 		if (!username || !password) throw new HttpFail(400, 'Username and password are required.');
-		await enforce(event, `sync:ip:${clientIp(event)}`, 8, 600);
-		await enforce(event, `sync:skyward:${username.toLowerCase()}:${clientIp(event)}`, 6, 600);
+		// a cold sync re-runs up to 4 times and the open tab checks every 5 minutes, so one guest can
+		// need 8 in 10 minutes; a school network shares one ip, hence the wider ip limit
+		await enforce(event, `sync:ip:${clientIp(event)}`, 24, 600);
+		await enforce(event, `sync:skyward:${username.toLowerCase()}:${clientIp(event)}`, 12, 600);
 		await enforce(event, `sync:skyward-all:${username.toLowerCase()}`, 30, 600);
 		const prev = b.previous as { version?: unknown; districtId?: unknown } | undefined;
 		const previous = prev && typeof prev === 'object' && prev.version === 3 && prev.districtId === DEFAULT_DISTRICT.id ? (b.previous as Snapshot) : null;
@@ -60,7 +63,7 @@ export const POST = api(async (event) => {
 				(p) => send({ type: 'progress', ...p }),
 				{ previous, ...budget }
 			);
-			send({ type: 'done', snapshot, changes: null });
+			send({ type: 'done', snapshot, changes: null, guestToken: await guestToken(event, username).catch(() => null) });
 			record(event, async (a) => {
 				await a.count('sync', 'guest');
 				await a.seen('student', await accounts.studentKey(username));

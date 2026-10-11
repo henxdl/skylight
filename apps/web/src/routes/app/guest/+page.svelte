@@ -3,12 +3,11 @@
 	import { slide } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
 	import { ms } from '$lib/motion';
-	import { goto } from '$app/navigation';
+	import { gotoApp } from '$lib/navigate';
 	import { onMount } from 'svelte';
 	import AuthShell from '$lib/components/AuthShell.svelte';
 	import Field from '$lib/components/Field.svelte';
 	import Progress from '$lib/components/Progress.svelte';
-	import Toggle from '$lib/components/Toggle.svelte';
 	import { AuthForm } from '$lib/authform.svelte';
 	import { loginName } from '@skylight/core';
 	import { app } from '$lib/state.svelte';
@@ -17,14 +16,11 @@
 	let submitBtn = $state<HTMLButtonElement>();
 	let username = $state('');
 	let password = $state('');
-	let remember = $state(false);
-	let stayIn = $state(false);
 	const form = new AuthForm();
 
 	onMount(async () => {
 		await app.load();
 		username = app.lastUsername;
-		remember = app.remember;
 	});
 
 	const submit = (e: SubmitEvent) => {
@@ -33,19 +29,22 @@
 		return form.run(async () => {
 			const creds = { username, password };
 			password = '';
-			// set before syncing so this sync is diffed against what the device already remembers
-			if (remember !== app.remember) app.setRemember(remember);
+			// the demo's made-up student, or another student left in this tab, must not be diffed against or reused
+			const other = !!app.lastUsername && app.lastUsername.toLowerCase() !== username.toLowerCase();
+			if (app.demo || (app.snapshot && other)) app.signOut(false);
+			// guests always remember and always check, set before syncing so this sync is diffed against the device copy
+			if (!app.remember) app.setRemember(true);
 			form.message = 'Signing in to Skyward…';
 			// beginSync resolves once skyward accepts the login, the rest of the sync runs behind a skeleton
 			await app.beginSync(creds, () => {
 				app.lastUsername = username;
-				if (stayIn) app.holdCredentials(creds);
+				app.holdCredentials(creds);
 			});
 			// the tutorial tour's guest trigger keys off this call, not the button click
 			await app.recordGuestSignIn(username);
 			form.done = true;
 			await shell.playSuccess(submitBtn);
-			await goto('/app');
+			await gotoApp(location.hostname, '/app');
 		});
 	};
 </script>
@@ -56,21 +55,11 @@
 	<form class="auth-form stagger" onsubmit={submit}>
 		<div>
 			<h1 class="auth-title">Continue as guest</h1>
-			<p class="auth-sub">See your grades without an account. Nothing is saved on the server.</p>
+			<p class="auth-sub">See your grades without an account. Nothing is saved on my server.</p>
 		</div>
 
 		<Field label="Skyward username" bind:value={username} autocomplete="username" disabled={form.busy} />
 		<Field label="Skyward password" type="password" bind:value={password} autocomplete="current-password" disabled={form.busy} />
-
-		<fieldset disabled={form.busy}>
-			<legend>Optional</legend>
-			<Toggle label="Remember my last sync on this device" checked={remember} disabled={form.busy} onchange={(v) => (remember = v)}>
-				Shows what changed since your last visit. Saves grades on this device, never your password.
-			</Toggle>
-			<Toggle label="Check for new grades every 15 minutes" checked={stayIn} disabled={form.busy} onchange={(v) => (stayIn = v)}>
-				Only while this tab is open. Your password stays in memory until you close it.
-			</Toggle>
-		</fieldset>
 
 		{#if form.error}<p class="err" role="alert" transition:slide={{ duration: ms(240), easing: cubicOut }}>{form.error}</p>{/if}
 		{#if form.busy}<Progress value={form.progress} label={form.message || 'Connecting…'} />{/if}
@@ -84,10 +73,15 @@
 			<a class="btn" href="/app/login">Sign in</a>
 			<a class="btn" href="/app/signup">Create an account</a>
 		</div>
+
+		<p class="note faint">
+			Your grades are kept on this device so you can see what changed, never your password. While this
+			tab is open Skylight checks for new grades every 5 minutes, and your password stays in memory until
+			you close it.
+		</p>
 	</form>
 </AuthShell>
 
 <style>
-	fieldset { border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px 14px; margin: 0; display: flex; flex-direction: column; gap: 14px; }
-	legend { font-size: 0.75rem; padding: 0 6px; color: var(--text-3); }
+	.note { margin: 0; font-size: var(--fs-xs); line-height: 1.5; text-align: center; }
 </style>

@@ -14,7 +14,7 @@ import type { Snapshot, SnapshotAssignment, SnapshotCourse, SnapshotPeriod, Snap
 
 const NINE_WEEKS = /^NW\d/;
 
-// cf workers free plan allows 50 reqs/invocation, a full 8-course sync needs ~56, so a second run finishes the rest
+// cf workers free plan allows 50 reqs/invocation; sign-in alone is 17 and a cold 8-course sync in NW2 is ~110, so it takes several runs
 export const DEFAULT_REQUEST_BUDGET = 46;
 
 const REUSE_MAX_AGE_MS = 86_400_000;
@@ -48,6 +48,15 @@ export function photoNeedsFetch(previous: SnapshotProfile | undefined, fresh: bo
 	return !previous?.photo || !fresh || previous.photoRev !== PHOTO_REV;
 }
 
+// a continuation run comes seconds after the part it finishes, so that part's extras still hold;
+// refetching them every run spent 5 to 11 of the 46 requests that should go to grades
+export function carriedOver(previous: Snapshot | null, fresh: boolean): Snapshot | null {
+	return fresh && previous?.incomplete ? previous : null;
+}
+
+// each panel is a post then skyward's 302, plus the assignments browse in between
+export const bucketCost = (skipWeights: boolean): number => (skipWeights ? 3 : 5);
+
 export interface BuildOptions {
 	previous?: Snapshot | null;
 	// sign-in counts against this too
@@ -70,6 +79,7 @@ export async function buildSnapshot(
 			? options.previous
 			: null;
 	const canReuse = previous ? isFresh(previous.fetchedAt, nowMs) : false;
+	const carry = carriedOver(previous, canReuse);
 	const room = (needed: number) => http.totalRequests + needed <= budget;
 
 	onProgress({ stage: 'auth' });
@@ -85,7 +95,7 @@ export async function buildSnapshot(
 	const info = parseProfile(page.html);
 	let photo = previous?.profile?.photo ?? null;
 	let photoRev = previous?.profile?.photoRev;
-	if (info?.photoPath && photoNeedsFetch(previous?.profile, canReuse) && room(2)) {
+	if (info?.photoPath && !carry && photoNeedsFetch(previous?.profile, canReuse) && room(2)) {
 		const fresh = await fetchProfilePhoto(http, district, info.photoPath).catch(() => null);
 		// only stamp the rev on success, so a failed fetch gets retried next time
 		if (fresh) {
@@ -104,17 +114,17 @@ export async function buildSnapshot(
 		return fetcher().catch(() => fallback);
 	};
 	const knownLegend = previous?.attendance?.legend;
-	const attendance = await extra('attendance', knownLegend ? 3 : 4, () => fetchAttendance(http, district, knownLegend ? { knownLegend } : {}), previous?.attendance ?? null);
+	const attendance = carry ? carry.attendance : await extra('attendance', knownLegend ? 3 : 4, () => fetchAttendance(http, district, knownLegend ? { knownLegend } : {}), previous?.attendance ?? null);
 	// a cached schedule can still list sections that ended or were dropped since
 	const cachedSchedule = previous?.schedule ? pruneEnded(previous.schedule, new Date(nowMs).toISOString().slice(0, 10)) : null;
-	const schedule = await extra('schedule', 2, () => fetchSchedule(http, district), cachedSchedule);
+	const schedule = carry ? cachedSchedule : await extra('schedule', 2, () => fetchSchedule(http, district), cachedSchedule);
 	const academicHistory =
 		reusableHistory(previous, canReuse) ??
-		(await extra('history', 2, () => fetchAcademicHistory(http, district), previous?.academicHistory ?? null));
+		(carry ? (carry.academicHistory ?? null) : await extra('history', 2, () => fetchAcademicHistory(http, district), previous?.academicHistory ?? null));
 
 	// changes once a year, so a recent copy is kept; a failed read keeps the old value
 	const knownLevel = previous?.gradeLevel ?? null;
-	const level = canReuse && knownLevel != null ? knownLevel : room(2) ? await fetchGradeLevel(http, district).catch(() => knownLevel) : knownLevel;
+	const level = carry || (canReuse && knownLevel != null) ? knownLevel : room(2) ? await fetchGradeLevel(http, district).catch(() => knownLevel) : knownLevel;
 
 	const total = tbl.courses.length;
 	let missing = 0;
@@ -146,7 +156,7 @@ export async function buildSnapshot(
 
 			// category weights rarely change, skip the request when we already have them
 			const skipWeights = !!known?.weights;
-			const base = skipWeights ? 3 : 4;
+			const base = bucketCost(skipWeights);
 			if (!room(base)) {
 				missing++;
 				if (known) course.periods[period] = known; // stale beats blank
