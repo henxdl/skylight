@@ -39,6 +39,9 @@ class MemoryFeedbackStore implements FeedbackStore {
 	async repliesFor(userId: string) {
 		return this.rows.filter((r) => r.userId === userId && r.reply).sort((a, b) => b.reply!.at - a.reply!.at);
 	}
+	async repliesForGuest(name: string) {
+		return this.rows.filter((r) => r.guestName === name && r.reply).sort((a, b) => b.reply!.at - a.reply!.at);
+	}
 	async list(limit: number) {
 		return [...this.rows].sort((a, b) => b.createdAt - a.createdAt).slice(0, limit);
 	}
@@ -56,6 +59,8 @@ class MemoryFeedbackStore implements FeedbackStore {
 }
 
 const ACCOUNTS: Record<string, string> = { u1: 'student@example.test', u2: 'other@example.test' };
+const SECRET = 'test-session-secret';
+const GUEST = { guestName: 's123456' };
 let store: MemoryFeedbackStore;
 let svc: Feedback;
 let clock: number;
@@ -67,6 +72,7 @@ beforeEach(() => {
 	ids = 0;
 	svc = new Feedback(store, {
 		usernameOf: async (id) => ACCOUNTS[id] ?? null,
+		guestSecret: SECRET,
 		now: () => clock,
 		newId: () => `fb${++ids}`
 	});
@@ -129,6 +135,7 @@ describe('Feedback.submit', () => {
 			{
 				id,
 				userId: 'u1',
+				guestName: null,
 				category: 'bug',
 				message: 'Grades page crashed on save',
 				status: 'new',
@@ -138,9 +145,9 @@ describe('Feedback.submit', () => {
 		]);
 	});
 
-	it('stores a guest submission without an id', async () => {
-		await svc.submit(body, { userId: null });
-		expect(store.rows[0]?.userId).toBeNull();
+	it('stores a guest submission under its skyward username, with no account id', async () => {
+		await svc.submit(body, GUEST);
+		expect(store.rows[0]).toMatchObject({ userId: null, guestName: 's123456' });
 	});
 
 	it('stores nothing and throws on invalid input', async () => {
@@ -152,18 +159,20 @@ describe('Feedback.submit', () => {
 });
 
 describe('Feedback.list (admin)', () => {
-	it('lists newest first, shows the username for identified entries and nothing for guests', async () => {
+	it('lists newest first, with the account username or the guest skyward username', async () => {
 		await svc.submit({ message: 'old', category: 'idea' }, { userId: 'u1' });
 		clock = 2_000;
-		await svc.submit({ message: 'new', category: 'other' }, { userId: null });
+		await svc.submit({ message: 'new', category: 'other' }, GUEST);
 		const list = await svc.list();
 		expect(list.map((f) => f.message)).toEqual(['new', 'old']);
-		expect(list[0]).toMatchObject({ anonymous: true, username: null, category: 'other' });
-		expect(list[1]).toMatchObject({
-			anonymous: false,
-			username: 'student@example.test',
-			category: 'idea'
-		});
+		expect(list[0]).toMatchObject({ from: 'guest', username: 's123456', category: 'other' });
+		expect(list[1]).toMatchObject({ from: 'account', username: 'student@example.test', category: 'idea' });
+	});
+
+	it('shows a guest row from before guest tokens as unknown', async () => {
+		store.rows.push({ id: 'old', userId: null, guestName: null, category: 'bug', message: 'm', status: 'new', createdAt: 5, reply: null });
+		const [only] = await svc.list();
+		expect(only).toMatchObject({ from: 'unknown', username: null });
 	});
 
 	it('looks up each account once, even with several entries from it', async () => {
@@ -187,6 +196,7 @@ describe('Feedback.list (admin)', () => {
 		store.rows.push({
 			id: 'ghost',
 			userId: 'gone',
+			guestName: null,
 			category: 'bug',
 			message: 'm',
 			status: 'new',
@@ -194,14 +204,14 @@ describe('Feedback.list (admin)', () => {
 			reply: null
 		});
 		const [only] = await svc.list();
-		expect(only).toMatchObject({ anonymous: false, username: null });
+		expect(only).toMatchObject({ from: 'unknown', username: null });
 	});
 });
 
 describe('Feedback.setStatus and remove (admin)', () => {
 	beforeEach(async () => {
-		await svc.submit({ message: 'first', category: 'bug' }, { userId: null });
-		await svc.submit({ message: 'second', category: 'idea' }, { userId: null });
+		await svc.submit({ message: 'first', category: 'bug' }, GUEST);
+		await svc.submit({ message: 'second', category: 'idea' }, GUEST);
 	});
 
 	it('marks an item read and then resolved', async () => {
@@ -233,36 +243,52 @@ describe('Feedback.setStatus and remove (admin)', () => {
 describe('replies', () => {
 	beforeEach(async () => {
 		await svc.submit({ message: 'grid is hard to read', category: 'idea' }, { userId: 'u1' });
-		await svc.submit({ message: 'guest note', category: 'other' }, { userId: null });
+		await svc.submit({ message: 'guest note', category: 'other' }, GUEST);
 	});
 
 	it('stores a reply, shows it in the admin list and to the sender as unseen', async () => {
 		clock = 5_000;
 		await svc.reply('fb1', '  Fixed, thanks.  ');
 		expect((await svc.list()).find((f) => f.id === 'fb1')?.reply).toEqual({ text: 'Fixed, thanks.', at: 5_000, seen: false, seenAt: null });
-		expect(await svc.replies('u1')).toEqual([
+		expect(await svc.replies({ userId: 'u1' })).toEqual([
 			{ id: 'fb1', category: 'idea', message: 'grid is hard to read', reply: 'Fixed, thanks.', at: 5_000, seen: false }
 		]);
-		expect(await svc.replies('u2')).toEqual([]);
+		expect(await svc.replies({ userId: 'u2' })).toEqual([]);
 	});
 
-	it('cannot reply to a guest entry, a blank reply or a missing id', async () => {
-		await expect(svc.reply('fb2', 'hi')).rejects.toThrow(FeedbackInvalidError);
+	it('replies to a guest entry, only that guest sees it and only they can mark it seen', async () => {
+		clock = 6_000;
+		await svc.reply('fb2', 'Thanks for the note.');
+		expect(await svc.replies(GUEST)).toEqual([
+			{ id: 'fb2', category: 'other', message: 'guest note', reply: 'Thanks for the note.', at: 6_000, seen: false }
+		]);
+		expect(await svc.replies({ guestName: 's654321' })).toEqual([]);
+		expect(await svc.replies({ userId: 'u1' })).toEqual([]);
+		await expect(svc.markSeen({ guestName: 's654321' }, 'fb2')).rejects.toThrow(FeedbackNotFoundError);
+		await expect(svc.markSeen({ userId: 'u1' }, 'fb2')).rejects.toThrow(FeedbackNotFoundError);
+		await svc.markSeen(GUEST, 'fb2');
+		expect((await svc.replies(GUEST))[0]?.seen).toBe(true);
+	});
+
+	it('cannot reply to an entry with no sender, a blank reply or a missing id', async () => {
+		store.rows.push({ id: 'old', userId: null, guestName: null, category: 'bug', message: 'm', status: 'new', createdAt: 5, reply: null });
+		await expect(svc.reply('old', 'hi')).rejects.toThrow(FeedbackInvalidError);
 		await expect(svc.reply('fb1', '  ')).rejects.toThrow(FeedbackInvalidError);
 		await expect(svc.reply('nope', 'hi')).rejects.toThrow(FeedbackNotFoundError);
 	});
 
 	it('marks seen only for the sender', async () => {
 		await svc.reply('fb1', 'one');
-		await expect(svc.markSeen('u2', 'fb1')).rejects.toThrow(FeedbackNotFoundError);
-		await svc.markSeen('u1', 'fb1');
-		expect((await svc.replies('u1'))[0]?.seen).toBe(true);
+		await expect(svc.markSeen({ userId: 'u2' }, 'fb1')).rejects.toThrow(FeedbackNotFoundError);
+		await expect(svc.markSeen(GUEST, 'fb1')).rejects.toThrow(FeedbackNotFoundError);
+		await svc.markSeen({ userId: 'u1' }, 'fb1');
+		expect((await svc.replies({ userId: 'u1' }))[0]?.seen).toBe(true);
 	});
 
 	it('takes one reply per entry, a second is refused and the first stays', async () => {
 		await svc.reply('fb1', 'one');
 		await expect(svc.reply('fb1', 'two')).rejects.toThrow(FeedbackInvalidError);
-		expect((await svc.replies('u1'))[0]).toMatchObject({ reply: 'one', seen: false });
+		expect((await svc.replies({ userId: 'u1' }))[0]).toMatchObject({ reply: 'one', seen: false });
 	});
 });
 
@@ -341,7 +367,7 @@ describe('parseImages', () => {
 
 describe('Feedback images', () => {
 	it('stores images with the entry, lists them without bytes and serves the bytes by position', async () => {
-		const id = await svc.submit({ message: 'see attached', category: 'bug', images: [png] }, { userId: null });
+		const id = await svc.submit({ message: 'see attached', category: 'bug', images: [png] }, GUEST);
 		const [only] = await svc.list();
 		expect(only?.images).toEqual([{ pos: 0, mime: 'image/png' }]);
 		const got = await svc.image(id, 0);
@@ -358,8 +384,21 @@ describe('Feedback images', () => {
 	});
 
 	it('removes the images with the entry', async () => {
-		const id = await svc.submit({ message: 'm', category: 'bug', images: [png] }, { userId: null });
+		const id = await svc.submit({ message: 'm', category: 'bug', images: [png] }, GUEST);
 		await svc.remove(id);
 		expect(await svc.image(id, 0)).toBeNull();
+	});
+});
+
+describe('Feedback guest tokens', () => {
+	it('round-trips a token to the normalised skyward username', async () => {
+		const t = await svc.guestToken('  S123456@k12.planoisd.net ');
+		expect(await svc.guestName(t)).toBe('s123456');
+	});
+
+	it('refuses everything without a guest secret configured', async () => {
+		const bare = new Feedback(store, { usernameOf: async () => null, now: () => clock });
+		expect(await bare.guestToken('s123456')).toBeNull();
+		expect(await bare.guestName(await svc.guestToken('s123456'))).toBeNull();
 	});
 });

@@ -7,7 +7,7 @@ import type {
 	SqlDriver
 } from '@skylight/ports';
 
-// on user delete the feedback goes anonymous, not deleted
+// on user delete the feedback loses its sender, not deleted
 const MIGRATIONS = [
 	`CREATE TABLE IF NOT EXISTS feedback (
 		id TEXT PRIMARY KEY,
@@ -32,15 +32,22 @@ const MIGRATIONS = [
 		mime TEXT NOT NULL,
 		data TEXT NOT NULL,
 		PRIMARY KEY (feedback_id, pos)
-	)`
+	)`,
+	// guest rows carry the skyward username from their guest token; own table for the same no-ALTER reason
+	`CREATE TABLE IF NOT EXISTS feedback_guests (
+		feedback_id TEXT PRIMARY KEY REFERENCES feedback(id) ON DELETE CASCADE,
+		guest_name TEXT NOT NULL
+	)`,
+	`CREATE INDEX IF NOT EXISTS feedback_guests_name ON feedback_guests(guest_name)`
 ];
 
 const SELECT =
-	'SELECT f.*, r.reply, r.replied_at, r.seen_at FROM feedback f LEFT JOIN feedback_replies r ON r.feedback_id = f.id';
+	'SELECT f.*, g.guest_name, r.reply, r.replied_at, r.seen_at FROM feedback f LEFT JOIN feedback_guests g ON g.feedback_id = f.id LEFT JOIN feedback_replies r ON r.feedback_id = f.id';
 
 interface FeedbackRow {
 	id: string;
 	user_id: string | null;
+	guest_name: string | null;
 	category: FeedbackRecord['category'];
 	message: string;
 	status: FeedbackStatus;
@@ -53,6 +60,7 @@ interface FeedbackRow {
 const toRecord = (r: FeedbackRow): FeedbackRecord => ({
 	id: r.id,
 	userId: r.user_id,
+	guestName: r.guest_name,
 	category: r.category,
 	message: r.message,
 	status: r.status,
@@ -72,10 +80,12 @@ export class SqlFeedbackStore implements FeedbackStore {
 	}
 
 	insert(rec: Omit<FeedbackRecord, 'reply'>): Promise<void> {
-		return this.#db.run(
-			'INSERT INTO feedback (id, user_id, category, message, status, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-			[rec.id, rec.userId, rec.category, rec.message, rec.status, rec.createdAt]
-		);
+		const row = {
+			sql: 'INSERT INTO feedback (id, user_id, category, message, status, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+			params: [rec.id, rec.userId, rec.category, rec.message, rec.status, rec.createdAt]
+		};
+		if (rec.guestName === null) return this.#db.run(row.sql, row.params);
+		return this.#db.batch([row, { sql: 'INSERT INTO feedback_guests (feedback_id, guest_name) VALUES (?, ?)', params: [rec.id, rec.guestName] }]);
 	}
 
 	async insertImages(feedbackId: string, images: readonly FeedbackImageRecord[]): Promise<void> {
@@ -142,10 +152,19 @@ export class SqlFeedbackStore implements FeedbackStore {
 		return rows.map(toRecord);
 	}
 
+	async repliesForGuest(guestName: string): Promise<FeedbackRecord[]> {
+		const rows = await this.#db.all<FeedbackRow>(
+			`${SELECT} WHERE g.guest_name = ? AND r.reply IS NOT NULL ORDER BY r.replied_at DESC, f.id DESC`,
+			[guestName]
+		);
+		return rows.map(toRecord);
+	}
+
 	async remove(id: string): Promise<void> {
 		// explicit, not leaning on the cascade, in case foreign keys are off
 		await this.#db.run('DELETE FROM feedback_images WHERE feedback_id = ?', [id]);
 		await this.#db.run('DELETE FROM feedback_replies WHERE feedback_id = ?', [id]);
+		await this.#db.run('DELETE FROM feedback_guests WHERE feedback_id = ?', [id]);
 		await this.#db.run('DELETE FROM feedback WHERE id = ?', [id]);
 	}
 }

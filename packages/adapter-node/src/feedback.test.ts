@@ -13,6 +13,7 @@ const row = (r: Fb): FeedbackRecord => ({ ...r, reply: null });
 
 const rec = (over: Partial<Fb> & { id: string }): Fb => ({
 	userId: null,
+	guestName: null,
 	category: 'idea',
 	message: 'hello',
 	status: 'new',
@@ -51,9 +52,28 @@ describe('SqlFeedbackStore', () => {
 		);
 	});
 
-	it('stores no user id for a guest entry', async () => {
+	it('stores no user id for a legacy guest entry', async () => {
 		await store.insert(rec({ id: 'anon', userId: null }));
-		expect((await store.get('anon'))?.userId).toBeNull();
+		expect(await store.get('anon')).toMatchObject({ userId: null, guestName: null });
+	});
+
+	it('stores a guest entry under its skyward username and lists replies for that guest only', async () => {
+		await store.insert(rec({ id: 'g1', guestName: 's123456', createdAt: 1 }));
+		await store.insert(rec({ id: 'g2', guestName: 's123456', createdAt: 2 }));
+		await store.insert(rec({ id: 'g3', guestName: 's654321', createdAt: 3 }));
+		expect(await store.get('g1')).toEqual(row(rec({ id: 'g1', guestName: 's123456', createdAt: 1 })));
+		await store.setReply('g1', 'thanks', 10);
+		await store.setReply('g3', 'other guest', 11);
+		expect((await store.repliesForGuest('s123456')).map((r) => r.id)).toEqual(['g1']);
+		expect((await store.list(10)).find((r) => r.id === 'g2')?.guestName).toBe('s123456');
+		await store.remove('g1');
+		expect(await store.repliesForGuest('s123456')).toEqual([]);
+	});
+
+	it('migrates twice without complaint', async () => {
+		await store.migrate();
+		await store.insert(rec({ id: 'again', guestName: 's1' }));
+		expect((await store.get('again'))?.guestName).toBe('s1');
 	});
 
 	it('stores the account id for an identified entry', async () => {
@@ -62,7 +82,7 @@ describe('SqlFeedbackStore', () => {
 		expect((await store.get('named'))?.userId).toBe('u1');
 	});
 
-	it('turns an identified entry anonymous when its account is deleted, instead of losing the message', async () => {
+	it('drops the sender when its account is deleted, instead of losing the message', async () => {
 		await accounts.createUser(user('u2'), { userId: 'u2', wrapUser: 'w', wrapSrv: null });
 		await store.insert(rec({ id: 'gone', userId: 'u2', message: 'keep me' }));
 		await accounts.deleteUser('u2');

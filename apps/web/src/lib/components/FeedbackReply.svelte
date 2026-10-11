@@ -5,8 +5,10 @@
 	import { fade, scale } from 'svelte/transition';
 	import type { ReplyView } from '@skylight/core';
 	import Icon from '$lib/components/Icon.svelte';
+	import { loadReplies, markReplySeen } from '$lib/feedbackReplies';
+	import { readGuestToken } from '$lib/guestToken';
 	import { ms } from '$lib/motion';
-	import { app, apiCall } from '$lib/state.svelte';
+	import { app } from '$lib/state.svelte';
 
 	const LABEL: Record<ReplyView['category'], string> = { bug: 'Bug', idea: 'Idea', other: 'Other' };
 
@@ -17,9 +19,11 @@
 	const cur = $derived(queue[0] ?? null);
 	let checkedFor: string | null = null;
 
-	// once per sign-in, a guest or signed-out state has nothing to fetch
+	// once per sign-in; a guest is known by the token from its last sync, which lands with the first snapshot
 	$effect(() => {
-		const id = app.account?.username ?? null;
+		const signedIn = !!app.account;
+		const guest = !signedIn && !app.demo && app.snapshot ? readGuestToken() : null;
+		const id = signedIn ? `a:${app.account?.username}` : guest ? `g:${guest}` : null;
 		if (!id) {
 			checkedFor = null;
 			queue = [];
@@ -27,9 +31,9 @@
 		}
 		if (checkedFor === id) return;
 		checkedFor = id;
-		apiCall<{ replies: ReplyView[] }>('GET', '/app/api/feedback')
+		loadReplies(signedIn)
 			.then((r) => {
-				queue = r.replies.filter((x) => !x.seen);
+				queue = r.filter((x) => !x.seen);
 				if (queue.length) void tick().then(() => panel?.focus());
 			})
 			.catch(() => {
@@ -42,7 +46,7 @@
 		if (!r) return;
 		queue = queue.slice(1);
 		// fire and forget, if it fails the popup just comes back next load
-		apiCall('POST', `/app/api/feedback/${r.id}/seen`).catch(() => {});
+		markReplySeen(r.id, !!app.account).catch(() => {});
 		if (queue.length) void tick().then(() => panel?.focus());
 	}
 	function onKeydown(e: KeyboardEvent) {
@@ -70,7 +74,7 @@
 				<div class="head">
 					<span class="badge" aria-hidden="true"><Icon name="message" size={18} /></span>
 					<div class="ttl">
-						<h2 id="fbr-title">The Skylight team has responded to your feedback</h2>
+						<h2 id="fbr-title">I replied to your feedback</h2>
 						<p class="date faint">{fmtDay(cur.at)}</p>
 					</div>
 					<button class="close" type="button" onclick={close} aria-label="Close"><Icon name="x" size={18} /></button>
@@ -82,7 +86,7 @@
 				<section class="blk resp" aria-label="Response">
 					<span class="lab faint">Response</span>
 					<p class="reply">{cur.reply}</p>
-					<p class="sign faint">The Skylight team</p>
+					<p class="sign faint">henxdl</p>
 				</section>
 				<div class="actions"><button class="btn primary" type="button" onclick={close}>Close</button></div>
 			</div>

@@ -109,7 +109,8 @@
 	const STATUS: Record<Status, string> = { new: 'New', read: 'Read', resolved: 'Resolved' };
 	const when = (ms: number) => new Date(ms).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' });
 	const imgSrc = (id: string, pos: number): string => `/app/api/admin/feedback/${id}/image/${pos}`;
-	const sender = (f: FeedbackView) => (f.anonymous ? 'guest or deleted account' : (f.username ?? 'account not found'));
+	// unknown is a deleted account or a guest entry from before guests were identified
+	const sender = (f: FeedbackView) => (f.from === 'unknown' ? 'unknown (deleted account or old guest entry)' : f.from === 'guest' ? `guest: ${f.username}` : f.username);
 
 	function onKeydown(e: KeyboardEvent) {
 		if (shown && e.key === 'Escape') shown = null;
@@ -129,7 +130,7 @@
 	<div class="page">
 		<header class="head">
 			<h1>Feedback</h1>
-			<p class="muted sub">Newest first. Entries from guests or deleted accounts have no account attached, so they can't be replied to.</p>
+			<p class="muted sub">Newest first. Guests are shown by their Skyward username. Entries from deleted accounts or from before guests were identified can't be replied to.</p>
 		</header>
 		<div class="bodywrap">
 			<i class="fade top" class:on={cues.past} aria-hidden="true"></i>
@@ -211,7 +212,7 @@
 								</button>
 								<button class="btn" disabled={busy === f.id} onclick={() => (confirmId = null)}>Cancel</button>
 							{:else}
-								{#if !f.anonymous && !f.reply && replyId !== f.id}
+								{#if f.from !== 'unknown' && !f.reply && replyId !== f.id}
 									<button class="btn" disabled={!!busy} onclick={() => startReply(f)}>Reply</button>
 								{/if}
 								{#if f.status === 'new'}

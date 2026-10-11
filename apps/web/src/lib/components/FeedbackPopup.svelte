@@ -9,6 +9,7 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import Select from '$lib/components/Select.svelte';
 	import { IMAGE_ACCEPT, prepareImage, type PreparedImage } from '$lib/feedbackImage';
+	import { readGuestToken } from '$lib/guestToken';
 	import { ms, reducedMotion } from '$lib/motion';
 	import { appPath } from '$lib/site';
 	import { app, apiCall } from '$lib/state.svelte';
@@ -61,9 +62,9 @@
 	const canSend = $derived(text.trim().length > 0 && !busy && prepping === 0);
 	const note = $derived(
 		(app.account
-			? 'Kept with your account.'
-			: 'Guests have no account, so this is sent without one and the team cannot reply. Only your message, its category and the time are kept. No IP address is saved.') +
-			' Images attached to feedback are kept with the message and only the Skylight team can see them.'
+			? 'Kept with your account so I can reply.'
+			: 'Sent with your Skyward username so I can reply, and replies show up here in guest mode. No IP address is saved.') +
+			' Images attached to feedback are kept with the message and only I can see them.'
 	);
 
 	async function addFiles(files: File[]) {
@@ -153,10 +154,14 @@
 		busy = true;
 		err = '';
 		try {
+			// guests prove who they are with the token from their last sync, no token means no guest sign-in yet
+			const guestToken = app.account ? null : readGuestToken();
+			if (!app.account && !guestToken) throw new Error('Sign in, or sign in as a guest, to send feedback.');
 			await apiCall('POST', '/app/api/feedback', {
 				message: text,
 				category,
-				images: images.map((i) => ({ mime: i.mime, data: i.data }))
+				images: images.map((i) => ({ mime: i.mime, data: i.data })),
+				...(guestToken ? { guestToken } : {})
 			});
 			text = '';
 			images = [];
