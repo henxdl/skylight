@@ -62,9 +62,9 @@
 	const canSend = $derived(text.trim().length > 0 && !busy && prepping === 0);
 	const note = $derived(
 		(app.account
-			? 'Kept with your account so I can reply.'
-			: 'Sent with your Skyward username so I can reply, and replies show up here in guest mode. No IP address is saved.') +
-			' Images attached to feedback are kept with the message and only I can see them.'
+			? 'Kept with your account.'
+			: 'Sent with your Skyward username so the Skylight team can reply, and replies show up here in guest mode. No IP address is saved.') +
+			' Images attached to feedback are kept with the message and only the Skylight team can see them.'
 	);
 
 	async function addFiles(files: File[]) {

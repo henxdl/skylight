@@ -114,7 +114,7 @@
 			{
 				title: 'Done',
 				path: '/app',
-				body: guestMode ? 'An account syncs devices and unlocks alerts.' : 'Go check your grades.'
+				body: guestMode ? 'An account syncs devices and unlocks alerts.' : 'Go check your grades!'
 			}
 		];
 	});

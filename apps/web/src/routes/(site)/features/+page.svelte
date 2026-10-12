@@ -46,7 +46,7 @@
 		{ title: 'Attendance', body: 'Absences and tardies, by class and by day.' },
 		{ title: 'Schedule', body: 'Your classes by period, with teachers.' },
 		{ title: 'Themes', body: 'Dark, light, high contrast and six others.' },
-		{ title: 'Guest mode', body: 'Use it without an account. Nothing is saved on my server.' },
+		{ title: 'Guest mode', body: 'Use it without an account. Nothing is saved.' },
 		{ title: 'AI overview', body: 'An optional short summary of how your classes are going.' },
 		{ title: 'Install it', body: 'Add it to your home screen and it opens like an app.' }
 	];

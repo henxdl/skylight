@@ -55,7 +55,7 @@
 	<form class="auth-form stagger" onsubmit={submit}>
 		<div>
 			<h1 class="auth-title">Continue as guest</h1>
-			<p class="auth-sub">See your grades without an account. Nothing is saved on my server.</p>
+			<p class="auth-sub">See your grades without an account. Nothing is saved on the server.</p>
 		</div>
 
 		<Field label="Skyward username" bind:value={username} autocomplete="username" disabled={form.busy} />

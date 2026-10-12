@@ -18,9 +18,9 @@ const MESSAGES: Record<SkywardErrorKind, string> = {
 	credentials: 'Skyward rejected that username or password.',
 	expired: 'The Skyward session expired mid-sync. Please try again.',
 	transport: "Couldn't reach Skyward. Please try again in a moment.",
-	protocol: 'Skyward responded in an unexpected way. Please try again.',
-	parse: "Skyward returned data Skylight couldn't read. Please try again.",
-	'rate-limited': 'Skyward is limiting sign-ins right now. Wait a minute and try again.'
+	protocol: 'Skyward responded in a way we did not expect. Please try again.',
+	parse: 'Skyward returned data we could not read. Please try again.',
+	'rate-limited': 'Skyward asked us to slow down. Wait a minute and try again.'
 };
 
 export const POST = api(async (event) => {

@@ -52,12 +52,12 @@
 		{
 			id: 2 as const,
 			name: 'Background alerts',
-			body: 'The default. Checks every 15 minutes and can notify your phone, even with Skylight closed.'
+			body: 'The default. Checks every 15 minutes and can notify your phone, at some cost to privacy.'
 		},
 		{
 			id: 1 as const,
 			name: 'Saved & encrypted',
-			body: 'Only your password can unlock your data. Checks for new grades every 5 minutes while the app is open.'
+			body: 'Only your password can unlock your data. Checks for new grades while the app is open.'
 		}
 	];
 
@@ -180,9 +180,8 @@
 						{#if tier === 2}
 							<p class="trust-note" transition:slide={{ duration: ms(260) }}>
 								<span in:fly={{ y: -6, duration: ms(260), delay: ms(80) }}>
-									My server keeps its own copy of your key so it can check while you're away, which makes this
-									less private than Saved & encrypted. You can switch back in Settings any time, and that deletes
-									the copy.
+									This lets the server unlock your data on its own, which is a little less private. You can switch
+									back in Settings.
 								</span>
 							</p>
 						{/if}

@@ -74,7 +74,7 @@
 				<div class="head">
 					<span class="badge" aria-hidden="true"><Icon name="message" size={18} /></span>
 					<div class="ttl">
-						<h2 id="fbr-title">I replied to your feedback</h2>
+						<h2 id="fbr-title">The Skylight team has responded to your feedback</h2>
 						<p class="date faint">{fmtDay(cur.at)}</p>
 					</div>
 					<button class="close" type="button" onclick={close} aria-label="Close"><Icon name="x" size={18} /></button>
@@ -86,7 +86,7 @@
 				<section class="blk resp" aria-label="Response">
 					<span class="lab faint">Response</span>
 					<p class="reply">{cur.reply}</p>
-					<p class="sign faint">henxdl</p>
+					<p class="sign faint">The Skylight team</p>
 				</section>
 				<div class="actions"><button class="btn primary" type="button" onclick={close}>Close</button></div>
 			</div>

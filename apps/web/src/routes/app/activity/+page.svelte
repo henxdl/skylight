@@ -413,7 +413,7 @@
 							</h2>
 						</header>
 						<div class="reply">
-							<strong>I replied to your feedback</strong>
+							<strong>The Skylight team has responded to your feedback</strong>
 							<div class="rblk">
 								<span class="rlab faint">Your feedback</span>
 								<p class="rquote faint">{row.reply.message}</p>
@@ -421,7 +421,7 @@
 							<div class="rblk resp">
 								<span class="rlab faint">Response</span>
 								<p class="rbody">{row.reply.reply}</p>
-								<p class="rsign faint">henxdl</p>
+								<p class="rsign faint">The Skylight team</p>
 							</div>
 						</div>
 					</section>

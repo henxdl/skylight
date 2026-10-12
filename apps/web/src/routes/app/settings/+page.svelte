@@ -503,7 +503,7 @@
 	const fbCanSend = $derived(fbText.trim().length > 0 && !fbBusy);
 	const fbNote = $derived(
 		!app.account
-			? "Sent with your Skyward username so I can reply. My reply shows up in Activity while you're signed in as a guest on this device."
+			? "Sent with your Skyward username so the Skylight team can reply. Replies show up in Activity while you're signed in as a guest on this device."
 			: 'Kept with your account.'
 	);
 
@@ -529,8 +529,8 @@
 
 	const tierNames = { 1: 'Saved & encrypted', 2: 'Background alerts' } as const;
 	const tierBlurbs = {
-		1: 'Your Skyward login and grades are stored on my server, encrypted with a key made only from your Skylight password. Nobody, including me, can open them without it. Skylight checks for changes only while you have it open.',
-		2: 'Also checks Skyward on a schedule and can alert your phone with Skylight closed. To do that, my server keeps its own copy of your key.'
+		1: 'Your Skyward login and grades stay on the server, encrypted with a key made only from your Skylight password. Nobody, including us, can open that without it, but Skylight can only check for changes while you have it open.',
+		2: "Also checks Skyward on a schedule and can alert your phone with Skylight closed. To do that without you signed in, the server keeps a second key of its own that can open your data. That's a real trade-off. See below."
 	} as const;
 </script>
 
@@ -774,10 +774,11 @@
 		</div>
 		{#if pendingTier === 2}
 			<div class="trust-note">
-				<strong>Before you switch:</strong> my server keeps its own copy of your key so it can check
-				Skyward while you're away and alert your phone. That's less private than Saved &amp; encrypted,
-				where only your password unlocks your data. You can switch back here any time, which deletes
-				that key.
+				<strong>Before you switch:</strong> checking Skyward while you're away means the server has
+				to be able to open your login without you present, so it holds a second key that can do that
+				on its own. If our database and that server key were ever both exposed, a Skyward login could
+				be read from them; with Saved &amp; encrypted alone, your password is the only way in, so that
+				risk doesn't exist. You can switch back here any time, which deletes the extra key.
 			</div>
 		{/if}
 		{#if pendingTier}
@@ -1062,8 +1063,7 @@
 					{#if !app.account}That needs an account.
 					{:else if !app.features.backgroundSync}This server doesn't have background alerts
 						enabled.
-					{:else}Switching storage to Background alerts lets my server keep its own copy of your key
-						to do that. You can switch back any time.{/if}
+					{:else}Switching storage to Background alerts gives the server a second key to do that.{/if}
 				</p>
 				<div class="acts">
 					<button class="btn" type="button" onclick={() => (needBgOpen = false)}>Not now</button>
