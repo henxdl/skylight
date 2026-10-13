@@ -2,9 +2,10 @@
 	import { onMount } from 'svelte';
 	import { flip } from 'svelte/animate';
 	import { backOut, cubicOut } from 'svelte/easing';
-	import { fade, fly, scale, slide } from 'svelte/transition';
+	import { crossfade, fade, fly, scale, slide } from 'svelte/transition';
 	import { FEEDBACK_MAX_LENGTH, type FeedbackView } from '@skylight/core';
 	import { feedbackCache } from '$lib/adminCache';
+	import Icon from '$lib/components/Icon.svelte';
 	import { ms } from '$lib/motion';
 	import { scrollCues } from '$lib/scrollCues.svelte';
 	import { apiCall, ApiError } from '$lib/state.svelte';
@@ -25,6 +26,19 @@
 	let replyId = $state<string | null>(null);
 	let replyText = $state('');
 	let shown = $state<string | null>(null);
+	let showResolved = $state(false);
+
+	const newest = (a: FeedbackView, b: FeedbackView) => b.createdAt - a.createdAt;
+	const open = $derived(items.filter((f) => f.status !== 'resolved').sort(newest));
+	const done = $derived(items.filter((f) => f.status === 'resolved').sort(newest));
+
+	// resolve/reopen flies the card to the other list; with no counterpart (deleted, or resolved while
+	// the resolved list is collapsed) it just slides away
+	const [send, receive] = crossfade({
+		duration: (d) => ms(Math.min(520, Math.max(320, Math.sqrt(d) * 18))),
+		easing: cubicOut,
+		fallback: (node) => slide(node, { duration: ms(320), easing: cubicOut })
+	});
 
 	// show cached items right away on switching back from usage, refetch quietly underneath
 	async function load() {
@@ -119,6 +133,86 @@
 
 <svelte:window onkeydown={onKeydown} />
 
+{#snippet entry(f: FeedbackView)}
+	<div class="top">
+		<span class="pill">{CATEGORY[f.category]}</span>
+		<!-- keyed so a status change pops the new pill in instead of swapping text -->
+		{#key f.status}<span class="pill st-{f.status}" in:scale={{ start: 0.6, duration: ms(420), easing: backOut }}>{STATUS[f.status]}</span>{/key}
+		<time class="faint small" datetime={new Date(f.createdAt).toISOString()}>{when(f.createdAt)}</time>
+	</div>
+	<p class="from small"><span class="faint">From</span> {sender(f)}</p>
+	<p class="msg">{f.message}</p>
+	{#if f.images.length}
+		<div class="thumbs">
+			{#each f.images as im (im.pos)}
+				<button class="thumb" type="button" aria-label="Open image {im.pos + 1}" onclick={() => (shown = imgSrc(f.id, im.pos))}>
+					<img src={imgSrc(f.id, im.pos)} alt="Attachment {im.pos + 1}" loading="lazy" />
+				</button>
+			{/each}
+		</div>
+	{/if}
+
+	{#if f.reply}
+		<div class="reply" in:slide={{ duration: ms(320), easing: cubicOut }}>
+			<p class="small faint">
+				Your reply, {when(f.reply.at)}, {f.reply.seenAt != null ? `read ${when(f.reply.seenAt)}` : 'not read yet'}
+			</p>
+			<p class="msg">{f.reply.text}</p>
+		</div>
+	{/if}
+
+	{#if replyId === f.id}
+		<form
+			class="rform"
+			transition:slide={{ duration: ms(280), easing: cubicOut }}
+			onsubmit={(e) => {
+				e.preventDefault();
+				void sendReply(f);
+			}}
+		>
+			<textarea
+				bind:value={replyText}
+				rows="3"
+				maxlength={FEEDBACK_MAX_LENGTH}
+				required
+				disabled={busy === f.id}
+				aria-label="Reply to {sender(f)}"
+			></textarea>
+			<div class="acts">
+				<button class="btn primary" class:working={busy === f.id} type="submit" disabled={busy === f.id || !replyText.trim()}>
+					{busy === f.id ? 'Sending…' : 'Send reply'}
+				</button>
+				<button class="btn" type="button" disabled={busy === f.id} onclick={() => (replyId = null)}>Cancel</button>
+			</div>
+		</form>
+	{/if}
+
+	{#key confirmId === f.id}
+	<div class="acts" in:fly={{ y: 8, duration: ms(240), easing: cubicOut }}>
+		{#if confirmId === f.id}
+			<span class="small">Delete this entry?</span>
+			<button class="btn del" class:working={busy === f.id} disabled={busy === f.id} onclick={() => remove(f)}>
+				{busy === f.id ? 'Deleting…' : 'Yes, delete'}
+			</button>
+			<button class="btn" disabled={busy === f.id} onclick={() => (confirmId = null)}>Cancel</button>
+		{:else}
+			{#if f.from !== 'unknown' && !f.reply && replyId !== f.id}
+				<button class="btn" disabled={!!busy} onclick={() => startReply(f)}>Reply</button>
+			{/if}
+			{#if f.status === 'new'}
+				<button class="btn" class:working={busy === f.id} disabled={!!busy} onclick={() => setStatus(f, 'read')}>Mark read</button>
+			{/if}
+			{#if f.status === 'resolved'}
+				<button class="btn" class:working={busy === f.id} disabled={!!busy} onclick={() => setStatus(f, 'read')}>Reopen</button>
+			{:else}
+				<button class="btn" class:working={busy === f.id} disabled={!!busy} onclick={() => setStatus(f, 'resolved')}>Resolve</button>
+			{/if}
+			<button class="btn del" disabled={!!busy} onclick={() => (confirmId = f.id)}>Delete</button>
+		{/if}
+	</div>
+	{/key}
+{/snippet}
+
 <svelte:head>
 	<title>Feedback · Skylight</title>
 	<meta name="robots" content="noindex" />
@@ -143,93 +237,51 @@
 		{:else if items.length === 0}
 			<p class="muted">No feedback yet.</p>
 		{:else}
-			<ul class="list">
-				{#each items as f (f.id)}
-					<li
-						class="card item"
-						animate:flip={{ duration: ms(320), easing: cubicOut }}
-						out:slide={{ duration: ms(320), easing: cubicOut }}
-					>
-						<div class="top">
-							<span class="pill">{CATEGORY[f.category]}</span>
-							<!-- keyed so a status change pops the new pill in instead of swapping text -->
-							{#key f.status}<span class="pill st-{f.status}" in:scale={{ start: 0.6, duration: ms(420), easing: backOut }}>{STATUS[f.status]}</span>{/key}
-							<time class="faint small" datetime={new Date(f.createdAt).toISOString()}>{when(f.createdAt)}</time>
-						</div>
-						<p class="from small"><span class="faint">From</span> {sender(f)}</p>
-						<p class="msg">{f.message}</p>
-						{#if f.images.length}
-							<div class="thumbs">
-								{#each f.images as im (im.pos)}
-									<button class="thumb" type="button" aria-label="Open image {im.pos + 1}" onclick={() => (shown = imgSrc(f.id, im.pos))}>
-										<img src={imgSrc(f.id, im.pos)} alt="Attachment {im.pos + 1}" loading="lazy" />
-									</button>
-								{/each}
-							</div>
+			<section class="sec" aria-labelledby="fb-open">
+				<h2 id="fb-open" class="sh">Unresolved <span class="count num">{open.length}</span></h2>
+				{#if open.length === 0}
+					<p class="muted" in:fade={{ duration: ms(200) }}>Nothing open.</p>
+				{/if}
+				<ul class="list">
+					{#each open as f (f.id)}
+						<li
+							class="card item"
+							animate:flip={{ duration: ms(420), easing: cubicOut }}
+							in:receive={{ key: f.id }}
+							out:send={{ key: f.id }}
+						>
+							{@render entry(f)}
+						</li>
+					{/each}
+				</ul>
+			</section>
+			<section class="sec" aria-labelledby="fb-done">
+				<h2 id="fb-done" class="sh">
+					<button class="shbtn" type="button" aria-expanded={showResolved} aria-controls="fb-done-list" onclick={() => (showResolved = !showResolved)}>
+						Resolved <span class="count num">{done.length}</span>
+						<span class="chev" class:on={showResolved} aria-hidden="true"><Icon name="back" size={14} /></span>
+					</button>
+				</h2>
+				{#if showResolved}
+					<div id="fb-done-list" transition:slide={{ duration: ms(320), easing: cubicOut }}>
+						{#if done.length === 0}
+							<p class="muted">Nothing resolved yet.</p>
 						{/if}
-
-						{#if f.reply}
-							<div class="reply" in:slide={{ duration: ms(320), easing: cubicOut }}>
-								<p class="small faint">
-									Your reply, {when(f.reply.at)}, {f.reply.seenAt != null ? `read ${when(f.reply.seenAt)}` : 'not read yet'}
-								</p>
-								<p class="msg">{f.reply.text}</p>
-							</div>
-						{/if}
-
-						{#if replyId === f.id}
-							<form
-								class="rform"
-								transition:slide={{ duration: ms(280), easing: cubicOut }}
-								onsubmit={(e) => {
-									e.preventDefault();
-									void sendReply(f);
-								}}
-							>
-								<textarea
-									bind:value={replyText}
-									rows="3"
-									maxlength={FEEDBACK_MAX_LENGTH}
-									required
-									disabled={busy === f.id}
-									aria-label="Reply to {sender(f)}"
-								></textarea>
-								<div class="acts">
-									<button class="btn primary" class:working={busy === f.id} type="submit" disabled={busy === f.id || !replyText.trim()}>
-										{busy === f.id ? 'Sending…' : 'Send reply'}
-									</button>
-									<button class="btn" type="button" disabled={busy === f.id} onclick={() => (replyId = null)}>Cancel</button>
-								</div>
-							</form>
-						{/if}
-
-						{#key confirmId === f.id}
-						<div class="acts" in:fly={{ y: 8, duration: ms(240), easing: cubicOut }}>
-							{#if confirmId === f.id}
-								<span class="small">Delete this entry?</span>
-								<button class="btn del" class:working={busy === f.id} disabled={busy === f.id} onclick={() => remove(f)}>
-									{busy === f.id ? 'Deleting…' : 'Yes, delete'}
-								</button>
-								<button class="btn" disabled={busy === f.id} onclick={() => (confirmId = null)}>Cancel</button>
-							{:else}
-								{#if f.from !== 'unknown' && !f.reply && replyId !== f.id}
-									<button class="btn" disabled={!!busy} onclick={() => startReply(f)}>Reply</button>
-								{/if}
-								{#if f.status === 'new'}
-									<button class="btn" class:working={busy === f.id} disabled={!!busy} onclick={() => setStatus(f, 'read')}>Mark read</button>
-								{/if}
-								{#if f.status === 'resolved'}
-									<button class="btn" class:working={busy === f.id} disabled={!!busy} onclick={() => setStatus(f, 'read')}>Reopen</button>
-								{:else}
-									<button class="btn" class:working={busy === f.id} disabled={!!busy} onclick={() => setStatus(f, 'resolved')}>Resolve</button>
-								{/if}
-								<button class="btn del" disabled={!!busy} onclick={() => (confirmId = f.id)}>Delete</button>
-							{/if}
-						</div>
-						{/key}
-					</li>
-				{/each}
-			</ul>
+						<ul class="list">
+							{#each done as f (f.id)}
+								<li
+									class="card item"
+									animate:flip={{ duration: ms(420), easing: cubicOut }}
+									in:receive={{ key: f.id }}
+									out:send={{ key: f.id }}
+								>
+									{@render entry(f)}
+								</li>
+							{/each}
+						</ul>
+					</div>
+				{/if}
+			</section>
 		{/if}
 			</div>
 			<i class="fade bottom" class:on={cues.more} aria-hidden="true"></i>
@@ -307,6 +359,44 @@
 		margin: 0;
 		padding: 0;
 	}
+	.sh {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin: 0 0 12px;
+		font-size: var(--fs-lg);
+	}
+	.count {
+		font-size: var(--fs-xs);
+		font-weight: 500;
+		padding: 2px 8px;
+		border-radius: 999px;
+		background: var(--surface-2);
+		border: 1px solid var(--border);
+		color: var(--text-2);
+	}
+	.shbtn {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		padding: 0;
+		border: 0;
+		background: none;
+		color: inherit;
+		font: inherit;
+		cursor: pointer;
+	}
+	.shbtn:focus-visible { outline: 2px solid var(--text-3); outline-offset: 4px; border-radius: 6px; }
+	/* the back chevron turned to point down while closed, up while open */
+	.chev {
+		display: grid;
+		place-items: center;
+		color: var(--text-3);
+		rotate: -90deg;
+		transition: rotate 0.32s cubic-bezier(0.34, 1.3, 0.5, 1), color 0.2s ease;
+	}
+	.chev.on { rotate: 90deg; }
+	.shbtn:hover .chev { color: var(--text); }
 	/* margin, not a list gap, so a removed entry's slide-out takes its spacing with it */
 	.item {
 		display: flex;
@@ -460,6 +550,7 @@
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.acts .btn,
+		.chev,
 		.btn.working::before {
 			transition: none;
 			animation: none;
