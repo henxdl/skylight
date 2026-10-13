@@ -1,4 +1,8 @@
 <script lang="ts">
+	import { slide } from 'svelte/transition';
+	import Toggle from '$lib/components/Toggle.svelte';
+	import { CLIPS, dopamine, lockDopamine, pickClip } from '$lib/dopamine.svelte';
+	import { ms } from '$lib/motion';
 	import { scrollCues } from '$lib/scrollCues.svelte';
 	import { app } from '$lib/state.svelte';
 	import { readTheme } from '$lib/theme';
@@ -55,6 +59,25 @@
 	</div>
 	{#if fade}<i class="fade bottom" class:on={cues.more} aria-hidden="true"></i>{/if}
 </div>
+<!-- only once the word has been typed; the tour card keeps just the themes -->
+{#if dopamine.on && !fade}
+	<div class="dop" transition:slide={{ duration: ms(280) }}>
+		<!-- off also locks it, so this row leaves with it -->
+		<Toggle label="Dopamine mode" checked={dopamine.on} onchange={(v) => !v && lockDopamine()} />
+		<div class="clips" role="radiogroup" aria-label="Background video">
+			{#each CLIPS as c (c.id)}
+				<button
+					class="clip"
+					class:on={dopamine.clip === c.id}
+					type="button"
+					role="radio"
+					aria-checked={dopamine.clip === c.id}
+					onclick={() => pickClip(c.id)}>{c.label}</button
+				>
+			{/each}
+		</div>
+	</div>
+{/if}
 
 <style>
 	.wrap { position: relative; }
@@ -106,6 +129,26 @@
 	.pv i { top: 9px; width: 55%; }
 	.pv b { top: 19px; width: 30%; opacity: 0.45; }
 	.nm { font-size: 0.78rem; font-weight: 600; padding: 0 2px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+	/* padding not margin, slide can't animate a margin so it would jump at the end */
+	.dop { padding-top: 16px; }
+	.clips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+	.clip {
+		padding: 6px 12px;
+		border-radius: 999px;
+		border: 1px solid var(--border);
+		background: var(--surface-2);
+		font-size: 0.82rem;
+		font-weight: 600;
+		cursor: pointer;
+		transition:
+			border-color 0.2s ease,
+			transform 0.2s ease;
+	}
+	.clip:hover { border-color: var(--text-3); }
+	.clip:active { transform: scale(0.97); }
+	.clip.on { border-color: var(--text); box-shadow: 0 0 0 1px var(--text); }
+	.clip:focus-visible { outline: 2px solid var(--text-3); outline-offset: 2px; }
 
 	@media (max-width: 420px) {
 		.grid { grid-template-columns: repeat(3, 1fr); }

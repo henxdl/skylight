@@ -4,15 +4,25 @@
 	import '../motion.css';
 	import { onMount } from 'svelte';
 	import Cursor from '$lib/components/Cursor.svelte';
+	import DopamineBackground from '$lib/components/DopamineBackground.svelte';
+	import DopaminePopup from '$lib/components/DopaminePopup.svelte';
 	import FeedbackPopup from '$lib/components/FeedbackPopup.svelte';
 	import { cursorPref, loadCursorPref } from '$lib/cursorPref.svelte';
+	import { dopamineKey, loadDopamine } from '$lib/dopamine.svelte';
 	let { children } = $props();
 
-	onMount(loadCursorPref);
+	onMount(() => {
+		loadCursorPref();
+		loadDopamine();
+	});
 </script>
 
+<svelte:window onkeydown={dopamineKey} />
+
+<DopamineBackground />
 {@render children()}
 <FeedbackPopup />
+<DopaminePopup />
 <!-- off by default, a device setting -->
 {#if cursorPref.on}
 	<Cursor />

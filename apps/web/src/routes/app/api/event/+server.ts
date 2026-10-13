@@ -3,7 +3,17 @@ import { parseTour } from '@skylight/core';
 import { HttpFail, api, clientIp, enforce, readJson, record, str } from '$lib/server/api';
 
 // only allow-listed labels get counted, nothing a visitor types ends up stored
-const FEATURES = new Set(['whatif', 'solver', 'theme']);
+const FEATURES = new Set([
+	'whatif',
+	'solver',
+	'theme',
+	'dopamine-on',
+	'dopamine-off',
+	'dopamine-minecraft',
+	'dopamine-subway',
+	'dopamine-sand',
+	'dopamine-gta'
+]);
 const ROUTE = /^\/[\w\-/()[\].]{0,80}$/;
 const BOT = /bot|crawl|spider|slurp|headless|preview|lighthouse|monitor/i;
 const MAX_BATCH = 20;

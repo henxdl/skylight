@@ -16,6 +16,8 @@ export default {
 				'img-src': ['self', 'data:'],
 				'font-src': ['self'],
 				'connect-src': ['self'],
+				// dopamine mode's background video, the cookieless embed host only
+				'frame-src': ['https://www.youtube-nocookie.com'],
 				'object-src': ['none'],
 				'base-uri': ['self'],
 				'form-action': ['self'],

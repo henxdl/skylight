@@ -1,6 +1,15 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 // no cookie, no id, nothing sent if browser says don't track
-export type Feature = 'whatif' | 'solver' | 'theme';
+export type Feature =
+	| 'whatif'
+	| 'solver'
+	| 'theme'
+	| 'dopamine-on'
+	| 'dopamine-off'
+	| 'dopamine-minecraft'
+	| 'dopamine-subway'
+	| 'dopamine-sand'
+	| 'dopamine-gta';
 
 interface Item {
 	type: 'pageview' | 'feature' | 'tour';
