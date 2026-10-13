@@ -32,7 +32,9 @@ credential / snapshot / activity blobs = AES-GCM(DEK, json, aad = "<kind>:<userI
 
 The session is a sealed cookie: AES-GCM under a key derived from `SESSION_SECRET` via HKDF, `HttpOnly`,
 `SameSite=Lax`, and `Secure` with the `__Host-` prefix in production. Expiry is inside the sealed payload,
-and a database row backs each session so it can be revoked on logout or password change.
+and a database row backs each session so it can be revoked on logout or password change. A session lasts
+30 days and slides: once it is a day old, the next signed-in request moves both expiries 30 days out under the
+same session id, so an idle session lapses after 30 days and revoking the row still ends it.
 
 For tier 1, a stolen database alone is useless without the user's password. A stolen database plus the
 server's own secrets is _still_ useless, since neither contains the KEK. For tier 2, the server can open the

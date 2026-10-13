@@ -18,6 +18,7 @@ const MASTER = 'm'.repeat(48);
 const PW = 'correct horse battery staple';
 const sky = (n = 1, password = 'Sky-w4rd!pass') => ({ username: `student${n}`, password });
 const SKYWARD = sky(1);
+const DAY = 86_400_000;
 
 let clock = 1_800_000_000_000;
 let db: NodeSqliteDriver;
@@ -138,8 +139,51 @@ describe('sessions', () => {
 		expect(await svc.resolve(cookie)).toBeNull();
 
 		const { cookie: c2 } = await svc.login({ username: 'a@b.co', password: PW });
-		clock += 8 * 24 * 3600 * 1000;
+		clock += 31 * DAY;
 		expect(await svc.resolve(c2)).toBeNull();
+	});
+
+	it('slides: a session in use a day after issue gets a fresh 30 days, an idle one still lapses', async () => {
+		const { cookie, maxAge } = await svc.signup({ username: 'a@b.co', password: PW, tier: 1, skyward: SKYWARD });
+		expect(maxAge).toBe(30 * 86_400);
+		clock += 12 * 3600 * 1000;
+		expect(await svc.renew((await svc.resolve(cookie))!)).toBeNull();
+
+		// used every 20 days for 100 days, never signed out
+		let c = cookie;
+		for (let i = 0; i < 5; i++) {
+			clock += 20 * DAY;
+			const r = (await svc.renew((await svc.resolve(c))!))!;
+			expect(r.maxAge).toBe(30 * 86_400);
+			c = r.cookie;
+		}
+		const ctx = (await svc.resolve(c))!;
+		expect(ctx.user.email).toBe('a@b.co');
+		expect(ctx.expiresAt).toBe(clock + 30 * DAY);
+		// the renewed cookie still carries the kek, so the vault opens
+		expect(await (await svc.vault(ctx)).loadCredentials()).toEqual(SKYWARD);
+
+		clock += 31 * DAY;
+		expect(await svc.resolve(c)).toBeNull();
+	});
+
+	it('renewing keeps the session id, so sign out and password reset still end it', async () => {
+		const { cookie } = await svc.signup({ username: 'a@b.co', password: PW, tier: 1, skyward: SKYWARD });
+		clock += 2 * DAY;
+		const ctx = (await svc.resolve(cookie))!;
+		const r = (await svc.renew(ctx))!;
+		expect((await svc.resolve(r.cookie))!.sessionId).toBe(ctx.sessionId);
+		await svc.logout(ctx);
+		expect(await svc.resolve(r.cookie)).toBeNull();
+		expect(await svc.resolve(cookie)).toBeNull();
+
+		const { cookie: c2 } = await svc.login({ username: 'a@b.co', password: PW });
+		clock += 2 * DAY;
+		const stale = (await svc.resolve(c2))!;
+		await svc.resetPassword({ skyward: SKYWARD, newPassword: 'swordfish99' });
+		// a renew that races the reset can't revive the revoked row
+		const late = (await svc.renew(stale))!;
+		expect(await svc.resolve(late.cookie)).toBeNull();
 	});
 
 	it('a cookie sealed with another secret is rejected', async () => {

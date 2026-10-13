@@ -1,6 +1,7 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import type { Handle, HandleServerError } from '@sveltejs/kit';
 import { dev } from '$app/environment';
+import { setSessionCookie } from '$lib/server/api';
 import { getServices } from '$lib/server/container';
 
 const SAFE = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -20,7 +21,11 @@ export const handle: Handle = async ({ event, resolve }) => {
 
 		event.locals.services = await getServices(event.platform);
 		const cookie = event.cookies.get(event.locals.services.sessionCookie.name);
-		event.locals.session = await event.locals.services.accounts.resolve(cookie);
+		const session = await event.locals.services.accounts.resolve(cookie);
+		event.locals.session = session;
+		// sliding expiry; a handler that signs in, out or rotates the cookie sets it again later and wins
+		const renewed = session && (await event.locals.services.accounts.renew(session));
+		if (renewed) setSessionCookie(event, renewed.cookie, renewed.maxAge);
 	}
 
 	const response = await resolve(event);

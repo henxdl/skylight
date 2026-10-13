@@ -10,7 +10,7 @@ import {
 	type Snapshot,
 	type SkywardErrorKind
 } from '@skylight/core';
-import { HttpFail, api, clientIp, enforce, readJson, record, requireSession, str } from '$lib/server/api';
+import { HttpFail, api, clientIp, enforce, isMobile, readJson, record, requireSession, str } from '$lib/server/api';
 import { guestToken } from '$lib/server/guest';
 
 // guest mode: password only lives for this one request, never stored
@@ -66,7 +66,9 @@ export const POST = api(async (event) => {
 			send({ type: 'done', snapshot, changes: null, guestToken: await guestToken(event, username).catch(() => null) });
 			record(event, async (a) => {
 				await a.count('sync', 'guest');
-				await a.seen('student', await accounts.studentKey(username));
+				const key = await accounts.studentKey(username);
+				await a.seen('student', key);
+				if (isMobile(event)) await a.seen('mobile', key);
 			});
 		};
 	}

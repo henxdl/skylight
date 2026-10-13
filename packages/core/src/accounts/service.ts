@@ -32,6 +32,7 @@ export interface AccountConfig {
 export interface SessionContext {
 	user: UserRecord;
 	sessionId: string;
+	expiresAt: number;
 	kek: Uint8Array<ArrayBuffer>;
 }
 
@@ -43,7 +44,9 @@ export interface Issued {
 
 // allows @ and . so an email address from an older account still works as a username
 const USERNAME = /^[a-z0-9][a-z0-9._@-]{2,63}$/;
-const DEFAULT_TTL = 7 * 24 * 3600;
+const DEFAULT_TTL = 30 * 24 * 3600;
+// a session gets a fresh ttl once it's this old, so renewing costs one db write a day, not one per request
+const RENEW_AFTER = 24 * 3600;
 
 export class AccountService {
 	readonly #store: AccountStore;
@@ -177,7 +180,20 @@ export class AccountService {
 		if (!session || session.revoked || session.expiresAt <= now || session.userId !== p.uid) return null;
 		const user = await this.#store.getUser(p.uid);
 		if (!user) return null;
-		return { user, sessionId: session.id, kek: fromB64Url(p.kek) };
+		return { user, sessionId: session.id, expiresAt: session.expiresAt, kek: fromB64Url(p.kek) };
+	}
+
+	// sliding expiry: anyone who opens the app within the ttl stays signed in, idle sessions still lapse;
+	// same sid, so revoking it (sign out, password change or reset) still ends it
+	async renew(ctx: SessionContext): Promise<{ cookie: string; maxAge: number } | null> {
+		const now = this.#cfg.now();
+		const ttl = this.#cfg.sessionTtlSeconds;
+		// half the ttl caps it for short test/self-host ttls, where a day would mean never
+		const age = ttl * 1000 - (ctx.expiresAt - now);
+		if (age < Math.min(RENEW_AFTER, ttl / 2) * 1000) return null;
+		await this.#store.extendSession(ctx.sessionId, now + ttl * 1000);
+		const cookie = await sealCookie(this.#cfg.sessionSecret, { sid: ctx.sessionId, uid: ctx.user.id, kek: toB64Url(ctx.kek) }, ttl, now);
+		return { cookie, maxAge: ttl };
 	}
 
 	async logout(ctx: SessionContext): Promise<void> {
@@ -259,6 +275,7 @@ export class AccountService {
 		return users.sort((x, y) => age.get(x.id)! - age.get(y.id)!);
 	}
 
+	backgroundCounts = () => this.#store.countBackground();
 	getSettings = (ctx: SessionContext) => this.#store.getSettings(ctx.user.id);
 	putSettings = (ctx: SessionContext, s: Record<string, unknown>) => this.#store.putSettings(ctx.user.id, s);
 	audit = (userId: string | null, event: string) => this.#store.audit(userId, event, this.#cfg.now());

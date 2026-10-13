@@ -50,6 +50,24 @@ describe('SqlAccountStore on sqlite', () => {
 		expect(await store.getBlob('u1', 'snapshot')).toBeNull();
 	});
 
+	it('extends a live session but never brings a revoked one back', async () => {
+		await store.createUser(user(1), keys(1));
+		for (const id of ['a', 'b']) await store.createSession({ id, userId: 'u1', expiresAt: 5000, revoked: false });
+		await store.revokeSession('b');
+		await store.extendSession('a', 9000);
+		await store.extendSession('b', 9000);
+		expect(await store.getSession('a')).toMatchObject({ expiresAt: 9000, revoked: false });
+		expect(await store.getSession('b')).toMatchObject({ expiresAt: 5000, revoked: true });
+	});
+
+	it('counts tier-2 users and those of them with a push subscription', async () => {
+		await store.createUser(user(1, { tier: 2 }), keys(1));
+		await store.createUser(user(2, { tier: 2 }), keys(2));
+		await store.createUser(user(3), keys(3));
+		for (const endpoint of ['e1', 'e2']) await store.addPushSubscription('u1', { endpoint, p256dh: 'p', auth: 'a', createdAt: 1 });
+		expect(await store.countBackground()).toEqual({ users: 2, withPush: 1 });
+	});
+
 	it('revokes sessions one at a time or all at once', async () => {
 		await store.createUser(user(1), keys(1));
 		for (const id of ['a', 'b']) await store.createSession({ id, userId: 'u1', expiresAt: 5000, revoked: false });

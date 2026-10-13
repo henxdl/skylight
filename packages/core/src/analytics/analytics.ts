@@ -1,10 +1,12 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
-import type { AnalyticsScope, AnalyticsStore } from '@skylight/ports';
+import type { AnalyticsScope, AnalyticsStore, BackgroundCounts } from '@skylight/ports';
 import { toB64Url } from '../crypto/bytes.js';
 
 // unique counts: hmac identity under a random per-period key so same person = same code within a period, then the key and codes get deleted on rollup
 
-export type UniqueKind = 'student' | 'visitor';
+// mobile is a subset of student: the same people, counted again when they open the app on a phone
+export type UniqueKind = 'student' | 'visitor' | 'mobile';
+const KINDS = new Set<string>(['student', 'visitor', 'mobile']);
 
 // plano's timezone, so a school day doesn't split at 7pm the way UTC midnight would
 const TIME_ZONE = 'America/Chicago';
@@ -46,6 +48,8 @@ export interface AnalyticsReport {
 		thisMonth: Record<UniqueKind, number>;
 		allTime: Record<UniqueKind, number>;
 	};
+	// current, not per period: the admin api fills it from the account store, analytics never reads accounts
+	background: BackgroundCounts | null;
 }
 
 const utf8 = new TextEncoder();
@@ -126,9 +130,9 @@ export class Analytics {
 		const { day, month } = periodsAt(now);
 		const from = periodsAt(now - (days - 1) * 86_400_000).day;
 		const live = async (scope: AnalyticsScope, period: string) => {
-			const out: Record<UniqueKind, number> = { student: 0, visitor: 0 };
+			const out: Record<UniqueKind, number> = { student: 0, visitor: 0, mobile: 0 };
 			for (const { kind, n } of await this.store.countSeen(scope, period))
-				if (kind === 'student' || kind === 'visitor') out[kind] = n;
+				if (KINDS.has(kind)) out[kind as UniqueKind] = n;
 			return out;
 		};
 		// pre-all-time guests can't be recovered by identity, so the busiest closed month is a floor for the total
@@ -148,7 +152,8 @@ export class Analytics {
 				thisWeek: await live('week', weekOf(day)),
 				thisMonth: await live('month', month),
 				allTime
-			}
+			},
+			background: null
 		};
 	}
 }

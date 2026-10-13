@@ -4,6 +4,7 @@ import {
 	SkywardTakenError,
 	type PushSubscriptionRecord,
 	type AccountStore,
+	type BackgroundCounts,
 	type BlobKind,
 	type BlobRecord,
 	type KeyRecord,
@@ -212,6 +213,14 @@ export class SqlAccountStore implements AccountStore {
 		return (await this.db.all<UserRow>('SELECT * FROM users WHERE tier = ? ORDER BY created_at', [tier])).map(toUser);
 	}
 
+	async countBackground(): Promise<BackgroundCounts> {
+		const r = await this.db.first<{ users: number; with_push: number }>(
+			`SELECT (SELECT COUNT(*) FROM users WHERE tier = 2) AS users,
+			        (SELECT COUNT(DISTINCT p.user_id) FROM push_subscriptions p JOIN users u ON u.id = p.user_id WHERE u.tier = 2) AS with_push`
+		);
+		return { users: r?.users ?? 0, withPush: r?.with_push ?? 0 };
+	}
+
 	async putBlob(userId: string, kind: BlobKind, ciphertext: string, now: number): Promise<void> {
 		await this.db.run(
 			`INSERT INTO blobs (user_id, kind, ciphertext, updated_at) VALUES (?, ?, ?, ?)
@@ -285,6 +294,10 @@ export class SqlAccountStore implements AccountStore {
 			[id]
 		);
 		return r ? { id: r.id, userId: r.user_id, expiresAt: r.expires_at, revoked: r.revoked === 1 } : null;
+	}
+
+	async extendSession(id: string, expiresAt: number): Promise<void> {
+		await this.db.run('UPDATE sessions SET expires_at = ? WHERE id = ? AND revoked = 0', [expiresAt, id]);
 	}
 
 	async revokeSession(id: string): Promise<void> {

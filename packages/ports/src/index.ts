@@ -46,6 +46,12 @@ export interface PushSubscriptionRecord {
 	createdAt: number;
 }
 
+// for the admin dashboard; push counts only tier-2 users since dropping to tier 1 removes subscriptions
+export interface BackgroundCounts {
+	users: number;
+	withPush: number;
+}
+
 export class EmailTakenError extends Error {
 	constructor() {
 		super('That email is already registered.');
@@ -75,6 +81,7 @@ export interface AccountStore {
 	): Promise<void>;
 	setTier(userId: string, tier: Tier, keys: KeyRecord): Promise<void>;
 	listUsersByTier(tier: Tier): Promise<UserRecord[]>;
+	countBackground(): Promise<BackgroundCounts>;
 
 	putBlob(userId: string, kind: BlobKind, ciphertext: string, now: number): Promise<void>;
 	getBlob(userId: string, kind: BlobKind): Promise<BlobRecord | null>;
@@ -89,6 +96,8 @@ export interface AccountStore {
 
 	createSession(session: SessionRecord): Promise<void>;
 	getSession(id: string): Promise<SessionRecord | null>;
+	// leaves a revoked session revoked
+	extendSession(id: string, expiresAt: number): Promise<void>;
 	revokeSession(id: string): Promise<void>;
 	revokeUserSessions(userId: string): Promise<void>;
 

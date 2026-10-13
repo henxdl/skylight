@@ -44,11 +44,11 @@ describe('Analytics', () => {
 		now = at('2026-09-23T15:00:00Z');
 		await a.seen('student', 'alice');
 		await a.seen('student', 'bob');
-		expect((await a.report()).live.thisWeek).toEqual({ student: 2, visitor: 0 });
+		expect((await a.report()).live.thisWeek).toEqual({ student: 2, visitor: 0, mobile: 0 });
 
 		now = at('2026-09-29T15:00:00Z');
 		await a.seen('student', 'alice');
-		expect((await a.report()).live.thisWeek).toEqual({ student: 1, visitor: 0 });
+		expect((await a.report()).live.thisWeek).toEqual({ student: 1, visitor: 0, mobile: 0 });
 		expect(await uniques('student:week')).toEqual([['2026-09-21', 2]]);
 	});
 
@@ -89,16 +89,28 @@ describe('Analytics', () => {
 		});
 	});
 
+	it('counts phone opens as their own distinct set, a subset of students', async () => {
+		await a.seen('student', 'alice');
+		await a.seen('mobile', 'alice');
+		await a.seen('mobile', 'alice');
+		await a.seen('student', 'bob');
+		expect((await a.report()).live.thisMonth).toEqual({ student: 2, visitor: 0, mobile: 1 });
+
+		now = at('2026-10-02T15:00:00Z');
+		expect((await a.report()).live.thisMonth.mobile).toBe(0);
+		expect(await uniques('mobile:month')).toEqual([['2026-09-01', 1]]);
+	});
+
 	it('counts a person once ever, even across days, months and rollups', async () => {
 		await a.seen('student', 'alice');
 		await a.seen('student', 'bob');
-		expect((await a.report()).live.allTime).toEqual({ student: 2, visitor: 0 });
+		expect((await a.report()).live.allTime).toEqual({ student: 2, visitor: 0, mobile: 0 });
 
 		// a month later alice is still only counted once
 		now = at('2026-11-05T15:00:00Z');
 		await a.seen('student', 'alice');
 		await a.seen('student', 'carol');
-		expect((await a.report()).live.allTime).toEqual({ student: 3, visitor: 0 });
+		expect((await a.report()).live.allTime).toEqual({ student: 3, visitor: 0, mobile: 0 });
 	});
 
 	it('never reads all-time under the busiest closed month (guests from before the set existed)', async () => {

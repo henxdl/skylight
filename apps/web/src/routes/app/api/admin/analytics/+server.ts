@@ -5,8 +5,8 @@ import { HttpFail, api, requireSession } from '$lib/server/api';
 // 404 not 403, don't leak that this exists to non-admins
 export const GET = api(async (event) => {
 	const ctx = requireSession(event);
-	const { analytics, isAdmin } = event.locals.services;
+	const { accounts, analytics, isAdmin } = event.locals.services;
 	if (!isAdmin(ctx.user.email)) throw new HttpFail(404, 'Not found.');
 	const days = Math.min(90, Math.max(7, Number(event.url.searchParams.get('days')) || 30));
-	return json(await analytics.report(days));
+	return json({ ...(await analytics.report(days)), background: await accounts.backgroundCounts() });
 });

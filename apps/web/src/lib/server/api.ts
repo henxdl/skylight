@@ -69,6 +69,13 @@ export function clientIp(event: RequestEvent): string {
 	}
 }
 
+// client hint when the browser sends one, the user agent otherwise; ipads report a desktop safari and count as desktop
+export function isMobile(event: RequestEvent): boolean {
+	const hint = event.request.headers.get('sec-ch-ua-mobile');
+	if (hint) return hint === '?1';
+	return /Mobi|Android|iPhone/.test(event.request.headers.get('user-agent') ?? '');
+}
+
 export async function enforce(
 	event: RequestEvent,
 	key: string,

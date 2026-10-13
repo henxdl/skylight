@@ -186,7 +186,14 @@
 		solver: '"What do I need?"',
 		theme: 'Theme switched',
 		'ai-overview': 'AI overview',
-		push: 'Phone alerts turned on'
+		push: 'Phone alerts turned on',
+		// shared prefix so the easter egg reads as one group in the table
+		'dopamine-on': 'Dopamine mode on',
+		'dopamine-off': 'Dopamine mode off',
+		'dopamine-minecraft': 'Dopamine: Minecraft parkour',
+		'dopamine-subway': 'Dopamine: Subway Surfers',
+		'dopamine-sand': 'Dopamine: sand cutting',
+		'dopamine-gta': 'Dopamine: GTA 5 ramp'
 	};
 
 	// ranges zero-fill every day, so trim the dead leading stretch on young sites and the bars widen to the real data
@@ -315,6 +322,22 @@
 						<span class="label">Sign-ups, {days} days</span>
 						<strong class="value">{fig(sum('signups'))}</strong>
 					</div>
+					<div class="card tile">
+						<span class="label">Opened on mobile this month</span>
+						<strong class="value">{fig(report.live.thisMonth.mobile)}</strong>
+						{#if report.live.thisMonth.student > 0}
+							<span class="faint note"
+								>{pctOf(report.live.thisMonth.mobile, report.live.thisMonth.student)} of students</span
+							>
+						{/if}
+					</div>
+					{#if report.background}
+						<div class="card tile">
+							<span class="label">Background alerts</span>
+							<strong class="value">{fig(report.background.users)}</strong>
+							<span class="faint note">{fig(report.background.withPush)} with phone alerts on</span>
+						</div>
+					{/if}
 				</section>
 
 				<section class="card">
@@ -620,7 +643,7 @@
 					<i class="skeleton big-num"></i>
 					<i class="skeleton line small"></i>
 				</div>
-				{#each [0, 1, 2, 3, 4] as i (i)}
+				{#each [0, 1, 2, 3, 4, 5, 6, 7] as i (i)}
 					<div class="card tile">
 						<i class="skeleton line small"></i>
 						<i class="skeleton line med"></i>
@@ -724,8 +747,13 @@
 
 	.kpis {
 		display: grid;
-		grid-template-columns: 1.4fr repeat(5, 1fr);
+		grid-template-columns: 1.4fr repeat(4, 1fr);
 		gap: 12px;
+	}
+	/* hero spans both rows so eight tiles fill a 4 by 2 block beside it */
+	.kpis .hero {
+		grid-row: span 2;
+		justify-content: center;
 	}
 	.kpis .card {
 		display: flex;
@@ -984,6 +1012,7 @@
 		}
 		.kpis .hero {
 			grid-column: 1 / -1;
+			grid-row: auto;
 		}
 	}
 	@media (max-width: 700px) {
