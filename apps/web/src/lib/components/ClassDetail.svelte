@@ -21,6 +21,14 @@
 
 	let { courseId, highlightIds = null, highlightPeriod = null, embedded = false }: { courseId: string; highlightIds?: readonly string[] | null; highlightPeriod?: string | null; embedded?: boolean } = $props();
 	const highlightSet = $derived(highlightIds?.length ? new Set(highlightIds) : null);
+	// rows whose arrival pulse has played, hover stays off until then so it can't fight the animation
+	let pulsed = $state<ReadonlySet<string>>(new Set());
+	const pulsing = (id: string | undefined): boolean => !!id && !!highlightSet?.has(id) && !pulsed.has(id);
+	// svelte prefixes scoped keyframe names, and the row's own children (count-ups, incog) animate too
+	function pulseEnd(e: AnimationEvent, id: string | undefined) {
+		if (!id || !/highlight-(pulse|card)$/.test(e.animationName)) return;
+		pulsed = new Set([...pulsed, id]);
+	}
 
 	// scroll to the row too, delayed so it doesn't fight the sheet's open transition
 	// the table row and phone card share the attribute, only one is showing
@@ -371,7 +379,7 @@
 						{#each g.items as r (r.item.id)}
 							{@const pct = pctOf(r.item)}
 							{@const on = editable && whatIfMode}
-							<tr data-assignment-id={r.original?.id} data-ig class:incog={app.incognito} class:deleted={r.deleted} class:edited={r.edited && editable} class:nocount={r.item.noCount} class:highlight={!!r.original && highlightSet?.has(r.original.id)}>
+							<tr data-assignment-id={r.original?.id} data-ig class:incog={app.incognito} class:deleted={r.deleted} class:edited={r.edited && editable} class:nocount={r.item.noCount} class:pulsing={pulsing(r.original?.id)} onanimationend={(e) => pulseEnd(e, r.original?.id)}>
 								<td class="nm">{r.item.name}{#if !r.original}<em class="tag">added</em>{/if}{#if r.item.noCount}<em class="tag" title="Your teacher marked this No Count, so it is not part of your grade.">no count</em>{/if}</td>
 								<td class="muted num">{fmtDate(r.item.dueDate)}</td>
 								<td class="r pc">
@@ -442,7 +450,8 @@
 								data-ig
 								class:incog={app.incognito}
 								class:deleted={r.deleted}
-								class:highlight={!!r.original && highlightSet?.has(r.original.id)}
+								class:pulsing={pulsing(r.original?.id)}
+								onanimationend={(e) => pulseEnd(e, r.original?.id)}
 							>
 								<div class="mitemname">
 									<span
@@ -615,13 +624,14 @@
 	.secdiv td { padding: 0; border-top: 0; border-bottom: 2px solid var(--border); height: 12px; }
 	/* same hover as the grades table rows: flat --surface-2 tint, accent bar slides in on the left */
 	.at tbody.group tr:not(.grp) td { transition: background-color 0.18s ease, border-color 0.18s ease; }
-	.at tbody.group tr:not(.grp):hover td { background: var(--surface-2); border-bottom-color: transparent; }
-	.at tbody.group tr:not(.grp):hover td:first-child { border-top-left-radius: 8px; border-bottom-left-radius: 8px; }
-	.at tbody.group tr:not(.grp):hover td:last-child { border-top-right-radius: 8px; border-bottom-right-radius: 8px; }
+	/* nothing on hover while the arrival pulse runs, it animates the same background and edge */
+	.at tbody.group tr:not(.grp):not(.pulsing):hover td { background: var(--surface-2); border-bottom-color: transparent; }
+	.at tbody.group tr:not(.grp):not(.pulsing):hover td:first-child { border-top-left-radius: 8px; border-bottom-left-radius: 8px; }
+	.at tbody.group tr:not(.grp):not(.pulsing):hover td:last-child { border-top-right-radius: 8px; border-bottom-right-radius: 8px; }
 	/* bar opens from the middle with a little overshoot */
 	.at tbody.group tr:not(.grp) td:first-child { position: relative; }
 	.at tbody.group tr:not(.grp) td:first-child::before { content: ''; position: absolute; left: 2px; top: 8px; bottom: 8px; width: 3px; border-radius: 3px; background: var(--accent); opacity: 0; transform: scaleY(0.35); transition: opacity 0.2s ease, transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1); }
-	.at tbody.group tr:not(.grp):not(.highlight):hover td:first-child::before { opacity: 1; transform: scaleY(1); }
+	.at tbody.group tr:not(.grp):not(.pulsing):hover td:first-child::before { opacity: 1; transform: scaleY(1); }
 	/* plain text until what-if is on, the x starts off the cell edge so the row height never changes */
 	.pcw { display: inline-flex; align-items: center; gap: 4px; transform: translateX(24px); transition: transform 0.7s cubic-bezier(0.3, 2.4, 0.5, 1); }
 	.pcw.on { transform: none; }
@@ -635,8 +645,8 @@
 	tr.deleted td.acts { text-decoration: none; opacity: 1; }
 	/* the row an activity click arrived at pulses twice and then goes back to normal, it doesn't stay marked */
 	/* held back a beat so the popup or scroll has landed before it starts */
-	tr.highlight td { animation: highlight-pulse 0.8s ease-in-out 0.55s; }
-	tr.highlight td:first-child { animation-name: highlight-pulse, highlight-edge; }
+	tr.pulsing td { animation: highlight-pulse 0.8s ease-in-out 0.55s; }
+	tr.pulsing td:first-child { animation-name: highlight-pulse, highlight-edge; }
 	@keyframes highlight-pulse {
 		0%, 50%, 100% { background: transparent; }
 		20%, 70% { background: color-mix(in srgb, var(--accent) 22%, transparent); }
@@ -674,10 +684,10 @@
 	.mitemname { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 	.mitemname > span:first-child { font-size: 0.9rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 	.mitem { transition: border-color 0.2s ease; }
-	.mitem:hover { border-color: var(--text-3); }
+	.mitem:not(.pulsing):hover { border-color: var(--text-3); }
 	.mitemstatic { font-size: 0.95rem; font-weight: 700; flex: none; }
 	.mitem.deleted { opacity: 0.45; text-decoration: line-through; }
-	.mitem.highlight { animation: highlight-card 0.8s ease-in-out 0.55s; }
+	.mitem.pulsing { animation: highlight-card 0.8s ease-in-out 0.55s; }
 	@keyframes highlight-card {
 		20%, 70% { background: color-mix(in srgb, var(--accent) 22%, transparent); border-color: var(--accent); }
 	}

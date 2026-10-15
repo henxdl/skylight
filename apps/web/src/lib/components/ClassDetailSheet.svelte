@@ -407,9 +407,10 @@
 		pointer-events: none;
 	}
 	.sheet {
-		/* one value for the sides and the bottom so the frame stays even, it lives on the panel because padding inside the scroller would sit under the fade */
+		/* the side gap is the card's own padding plus the scroller's --pad, the bottom repeats both so the frame stays even; it lives on the panel because padding inside the scroller would sit under the fade */
+		--edge: 22px;
 		--pad: 28px;
-		padding-bottom: var(--pad);
+		padding: 20px var(--edge) calc(var(--edge) + var(--pad));
 		pointer-events: auto;
 		width: min(1040px, 100%);
 		max-height: min(88vh, 900px);
@@ -529,7 +530,7 @@
 		.sheet {
 			--pad: 16px;
 			/* home indicator area comes on top of the even gap */
-			padding-bottom: calc(var(--pad) + env(safe-area-inset-bottom, 0px));
+			padding-bottom: calc(var(--edge) + var(--pad) + env(safe-area-inset-bottom, 0px));
 			width: 100%;
 			max-height: 94vh;
 			height: 94vh;
