@@ -3,14 +3,15 @@ import { trackFeature } from './analytics';
 
 export type Clip = 'minecraft' | 'subway' | 'sand' | 'gta';
 
-// long "no copyright" uploads, checked embeddable via oembed; a dead id just shows a blank layer
 // served from static/dopamine/, short loops kept under the 25 MiB per-file limit of cloudflare pages
 // 40s, 720p, no audio; cut from youtube 952ILTHDgC4, i0M4ARe9v0Y, EYl9oe3gOKY (from 2:22), ZtLrNBdXT7M
+// bump CLIP_V when a file changes, edge and browser caches kept 404s from before the files existed
+const CLIP_V = 2;
 export const CLIPS: ReadonlyArray<{ id: Clip; label: string; src: string }> = [
-	{ id: 'minecraft', label: 'Minecraft parkour', src: '/dopamine/minecraft.mp4' },
-	{ id: 'subway', label: 'Subway Surfers', src: '/dopamine/subway.mp4' },
-	{ id: 'sand', label: 'Sand cutting', src: '/dopamine/sand.mp4' },
-	{ id: 'gta', label: 'GTA 5 ramp', src: '/dopamine/gta.mp4' }
+	{ id: 'minecraft', label: 'Minecraft parkour', src: `/dopamine/minecraft.mp4?v=${CLIP_V}` },
+	{ id: 'subway', label: 'Subway Surfers', src: `/dopamine/subway.mp4?v=${CLIP_V}` },
+	{ id: 'sand', label: 'Sand cutting', src: `/dopamine/sand.mp4?v=${CLIP_V}` },
+	{ id: 'gta', label: 'GTA 5 ramp', src: `/dopamine/gta.mp4?v=${CLIP_V}` }
 ];
 
 const WORD = 'dopamine';
