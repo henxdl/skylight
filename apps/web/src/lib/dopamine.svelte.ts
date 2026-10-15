@@ -4,11 +4,12 @@ import { trackFeature } from './analytics';
 export type Clip = 'minecraft' | 'subway' | 'sand' | 'gta';
 
 // long "no copyright" uploads, checked embeddable via oembed; a dead id just shows a blank layer
-export const CLIPS: ReadonlyArray<{ id: Clip; label: string; yt: string }> = [
-	{ id: 'minecraft', label: 'Minecraft parkour', yt: '_A3po0HYwkY' },
-	{ id: 'subway', label: 'Subway Surfers', yt: 'HeQQwg_N0Yg' },
-	{ id: 'sand', label: 'Sand cutting', yt: 'ohFdCMXURWc' },
-	{ id: 'gta', label: 'GTA 5 ramp', yt: '74voi0vlxHE' }
+// served from static/dopamine/, short loops kept under the 25 MiB per-file limit of cloudflare pages
+export const CLIPS: ReadonlyArray<{ id: Clip; label: string; src: string }> = [
+	{ id: 'minecraft', label: 'Minecraft parkour', src: '/dopamine/minecraft.mp4' },
+	{ id: 'subway', label: 'Subway Surfers', src: '/dopamine/subway.mp4' },
+	{ id: 'sand', label: 'Sand cutting', src: '/dopamine/sand.mp4' },
+	{ id: 'gta', label: 'GTA 5 ramp', src: '/dopamine/gta.mp4' }
 ];
 
 const WORD = 'dopamine';
