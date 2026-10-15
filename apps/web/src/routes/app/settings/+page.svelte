@@ -3,7 +3,7 @@
 	import { version } from '../../../../package.json';
 	import type { Snippet } from 'svelte';
 	import { untrack } from 'svelte';
-	import { cubicOut, quartOut } from 'svelte/easing';
+	import { cubicOut } from 'svelte/easing';
 	import { fade, fly, slide } from 'svelte/transition';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -16,8 +16,9 @@
 	import Toggle from '$lib/components/Toggle.svelte';
 	import { DEFAULT_GPAS, type DefaultGpa } from '$lib/defaultGpa';
 	import { cursorPref, setCursorPref } from '$lib/cursorPref.svelte';
-	import { ms } from '$lib/motion';
-	import { handoffMs, isPeek, peekList } from '$lib/peek';
+	import { bezier } from '$lib/marketing/phonePose';
+	import { ms, reducedMotion } from '$lib/motion';
+	import { handoff, handoffMs, isPeek, peekList } from '$lib/peek';
 	import { PHONE_GRADES, type PhoneGrade } from '$lib/phoneGrade';
 	import { desktopSupported } from '$lib/notify';
 	import { currentSubscription, disablePush, enablePush, PushBlockedError, pushSupported } from '$lib/push';
@@ -158,9 +159,45 @@
 	const htitle = $derived(
 		narrow && urlMenu !== null ? (menus.find((m) => m.id === urlMenu)?.label ?? 'Settings') : 'Settings'
 	);
-	// on desktop the old page clears out first and the new one eases in a short beat later, a full 32px crossfade of two overlapping pages read as a smear
-	const hop = $derived(narrow ? 32 : 14);
-	const wait = $derived(narrow ? 0 : 90);
+	// phone: a push, the menu slides in over the list while the list drifts a quarter left and dims, close runs it backwards
+	// desktop: the list sinks and clears out fast, the menu springs in a beat later, two full pages crossfading read as a smear
+	// transform and opacity only, plus a flat background on the sliding menu so the list doesn't show through it
+	const PUSH = bezier(0.32, 0.72, 0, 1); // fast off the mark, long soft settle
+	const SPRING = bezier(0.25, 1.15, 0.45, 1); // a hair of overshoot, same feel as the nav indicator
+	const off = { duration: 0 };
+	// a swipe-back handoff shows the destination as is, same as reduced motion
+	const still = (): boolean => handoff.on || reducedMotion();
+	function subIn(_node: Element) {
+		if (still()) return off;
+		if (narrow) return { duration: ms(380), easing: PUSH, css: (_t: number, u: number) => `transform: translateX(${u * 100}%); background: var(--bg)` };
+		return {
+			delay: ms(70),
+			duration: ms(420),
+			easing: SPRING,
+			css: (t: number, u: number) => `opacity: ${Math.min(1, t * 1.6)}; transform: translateX(${u * 28}px) scale(${0.985 + t * 0.015})`
+		};
+	}
+	function subOut(_node: Element) {
+		if (still()) return off;
+		if (narrow) return { duration: ms(320), easing: PUSH, css: (_t: number, u: number) => `transform: translateX(${u * 100}%); background: var(--bg)` };
+		return { duration: ms(170), easing: cubicOut, css: (t: number, u: number) => `opacity: ${t}; transform: translateX(${u * 20}px)` };
+	}
+	// the list only ever leaves for a menu and comes back from one, so out is always "open" and in is "close"
+	function listOut(_node: Element) {
+		if (still()) return off;
+		if (narrow) return { duration: ms(380), easing: PUSH, css: (_t: number, u: number) => `opacity: ${1 - u * 0.45}; transform: translateX(${u * -25}%)` };
+		return { duration: ms(180), easing: cubicOut, css: (t: number) => `opacity: ${t}; transform: scale(${0.96 + t * 0.04})` };
+	}
+	function listIn(_node: Element) {
+		if (still()) return off;
+		if (narrow) return { duration: ms(320), easing: PUSH, css: (_t: number, u: number) => `opacity: ${1 - u * 0.45}; transform: translateX(${u * -25}%)` };
+		return {
+			delay: ms(70),
+			duration: ms(380),
+			easing: SPRING,
+			css: (t: number) => `opacity: ${Math.min(1, t * 1.6)}; transform: scale(${0.96 + t * 0.04})`
+		};
+	}
 	// a menu taller or shorter than the list toggles the page scrollbar, which nudged the centred column a few px sideways
 	$effect(() => {
 		if (peek) return;
@@ -994,8 +1031,8 @@
 		{#if urlMenu === null}
 			<div
 				class="mlist"
-				in:fly={{ x: -hop, delay: wait, duration: handoffMs(narrow ? 260 : 340), easing: quartOut }}
-				out:fly={{ x: -hop, duration: handoffMs(narrow ? 200 : 140), easing: cubicOut }}
+				in:listIn
+				out:listOut
 			>
 				<div class="mprofile">
 					<Avatar photo={profile?.photo ?? null} name={fname} size={46} />
@@ -1029,8 +1066,8 @@
 			{#key urlMenu}
 				<div
 					class="msub"
-					in:fly={{ x: hop, delay: wait, duration: handoffMs(narrow ? 260 : 340), easing: quartOut }}
-					out:fly={{ x: hop, duration: handoffMs(narrow ? 200 : 140), easing: cubicOut }}
+					in:subIn
+					out:subOut
 				>
 					<!-- the phone header carries the name and the back arrow -->
 					{#if !narrow}
@@ -1542,6 +1579,10 @@
 		grid-area: 1 / 1;
 		min-width: 0;
 	}
+	/* scales from the top edge, a tall list scaling about its middle visibly moved the rows in view */
+	.mlist, .msub { transform-origin: 50% 0; }
+	/* the menu always paints over the list, whichever one is arriving */
+	.msub { position: relative; z-index: 1; }
 	.mlist {
 		display: flex;
 		flex-direction: column;

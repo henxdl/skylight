@@ -725,7 +725,7 @@
 								class:incog={app.incognito}
 								style:--i={i}
 								role={n.courseId ? 'link' : undefined}
-								tabindex={n.courseId ? 0 : undefined}
+								tabindex={n.courseId ? (i < fit ? 0 : -1) : undefined}
 								onclick={(ev) => onRowClick(ev, n)}
 								onkeydown={(ev) => onRowKeydown(ev, n)}
 							>
@@ -875,8 +875,9 @@
 	.unread { font-size: 0.78rem; padding: 3px 10px; border-radius: 999px; background: var(--accent); color: var(--accent-text); animation: pop 0.4s ease both; }
 	.empty { margin: 12px 0 18px; }
 
-	/* 8px of room on the left (taken back by the margin), the dot ring is 4px and exactly that much room still got shaved by overflow clipping */
-	.preview { list-style: none; margin: 6px 0 0 -8px; padding: 0 0 0 8px; flex: 1; min-height: 0; overflow: hidden;
+	/* 10px of room each side (taken back by the margins) is exactly the clickable rows' -10px overhang, so nothing pokes out sideways */
+	/* clip, not hidden: hidden is still a scroll container, focusing a row scrolled it sideways to show the overhang and shaved the dot off the left */
+	.preview { list-style: none; margin: 6px -10px 0; padding: 0 10px; flex: 1; min-height: 0; overflow: clip;
 		/* no scrolling, more rows are rendered than fit and the last one just fades out at the card's bottom edge */
 		-webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
 		mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent); }
@@ -1005,14 +1006,14 @@
 		.table .cascade { overflow-y: visible; }
 		/* no fixed height to share out, so don't force an inner scrollbar on a list already capped to 6 */
 		.side > .card { overflow-y: visible; }
-		.preview { overflow-y: visible; }
+		.preview { overflow-x: clip; overflow-y: visible; }
 		.preview { -webkit-mask-image: none; mask-image: none; }
 	}
 	@media (max-height: 760px) and (min-width: 1101px) {
 		.home { height: auto; overflow: visible; }
 		.table .cascade { overflow-y: visible; }
 		.side > .card { overflow-y: visible; }
-		.preview { overflow-y: visible; }
+		.preview { overflow-x: clip; overflow-y: visible; }
 		.preview { -webkit-mask-image: none; mask-image: none; }
 	}
 	.mobile-only { display: none; }

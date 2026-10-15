@@ -18,6 +18,7 @@
 	import TutorialOverlay from '$lib/components/TutorialOverlay.svelte';
 	import WhatsNewPopup from '$lib/components/WhatsNewPopup.svelte';
 	import FeedbackReply from '$lib/components/FeedbackReply.svelte';
+	import NotifyPrompt from '$lib/components/NotifyPrompt.svelte';
 	import ReleaseAlert from '$lib/components/ReleaseAlert.svelte';
 	import { haptic } from '$lib/haptics';
 	import { ms, reducedMotion } from '$lib/motion';
@@ -564,10 +565,20 @@
 		}
 
 		if (gestureAxis === 'h') {
-			peeking = true;
 			const x = t.clientX - gestureStartX;
 			// settings and admin aren't tabs, a right swipe there is "back" and follows the finger, anything else resists
 			const backable = narrow && (onSettings || onAdmin);
+			// nothing sits to the right of settings or admin, a leftward drag there doesn't move or peek at all
+			if (backable && x <= 0) {
+				swipeX = 0;
+				peeking = false;
+				velocity = 0;
+				lastMoveX = t.clientX;
+				lastMoveAt = performance.now();
+				e.preventDefault();
+				return;
+			}
+			peeking = true;
 			const atFirst = x > 0 && activeIdx <= 0 && !backable;
 			const atLast = x < 0 && (activeIdx < 0 || activeIdx >= nav.length - 1);
 			const w = window.innerWidth;
@@ -601,7 +612,8 @@
 			return;
 		}
 		const atFirst = activeIdx <= 0;
-		const atLast = activeIdx >= nav.length - 1;
+		// off the tab list (settings, admin, attendance on a phone) there's no next tab, nav[activeIdx + 1] would be home
+		const atLast = activeIdx < 0 || activeIdx >= nav.length - 1;
 		const dir = swipeX < 0 ? -1 : swipeX > 0 ? 1 : velocity < 0 ? -1 : velocity > 0 ? 1 : 0;
 		const blocked = (dir === -1 && atLast) || (dir === 1 && atFirst);
 		const committed =
@@ -820,6 +832,7 @@
 	<WhatsNewPopup />
 	<FeedbackReply />
 	<ReleaseAlert />
+	<NotifyPrompt />
 {:else if !app.ready}
 	{@render boot()}
 {/if}

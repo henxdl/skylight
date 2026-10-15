@@ -270,6 +270,14 @@
 	function skip() {
 		leave('skip');
 		trackTour({ skip: furthest + 1 });
+		// skipped before the notifications step, so NotifyPrompt asks about them later instead
+		if (furthest < steps.findIndex((s) => s.notify)) {
+			try {
+				localStorage.setItem('skylight:tour-skipped', String(Date.now()));
+			} catch {
+				/* blocked storage just means no follow-up prompt */
+			}
+		}
 		void finish();
 	}
 	async function finish() {
