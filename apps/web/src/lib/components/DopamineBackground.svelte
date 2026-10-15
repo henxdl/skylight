@@ -21,7 +21,15 @@
 {#if dopamine.on}
 	<div class="dop" aria-hidden="true" transition:fade={{ duration: ms(400) }} onoutroend={done}>
 		{#key yt}
-			<iframe {src} title="Background video" tabindex="-1" allow="autoplay; encrypted-media" in:fade={{ duration: ms(400) }}></iframe>
+			<!-- the site is no-referrer, but youtube refuses embeds without one (error 153), so this frame alone sends the origin -->
+			<iframe
+				{src}
+				title="Background video"
+				tabindex="-1"
+				allow="autoplay; encrypted-media"
+				referrerpolicy="strict-origin-when-cross-origin"
+				in:fade={{ duration: ms(400) }}
+			></iframe>
 		{/key}
 		<i class="dim"></i>
 	</div>
@@ -40,6 +48,8 @@
 		border: 0;
 	}
 	/* theme colour wash so text over the video stays readable */
-	.dim { position: absolute; inset: 0; background: color-mix(in srgb, var(--bg) 72%, transparent); }
+	.dim { position: absolute; inset: 0; background: color-mix(in srgb, var(--bg) 55%, transparent); }
 	:global(html[data-dopamine] body) { background: transparent; }
+	/* the overscroll filler is an opaque fixed layer at the same z-index, it would hide the video */
+	:global(html[data-dopamine] body::before) { display: none; }
 </style>
