@@ -57,12 +57,9 @@
 		--surface: var(--surface-solid);
 		--surface-2: var(--surface-2-solid);
 	}
-	:global(html[data-dopamine] .card) { transition: background-color 0.2s ease, box-shadow 0.2s ease, backdrop-filter 0.2s ease; }
-	/* a faint top highlight and a touch of blur read as glass without hiding the video */
-	:global(html[data-dopamine] .card:not(:hover)) {
-		box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 14%, transparent);
-		backdrop-filter: blur(2px) saturate(1.2);
-	}
+	:global(html[data-dopamine] .card) { transition: background-color 0.2s ease, box-shadow 0.2s ease; }
+	/* a faint top highlight reads as glass, no backdrop-filter: re-blurring the video under every card each frame starved hover animations */
+	:global(html[data-dopamine] .card:not(:hover)) { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 14%, transparent); }
 	/* the overscroll filler is an opaque fixed layer at the same z-index, it would hide the video */
 	:global(html[data-dopamine] body::before) { display: none; }
 </style>
