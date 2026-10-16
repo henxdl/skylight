@@ -1214,7 +1214,8 @@
 		flex-direction: column;
 	}
 	.hscroll > * { flex: none; }
-	/* history buttons stretch to fill what the table leaves, and grow past it (the area scrolls) when there are many */
+	/* history buttons stretch to fill what the table leaves, and grow past it (the area scrolls) when there are many,
+	   capped so one or two years don't turn into huge slabs */
 	@media (min-width: 761px) {
 		.hscroll > .histbox {
 			flex: 1 0 auto;
@@ -1223,7 +1224,8 @@
 		}
 		.histbox .acc {
 			flex: 1;
-			grid-auto-rows: minmax(64px, 1fr);
+			grid-auto-rows: minmax(64px, 150px);
+			align-content: start;
 		}
 	}
 	.fade {
