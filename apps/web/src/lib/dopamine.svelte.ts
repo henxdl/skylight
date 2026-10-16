@@ -9,10 +9,11 @@ export type Clip = 'minecraft' | 'subway' | 'sand' | 'gta';
 // bump CLIP_V when a file changes, edge and browser caches kept 404s from before the files existed
 const CLIP_V = 3;
 // rate is playback speed, the sand clip drags at normal speed
-export const CLIPS: ReadonlyArray<{ id: Clip; label: string; src: string; rate?: number }> = [
+// contain for the portrait sand clip, cover zooms it until most of it is off screen on a wide window
+export const CLIPS: ReadonlyArray<{ id: Clip; label: string; src: string; rate?: number; contain?: boolean }> = [
 	{ id: 'minecraft', label: 'Minecraft parkour', src: `/dopamine/minecraft.mp4?v=${CLIP_V}` },
 	{ id: 'subway', label: 'Subway Surfers', src: `/dopamine/subway.mp4?v=${CLIP_V}` },
-	{ id: 'sand', label: 'Sand cutting', src: `/dopamine/sand.mp4?v=${CLIP_V}`, rate: 1.75 },
+	{ id: 'sand', label: 'Sand cutting', src: `/dopamine/sand.mp4?v=${CLIP_V}`, rate: 1.75, contain: true },
 	{ id: 'gta', label: 'GTA 5 ramp', src: `/dopamine/gta.mp4?v=${CLIP_V}` }
 ];
 

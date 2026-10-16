@@ -30,7 +30,7 @@
 		{#key src}
 			{#if failed !== src}
 				<!-- muted + playsinline is what lets phones autoplay it -->
-				<video {src} autoplay muted loop playsinline preload="auto" disablepictureinpicture tabindex="-1" onloadedmetadata={start} onerror={() => (failed = src)} in:fade={{ duration: ms(400) }}></video>
+				<video {src} class:contain={clip.contain} autoplay muted loop playsinline preload="auto" disablepictureinpicture tabindex="-1" onloadedmetadata={start} onerror={() => (failed = src)} in:fade={{ duration: ms(400) }}></video>
 			{/if}
 		{/key}
 		<i class="dim"></i>
@@ -38,8 +38,10 @@
 {/if}
 
 <style>
-	.dop { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+	/* bg fills the bars beside a contained clip, body is clear in this mode */
+	.dop { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: var(--bg); }
 	video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+	video.contain { object-fit: contain; }
 	/* light theme colour wash, the clear cards need the video to stay calm behind text */
 	.dim { position: absolute; inset: 0; background: color-mix(in srgb, var(--bg) 35%, transparent); }
 	/* the theme's surfaces, stashed so nav, headers and hovered cards can put them back */
