@@ -4,7 +4,7 @@
 	import type { Snippet } from 'svelte';
 	import { untrack } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
-	import { fade, fly, slide } from 'svelte/transition';
+	import { fade, fly } from 'svelte/transition';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { FEEDBACK_CATEGORIES, FEEDBACK_MAX_LENGTH, loginName } from '@skylight/core';
@@ -34,6 +34,9 @@
 	// phone-only profile row, we have no school or grade level so it's name, photo and account line
 	const profile = $derived(app.snapshot?.profile ?? null);
 	const fname = $derived(profile ? `${profile.firstName} ${profile.lastName}`.trim() : '');
+	// the avatar preview mirrors Avatar's rule, no <img> at all while hidden so the photo isn't fetched
+	const avPhoto = $derived(profile?.photo && !app.hideAvatar ? profile.photo : null);
+	const avInitial = $derived((fname.trim()[0] ?? 'S').toUpperCase());
 
 	// syncError can be a raw browser message with no trailing period
 	const sentence = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`);
@@ -160,43 +163,122 @@
 		narrow && urlMenu !== null ? (menus.find((m) => m.id === urlMenu)?.label ?? 'Settings') : 'Settings'
 	);
 	// phone: a push, the menu slides in over the list while the list drifts a quarter left and dims, close runs it backwards
-	// desktop: the list sinks and clears out fast, the menu springs in a beat later, two full pages crossfading read as a smear
+	// desktop: one sideways move, the list eases left and fades as the menu springs in from the right, back mirrors it
 	// transform and opacity only, plus a flat background on the sliding menu so the list doesn't show through it
 	const PUSH = bezier(0.32, 0.72, 0, 1); // fast off the mark, long soft settle
 	const SPRING = bezier(0.25, 1.15, 0.45, 1); // a hair of overshoot, same feel as the nav indicator
 	const off = { duration: 0 };
+	// how far each page travels on desktop, the outgoing one goes a bit less so it reads as being left behind
+	const SUB_X = 36;
+	const LIST_X = 22;
 	// a swipe-back handoff shows the destination as is, same as reduced motion
 	const still = (): boolean => handoff.on || reducedMotion();
-	function subIn(_node: Element) {
+	// the leaving page drops out of flow where it stands, so the stage (and the version line under it) takes the new page's height at once instead of jumping when the outro ends
+	function lift(node: Element) {
+		const el = node as HTMLElement;
+		el.style.top = `${el.offsetTop}px`;
+		el.style.position = 'absolute';
+		el.style.left = el.style.right = '0';
+	}
+	// an outro reversed midway reuses the same element, so put it back in flow
+	function land(node: Element) {
+		const el = node as HTMLElement;
+		for (const p of ['position', 'top', 'left', 'right']) el.style.removeProperty(p);
+	}
+	// overshoot pushes t past 1, opacity just clamps
+	const rise = (t: number) => Math.min(1, t * 1.4);
+	function subIn(node: Element) {
+		land(node);
 		if (still()) return off;
 		if (narrow) return { duration: ms(380), easing: PUSH, css: (_t: number, u: number) => `transform: translateX(${u * 100}%); background: var(--bg)` };
 		return {
-			delay: ms(70),
-			duration: ms(420),
+			delay: ms(40),
+			duration: ms(480),
 			easing: SPRING,
-			css: (t: number, u: number) => `opacity: ${Math.min(1, t * 1.6)}; transform: translateX(${u * 28}px) scale(${0.985 + t * 0.015})`
+			css: (t: number, u: number) => `opacity: ${rise(t)}; transform: translateX(${u * SUB_X}px)`
 		};
 	}
-	function subOut(_node: Element) {
+	function subOut(node: Element) {
 		if (still()) return off;
+		lift(node);
 		if (narrow) return { duration: ms(320), easing: PUSH, css: (_t: number, u: number) => `transform: translateX(${u * 100}%); background: var(--bg)` };
-		return { duration: ms(170), easing: cubicOut, css: (t: number, u: number) => `opacity: ${t}; transform: translateX(${u * 20}px)` };
+		return {
+			duration: ms(220),
+			easing: cubicOut,
+			css: (t: number, u: number) => `opacity: ${t}; transform: translateX(${u * SUB_X}px) scale(${1 - u * 0.015})`
+		};
 	}
 	// the list only ever leaves for a menu and comes back from one, so out is always "open" and in is "close"
-	function listOut(_node: Element) {
+	function listOut(node: Element) {
 		if (still()) return off;
+		lift(node);
 		if (narrow) return { duration: ms(380), easing: PUSH, css: (_t: number, u: number) => `opacity: ${1 - u * 0.45}; transform: translateX(${u * -25}%)` };
-		return { duration: ms(180), easing: cubicOut, css: (t: number) => `opacity: ${t}; transform: scale(${0.96 + t * 0.04})` };
+		return {
+			duration: ms(240),
+			easing: cubicOut,
+			css: (t: number, u: number) => `opacity: ${t}; transform: translateX(${u * -LIST_X}px) scale(${1 - u * 0.015})`
+		};
 	}
-	function listIn(_node: Element) {
+	function listIn(node: Element) {
+		land(node);
 		if (still()) return off;
 		if (narrow) return { duration: ms(320), easing: PUSH, css: (_t: number, u: number) => `opacity: ${1 - u * 0.45}; transform: translateX(${u * -25}%)` };
 		return {
-			delay: ms(70),
-			duration: ms(380),
+			delay: ms(40),
+			duration: ms(480),
 			easing: SPRING,
-			css: (t: number) => `opacity: ${Math.min(1, t * 1.6)}; transform: scale(${0.96 + t * 0.04})`
+			css: (t: number, u: number) => `opacity: ${rise(t)}; transform: translateX(${u * -LIST_X}px)`
 		};
+	}
+	// tier buttons and the trust note open their own height (and the parent's flex gap) instead of popping in, slide() skips the gap
+	function grow(node: Element, { delay = 0, duration = 300 }: { delay?: number; duration?: number } = {}) {
+		if (reducedMotion()) return off;
+		const el = node as HTMLElement;
+		const cs = getComputedStyle(el);
+		const h = el.offsetHeight;
+		const mt = parseFloat(cs.marginTop);
+		const pt = parseFloat(cs.paddingTop);
+		const pb = parseFloat(cs.paddingBottom);
+		const gap = el.parentElement ? parseFloat(getComputedStyle(el.parentElement).rowGap) || 0 : 0;
+		return {
+			delay: ms(delay),
+			duration: ms(duration),
+			easing: PUSH,
+			css: (t: number) =>
+				`overflow: hidden; height: ${h * t}px; padding-top: ${pt * t}px; padding-bottom: ${pb * t}px; margin-top: ${mt * t - gap * (1 - t)}px; opacity: ${Math.min(1, t * 2)}`
+		};
+	}
+	// each button lifts in a beat after the one before, and leaves in reverse order
+	function btnIn(_node: Element, { i = 0 }: { i?: number } = {}) {
+		if (reducedMotion()) return off;
+		return {
+			delay: ms(80 + i * 60),
+			duration: ms(360),
+			easing: SPRING,
+			css: (t: number, u: number) => `opacity: ${rise(t)}; transform: translateY(${u * 8}px)`
+		};
+	}
+	function btnOut(_node: Element, { i = 0, n = 2 }: { i?: number; n?: number } = {}) {
+		if (reducedMotion()) return off;
+		return {
+			delay: ms((n - 1 - i) * 40),
+			duration: ms(140),
+			easing: cubicOut,
+			css: (t: number, u: number) => `opacity: ${t}; transform: translateY(${u * 6}px)`
+		};
+	}
+	// the photo and the initial swap in the same circle, the new one pops up from small while the old one shrinks away
+	function pop(_node: Element) {
+		if (reducedMotion()) return off;
+		return {
+			duration: ms(420),
+			easing: SPRING,
+			css: (t: number) => `opacity: ${rise(t)}; transform: scale(${0.6 + t * 0.4})`
+		};
+	}
+	function unpop(_node: Element) {
+		if (reducedMotion()) return off;
+		return { duration: ms(180), easing: cubicOut, css: (t: number) => `opacity: ${t}; transform: scale(${0.85 + t * 0.15})` };
 	}
 	// a menu taller or shorter than the list toggles the page scrollbar, which nudged the centred column a few px sideways
 	$effect(() => {
@@ -646,6 +728,23 @@
 	{/snippet}
 
 	{#snippet hideAvatarBody()}
+		<div class="avprev">
+			<span class="avbox" aria-hidden="true">
+				{#if avPhoto}
+					<img src={avPhoto} alt="" width="46" height="46" draggable="false" in:pop out:unpop />
+				{:else}
+					<b in:pop out:unpop>{avInitial}</b>
+				{/if}
+			</span>
+			<!-- one grid cell so the two lines cross over without the row changing size -->
+			<span class="avtxt muted">
+				{#key avPhoto === null}
+					<span in:fade={{ duration: ms(220), delay: ms(60) }} out:fade={{ duration: ms(120) }}
+						>{avPhoto ? 'Showing your photo' : 'Showing your initial'}</span
+					>
+				{/key}
+			</span>
+		</div>
 		<Toggle
 			label="Hide profile picture"
 			checked={app.hideAvatar}
@@ -810,7 +909,7 @@
 			{/each}
 		</div>
 		{#if pendingTier === 2}
-			<div class="trust-note">
+			<div class="trust-note" in:grow={{ duration: 340 }} out:grow={{ duration: 220 }}>
 				<strong>Before you switch:</strong> checking Skyward while you're away means the server has
 				to be able to open your login without you present, so it holds a second key that can do that
 				on its own. If our database and that server key were ever both exposed, a Skyward login could
@@ -819,13 +918,21 @@
 			</div>
 		{/if}
 		{#if pendingTier}
-			<div
-				class="acts"
-				in:slide={{ duration: ms(220), easing: cubicOut }}
-				out:slide={{ duration: ms(160) }}
-			>
-				<button class="btn" type="button" onclick={() => (pendingTier = null)}>Cancel</button>
-				<button class="btn primary" type="button" onclick={openTierModal}>Update</button>
+			<div class="acts" in:grow={{ duration: 340 }} out:grow={{ delay: 40, duration: 220 }}>
+				<button
+					class="btn"
+					type="button"
+					onclick={() => (pendingTier = null)}
+					in:btnIn={{ i: 0 }}
+					out:btnOut={{ i: 0 }}>Cancel</button
+				>
+				<button
+					class="btn primary"
+					type="button"
+					onclick={openTierModal}
+					in:btnIn={{ i: 1 }}
+					out:btnOut={{ i: 1 }}>Update</button
+				>
 			</div>
 		{/if}
 	{/snippet}
@@ -932,8 +1039,8 @@
 
 	{#snippet decoysBody()}
 		<Toggle label="Use decoys" checked={app.decoys} onchange={toggleDecoys}>
-			Incognito shows believable fake numbers, so it looks better and a glance at your screen shows
-			nothing real. With this off your real numbers are only blurred, so less is hidden.
+			Incognito shows believable fake numbers instead of blurring your real ones, which looks a bit
+			less nice but keeps your grades much more private.
 		</Toggle>
 	{/snippet}
 
@@ -1042,7 +1149,9 @@
 							{#if app.account}{app.account.username} · {tierNames[app.account.tier]}{:else}Guest mode{/if}
 						</div>
 					</div>
-					<button type="button" class="btn mpout" onclick={signOut}><Icon name="leave" size={15} />Sign out</button>
+					<button type="button" class="btn mpout" onclick={signOut}
+						><span class="mpin"><Icon name="leave" size={15} /><span class="mpt">Sign out</span></span></button
+					>
 				</div>
 				{#each mgroups as g (g.label)}
 					<div class="mgroup">
@@ -1158,7 +1267,7 @@
 		</div>
 	{/if}
 
-	{#if urlMenu === null}<p class="ver faint">Skylight v{version} · Copyright 2026 henxdl</p>{/if}
+	{#if urlMenu === null}<p class="ver faint" in:fade={{ duration: handoffMs(220), delay: handoffMs(120) }}>Skylight v{version} · Copyright 2026 henxdl</p>{/if}
 	<i class="fade bottom" class:on={pageOverflowing} aria-hidden="true"></i>
 </div>
 
@@ -1551,8 +1660,44 @@
 		border: 0;
 		background: none;
 	}
-	.mpout:hover:not(:disabled) {
-		background: color-mix(in srgb, var(--bad) 12%, transparent);
+	/* text nudges right and a red underline draws in from the left, no fill */
+	.mpin { display: inline-flex; align-items: center; gap: 6px; transition: transform 0.2s ease; }
+	.mpt { position: relative; }
+	.mpt::after {
+		content: '';
+		position: absolute;
+		left: 0;
+		right: 0;
+		bottom: -3px;
+		height: 1.5px;
+		border-radius: 999px;
+		background: var(--bad);
+		transform: scaleX(0);
+		transform-origin: 0 50%;
+		transition: transform 0.22s cubic-bezier(0.25, 1, 0.5, 1);
+	}
+	.mpout:hover:not(:disabled) .mpin,
+	.mpout:focus-visible .mpin {
+		transform: translateX(3px);
+	}
+	.mpout:hover:not(:disabled) .mpt::after,
+	.mpout:focus-visible .mpt::after {
+		transform: scaleX(1);
+	}
+	.mpout:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
+	/* underline still shows, it just doesn't move */
+	@media (prefers-reduced-motion: reduce) {
+		.mpin,
+		.mpt::after {
+			transition: none;
+		}
+		.mpout:hover:not(:disabled) .mpin,
+		.mpout:focus-visible .mpin {
+			transform: none;
+		}
 	}
 	.mcatrow.danger .mcatlabel,
 	.mcatrow.danger .mcaticon {
@@ -1570,6 +1715,8 @@
 	.mstage {
 		/* content starts below the header's fade so the first label isn't faded at scroll 0 */
 		padding-top: 24px;
+		/* containing block for the page that's leaving, see lift() */
+		position: relative;
 		display: grid;
 		overflow-x: clip;
 		max-width: 620px;
@@ -1685,6 +1832,27 @@
 		outline-offset: 3px;
 		border-radius: 4px;
 	}
+	.avprev { display: flex; align-items: center; gap: 12px; }
+	.avbox {
+		display: grid;
+		place-items: center;
+		width: 46px;
+		height: 46px;
+		flex: none;
+		border-radius: 50%;
+		overflow: hidden;
+		background: var(--accent);
+		color: var(--accent-text);
+		font-size: 19px;
+		line-height: 1;
+		box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--border);
+	}
+	.avbox > * { grid-area: 1 / 1; }
+	/* school photos run tall, crop from the top like Avatar does */
+	.avbox img { width: 100%; height: 100%; object-fit: cover; object-position: center top; }
+	.avbox b { font-weight: 700; transform: translateY(0.04em); user-select: none; }
+	.avtxt { display: grid; font-size: 0.85rem; }
+	.avtxt > * { grid-area: 1 / 1; }
 	.mcolumn {
 		display: flex;
 		flex-direction: column;
