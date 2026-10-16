@@ -4,9 +4,10 @@ import { trackFeature } from './analytics';
 export type Clip = 'minecraft' | 'subway' | 'sand' | 'gta';
 
 // served from static/dopamine/, short loops kept under the 25 MiB per-file limit of cloudflare pages
-// 40s, 720p, no audio; cut from youtube 952ILTHDgC4, i0M4ARe9v0Y, EYl9oe3gOKY (from 2:22), ZtLrNBdXT7M
+// 40s, 720p, no audio; cut from youtube 952ILTHDgC4, i0M4ARe9v0Y, ZtLrNBdXT7M
+// sand is EYl9oe3gOKY from 2:22 to 7:01, 30fps to fit the whole run under the limit
 // bump CLIP_V when a file changes, edge and browser caches kept 404s from before the files existed
-const CLIP_V = 2;
+const CLIP_V = 3;
 // rate is playback speed, the sand clip drags at normal speed
 export const CLIPS: ReadonlyArray<{ id: Clip; label: string; src: string; rate?: number }> = [
 	{ id: 'minecraft', label: 'Minecraft parkour', src: `/dopamine/minecraft.mp4?v=${CLIP_V}` },
