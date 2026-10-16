@@ -104,9 +104,17 @@
 	);
 
 	// fixed template, not a fluid 1fr name column, so "both" view's 9 columns scroll instead of squeezing the name away
-	const rowTemplate = $derived(`38px minmax(150px,1fr) repeat(${tracks}, 58px)`);
+	// root font size / 16, the app grows rem on big screens so the px columns and row height grow with the text
+	let fs = $state(1);
+	$effect(() => {
+		const sync = () => (fs = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 || 1);
+		sync();
+		addEventListener('resize', sync);
+		return () => removeEventListener('resize', sync);
+	});
+	const rowTemplate = $derived(`${38 * fs}px minmax(${150 * fs}px,1fr) repeat(${tracks}, ${58 * fs}px)`);
 	// real width of the grid: tracks and their 24px gaps plus the row's side padding
-	const gridW = (n: number): number => 38 + 150 + n * 58 + (n + 1) * 24 + 26;
+	const gridW = (n: number): number => (38 + 150 + n * 58) * fs + (n + 1) * 24 + 26;
 	const rowMinWidth = $derived(gridW(tracks));
 
 	// row padding fills whatever room .scroll has, so a few courses stretch and many squeeze toward PAD_MIN
@@ -130,8 +138,8 @@
 	});
 	let remeasure = () => {};
 	const PAD_MIN = 2;
-	const CONTENT_H = 30;
-	const BOTH_W = gridW(9); // with every column showing
+	const CONTENT_H = $derived(30 * fs);
+	const BOTH_W = $derived(gridW(9)); // with every column showing
 	const BAR_H = 15; // classic horizontal scrollbar, overlay ones just leave a little slack
 	$effect(() => {
 		const el = scrollEl;
@@ -807,7 +815,8 @@
 	.chip {
 		display: grid;
 		place-items: center;
-		height: 30px;
+		/* rem so it matches CONTENT_H, which scales with the root font */
+		height: 1.875rem;
 		font-size: 1.3rem;
 		font-weight: 700;
 		font-variant-numeric: tabular-nums;

@@ -91,6 +91,11 @@
 		if (!onSettings || !linksEl || !setEl) return;
 		setY = setEl.getBoundingClientRect().top - linksEl.getBoundingClientRect().top;
 	});
+	// a class, not html:has(.shell), which re-matched on every hover and restyled the whole page mid animation
+	$effect(() => {
+		document.documentElement.classList.add('app-scale');
+		return () => document.documentElement.classList.remove('app-scale');
+	});
 	const onActivity = $derived(appPath(page.url).startsWith('/app/activity'));
 	// usage/feedback share one key so switching them doesn't replay the page transition
 	const pageKey = $derived(onAdmin ? '/app/admin' : appPath(page.url));
@@ -838,6 +843,9 @@
 {/if}
 
 <style>
+	/* text sizes are rem, so growing the root on big screens scales every font in the app; 16px up to 1600px wide,
+	   about 20px at 2560, capped at 22px. percent keeps the browser's own font size setting as the base */
+	:global(html.app-scale) { font-size: clamp(100%, 58.33% + 0.4167vw, 137.5%); }
 	/* fixed over everything so no half-loaded page peeks out, covers the auth pages too */
 	.boot {
 		position: fixed;
