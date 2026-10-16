@@ -254,21 +254,21 @@
 
 	{#snippet gpaCard()}
 			{#if gp}
-				<div class="card gpacard">
+				<div class="card gpacard" data-ig class:incog={app.incognito}>
 					<div class="gphead">
 						<h2>Class GPA</h2>
 						{#if gp.counted}<span class="tag lvl">{gp.level}</span>{/if}
 					</div>
 					{#if gp.counted}
 						<div class="gpmain">
-							<span class="num gpbig">{gp.pts.toFixed(2)}</span>
+							<span class="num gpbig ib">{gp.pts.toFixed(2)}</span>
 							<span class="faint small">weighted points</span>
 						</div>
 						<div class="gprows small">
-							<span class="muted">Base points</span><span class="num r">{gp.base.toFixed(2)}</span>
+							<span class="muted">Base points</span><span class="num r ib">{gp.base.toFixed(2)}</span>
 							<span class="muted">{gp.level} bonus</span><span class="num r">{gp.bonus ? `+${gp.bonus.toFixed(2)}` : '–'}</span>
 							{#if gp.share != null}
-								<span class="muted">Adds to {periodLabel(period)} GPA</span><span class="num r">{gp.share.toFixed(2)}</span>
+								<span class="muted">Adds to {periodLabel(period)} GPA</span><span class="num r ib">{gp.share.toFixed(2)}</span>
 							{/if}
 						</div>
 						{#if gp.n > 1}<p class="faint small gpnote">One of {gp.n} classes averaged into the GPA.</p>{/if}
@@ -300,19 +300,19 @@
 			{:else}
 		<div class="top stagger desktop-only">
 			<div class="main">
-			<div class="card overview">
+			<div class="card overview" data-ig class:incog={app.incognito}>
 				<div class="ohead">
-					<strong style:color={gradeColor(view.percent)}>{letter(view.percent)}</strong>
+					<strong class="ib" style:color={gradeColor(view.percent)}>{letter(view.percent)}</strong>
 					<span class="num grade" style:color={gradeColor(view.percent)}>
-						<CountUp value={view.percent} decimals={2} suffix="%" />
+						<Incog seed="{courseId}|{period}|total" dp={2} has={view.percent != null}><CountUp value={view.percent} decimals={2} suffix="%" /></Incog>
 					</span>
 					{#if dirty && delta != null && Math.abs(delta) >= 0.005}
-						<span class="delta num" class:up={delta > 0}>{delta > 0 ? '+' : ''}{delta.toFixed(2)} vs. actual</span>
+						<span class="delta num ib" class:up={delta > 0}>{delta > 0 ? '+' : ''}{delta.toFixed(2)} vs. actual</span>
 					{/if}
 					<span class="faint small per">{periodLabel(period)}</span>
 				</div>
 				{#if view.history.length || base?.history.length}
-					<GradeChart points={view.history} baseline={dirty ? base?.history : null} />
+					<div class="ib"><GradeChart points={view.history} baseline={dirty ? base?.history : null} /></div>
 				{:else}
 					<p class="muted nochart">{editable ? 'No graded assignments yet.' : 'Select a grading period to see the grade over time.'}</p>
 				{/if}
@@ -322,7 +322,7 @@
 			</div>
 
 			<div class="side">
-			<div class="card summary">
+			<div class="card summary" data-ig class:incog={app.incognito}>
 				<h2>Summary</h2>
 				{#if view.term}
 					<table>
@@ -331,11 +331,11 @@
 							{#each view.term.categories as c (c.category)}
 								<tr>
 									<td>{c.category}</td>
-									<td class="r num" style:color={gradeColor(c.percent)}>{fmtPct(c.percent)}</td>
+									<td class="r num" style:color={gradeColor(c.percent)}><Incog seed="{courseId}|{period}|{c.category}" has={c.percent != null}>{fmtPct(c.percent)}</Incog></td>
 									<td class="r num">{c.adjustedWeight == null ? '–' : `${round(c.adjustedWeight, 1)}%`}</td>
 								</tr>
 							{/each}
-							<tr class="total"><td>Total</td><td class="r num">{fmtPct(view.percent, 2)}</td><td class="r num">100%</td></tr>
+							<tr class="total"><td>Total</td><td class="r num"><Incog seed="{courseId}|{period}|total" dp={2} has={view.percent != null}>{fmtPct(view.percent, 2)}</Incog></td><td class="r num">100%</td></tr>
 						</tbody>
 					</table>
 					{#if view.term.unweightedCategories.length}
@@ -410,12 +410,12 @@
 			<!-- the toggle sits left of the grade on the same row, saves a whole card of height -->
 			<div class="mheadline">
 				{#if editable}<Toggle checked={whatIfMode} label="Try different scores" onchange={(v) => (whatIfMode = v)} />{/if}
-				<span class="mgrade">
+				<span class="mgrade" data-ig class:incog={app.incognito}>
 					<span class="num mpct" style:color={gradeColor(view.percent)}
-						><CountUp value={view.percent} decimals={1} suffix="%" /></span
+						><Incog seed="{courseId}|{period}|total" has={view.percent != null}><CountUp value={view.percent} decimals={1} suffix="%" /></Incog></span
 					>
 					{#if dirty && delta != null && Math.abs(delta) >= 0.005}
-						<span class="num mdelta" class:up={delta > 0}>{delta > 0 ? '+' : ''}{delta.toFixed(1)} vs. actual</span
+						<span class="num mdelta ib" class:up={delta > 0}>{delta > 0 ? '+' : ''}{delta.toFixed(1)} vs. actual</span
 						>
 					{/if}
 				</span>
@@ -423,10 +423,10 @@
 
 			{#if editable}
 				{#if dirty}
-					<div class="card mhypo">
+					<div class="card mhypo" data-ig class:incog={app.incognito}>
 						<span class="muted small">Hypothetical grade</span>
 						<div class="mhyporow">
-							<span class="num" style:color={gradeColor(view.percent)}>{fmtPct(view.percent)}</span>
+							<span class="num" style:color={gradeColor(view.percent)}><Incog seed="{courseId}|{period}|total" has={view.percent != null}>{fmtPct(view.percent)}</Incog></span>
 							<button class="btn" type="button" onclick={() => app.resetWhatIf(course.id)}>Reset</button>
 						</div>
 					</div>
@@ -479,18 +479,18 @@
 
 			<div class="msummary">
 				<h2 class="small">Summary</h2>
-				<div class="card">
+				<div class="card" data-ig class:incog={app.incognito}>
 					{#if view.term}
 						{#each view.term.categories as c (c.category)}
 							<div class="msumrow">
 								<span class="mname">{c.category}</span>
-								<span class="num mgrade" style:color={gradeColor(c.percent)}>{fmtPct(c.percent)}</span>
+								<span class="num mgrade" style:color={gradeColor(c.percent)}><Incog seed="{courseId}|{period}|{c.category}" has={c.percent != null}>{fmtPct(c.percent)}</Incog></span>
 								<span class="num faint mcounts">{c.adjustedWeight == null ? '–' : `${round(c.adjustedWeight, 1)}%`}</span>
 							</div>
 						{/each}
 						<div class="msumrow total">
 							<span class="mname">Total</span>
-							<span class="num mgrade" style:color={gradeColor(view.percent)}>{fmtPct(view.percent, 1)}</span>
+							<span class="num mgrade" style:color={gradeColor(view.percent)}><Incog seed="{courseId}|{period}|total" has={view.percent != null}>{fmtPct(view.percent, 1)}</Incog></span>
 							<span class="num faint mcounts">100%</span>
 						</div>
 					{:else}
@@ -566,6 +566,9 @@
 	.main > .overview { flex: 1; justify-content: center; }
 	.side > :last-child { flex: 1; }
 	.overview { display: flex; flex-direction: column; gap: 14px; }
+	/* things with no decoy (letter, chart, gpa points) just blur, grayscale so the grade colour doesn't give it away */
+	.ib { transition: filter 0.4s cubic-bezier(0.3, 0.7, 0.3, 1); }
+	:global([data-ig].incog:not(:hover):not(:focus-within)) .ib { filter: blur(var(--ig-blur, 7px)) grayscale(1); }
 	.ohead { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 	.ohead strong { font-size: 2.6rem; line-height: 1; }
 	.ohead .grade { font-size: 1.4rem; font-weight: 600; }
