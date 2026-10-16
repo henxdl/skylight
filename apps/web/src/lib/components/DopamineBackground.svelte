@@ -4,9 +4,18 @@
 	import { CLIPS, dopamine } from '$lib/dopamine.svelte';
 	import { ms } from '$lib/motion';
 
-	const src = $derived(CLIPS.find((c) => c.id === dopamine.clip)?.src ?? CLIPS[0]!.src);
+	const clip = $derived(CLIPS.find((c) => c.id === dopamine.clip) ?? CLIPS[0]!);
+	const src = $derived(clip.src);
 	// a missing or unplayable file leaves the normal background instead of a black box
 	let failed = $state<string | null>(null);
+
+	// random spot in the first 70% so every start looks different, the rest leaves room before the loop
+	function start(e: Event) {
+		const v = e.currentTarget as HTMLVideoElement;
+		if (Number.isFinite(v.duration)) v.currentTime = Math.random() * v.duration * 0.7;
+		// set after metadata, a new src resets playbackRate back to the default
+		v.playbackRate = clip.rate ?? 1;
+	}
 
 	// body paints its own background above negative z layers, so it goes clear while this is up
 	$effect(() => {
@@ -21,7 +30,7 @@
 		{#key src}
 			{#if failed !== src}
 				<!-- muted + playsinline is what lets phones autoplay it -->
-				<video {src} autoplay muted loop playsinline preload="auto" disablepictureinpicture tabindex="-1" onerror={() => (failed = src)} in:fade={{ duration: ms(400) }}></video>
+				<video {src} autoplay muted loop playsinline preload="auto" disablepictureinpicture tabindex="-1" onloadedmetadata={start} onerror={() => (failed = src)} in:fade={{ duration: ms(400) }}></video>
 			{/if}
 		{/key}
 		<i class="dim"></i>
