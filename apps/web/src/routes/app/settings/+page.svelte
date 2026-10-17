@@ -16,6 +16,7 @@
 	import Toggle from '$lib/components/Toggle.svelte';
 	import { DEFAULT_GPAS, type DefaultGpa } from '$lib/defaultGpa';
 	import { cursorPref, setCursorPref } from '$lib/cursorPref.svelte';
+	import { dopamine } from '$lib/dopamine.svelte';
 	import { bezier } from '$lib/marketing/phonePose';
 	import { ms, reducedMotion } from '$lib/motion';
 	import { handoff, handoffMs, isPeek, peekList } from '$lib/peek';
@@ -132,13 +133,22 @@
 	// top and bottom scroll cues like the gpa page, whole page scrolls so read window.scrollY and gate the bottom one on being short of the end
 	let scrolledPastTop = $state(false);
 	let pageOverflowing = $state(false);
+	let bodyEl = $state<HTMLDivElement | null>(null);
+	let fadeTop = $state<HTMLElement | null>(null);
+	let fadeBottom = $state<HTMLElement | null>(null);
 	$effect(() => {
 		if (peek) return;
+		const dop = dopamine.on;
 		const check = () => {
 			const doc = document.documentElement;
 			scrolledPastTop = window.scrollY > 16;
 			const atBottom = window.scrollY + window.innerHeight >= doc.scrollHeight - 1;
 			pageOverflowing = doc.scrollHeight > window.innerHeight + 1 && !atBottom;
+			// dopamine mode masks the content against the viewport, the hidden overlays still mark where its edges are
+			if (!dop || !bodyEl || !fadeTop || !fadeBottom) return;
+			const y = bodyEl.getBoundingClientRect().top;
+			bodyEl.style.setProperty('--fd-a', `${fadeTop.getBoundingClientRect().top - y}px`);
+			bodyEl.style.setProperty('--fd-z', `${fadeBottom.getBoundingClientRect().bottom - y}px`);
 		};
 		check();
 		window.addEventListener('scroll', check, { passive: true });
@@ -697,9 +707,11 @@
 			{/if}
 		{/if}
 		<!-- fades the page's own content as it scrolls up underneath the frozen header -->
-		<i class="fade top" class:on={scrolledPastTop} aria-hidden="true"></i>
+		<i class="fade top pgfade" class:on={scrolledPastTop} bind:this={fadeTop} aria-hidden="true"></i>
 	</header>
 
+	<!-- the page scrolls the window, so dopamine mode masks this from the measured fade edges, modals stay outside it -->
+	<div class="sbody" class:edges={!peek} class:fdt={scrolledPastTop} class:fdb={pageOverflowing} bind:this={bodyEl}>
 	{#if msg}<p class="banner" class:err={msg.kind === 'err'} role="status">{msg.text}</p>{/if}
 	{#if app.syncError && app.serverMode}
 		<p class="banner err" role="alert">
@@ -1193,6 +1205,9 @@
 		{/if}
 	</div>
 
+	{#if urlMenu === null}<p class="ver faint" in:fade={{ duration: handoffMs(220), delay: handoffMs(120) }}>Skylight v{version} · Copyright 2026 henxdl</p>{/if}
+	</div>
+
 	{#if needBgOpen}
 		<div class="popup-backdrop" aria-hidden="true"></div>
 		<div class="modal-wrap">
@@ -1267,8 +1282,7 @@
 		</div>
 	{/if}
 
-	{#if urlMenu === null}<p class="ver faint" in:fade={{ duration: handoffMs(220), delay: handoffMs(120) }}>Skylight v{version} · Copyright 2026 henxdl</p>{/if}
-	<i class="fade bottom" class:on={pageOverflowing} aria-hidden="true"></i>
+	<i class="fade bottom pgfade" class:on={pageOverflowing} bind:this={fadeBottom} aria-hidden="true"></i>
 </div>
 
 <style>
@@ -1325,6 +1339,8 @@
 			bottom: 68px;
 		}
 	}
+	/* nothing above the header's bottom edge shows through it once it's clear, and the bottom fade is 36px */
+	.sbody { --fd-c: transparent; --fd-bh: 36px; }
 	.ver {
 		margin: 28px 0 0;
 		text-align: center;

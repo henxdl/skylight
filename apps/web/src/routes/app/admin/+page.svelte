@@ -284,8 +284,8 @@
 			</div>
 		</header>
 		<div class="bodywrap">
-			<i class="fade top" class:on={cues.past} aria-hidden="true"></i>
-			<div class="scroller" bind:this={scroller}>
+			<i class="fade top pgfade" class:on={cues.past} aria-hidden="true"></i>
+			<div class="scroller edges" class:fdt={cues.past} class:fdb={cues.more} bind:this={scroller}>
 
 		{#if err}<p class="banner err" role="alert">{err}</p>{/if}
 
@@ -532,110 +532,6 @@
 				{/if}
 
 			</div>
-
-			{#if full}
-				<div
-					class="popup-backdrop"
-					aria-hidden="true"
-					onclick={closeFull}
-					transition:fade={{ duration: ms(200) }}
-				></div>
-				<!-- the wrap covers the backdrop, so a click on its own padding is the outside click -->
-				<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -- escape closes it from the window keydown -->
-				<div class="wrap" onclick={(e) => e.target === e.currentTarget && closeFull()}>
-					<div
-						class="panel popup-surface"
-						role="dialog"
-						aria-modal="true"
-						aria-labelledby="usage-full-title"
-						bind:this={panel}
-						tabindex="-1"
-						transition:fly={{ y: 16, duration: ms(260), easing: cubicOut }}
-					>
-						<div class="phead">
-							<h2 id="usage-full-title">{FULL_TITLES[full]}</h2>
-							<button class="close" type="button" onclick={closeFull} aria-label="Close"
-								><Icon name="x" size={18} /></button
-							>
-						</div>
-						<div class="scroll">
-							{#if full === 'days'}
-								<table class="wide">
-									<thead>
-										<tr>
-											<th>Day</th>
-											<th class="r">Students</th>
-											<th class="r">Visitors</th>
-											<th class="r">Page views</th>
-											<th class="r">Sign-ups</th>
-											<th class="r">Sign-ins</th>
-											<th class="r">Opens</th>
-											<th class="r">Syncs: account</th>
-											<th class="r">guest</th>
-											<th class="r">background</th>
-										</tr>
-									</thead>
-									<tbody>
-										{#each recent as d (d.day)}
-											<tr>
-												<td
-													>{dayLabel(d.day)}{#if d.day === report.live.day}
-														<span class="faint">(so far)</span>{/if}</td
-												>
-												<td class="r">{d.students}</td>
-												<td class="r">{d.visitors}</td>
-												<td class="r">{d.pageviews}</td>
-												<td class="r">{d.signups}</td>
-												<td class="r">{d.signins}</td>
-												<td class="r">{d.opens}</td>
-												<td class="r">{d.syncAccount}</td>
-												<td class="r">{d.syncGuest}</td>
-												<td class="r">{d.syncBackground}</td>
-											</tr>
-										{/each}
-									</tbody>
-								</table>
-							{:else if full === 'months'}
-								<table>
-									<thead
-										><tr><th>Month</th><th class="r">Students</th><th class="r">Visitors</th></tr
-										></thead
-									>
-									<tbody>
-										{#each months as m (m.month)}
-											<tr
-												><td>{monthLabel(m.month)}</td><td class="r">{m.students}</td><td class="r"
-													>{m.visitors}</td
-												></tr
-											>
-										{/each}
-									</tbody>
-								</table>
-							{:else if full === 'pages'}
-								<table>
-									<thead><tr><th>Page</th><th class="r">Views</th></tr></thead>
-									<tbody>
-										{#each pages as p (p.detail)}
-											<tr><td>{PAGE_NAMES[p.detail] ?? p.detail}</td><td class="r">{p.n}</td></tr>
-										{/each}
-									</tbody>
-								</table>
-							{:else}
-								<table>
-									<thead><tr><th>Feature</th><th class="r">Uses</th></tr></thead>
-									<tbody>
-										{#each features as f (f.detail)}
-											<tr><td>{FEATURE_NAMES[f.detail] ?? f.detail}</td><td class="r">{f.n}</td></tr
-											>
-										{/each}
-									</tbody>
-								</table>
-								<p class="faint small">Counted once per page view, not once per keystroke.</p>
-							{/if}
-						</div>
-					</div>
-				</div>
-			{/if}
 		{:else if loading}
 			<div class="kpis" role="status" aria-label="Loading usage">
 				<div class="card hero">
@@ -652,8 +548,112 @@
 			</div>
 		{/if}
 			</div>
-			<i class="fade bottom" class:on={cues.more} aria-hidden="true"></i>
+			<i class="fade bottom pgfade" class:on={cues.more} aria-hidden="true"></i>
 		</div>
+		<!-- outside the scroller, dopamine mode masks it and would clip a fixed popup to its box -->
+		{#if full && report}
+			<div
+				class="popup-backdrop"
+				aria-hidden="true"
+				onclick={closeFull}
+				transition:fade={{ duration: ms(200) }}
+			></div>
+			<!-- the wrap covers the backdrop, so a click on its own padding is the outside click -->
+			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -- escape closes it from the window keydown -->
+			<div class="wrap" onclick={(e) => e.target === e.currentTarget && closeFull()}>
+				<div
+					class="panel popup-surface"
+					role="dialog"
+					aria-modal="true"
+					aria-labelledby="usage-full-title"
+					bind:this={panel}
+					tabindex="-1"
+					transition:fly={{ y: 16, duration: ms(260), easing: cubicOut }}
+				>
+					<div class="phead">
+						<h2 id="usage-full-title">{FULL_TITLES[full]}</h2>
+						<button class="close" type="button" onclick={closeFull} aria-label="Close"
+							><Icon name="x" size={18} /></button
+						>
+					</div>
+					<div class="scroll">
+						{#if full === 'days'}
+							<table class="wide">
+								<thead>
+									<tr>
+										<th>Day</th>
+										<th class="r">Students</th>
+										<th class="r">Visitors</th>
+										<th class="r">Page views</th>
+										<th class="r">Sign-ups</th>
+										<th class="r">Sign-ins</th>
+										<th class="r">Opens</th>
+										<th class="r">Syncs: account</th>
+										<th class="r">guest</th>
+										<th class="r">background</th>
+									</tr>
+								</thead>
+								<tbody>
+									{#each recent as d (d.day)}
+										<tr>
+											<td
+												>{dayLabel(d.day)}{#if d.day === report.live.day}
+													<span class="faint">(so far)</span>{/if}</td
+											>
+											<td class="r">{d.students}</td>
+											<td class="r">{d.visitors}</td>
+											<td class="r">{d.pageviews}</td>
+											<td class="r">{d.signups}</td>
+											<td class="r">{d.signins}</td>
+											<td class="r">{d.opens}</td>
+											<td class="r">{d.syncAccount}</td>
+											<td class="r">{d.syncGuest}</td>
+											<td class="r">{d.syncBackground}</td>
+										</tr>
+									{/each}
+								</tbody>
+							</table>
+						{:else if full === 'months'}
+							<table>
+								<thead
+									><tr><th>Month</th><th class="r">Students</th><th class="r">Visitors</th></tr
+									></thead
+								>
+								<tbody>
+									{#each months as m (m.month)}
+										<tr
+											><td>{monthLabel(m.month)}</td><td class="r">{m.students}</td><td class="r"
+												>{m.visitors}</td
+											></tr
+										>
+									{/each}
+								</tbody>
+							</table>
+						{:else if full === 'pages'}
+							<table>
+								<thead><tr><th>Page</th><th class="r">Views</th></tr></thead>
+								<tbody>
+									{#each pages as p (p.detail)}
+										<tr><td>{PAGE_NAMES[p.detail] ?? p.detail}</td><td class="r">{p.n}</td></tr>
+									{/each}
+								</tbody>
+							</table>
+						{:else}
+							<table>
+								<thead><tr><th>Feature</th><th class="r">Uses</th></tr></thead>
+								<tbody>
+									{#each features as f (f.detail)}
+										<tr><td>{FEATURE_NAMES[f.detail] ?? f.detail}</td><td class="r">{f.n}</td></tr
+										>
+									{/each}
+								</tbody>
+							</table>
+							<p class="faint small">Counted once per page view, not once per keystroke.</p>
+						{/if}
+					</div>
+				</div>
+			</div>
+		{/if}
 	</div>
 {/if}
 

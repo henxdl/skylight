@@ -227,8 +227,8 @@
 			<p class="muted sub">Newest first. Guests are shown by their Skyward username. Entries from deleted accounts or from before guests were identified can't be replied to.</p>
 		</header>
 		<div class="bodywrap">
-			<i class="fade top" class:on={cues.past} aria-hidden="true"></i>
-			<div class="scroller" bind:this={scroller}>
+			<i class="fade top pgfade" class:on={cues.past} aria-hidden="true"></i>
+			<div class="scroller edges" class:fdt={cues.past} class:fdb={cues.more} bind:this={scroller}>
 
 		{#if err}<p class="banner err" role="alert">{err}</p>{/if}
 
@@ -284,7 +284,7 @@
 			</section>
 		{/if}
 			</div>
-			<i class="fade bottom" class:on={cues.more} aria-hidden="true"></i>
+			<i class="fade bottom pgfade" class:on={cues.more} aria-hidden="true"></i>
 		</div>
 	</div>
 {/if}

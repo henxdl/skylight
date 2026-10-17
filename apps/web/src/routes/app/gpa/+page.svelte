@@ -455,8 +455,8 @@
 </div>
 
 <div class="bodywrap">
-<i class="fade top" class:on={cues.past} aria-hidden="true"></i>
-<div class="hscroll" bind:this={scroller}>
+<i class="fade top pgfade" class:on={cues.past} aria-hidden="true"></i>
+<div class="hscroll edges" class:fdt={cues.past} class:fdb={cues.more} bind:this={scroller}>
 <div class="card desktop-only">
 	<h2>This year</h2>
 	{#if counted.length === 0}
@@ -578,7 +578,7 @@
 </div>
 
 </div>
-<i class="fade bottom" class:on={cues.more} aria-hidden="true"></i>
+<i class="fade bottom pgfade" class:on={cues.more} aria-hidden="true"></i>
 </div>
 </div>
 
@@ -864,12 +864,14 @@
 	}
 
 	/* visibility is handled by the mobile-only/desktop-only wrapper, so an unconditional display is safe here */
-	/* year buttons side by side and wrapping, 220px minimum, auto-fit (not auto-fill) so leftover width goes to existing buttons */
+	/* year buttons side by side and wrapping, 220px minimum, auto-fit (not auto-fill) so leftover width goes to existing buttons.
+	   rows start at their content and grow into free height up to 112px, about two buttons' worth, so one or two years
+	   don't turn into slabs */
 	.acc {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
 		align-items: stretch;
-		grid-auto-rows: minmax(48px, auto);
+		grid-auto-rows: minmax(auto, 112px);
 		gap: 10px;
 		margin-top: 16px;
 	}
@@ -879,6 +881,8 @@
 		align-items: center;
 		gap: 10px;
 		width: 100%;
+		/* the two-line height, so a year with no school line still matches the rest */
+		min-height: 56px;
 		padding: 10px 16px;
 		color: inherit;
 		font: inherit;
@@ -1214,16 +1218,25 @@
 		flex-direction: column;
 	}
 	.hscroll > * { flex: none; }
-	/* history buttons size to their content, stretching them to fill what the table leaves made one or two years into slabs */
-	@media (min-width: 761px) {
+	/* the year list takes what the table leaves so its rows can grow (capped by .acc), and pushes past it when there are
+	   many (the area scrolls). breakpoints match the desktop-only/mobile-only switch, display here would beat its none */
+	@media (min-width: 701px) {
 		.hscroll > .histbox {
 			flex: 1 0 auto;
 			display: flex;
 			flex-direction: column;
 		}
-		.histbox .acc {
-			align-content: start;
+	}
+	@media (max-width: 700px) {
+		.hscroll > .mobile-only {
+			flex: 1 0 auto;
+			display: flex;
+			flex-direction: column;
 		}
+	}
+	.hscroll .acc {
+		flex: 1 0 auto;
+		align-content: start;
 	}
 	.fade {
 		position: absolute;

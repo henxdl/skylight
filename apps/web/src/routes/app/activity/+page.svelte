@@ -542,8 +542,8 @@
 
 		<!-- desktop: timeline down the left, the whole feed on the right, the timeline only jumps the feed -->
 		<div class="desktop-only dlayout">
-			<nav class="timeline" aria-label="Jump to day" bind:this={tlEl}>
-				<i class="fade top" class:on={tlPastTop} aria-hidden="true"></i>
+			<nav class="timeline edges" class:fdt={tlPastTop} class:fdb={tlOverflowing} aria-label="Jump to day" bind:this={tlEl}>
+				<i class="fade top pgfade" class:on={tlPastTop} aria-hidden="true"></i>
 				{#each groups as g, gi (g.key)}
 					<button
 						type="button"
@@ -558,19 +558,19 @@
 						{#if hasNew(g)}<i class="tlnew" aria-label="New"></i>{/if}
 					</button>
 				{/each}
-				<i class="fade bottom" class:on={tlOverflowing} aria-hidden="true"></i>
+				<i class="fade bottom pgfade" class:on={tlOverflowing} aria-hidden="true"></i>
 			</nav>
-			<div class="dfeed stagger" bind:this={feedEl}>
-				<i class="fade top" class:on={scrolledPastTop} aria-hidden="true"></i>
+			<div class="dfeed stagger edges" class:fdt={scrolledPastTop} class:fdb={pageOverflowing} bind:this={feedEl}>
+				<i class="fade top pgfade" class:on={scrolledPastTop} aria-hidden="true"></i>
 				{@render feedAll()}
-				<i class="fade bottom" class:on={pageOverflowing} aria-hidden="true"></i>
+				<i class="fade bottom pgfade" class:on={pageOverflowing} aria-hidden="true"></i>
 			</div>
 		</div>
 
-		<div class="mfeed mobile-only stagger" bind:this={mfeedEl}>
-			<i class="fade top" class:on={scrolledPastTop} aria-hidden="true"></i>
+		<div class="mfeed mobile-only stagger edges" class:fdt={scrolledPastTop} class:fdb={pageOverflowing} bind:this={mfeedEl}>
+			<i class="fade top pgfade" class:on={scrolledPastTop} aria-hidden="true"></i>
 			{@render feedAll()}
-			<i class="fade bottom" class:on={pageOverflowing} aria-hidden="true"></i>
+			<i class="fade bottom pgfade" class:on={pageOverflowing} aria-hidden="true"></i>
 		</div>
 
 		<!-- phone-only: on-demand jump control, see feedAll for the sticky dates -->
@@ -830,6 +830,9 @@
 	.mfeed .fade.top::before {
 		top: 38px;
 	}
+	/* dopamine mode masks the scrollers' edges instead (.edges in app.css), same sizes and offset as the overlays */
+	.timeline, .dfeed, .mfeed { --fd-bh: 36px; }
+	.mfeed { --fd-a: 38px; }
 	.daygroup {
 		margin-bottom: 20px;
 	}

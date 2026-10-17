@@ -472,28 +472,24 @@ th.r, td.r { text-align: right; }
 .right { text-align: right; }
 
 /* dopamine mode: page headers and scroll fades paint --bg, which reads as a dark band over the video. headers go
-   clear and the scrollers mask their own edges instead, so content fades into the video rather than into a colour.
+   clear, overlay fades tagged .pgfade hide, and the scroller tagged .edges masks its own edges instead, so content
+   fades into the video rather than into a colour. pages mirror each overlay's on state as .fdt/.fdb on the scroller.
    these outrank the scoped rules since :root[data-dopamine] adds two to the plain class */
 :root[data-dopamine] :is(.gpahead, .pghead, header.head) { background: transparent; box-shadow: none; }
-:root[data-dopamine] :is(.bodywrap:has(> :is(.hscroll, .scroller)), .timeline, .dfeed, .mfeed, header.head, :has(> header.head)) > .fade {
-	visibility: hidden;
-}
+:root[data-dopamine] .pgfade { visibility: hidden; }
 /* registered so the edge grows in like the overlay's opacity did instead of snapping */
 @property --fd-t { syntax: '<length>'; inherits: false; initial-value: 0px; }
 @property --fd-b { syntax: '<length>'; inherits: false; initial-value: 0px; }
-:root[data-dopamine] :is(.bodywrap > :is(.hscroll, .scroller), .timeline, .dfeed, .mfeed) {
-	-webkit-mask-image: linear-gradient(to bottom, #000 var(--fd-o, 0px), transparent var(--fd-o, 0px), #000 calc(var(--fd-o, 0px) + var(--fd-t)), #000 calc(100% - var(--fd-b)), transparent);
-	mask-image: linear-gradient(to bottom, #000 var(--fd-o, 0px), transparent var(--fd-o, 0px), #000 calc(var(--fd-o, 0px) + var(--fd-t)), #000 calc(100% - var(--fd-b)), transparent);
+/* --fd-a/--fd-z pull the edges in from the box (a sticky label, settings' header and bottom nav), --fd-c is what shows above --fd-a */
+:root[data-dopamine] .edges {
+	-webkit-mask-image: linear-gradient(to bottom, var(--fd-c, #000) var(--fd-a, 0px), transparent var(--fd-a, 0px), #000 calc(var(--fd-a, 0px) + var(--fd-t)), #000 calc(var(--fd-z, 100%) - var(--fd-b)), transparent var(--fd-z, 100%));
+	mask-image: linear-gradient(to bottom, var(--fd-c, #000) var(--fd-a, 0px), transparent var(--fd-a, 0px), #000 calc(var(--fd-a, 0px) + var(--fd-t)), #000 calc(var(--fd-z, 100%) - var(--fd-b)), transparent var(--fd-z, 100%));
 	transition: --fd-t 0.2s ease, --fd-b 0.2s ease;
 }
-/* the phone feed's top edge sits under its opaque sticky day label, same offset as the overlay had */
-:root[data-dopamine] .mfeed { --fd-o: 38px; }
-:root[data-dopamine] .bodywrap:has(> .fade.top.on) > :is(.hscroll, .scroller) { --fd-t: 28px; }
-:root[data-dopamine] .bodywrap:has(> .fade.bottom.on) > :is(.hscroll, .scroller) { --fd-b: 28px; }
-:root[data-dopamine] :is(.timeline, .dfeed, .mfeed):has(> .fade.top.on) { --fd-t: 28px; }
-:root[data-dopamine] :is(.timeline, .dfeed, .mfeed):has(> .fade.bottom.on) { --fd-b: 36px; }
+:root[data-dopamine] .edges.fdt { --fd-t: var(--fd-th, 28px); }
+:root[data-dopamine] .edges.fdb { --fd-b: var(--fd-bh, 28px); }
 @media (prefers-reduced-motion: reduce) {
-	:root[data-dopamine] :is(.bodywrap > :is(.hscroll, .scroller), .timeline, .dfeed, .mfeed) { transition: none; }
+	:root[data-dopamine] .edges { transition: none; }
 }
 
 /* firefox takes the standard properties, webkit needs the pseudo-elements */

@@ -86,8 +86,8 @@
 			<p class="muted sub">Every signed-in user sees the latest release once. The version is the previous one plus 1.</p>
 		</header>
 		<div class="bodywrap">
-			<i class="fade top" class:on={cues.past} aria-hidden="true"></i>
-			<div class="scroller" bind:this={scroller}>
+			<i class="fade top pgfade" class:on={cues.past} aria-hidden="true"></i>
+			<div class="scroller edges" class:fdt={cues.past} class:fdb={cues.more} bind:this={scroller}>
 			{#if err}<p class="banner err" role="alert">{err}</p>{/if}
 
 			<form
@@ -160,7 +160,7 @@
 				</section>
 			{/if}
 			</div>
-			<i class="fade bottom" class:on={cues.more} aria-hidden="true"></i>
+			<i class="fade bottom pgfade" class:on={cues.more} aria-hidden="true"></i>
 		</div>
 	</div>
 {/if}
