@@ -2,11 +2,12 @@
 	"$schema": "../web/node_modules/wrangler/config-schema.json",
 	// A tiny worker whose only job is the schedule. Cloudflare Pages has no cron triggers, and a single
 	// invocation of the app can't sync many students (each sync makes ~45 requests, and the free plan
-	// allows 50 per invocation), so this worker lists the users and calls the app once per user.
+	// allows 50 per invocation), so this worker lists the users due this minute and calls the app once per user.
 	"name": "skylight-cron",
 	"main": "src/index.mjs",
 	"compatibility_date": "2025-09-01",
-	"triggers": { "crons": ["*/15 * * * *"] },
+	// every minute, each tick syncs only its slice of the users so the load is spread over the 15 min window
+	"triggers": { "crons": ["* * * * *"] },
 	// Where the app lives (no trailing slash). Set CRON_SECRET with `wrangler secret put CRON_SECRET`.
 	"vars": { "TARGET_URL": "https://skylightapp.pages.dev" },
 	// cron triggers carry no caller location, so pin this near texas, the pages call inherits it
