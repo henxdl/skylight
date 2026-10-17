@@ -3,7 +3,6 @@ import type { DatedItem } from '../grades/history.js';
 import type { CategoryWeightInput } from '../grades/calc.js';
 import type { AttendanceData } from '../skyward/parse/attendance.js';
 import type { AcademicHistory } from '../skyward/parse/academic-history.js';
-import type { Schedule } from '../skyward/parse/schedule.js';
 
 // everything the ui needs as plain json; server builds this once per sync, browser does the rest locally
 export interface SnapshotAssignment extends DatedItem {
@@ -37,6 +36,7 @@ export interface SnapshotCourse {
 	code: string;
 	name: string;
 	teacher: string;
+	// grid's class cell label, 'Period 3 - Year'; periodOf reads the period out of it
 	schedule: string;
 	missingAssignments: number | null;
 	// includes derived S1/S2/FIN alongside the nine-weeks
@@ -53,6 +53,7 @@ export interface SnapshotProfile {
 	photoRev?: number;
 }
 
+// copies saved before the schedule screen was dropped still carry a `schedule` field, nothing reads it
 export interface Snapshot {
 	version: 3;
 	fetchedAt: string;
@@ -61,7 +62,8 @@ export interface Snapshot {
 	courses: SnapshotCourse[];
 	// null if skyward couldn't be read, grades never depend on these
 	attendance: AttendanceData | null;
-	schedule: Schedule | null;
+	// last successful attendance read, it's refetched once this is ATTENDANCE_MAX_AGE_MS old
+	attendanceAt?: string;
 	academicHistory: AcademicHistory | null;
 	// from skyward's student information card, the gpa system falls back to counting history years without it
 	gradeLevel?: number;
@@ -78,7 +80,6 @@ export type SyncProgress =
 	| { stage: 'auth' }
 	| { stage: 'grid' }
 	| { stage: 'attendance' }
-	| { stage: 'schedule' }
 	| { stage: 'history' }
 	// client-side only: another run finishing a sync that didn't fit in one
 	| { stage: 'more'; run: number; of: number }

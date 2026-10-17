@@ -34,7 +34,6 @@ const snap = (assignments: SnapshotAssignment[], attendance: Snapshot['attendanc
 		}
 	],
 	attendance,
-	schedule: null,
 	academicHistory: null
 });
 

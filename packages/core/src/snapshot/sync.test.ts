@@ -13,7 +13,7 @@ import {
 	type FakeRow
 } from '../skyward/testing/assignment-list-fixtures.js';
 import { computeTermGrade } from '../grades/calc.js';
-import { MAX_DETAIL_LOOKUPS, buildSnapshot } from './build.js';
+import { ATTENDANCE_MAX_AGE_MS, MAX_DETAIL_LOOKUPS, buildSnapshot } from './build.js';
 import type { Snapshot, SnapshotPeriod } from './types.js';
 
 interface Row {
@@ -48,6 +48,15 @@ const DATES: Record<string, string> = {
 const H = 3_600_000;
 const T0 = Date.parse('2026-10-12T12:00:00.000Z');
 const LIST_SCREEN = '/Gradebook/StudentAssignment/StudentAccessAssignmentList';
+const ATT_SCREEN = '/Attendance/StudentAttendance/StudentAccess';
+const ATT_PAGE = `<script>var x = { sessionGuidHash: 'guid-hash' };
+skyward.browse.browseList['Attendance-9'] = { routeModule:"Attendance",routeObject:"StudentAttendance" };</script>`;
+const ATT_GRID =
+	'<div class="unlockedHeader"><table><tr><td class="browseHeaderColumn"><div class="headerTextDiv">Date</div></td>' +
+	'<td class="browseHeaderColumn"><div class="headerTextDiv">1</div></td></tr></table></div><table><tbody></tbody></table>';
+const ATT_LEGEND =
+	'<div id="attendanceLegendContent"><div class="EntityDiv"><div><div class="sectionHeader"><h3 class="sectionHeader__text">Attendance Types</h3></div>' +
+	'<span class="legendOptions"><span class="legendLeft">O</span><span class="legendRight">Other</span></span></div></div></div>';
 
 const html = (body: string, cookies: string[] = []) => {
 	const headers = new Headers({ 'content-type': 'text/html' });
@@ -233,10 +242,13 @@ function fakeSkyward(w: World, log: string[], opts: Opts): typeof fetch {
 		}
 		if (path.startsWith('/Gradebook/Assignment/StudentAssignmentDetailsPopupStudentAccess/'))
 			return new Response('<div></div>');
+		if (path === ATT_SCREEN) return post ? redirect(`${BASE}${path}?w=WW&p=PP`) : new Response(ATT_PAGE);
+		if (path === '/Attendance/StudentAttendance/GetBrowse') return new Response(JSON.stringify({ html: ATT_GRID }));
+		if (path.startsWith('/Attendance/StudentAttendance/GetStudentAttendanceLegendStudentAccess')) return new Response(ATT_LEGEND);
 		const calc =
 			/^\/Gradebook\/ProgressReport\/GradeBucketCalculationDetailsStudentAccess\/(\w+)$/.exec(path);
 		if (calc) return new Response(WEIGHTS(Object.keys(bucket(calc[1]!)!.cats)));
-		// attendance, schedule, history, grade level: not under test, they fail and fall back
+		// history and grade level: not under test, they fail and fall back
 		return new Response('nope', { status: 404 });
 	}) as typeof fetch;
 }
@@ -555,5 +567,55 @@ describe('buildSnapshot with a snapshot saved before readRaw', () => {
 		const { snap, buckets } = await sync(w, T0 + 5 * 60_000, old, 46, { list: 'fail' });
 		expect(buckets).toEqual([]);
 		expect(course(snap, 'B').periods.NW1!.readRaw).toBe('85');
+	});
+});
+
+describe('buildSnapshot request cost', () => {
+	const attReads = (log: string[]) => log.filter((l) => l === `POST ${ATT_SCREEN}`).length;
+
+	it('spends only sign-in and the grid on a quiet sync, and reads attendance a few times a day', async () => {
+		const w = nw1World();
+		const s0 = await sync(w, T0, null);
+		expect(attReads(s0.log)).toBe(1);
+		expect(s0.snap.attendance?.legend.types).toEqual({ O: 'Other' });
+		expect(s0.snap.attendanceAt).toBe(new Date(T0).toISOString());
+
+		const quiet = await sync(w, T0 + 30 * 60_000, s0.snap);
+		expect(attReads(quiet.log)).toBe(0);
+		expect(quiet.snap.attendance).toEqual(s0.snap.attendance);
+		expect(quiet.snap.attendanceAt).toBe(s0.snap.attendanceAt);
+		// history and grade level fail in this fake so they're retried, everything else is reused
+		expect(quiet.log.slice(0, 3)).toEqual([
+			'POST /Grading/StudentSection/StudentAccess',
+			'GET /Grading/StudentSection/StudentAccess',
+			'POST /Grading/StudentGrades/GetBrowse'
+		]);
+
+		const due = await sync(w, T0 + ATTENDANCE_MAX_AGE_MS, quiet.snap);
+		expect(attReads(due.log)).toBe(1);
+		expect(due.snap.attendanceAt).toBe(new Date(T0 + ATTENDANCE_MAX_AGE_MS).toISOString());
+		// the hourly list read (4) plus attendance with its legend already known (3)
+		expect(due.used - quiet.used).toBe(7);
+	});
+
+	it('reads attendance once for a snapshot saved before attendanceAt existed', async () => {
+		const w = nw1World();
+		const { attendanceAt: _, ...old } = (await sync(w, T0, null)).snap;
+		const s = await sync(w, T0 + 5 * 60_000, old);
+		expect(attReads(s.log)).toBe(1);
+		expect(attReads((await sync(w, T0 + 10 * 60_000, s.snap)).log)).toBe(0);
+	});
+
+	it('hands the caller the signed-in session once', async () => {
+		const seen: string[] = [];
+		const http = new HttpClient({ fetch: fakeSkyward(nw1World(), [], {}), jar: new CookieJar() });
+		await buildSnapshot(http, PLANO_ISD, { username: 'u', password: 'p' }, () => {}, {
+			now: () => T0,
+			onSession: (s, h) => {
+				expect(h).toBe(http);
+				seen.push(s.districtId);
+			}
+		});
+		expect(seen).toEqual([PLANO_ISD.id]);
 	});
 });

@@ -1,7 +1,9 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import { describe, expect, it } from 'vitest';
 import {
+	ATTENDANCE_MAX_AGE_MS,
 	PHOTO_REV,
+	attendanceDue,
 	districtChanged,
 	isFresh,
 	bucketCost,
@@ -54,7 +56,6 @@ const snap = (
 	gridPeriods: [],
 	courses: [],
 	attendance: null,
-	schedule: null,
 	academicHistory
 });
 
@@ -156,5 +157,20 @@ describe('listDue', () => {
 	it('skips it on a quiet grid inside the hour, rereads it after', () => {
 		expect(listDue(withList('2026-10-29T11:30:00.000Z'), false, at)).toBe(false);
 		expect(listDue(withList('2026-10-29T11:00:00.000Z'), false, at)).toBe(true);
+	});
+});
+
+describe('attendanceDue', () => {
+	const at = Date.parse('2026-10-29T12:00:00.000Z');
+	const read = (attendanceAt?: string): Snapshot => ({ ...snap('plano-isd-tx'), ...(attendanceAt ? { attendanceAt } : {}) });
+
+	it('reads on a first sync and for a copy saved before attendanceAt existed', () => {
+		expect(attendanceDue(null, at)).toBe(true);
+		expect(attendanceDue(read(), at)).toBe(true);
+	});
+
+	it(`keeps a read younger than ${ATTENDANCE_MAX_AGE_MS / 3_600_000} hours, rereads after`, () => {
+		expect(attendanceDue(read('2026-10-29T09:00:00.000Z'), at)).toBe(false);
+		expect(attendanceDue(read('2026-10-29T08:00:00.000Z'), at)).toBe(true);
 	});
 });

@@ -46,15 +46,8 @@ function course(
 }
 
 const snap = (courses: SnapshotCourse[], extra: Partial<Snapshot> = {}): Snapshot => ({
-	version: 3,
-	fetchedAt: '2026-09-18T12:00:00.000Z',
-	districtId: 'x',
-	gridPeriods: ['NW1'],
-	courses,
-	attendance: null,
-	schedule: null,
-	academicHistory: null,
-	...extra
+	version: 3, fetchedAt: '2026-09-18T12:00:00.000Z', districtId: 'x', gridPeriods: ['NW1'], courses,
+	attendance: null, academicHistory: null, ...extra
 });
 
 describe('diffSnapshots', () => {
@@ -134,40 +127,21 @@ describe('diffSnapshots', () => {
 		});
 	});
 
-	it('flags more missing assignments, new attendance days, and schedule changes', () => {
+	it('flags more missing assignments and new attendance days', () => {
 		const att = (ids: string[]) => ({
 			days: ids.map((id) => ({ id, date: '2026-09-17', weekday: 'Thursday', marks: [] })),
 			totals: { daysAbsent: 0, daysExcused: 0, daysUnexcused: 0, daysOther: 0, tardies: 0 },
 			legend: { types: {}, reasons: {} }
 		});
-		const sched = (course: string) => ({
-			days: ['M'],
-			periods: ['1'],
-			entries: [
-				{
-					day: 'M',
-					period: '1',
-					course,
-					section: '',
-					teacher: 'T',
-					room: '1',
-					term: 'YR',
-					startDate: null,
-					endDate: null,
-					adjusted: false
-				}
-			]
-		});
-		const prev = snap([course('1', [a('a', 90)], { missingAssignments: 0 })], {
-			attendance: att(['1']),
-			schedule: sched('ART')
-		});
-		const next = snap([course('1', [a('a', 90)], { missingAssignments: 2 })], {
-			attendance: att(['1', '2']),
-			schedule: sched('MATH')
-		});
+		const prev = snap([course('1', [a('a', 90)], { missingAssignments: 0 })], { attendance: att(['1']) });
+		const next = snap([course('1', [a('a', 90)], { missingAssignments: 2 })], { attendance: att(['1', '2']) });
 		const types = diffSnapshots(prev, next)!.events.map((e) => e.type);
-		expect(types).toEqual(['missing', 'attendance', 'schedule']);
+		expect(types).toEqual(['missing', 'attendance']);
+	});
+
+	it('ignores the schedule an older saved snapshot still carries', () => {
+		const old = { ...snap([course('1', [a('a', 90)])]), schedule: { days: ['M'], periods: ['1'], entries: [] } } as Snapshot;
+		expect(diffSnapshots(old, snap([course('1', [a('a', 90)])]))).toBeNull();
 	});
 
 	it('catches a teacher correcting an old assignment weeks later', () => {

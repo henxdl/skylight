@@ -2,15 +2,14 @@
 import { ClassLinkAdfsProvider } from '../skyward/auth/classlink-adfs.js';
 import { fetchBrowse, findBrowseKeys, loadScreen } from '../skyward/browse.js';
 import type { DistrictConfig } from '../skyward/districts/types.js';
-import { fetchAcademicHistory, fetchAttendance, fetchGradeLevel, fetchProfilePhoto, fetchSchedule } from '../skyward/student-data.js';
+import { fetchAcademicHistory, fetchAttendance, fetchGradeLevel, fetchProfilePhoto } from '../skyward/student-data.js';
 import { fetchGradeBucket } from '../skyward/grade-bucket-detail.js';
 import { ASSIGNMENT_LIST_COST, fetchAssignmentList } from '../skyward/assignment-list.js';
 import type { HttpClient } from '../skyward/http/client.js';
 import type { ListAssignment } from '../skyward/parse/assignment-list.js';
 import { parseProfile } from '../skyward/parse/profile.js';
-import { pruneEnded } from '../skyward/parse/schedule.js';
 import { parseStudentGrades, type CourseGrades, type GradeCell } from '../skyward/parse/student-grades.js';
-import type { SkywardCredentials } from '../skyward/session.js';
+import type { AuthStart, SkywardCredentials, SkywardSession } from '../skyward/session.js';
 import { bucketToEngine } from '../grades/adapter.js';
 import type { CategoryWeightInput } from '../grades/calc.js';
 import { fillPeriod, groupRows, placeRows, planPeriod, rowsHash, termDates } from './list-merge.js';
@@ -34,6 +33,9 @@ const REUSE_MAX_AGE_MS = 86_400_000;
 // a quiet grid can still hide an ungraded new assignment or a score that didn't move the average,
 // so the list is reread hourly even when nothing on the grid changed
 export const LIST_MAX_AGE_MS = 3_600_000;
+
+// absences get entered through the day, a few reads a day is plenty for the exemption count and the activity feed
+export const ATTENDANCE_MAX_AGE_MS = 4 * 3_600_000;
 
 // popups for flagged assignments, per period; one course full of flags would otherwise spend the whole budget
 export const MAX_DETAIL_LOOKUPS = 6;
@@ -69,6 +71,11 @@ export function listDue(previous: Snapshot | null, moved: boolean, nowMs: number
 	return !previous || moved || !previous.listAt || nowMs - Date.parse(previous.listAt) >= LIST_MAX_AGE_MS;
 }
 
+// a copy saved before attendanceAt existed counts as stale, the read then stamps it
+export function attendanceDue(previous: Snapshot | null, nowMs: number): boolean {
+	return !previous?.attendanceAt || nowMs - Date.parse(previous.attendanceAt) >= ATTENDANCE_MAX_AGE_MS;
+}
+
 // a blank nine-weeks borrows the closest earlier one's weights until its bucket can be read
 function earlierWeights(periods: Readonly<Record<string, SnapshotPeriod>>, nws: readonly string[], nw: string): CategoryWeightInput[] | null {
 	for (let i = nws.indexOf(nw) - 1; i >= 0; i--) {
@@ -101,6 +108,10 @@ export interface BuildOptions {
 	// sign-in counts against this too
 	budget?: number;
 	now?: () => number;
+	// where sign-in resumes from, defaults to a full credentials login
+	auth?: AuthStart;
+	// handed what sign-in returned, once, so the caller can keep the session for a later run
+	onSession?: (s: SkywardSession, http: HttpClient) => void;
 }
 
 // sequential: skyward binds page state to the session
@@ -122,7 +133,8 @@ export async function buildSnapshot(
 	const room = (needed: number) => http.totalRequests + needed <= budget;
 
 	onProgress({ stage: 'auth' });
-	await new ClassLinkAdfsProvider(district).authenticate({ from: 'credentials', credentials }, http);
+	const session = await new ClassLinkAdfsProvider(district).authenticate(options.auth ?? { from: 'credentials', credentials }, http);
+	options.onSession?.(session, http);
 
 	onProgress({ stage: 'grid' });
 	const page = await loadScreen(http, district, '/Grading/StudentSection/StudentAccess');
@@ -161,10 +173,16 @@ export async function buildSnapshot(
 		return fetcher().catch(() => fallback);
 	};
 	const knownLegend = previous?.attendance?.legend;
-	const attendance = carry ? carry.attendance : await extra('attendance', knownLegend ? 3 : 4, () => fetchAttendance(http, district, knownLegend ? { knownLegend } : {}), previous?.attendance ?? null);
-	// a cached schedule can still list sections that ended or were dropped since
-	const cachedSchedule = previous?.schedule ? pruneEnded(previous.schedule, new Date(nowMs).toISOString().slice(0, 10)) : null;
-	const schedule = carry ? cachedSchedule : await extra('schedule', 2, () => fetchSchedule(http, district), cachedSchedule);
+	let attendance = previous?.attendance ?? null;
+	let attendanceAt = previous?.attendanceAt;
+	if (!carry && attendanceDue(previous, nowMs)) {
+		const got = await extra('attendance', knownLegend ? 3 : 4, () => fetchAttendance(http, district, knownLegend ? { knownLegend } : {}), null);
+		// only stamped on success, so a failed or skipped read is tried again next run
+		if (got) {
+			attendance = got;
+			attendanceAt = new Date(nowMs).toISOString();
+		}
+	}
 	const academicHistory =
 		reusableHistory(previous, canReuse) ??
 		(carry ? (carry.academicHistory ?? null) : await extra('history', 2, () => fetchAcademicHistory(http, district), previous?.academicHistory ?? null));
@@ -306,7 +324,7 @@ export async function buildSnapshot(
 		gridPeriods: tbl.periods,
 		courses,
 		attendance,
-		schedule,
+		...(attendanceAt ? { attendanceAt } : {}),
 		academicHistory,
 		...(level != null ? { gradeLevel: level } : {}),
 		...(missing > 0 ? { incomplete: true as const } : {}),

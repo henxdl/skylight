@@ -1,8 +1,11 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import { ENGLISH_SUBJECT, MATH_SUBJECT, PLANO_GPA_CONFIG } from '../grades/gpa.config.js';
+import { PLANO_PERIOD_RULES } from '../grades/periods.js';
 import type { AttendanceData, AttendanceLegend, AttendanceMark } from '../skyward/parse/attendance.js';
+import { labelSemester, normPeriod, periodOf } from '../skyward/parse/class-label.js';
 import { schoolYearOf } from '../snapshot/gpa-inputs.js';
-import { entriesOn, weekdayRotationCode, type Schedule } from '../skyward/parse/schedule.js';
+import { termDates } from '../snapshot/list-merge.js';
+import type { SnapshotCourse } from '../snapshot/types.js';
 
 // district exam-exemption risk tracker, tracked year-to-date since skyward's grid has no semester split
 export interface AttendanceExemptionConfig {
@@ -47,16 +50,16 @@ export function excusalOf(
 	return 'unspecified';
 }
 
-function courseAt(schedule: Schedule, date: string, period: string): string | null {
-	const day = weekdayRotationCode(date);
-	if (!day) return null;
-	return entriesOn(schedule, day, date).find((e) => e.period === period)?.course ?? null;
+// S2 starts with its first nine-weeks once a bucket read has dated it, january until then
+function semesterOn(date: string, s2Start: string | null): 'S1' | 'S2' {
+	if (s2Start) return date >= s2Start ? 'S2' : 'S1';
+	return Number(date.slice(5, 7)) >= 8 ? 'S1' : 'S2';
 }
 
-// rows are seeded from the schedule so a perfect-attendance class still shows up as exempt
+// rows are seeded from the grid's classes so a perfect-attendance class still shows up as exempt
 export function classAttendanceSummaries(
 	attendance: AttendanceData,
-	schedule: Schedule | null,
+	courses: readonly SnapshotCourse[],
 	config: AttendanceExemptionConfig = ATTENDANCE_EXEMPTION_CONFIG,
 	// only marks from this school year count, so last year's absences don't carry over
 	schoolYear?: string
@@ -78,29 +81,42 @@ export function classAttendanceSummaries(
 		}
 		return bucket;
 	};
-	if (schedule) {
-		for (const entry of schedule.entries) {
-			if (!config.covered(entry.course)) continue;
-			bucketFor(entry.course).periods.add(entry.period);
-		}
-		for (const day of attendance.days) {
-			if (schoolYear && schoolYearOf(day.date) !== schoolYear) continue;
-			for (const mark of day.marks) {
-				const course = courseAt(schedule, day.date, mark.period);
-				if (!course) continue;
-				const bucket = bucketFor(course);
-				bucket.periods.add(mark.period);
-				if (isTardyMark(mark, attendance.legend)) {
-					bucket.tardies++;
-					continue;
-				}
-				if (config.excludedTypes.has(mark.type.toUpperCase())) continue;
-				bucket.absences++;
-				const kind = excusalOf(mark, attendance.legend);
-				if (kind === 'excused') bucket.excused++;
-				else if (kind === 'unexcused') bucket.unexcused++;
-				else bucket.unspecified++;
+	const byPeriod = new Map<string, { name: string; sem: 'S1' | 'S2' | null }[]>();
+	for (const c of courses) {
+		const p = periodOf(c.schedule);
+		if (!p) continue;
+		const list = byPeriod.get(p) ?? [];
+		list.push({ name: c.name, sem: labelSemester(c.schedule) });
+		byPeriod.set(p, list);
+		if (config.covered(c.name)) bucketFor(c.name).periods.add(p);
+	}
+	const firstS2 = PLANO_PERIOD_RULES.derived.find((d) => d.id === 'S2')?.average[0];
+	const s2Start = (firstS2 && termDates(courses).get(firstS2)?.start) || null;
+	// one period can hold an S1 class and a different S2 one, the label's semester picks between them;
+	// a mark in the other half of the year doesn't land on a class that wasn't running then
+	const courseAt = (date: string, period: string): string | null => {
+		const sem = semesterOn(date, s2Start);
+		const list = byPeriod.get(period) ?? [];
+		return (list.find((c) => c.sem === sem) ?? list.find((c) => c.sem === null))?.name ?? null;
+	};
+	for (const day of attendance.days) {
+		if (schoolYear && schoolYearOf(day.date) !== schoolYear) continue;
+		for (const mark of day.marks) {
+			const period = normPeriod(mark.period);
+			const course = courseAt(day.date, period);
+			if (!course) continue;
+			const bucket = bucketFor(course);
+			bucket.periods.add(period);
+			if (isTardyMark(mark, attendance.legend)) {
+				bucket.tardies++;
+				continue;
 			}
+			if (config.excludedTypes.has(mark.type.toUpperCase())) continue;
+			bucket.absences++;
+			const kind = excusalOf(mark, attendance.legend);
+			if (kind === 'excused') bucket.excused++;
+			else if (kind === 'unexcused') bucket.unexcused++;
+			else bucket.unspecified++;
 		}
 	}
 	return [...byCourse.entries()]

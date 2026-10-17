@@ -1,6 +1,6 @@
 # Reading grade data out of Skyward Qmlativ
 
-How Skylight reads grades, attendance and schedules from Skyward once it's signed in. This is developer
+How Skylight reads grades and attendance from Skyward once it's signed in. This is developer
 reference; you don't need it to use or host Skylight.
 
 Plain HTTP is enough: no browser, no jsdom, no JS execution, no Cloudflare-hostile dependency. Working
@@ -36,6 +36,29 @@ Once authenticated (`docs/sso-chain.md`), each screen is two calls:
   values in that config. Copy them verbatim. Verified byte-identical to what Skyward's own client
   sends (same session, character-for-character, modulo `timestamp`).
 - Cookies: only Skyward's own three (`SessionID…`, `LoginHistoryIdentifier-…`, `PreventSameSiteRedirect`).
+
+## Request cost per sync
+
+Cloudflare's free plan allows 50 subrequests per worker invocation, so a sync runs on a budget
+(`DEFAULT_REQUEST_BUDGET`, 46) and a cold sync is split over several runs. What a run spends:
+
+| Step             | Requests | When                                                                   |
+| ---------------- | -------- | ---------------------------------------------------------------------- |
+| Sign-in          | 17       | Every run (the classlink, adfs and sts chain in `docs/sso-chain.md`)   |
+| Grade grid       | 3        | Every run: screen post, redirect, `GetBrowse`                          |
+| Assignment list  | 4        | First sync, when the grid moved, or when the last read is an hour old  |
+| Attendance       | 3 or 4   | When the last successful read is `ATTENDANCE_MAX_AGE_MS` (4 hours) old |
+| Academic history | 2        | When the last sync was more than a day ago                             |
+| Grade level      | 2        | When the last sync was more than a day ago, or none is saved           |
+| Profile photo    | 1 or 2   | When the last sync was more than a day ago, or on an older `PHOTO_REV` |
+| Grade bucket     | 3 or 5   | Per changed nine-weeks, 5 when the category weights are read too       |
+| Assignment popup | 2        | Per flagged assignment, at most `MAX_DETAIL_LOOKUPS` per nine-weeks    |
+
+**A quiet sync costs 20 requests: sign-in and the grid.** It is 23 when attendance is due and 4 more
+when the hourly list read is due. Attendance is 4 requests only when its legend has to be read again.
+The class schedule is not read at all. Each class's period comes from its grade grid label
+(`Period 3 - Year`, read by `periodOf`). `tools/capture/src/count-requests.ts` measures these numbers
+against a real account.
 
 ## Assignment list
 

@@ -2,17 +2,18 @@
 import { describe, expect, it } from 'vitest';
 import { ATTENDANCE_EXEMPTION_CONFIG, classAttendanceSummaries, type AttendanceExemptionConfig } from './exemption.js';
 import type { AttendanceData, AttendanceDay } from '../skyward/parse/attendance.js';
-import type { Schedule } from '../skyward/parse/schedule.js';
+import type { SnapshotCourse } from '../snapshot/types.js';
 
-const SCHEDULE: Schedule = {
-	days: ['R', 'T'],
-	periods: ['0', '2', '3'],
-	entries: [
-		{ day: 'R', period: '2', course: 'MATH', section: '1/A', teacher: 'A', room: '1', term: 'YR', startDate: null, endDate: null, adjusted: false },
-		{ day: 'T', period: '0', course: 'OFFICE AIDE - L', section: '2/B', teacher: 'B', room: '2', term: 'YR', startDate: null, endDate: null, adjusted: false },
-		{ day: 'R', period: '3', course: 'ENGLISH 2', section: '1/C', teacher: 'C', room: '3', term: 'YR', startDate: null, endDate: null, adjusted: false }
-	]
-};
+const course = (name: string, schedule: string, periods: SnapshotCourse['periods'] = {}): SnapshotCourse => ({
+	id: name, code: name, name, teacher: 'T', schedule, missingAssignments: 0, grid: {}, periods
+});
+
+// labels as the grade grid shows them
+const COURSES: SnapshotCourse[] = [
+	course('MATH', 'Period 2 - Year'),
+	course('OFFICE AIDE - L', 'Period 0 - Year'),
+	course('ENGLISH 2', 'Period 3 - Year')
+];
 
 function day(id: string, date: string, weekday: string, marks: AttendanceDay['marks']): AttendanceDay {
 	return { id, date, weekday, marks };
@@ -33,17 +34,17 @@ const ATTENDANCE: AttendanceData = {
 };
 
 describe('classAttendanceSummaries', () => {
-	const rows = classAttendanceSummaries(ATTENDANCE, SCHEDULE);
+	const rows = classAttendanceSummaries(ATTENDANCE, COURSES);
 
-	it('matches each mark to the course scheduled for its day and period', () => {
+	it('matches each mark to the class whose grid label has its period', () => {
 		expect(rows.map((r) => r.course).sort()).toEqual(['ENGLISH 2', 'MATH', 'OFFICE AIDE - L']);
 	});
 
-	it('leaves out marks that fall on a period with no matching schedule entry', () => {
+	it('leaves out marks that fall on a period no class label names', () => {
 		expect(rows).toHaveLength(3);
 	});
 
-	it('seeds a row for every covered course from the schedule, even with zero recorded absences', () => {
+	it('seeds a row for every covered class from the grid, even with zero recorded absences', () => {
 		const english = rows.find((r) => r.course === 'ENGLISH 2')!;
 		expect(english).toBeDefined();
 		expect(english.covered).toBe(true);
@@ -65,11 +66,11 @@ describe('classAttendanceSummaries', () => {
 
 	it('flags a class as not exempt once its absences exceed the configured threshold', () => {
 		const lowThreshold: AttendanceExemptionConfig = { ...ATTENDANCE_EXEMPTION_CONFIG, absenceThreshold: 0 };
-		const flagged = classAttendanceSummaries(ATTENDANCE, SCHEDULE, lowThreshold);
+		const flagged = classAttendanceSummaries(ATTENDANCE, COURSES, lowThreshold);
 		expect(flagged.find((r) => r.course === 'MATH')!.exempt).toBe(false);
 
 		const highThreshold: AttendanceExemptionConfig = { ...ATTENDANCE_EXEMPTION_CONFIG, absenceThreshold: 1 };
-		const clear = classAttendanceSummaries(ATTENDANCE, SCHEDULE, highThreshold);
+		const clear = classAttendanceSummaries(ATTENDANCE, COURSES, highThreshold);
 		expect(clear.find((r) => r.course === 'MATH')!.exempt).toBe(true);
 	});
 
@@ -87,12 +88,31 @@ describe('classAttendanceSummaries', () => {
 			]
 		};
 		const mathOf = (all: ReturnType<typeof classAttendanceSummaries>) => all.find((r) => r.course === 'MATH')!;
-		expect(mathOf(classAttendanceSummaries(spanning, SCHEDULE)).absences).toBe(2);
-		expect(mathOf(classAttendanceSummaries(spanning, SCHEDULE, ATTENDANCE_EXEMPTION_CONFIG, '2026-2027')).absences).toBe(1);
+		expect(mathOf(classAttendanceSummaries(spanning, COURSES)).absences).toBe(2);
+		expect(mathOf(classAttendanceSummaries(spanning, COURSES, ATTENDANCE_EXEMPTION_CONFIG, '2026-2027')).absences).toBe(1);
 	});
 
-	it('returns nothing when there is no schedule to match periods against', () => {
-		expect(classAttendanceSummaries(ATTENDANCE, null)).toEqual([]);
+	it('returns nothing when no class label carries a period to match against', () => {
+		expect(classAttendanceSummaries(ATTENDANCE, [])).toEqual([]);
+		expect(classAttendanceSummaries(ATTENDANCE, [course('MATH', '')])).toEqual([]);
+	});
+
+	it('picks between an S1 and an S2 class on the same period by date, and skips a class that is not running', () => {
+		const nw3 = { period: 'NW3', term: 'NW3', termStart: '2027-01-06', termEnd: '2027-03-12', skywardPercent: null, assignments: [], weights: null };
+		const split = [course('ART', 'Period 4 - S1'), course('AP PHYSICS 1', 'Period 4 - S2', { NW3: nw3 }), course('CHEM', 'Period 5 - S2')];
+		const marks: AttendanceData = {
+			...ATTENDANCE,
+			days: [
+				day('1', '2026-10-01', 'Thursday', [{ period: '4', code: 'O', type: 'O', reason: null }, { period: '5', code: 'O', type: 'O', reason: null }]),
+				day('2', '2027-01-04', 'Monday', [{ period: '4', code: 'O', type: 'O', reason: null }]),
+				day('3', '2027-01-07', 'Thursday', [{ period: '04', code: 'O', type: 'O', reason: null }])
+			]
+		};
+		const rows = classAttendanceSummaries(marks, split);
+		// jan 4 is before the S2 nine-weeks starts, so it's still ART's
+		expect(rows.find((r) => r.course === 'ART')!.absences).toBe(2);
+		expect(rows.find((r) => r.course === 'AP PHYSICS 1')).toMatchObject({ absences: 1, periods: ['4'] });
+		expect(rows.find((r) => r.course === 'CHEM')).toBeUndefined();
 	});
 
 	it("doesn't count board-approved competitions, on-campus business, or a doctor's note against exemption", () => {
@@ -117,7 +137,7 @@ describe('classAttendanceSummaries', () => {
 				}
 			}
 		};
-		const rows = classAttendanceSummaries(marked, SCHEDULE);
+		const rows = classAttendanceSummaries(marked, COURSES);
 		expect(rows.find((r) => r.course === 'MATH')!.absences).toBe(1);
 		expect(rows.find((r) => r.course === 'OFFICE AIDE - L')!.absences).toBe(0);
 	});

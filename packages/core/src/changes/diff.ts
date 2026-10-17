@@ -35,6 +35,7 @@ export type ChangeEvent =
 	  }
 	| { type: 'attendance'; days: AttendanceDay[] }
 	| { type: 'missing'; courseId: string; course: string; before: number; after: number }
+	// no longer generated since the schedule screen was dropped, kept so stored history still renders
 	| { type: 'schedule'; added: string[]; removed: string[] };
 
 export interface ChangeSet {
@@ -55,14 +56,6 @@ function gpaOf(s: Snapshot): number | null {
 	const cfg = gpaConfigFor(classYearOf(s.academicHistory, year, s.gradeLevel));
 	return computeGpaReport(currentGpaCourses(s, asOf), prior, cfg).cumulative.withCurrent;
 }
-
-const scheduleKeys = (s: Snapshot): Map<string, string> => {
-	const m = new Map<string, string>();
-	for (const e of s.schedule?.entries ?? []) {
-		m.set(`${e.period}|${e.course}|${e.teacher}|${e.room}`, `Period ${e.period}: ${e.course} (${e.teacher})`);
-	}
-	return m;
-};
 
 export function diffSnapshots(prev: Snapshot, next: Snapshot): ChangeSet | null {
 	// partial baseline means missing grades, so everything read later would look "new"
@@ -139,14 +132,6 @@ export function diffSnapshots(prev: Snapshot, next: Snapshot): ChangeSet | null 
 		const seen = new Set(prev.attendance.days.map((d) => d.id));
 		const days = next.attendance.days.filter((d) => !seen.has(d.id));
 		if (days.length) events.push({ type: 'attendance', days });
-	}
-
-	if (prev.schedule && next.schedule) {
-		const a = scheduleKeys(prev);
-		const b = scheduleKeys(next);
-		const added = [...b].filter(([k]) => !a.has(k)).map(([, v]) => v);
-		const removed = [...a].filter(([k]) => !b.has(k)).map(([, v]) => v);
-		if (added.length || removed.length) events.push({ type: 'schedule', added, removed });
 	}
 
 	if (!events.length) return null;

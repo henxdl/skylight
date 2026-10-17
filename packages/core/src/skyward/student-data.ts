@@ -11,10 +11,8 @@ import {
 } from './parse/attendance.js';
 import { parseStudentInfo } from './parse/student-info.js';
 import { parseAcademicHistory, type AcademicHistory } from './parse/academic-history.js';
-import { parseSchedule, type Schedule } from './parse/schedule.js';
 
 const ATTENDANCE_SCREEN = '/Attendance/StudentAttendance/StudentAccess';
-const SCHEDULE_SCREEN = '/Scheduling/StudentScheduleDisplay/StudentAccess';
 
 // legend is best-effort; codes just show raw text without it
 export async function fetchAttendance(
@@ -55,11 +53,6 @@ export async function fetchAttendance(
 		/* raw codes are still usable */
 	}
 	return { days, totals, legend };
-}
-
-export async function fetchSchedule(http: HttpClient, district: DistrictConfig): Promise<Schedule> {
-	const page = await loadScreen(http, district, SCHEDULE_SCREEN);
-	return parseSchedule(page.html);
 }
 
 export async function fetchAcademicHistory(
