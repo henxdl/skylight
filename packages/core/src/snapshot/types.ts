@@ -20,6 +20,16 @@ export interface SnapshotPeriod {
 	weights: CategoryWeightInput[] | null;
 	// older rev gets re-read even if the grade looks unchanged; absent on snapshots saved before this existed
 	parseRev?: number;
+	// grid cell this copy was checked against and when (bucket read or list match); a copy kept past the budget
+	// keeps its old readRaw so the next run sees the cell moved. absent on snapshots saved before this existed
+	readRaw?: string;
+	readAt?: string;
+	// hash of the assignment list rows placed in this period when it was last checked
+	listHash?: string;
+	// ids that came from the list and not a bucket read, the only ones the list may take away again
+	listIds?: string[];
+	// built from the list alone for a nine-weeks whose grid cell is still blank, the bucket opens once it gets a link
+	listOnly?: true;
 }
 
 export interface SnapshotCourse {
@@ -58,6 +68,10 @@ export interface Snapshot {
 	// set when the budget ran out before every grade was read; never diffed for changes
 	incomplete?: true;
 	profile?: SnapshotProfile;
+	// last successful assignment list read, it's refetched once this is an hour old even if the grid is quiet
+	listAt?: string;
+	// first course whose bucket missed the budget, the next run starts its bucket reads there
+	resumeFrom?: string;
 }
 
 export type SyncProgress =

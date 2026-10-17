@@ -4,13 +4,25 @@ import { fetchBrowse, findBrowseKeys, loadScreen } from '../skyward/browse.js';
 import type { DistrictConfig } from '../skyward/districts/types.js';
 import { fetchAcademicHistory, fetchAttendance, fetchGradeLevel, fetchProfilePhoto, fetchSchedule } from '../skyward/student-data.js';
 import { fetchGradeBucket } from '../skyward/grade-bucket-detail.js';
+import { ASSIGNMENT_LIST_COST, fetchAssignmentList } from '../skyward/assignment-list.js';
 import type { HttpClient } from '../skyward/http/client.js';
+import type { ListAssignment } from '../skyward/parse/assignment-list.js';
 import { parseProfile } from '../skyward/parse/profile.js';
 import { pruneEnded } from '../skyward/parse/schedule.js';
-import { parseStudentGrades } from '../skyward/parse/student-grades.js';
+import { parseStudentGrades, type CourseGrades, type GradeCell } from '../skyward/parse/student-grades.js';
 import type { SkywardCredentials } from '../skyward/session.js';
 import { bucketToEngine } from '../grades/adapter.js';
+import type { CategoryWeightInput } from '../grades/calc.js';
+import { fillPeriod, groupRows, placeRows, planPeriod, rowsHash, termDates } from './list-merge.js';
 import type { Snapshot, SnapshotAssignment, SnapshotCourse, SnapshotPeriod, SnapshotProfile, SyncProgress } from './types.js';
+
+interface Job {
+	ci: number;
+	nw: string;
+	cell: GradeCell;
+	known: SnapshotPeriod | undefined;
+	rawBefore: string | undefined;
+}
 
 const NINE_WEEKS = /^NW\d/;
 
@@ -18,6 +30,13 @@ const NINE_WEEKS = /^NW\d/;
 export const DEFAULT_REQUEST_BUDGET = 46;
 
 const REUSE_MAX_AGE_MS = 86_400_000;
+
+// a quiet grid can still hide an ungraded new assignment or a score that didn't move the average,
+// so the list is reread hourly even when nothing on the grid changed
+export const LIST_MAX_AGE_MS = 3_600_000;
+
+// popups for flagged assignments, per period; one course full of flags would otherwise spend the whole budget
+export const MAX_DETAIL_LOOKUPS = 6;
 
 // older than a day is refetched so late grade fixes show up
 export function isFresh(fetchedAt: string, nowMs: number): boolean {
@@ -35,8 +54,28 @@ export const PHOTO_REV = 2;
 // bump when the parser reads something new; 3 = opens each flagged assignment's popup for No Count
 export const PARSE_REV = 3;
 
-export function periodReusable(known: SnapshotPeriod | undefined, rawBefore: string | undefined, rawNow: string, fresh: boolean): boolean {
-	return fresh && !!known && known.parseRev === PARSE_REV && rawBefore === rawNow;
+// any cell, course added or dropped since the last snapshot
+export function gridMoved(previous: Snapshot, courses: readonly CourseGrades[]): boolean {
+	if (previous.courses.length !== courses.length) return true;
+	const before = new Map(previous.courses.map((c) => [c.id, c.grid]));
+	return courses.some((c) => {
+		const grid = before.get(c.studentSectionId);
+		const cells = Object.entries(c.grades);
+		return !grid || cells.length !== Object.keys(grid).length || cells.some(([p, cell]) => grid[p]?.raw !== cell.raw);
+	});
+}
+
+export function listDue(previous: Snapshot | null, moved: boolean, nowMs: number): boolean {
+	return !previous || moved || !previous.listAt || nowMs - Date.parse(previous.listAt) >= LIST_MAX_AGE_MS;
+}
+
+// a blank nine-weeks borrows the closest earlier one's weights until its bucket can be read
+function earlierWeights(periods: Readonly<Record<string, SnapshotPeriod>>, nws: readonly string[], nw: string): CategoryWeightInput[] | null {
+	for (let i = nws.indexOf(nw) - 1; i >= 0; i--) {
+		const w = periods[nws[i]!]?.weights;
+		if (w) return w;
+	}
+	return null;
 }
 
 // earlier years only change when a year ends, so a recent copy is as good as a new one
@@ -91,6 +130,14 @@ export async function buildSnapshot(
 	if (!key) throw new Error('Gradebook grid not found on the Skyward page.');
 	const tbl = parseStudentGrades(await fetchBrowse(http, district, page, key));
 
+	// one screen with every assignment, tells which periods really changed before any bucket is opened
+	let list: ListAssignment[] | null = null;
+	if (listDue(previous, !!previous && gridMoved(previous, tbl.courses), nowMs) && room(ASSIGNMENT_LIST_COST)) {
+		const got = await fetchAssignmentList(http, district).catch(() => null);
+		// the current-term filter can't say where older rows went, so that falls back to grid-only like a failed read
+		if (got?.filter === 'AllYear') list = got.items;
+	}
+
 	// name is free (it's in every page header), photo is at most 2 requests, refreshed daily at most
 	const info = parseProfile(page.html);
 	let photo = previous?.profile?.photo ?? null;
@@ -126,69 +173,131 @@ export async function buildSnapshot(
 	const knownLevel = previous?.gradeLevel ?? null;
 	const level = carry || (canReuse && knownLevel != null) ? knownLevel : room(2) ? await fetchGradeLevel(http, district).catch(() => knownLevel) : knownLevel;
 
-	const total = tbl.courses.length;
+	const at = new Date(nowMs).toISOString();
+	const nws = tbl.periods.filter((p) => NINE_WEEKS.test(p));
+	const befores = new Map((previous?.courses ?? []).map((c) => [c.id, c]));
+	const rowsBy = list ? groupRows(list, tbl.courses.map((c) => ({ id: c.studentSectionId, name: c.name }))) : null;
+	const prevTerms = termDates(previous?.courses ?? []);
+
+	// keep or list-update what holds, queue a bucket read for the rest
+	const out: Record<string, SnapshotPeriod>[] = tbl.courses.map(() => ({}));
+	const jobs: Job[] = [];
+	for (const [ci, c] of tbl.courses.entries()) {
+		const before = befores.get(c.studentSectionId);
+		const rows = rowsBy?.get(c.studentSectionId);
+		const placed = rows ? placeRows(rows, before?.periods ?? {}, nws, prevTerms) : null;
+		for (const nw of nws) {
+			const cell = c.grades[nw];
+			if (!cell) continue;
+			const prior = before?.periods[nw];
+			// copies from before readAt existed count from the snapshot they were saved in
+			const known = prior && !prior.readAt && previous ? { ...prior, readAt: previous.fetchedAt } : prior;
+			const rawBefore = before?.grid[nw]?.raw;
+			const plan = planPeriod({
+				known,
+				raw: cell.raw,
+				rawBefore,
+				rows: placed ? (placed.get(nw) ?? []) : null,
+				fresh: !!known?.readAt && isFresh(known.readAt, nowMs),
+				rev: PARSE_REV,
+				at
+			});
+			if (plan.kind === 'keep') out[ci]![nw] = plan.period;
+			else jobs.push({ ci, nw, cell, known, rawBefore });
+		}
+	}
+
+	// changed periods we already show go before brand-new ones, and the course that missed last time goes first
+	const n = tbl.courses.length;
+	const start = Math.max(0, tbl.courses.findIndex((c) => c.studentSectionId === previous?.resumeFrom));
+	const rank = (ci: number) => (ci - start + n) % n;
+	const fresher = (j: Job) => (!j.known || j.known.listOnly ? 1 : 0);
+	jobs.sort((a, b) => fresher(a) - fresher(b) || rank(a.ci) - rank(b.ci));
+
 	let missing = 0;
-	const courses: SnapshotCourse[] = [];
-	for (const [i, c] of tbl.courses.entries()) {
-		onProgress({ stage: 'course', done: i, total, label: c.name });
-		const before = previous?.courses.find((p) => p.id === c.studentSectionId);
-		const course: SnapshotCourse = {
+	let resumeFrom: string | undefined;
+	const read = new Set<string>();
+	const teachers = new Map<number, string>();
+	for (const [i, j] of jobs.entries()) {
+		const c = tbl.courses[j.ci]!;
+		onProgress({ stage: 'course', done: i, total: jobs.length, label: c.name });
+		// category weights rarely change, skip the request when we already have them; a list-built copy only borrowed its
+		const skipWeights = !!j.known?.weights && !j.known.listOnly;
+		const base = bucketCost(skipWeights);
+		if (!room(base)) {
+			missing++;
+			resumeFrom ??= c.studentSectionId;
+			// stale beats blank, but it keeps the cell it was read against so the next run still sees it moved
+			if (j.known) out[j.ci]![j.nw] = { ...j.known, readRaw: j.known.readRaw ?? j.rawBefore ?? '' };
+			continue;
+		}
+
+		// two reqs per details popup (a post, then skyward's 302), capped so one course can't eat the rest
+		const spare = budget - http.totalRequests - base - (skipWeights ? 2 : 0);
+		const known = j.known?.weights;
+		const detail = await fetchGradeBucket(http, district, page, j.cell, {
+			skipWeights,
+			detailLookups: Math.min(MAX_DETAIL_LOOKUPS, Math.max(0, Math.floor(spare / 2))),
+			// a new category costs one more panel for the weights, only offered when it fits
+			...(skipWeights && known && room(base + 2) ? { knownCategories: known.map((w) => w.category) } : {})
+		});
+		const { items, weights } = bucketToEngine(detail);
+		const flat = detail.categories.flatMap((cat) => cat.assignments);
+		const used = detail.weights || !skipWeights ? weights : known!;
+		// a category the cached weights miss and the budget couldn't refresh gets the period read again
+		const covered = new Set((used ?? []).map((w) => w.category.trim().toLowerCase()));
+		const uncovered = !!used && detail.categories.some((cat) => cat.assignments.length > 0 && !covered.has(cat.name.trim().toLowerCase()));
+		if (!teachers.has(j.ci)) teachers.set(j.ci, detail.header.teacher);
+		read.add(`${j.ci}:${j.nw}`);
+		out[j.ci]![j.nw] = {
+			period: j.nw,
+			term: detail.header.term,
+			termStart: detail.header.termStart,
+			termEnd: detail.header.termEnd,
+			skywardPercent: detail.header.percent,
+			assignments: items.map((it, k): SnapshotAssignment => ({ ...it, name: flat[k]?.name ?? it.id })),
+			weights: used,
+			// only stamped once every flagged assignment was checked, so a cut-short period is read again
+			...(detail.detailsComplete && !uncovered ? { parseRev: PARSE_REV } : {}),
+			readRaw: j.cell.raw,
+			readAt: at
+		};
+	}
+	onProgress({ stage: 'course', done: jobs.length, total: jobs.length, label: '' });
+
+	// this run's reads first, they're the newest word on the nine-weeks dates
+	const terms = termDates([...out.map((periods) => ({ periods })), ...(previous?.courses ?? [])]);
+	const courses: SnapshotCourse[] = tbl.courses.map((c, ci) => {
+		const before = befores.get(c.studentSectionId);
+		const rows = rowsBy?.get(c.studentSectionId);
+		const placed = rows ? placeRows(rows, out[ci]!, nws, terms) : null;
+		const periods: Record<string, SnapshotPeriod> = {};
+		for (const nw of nws) {
+			const p = out[ci]![nw];
+			if (p) {
+				// a bucket read this run takes this run's list as its baseline
+				periods[nw] = placed && read.has(`${ci}:${nw}`) ? { ...p, listHash: rowsHash(placed.get(nw) ?? []) } : p;
+				continue;
+			}
+			if (c.grades[nw]) continue;
+			// blank cell: nothing graded yet, so skyward gives it no bucket link and only the list shows its assignments
+			const prior = before?.periods[nw];
+			const rs = placed?.get(nw);
+			if (rs?.length) periods[nw] = fillPeriod(nw, rs, prior, earlierWeights(periods, nws, nw), terms.get(nw), at);
+			else if (!placed && prior?.listOnly) periods[nw] = prior;
+		}
+		return {
 			id: c.studentSectionId,
 			code: c.courseCode,
 			name: c.name,
-			teacher: before?.teacher ?? '',
+			teacher: before?.teacher || teachers.get(ci) || '',
 			schedule: c.scheduleLabel,
 			missingAssignments: c.missingAssignments,
-			grid: Object.fromEntries(
-				Object.entries(c.grades).map(([p, cell]) => [p, { raw: cell.raw, percent: cell.percent }])
-			),
-			periods: {}
+			grid: Object.fromEntries(Object.entries(c.grades).map(([p, cell]) => [p, { raw: cell.raw, percent: cell.percent }])),
+			periods
 		};
-
-		for (const period of tbl.periods.filter((p) => NINE_WEEKS.test(p) && c.grades[p])) {
-			const cell = c.grades[period]!;
-			const known: SnapshotPeriod | undefined = before?.periods[period];
-
-			if (known && periodReusable(known, before?.grid[period]?.raw, cell.raw, canReuse)) {
-				course.periods[period] = known;
-				continue;
-			}
-
-			// category weights rarely change, skip the request when we already have them
-			const skipWeights = !!known?.weights;
-			const base = bucketCost(skipWeights);
-			if (!room(base)) {
-				missing++;
-				if (known) course.periods[period] = known; // stale beats blank
-				continue;
-			}
-
-			const detail = await fetchGradeBucket(http, district, page, cell, {
-				skipWeights,
-				// whatever budget is left over, two reqs per details popup (a post, then skyward's 302)
-				detailLookups: Math.max(0, Math.floor((budget - http.totalRequests - base) / 2))
-			});
-			const { items, weights } = bucketToEngine(detail);
-			const names = new Map<string, string>();
-			for (const cat of detail.categories)
-				for (const a of cat.assignments)
-					names.set(a.assignmentId ?? `${cat.name}:${a.name}:${a.dueDate ?? ''}`, a.name);
-			course.teacher ||= detail.header.teacher;
-			course.periods[period] = {
-				period,
-				term: detail.header.term,
-				termStart: detail.header.termStart,
-				termEnd: detail.header.termEnd,
-				skywardPercent: detail.header.percent,
-				assignments: items.map((it): SnapshotAssignment => ({ ...it, name: names.get(it.id) ?? it.id })),
-				weights: skipWeights ? known!.weights : weights,
-				// only stamped once every flagged assignment was checked, so a cut-short period is read again
-				...(detail.detailsComplete ? { parseRev: PARSE_REV } : {})
-			};
-		}
-		courses.push(course);
-	}
-	onProgress({ stage: 'course', done: total, total, label: '' });
+	});
+	const listAt = list ? at : previous?.listAt;
 
 	return {
 		version: 3,
@@ -201,6 +310,8 @@ export async function buildSnapshot(
 		academicHistory,
 		...(level != null ? { gradeLevel: level } : {}),
 		...(missing > 0 ? { incomplete: true as const } : {}),
-		...(profile ? { profile } : {})
+		...(profile ? { profile } : {}),
+		...(listAt ? { listAt } : {}),
+		...(resumeFrom ? { resumeFrom } : {})
 	};
 }

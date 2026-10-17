@@ -1,17 +1,18 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import { describe, expect, it } from 'vitest';
 import {
-	PARSE_REV,
 	PHOTO_REV,
 	districtChanged,
 	isFresh,
 	bucketCost,
 	carriedOver,
-	periodReusable,
+	gridMoved,
+	listDue,
 	photoNeedsFetch,
 	reusableHistory
 } from './build.js';
-import type { Snapshot, SnapshotPeriod } from './types.js';
+import type { CourseGrades } from '../skyward/parse/student-grades.js';
+import type { Snapshot } from './types.js';
 
 const profile = (photo: string | null, photoRev?: number) => ({
 	firstName: 'A',
@@ -40,37 +41,6 @@ describe('photoNeedsFetch', () => {
 	it('fetches when there is no photo or no previous profile', () => {
 		expect(photoNeedsFetch(profile(null, PHOTO_REV), true)).toBe(true);
 		expect(photoNeedsFetch(undefined, true)).toBe(true);
-	});
-});
-
-describe('periodReusable', () => {
-	const period = (parseRev?: number): SnapshotPeriod => ({
-		period: 'NW1',
-		term: 'NW1',
-		termStart: null,
-		termEnd: null,
-		skywardPercent: 90,
-		assignments: [],
-		weights: null,
-		...(parseRev != null ? { parseRev } : {})
-	});
-
-	it('keeps a recent period read by the current parser whose grade has not moved', () => {
-		expect(periodReusable(period(PARSE_REV), '90', '90', true)).toBe(true);
-	});
-
-	it('re-reads a period saved before parse revisions existed, even though its grade has not moved', () => {
-		expect(periodReusable(period(), '90', '90', true)).toBe(false);
-	});
-
-	it('re-reads a period from an older parser', () => {
-		expect(periodReusable(period(PARSE_REV - 1), '90', '90', true)).toBe(false);
-	});
-
-	it('re-reads when the grade moved, when the data is old, or when there is none', () => {
-		expect(periodReusable(period(PARSE_REV), '90', '91', true)).toBe(false);
-		expect(periodReusable(period(PARSE_REV), '90', '90', false)).toBe(false);
-		expect(periodReusable(undefined, '90', '90', true)).toBe(false);
 	});
 });
 
@@ -144,5 +114,47 @@ describe('bucketCost', () => {
 	it('counts both panels as two requests each, plus the browse', () => {
 		expect(bucketCost(false)).toBe(5);
 		expect(bucketCost(true)).toBe(3);
+	});
+});
+
+describe('gridMoved', () => {
+	const row = (id: string, raw: string): CourseGrades => ({
+		studentSectionId: id,
+		studentSectionHash: null,
+		courseCode: id,
+		name: id,
+		scheduleLabel: '',
+		missingAssignments: 0,
+		grades: raw ? { NW1: { raw, percent: Number(raw), bucketId: '1', bucketHash: null, postData: null } } : {}
+	});
+	const prev = (raw: string): Snapshot => ({
+		...snap('plano-isd-tx'),
+		courses: [{ id: 'A', code: 'A', name: 'A', teacher: '', schedule: '', missingAssignments: 0, grid: { NW1: { raw, percent: 90 } }, periods: {} }]
+	});
+
+	it('is quiet when every cell reads the same', () => {
+		expect(gridMoved(prev('90'), [row('A', '90')])).toBe(false);
+	});
+
+	it('notices a moved cell, a cell going blank, and a new course', () => {
+		expect(gridMoved(prev('90'), [row('A', '91')])).toBe(true);
+		expect(gridMoved(prev('90'), [row('A', '')])).toBe(true);
+		expect(gridMoved(prev('90'), [row('A', '90'), row('B', '80')])).toBe(true);
+	});
+});
+
+describe('listDue', () => {
+	const at = Date.parse('2026-10-29T12:00:00.000Z');
+	const withList = (listAt?: string): Snapshot => ({ ...snap('plano-isd-tx'), ...(listAt ? { listAt } : {}) });
+
+	it('reads the list on a first sync, after a grid change, or when there is no list read yet', () => {
+		expect(listDue(null, false, at)).toBe(true);
+		expect(listDue(withList('2026-10-29T11:59:00.000Z'), true, at)).toBe(true);
+		expect(listDue(withList(), false, at)).toBe(true);
+	});
+
+	it('skips it on a quiet grid inside the hour, rereads it after', () => {
+		expect(listDue(withList('2026-10-29T11:30:00.000Z'), false, at)).toBe(false);
+		expect(listDue(withList('2026-10-29T11:00:00.000Z'), false, at)).toBe(true);
 	});
 });

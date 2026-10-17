@@ -88,6 +88,26 @@ describe('fetchGradeBucket', () => {
 		});
 	});
 
+	describe('cached weights', () => {
+		const calls = (seen: string[]) => seen.filter((s) => s.includes('GradeBucketCalculationDetailsStudentAccess'));
+
+		it('skips the weights panel when every category is already known', async () => {
+			const seen: string[] = [];
+			const http = new HttpClient({ fetch: fakeSkyward(seen), jar: new CookieJar() });
+			const d = await fetchGradeBucket(http, PLANO_ISD, page, cell, { skipWeights: true, knownCategories: ['major grades', 'Minor Grades'] });
+			expect(calls(seen)).toEqual([]);
+			expect(d.weights).toBeNull();
+		});
+
+		it('fetches them anyway when the bucket shows a category the cache lacks', async () => {
+			const seen: string[] = [];
+			const http = new HttpClient({ fetch: fakeSkyward(seen), jar: new CookieJar() });
+			const d = await fetchGradeBucket(http, PLANO_ISD, page, cell, { skipWeights: true, knownCategories: ['Major Grades'] });
+			expect(calls(seen)).not.toEqual([]);
+			expect(d.weights?.map((w) => w.category)).toEqual(['Major Grades', 'Minor Grades']);
+		});
+	});
+
 	describe('flagged assignments', () => {
 		const details = { '22': detailsPopup({ noCount: true }), '23': detailsPopup({ missing: true }) };
 		const popups = (seen: string[]) => seen.filter((s) => s.includes('StudentAssignmentDetailsPopupStudentAccess'));

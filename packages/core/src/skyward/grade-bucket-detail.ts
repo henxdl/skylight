@@ -14,6 +14,8 @@ import {
 } from './parse/grade-bucket.js';
 import type { GradeCell } from './parse/student-grades.js';
 
+const norm = (s: string): string => s.trim().toLowerCase();
+
 export interface GradeBucketDetail {
 	header: BucketHeader;
 	categories: BucketCategory[];
@@ -26,7 +28,7 @@ export async function fetchGradeBucket(
 	district: DistrictConfig,
 	page: ScreenPage,
 	cell: GradeCell,
-	options: { skipWeights?: boolean; detailLookups?: number } = {}
+	options: { skipWeights?: boolean; detailLookups?: number; knownCategories?: readonly string[] } = {}
 ): Promise<GradeBucketDetail> {
 	const form = cell.postData;
 	if (!form?.module || !form.object || !form.screen || !form.primaryKey) {
@@ -66,9 +68,12 @@ export async function fetchGradeBucket(
 		a.noCount = parseAssignmentDetails(html).noCount;
 	}
 
+	// a teacher can add a category mid-term, cached weights would leave it out of the grade
+	const known = new Set((options.knownCategories ?? []).map(norm));
+	const newCategory = !!options.knownCategories && categories.some((c) => c.assignments.length > 0 && !known.has(norm(c.name)));
 	let weights: CategoryWeight[] | null = null;
 	const calc = header.calculationForm;
-	if (!options.skipWeights && calc?.screen && calc.studentGradeBucketId) {
+	if ((!options.skipWeights || newCategory) && calc?.screen && calc.studentGradeBucketId) {
 		const html = await fetchPanel(
 			http,
 			district,
