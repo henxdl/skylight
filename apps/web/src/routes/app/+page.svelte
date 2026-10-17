@@ -203,22 +203,39 @@
 		items.push(...news);
 		return items.sort((x, y) => Date.parse(y.at) - Date.parse(x.at));
 	});
-	// rows that fit the card's measured height, a flat 6 left tall displays empty or leaned on the inner scroll
+	// only rows that fully fit the card, never more than MAX_NEWS even on a tall screen
+	const MAX_NEWS = 6;
+	// once the page scrolls the card has no fixed height to fill, so it's a flat few with "all activity" for the rest
+	const SCROLL_NEWS = 5;
+	// same conditions as the two media queries below that switch .home to height: auto
+	const SCROLL_MQ = '(max-width: 1100px), (max-height: 760px)';
+	let scrolls = $state(false);
+	$effect(() => {
+		const mq = matchMedia(SCROLL_MQ);
+		scrolls = mq.matches;
+		const on = () => (scrolls = mq.matches);
+		mq.addEventListener('change', on);
+		return () => mq.removeEventListener('change', on);
+	});
 	let newsUl = $state<HTMLUListElement | null>(null);
-	let fit = $state(6);
+	let fit = $state(4);
 	$effect(() => {
 		const ul = newsUl;
-		if (!ul) return;
+		if (!ul || scrolls) return;
+		// the list is flex: 1 with min-height: 0, so its height comes from the card and not from how many rows are in it, no feedback loop
 		const ro = new ResizeObserver(() => {
-			const row = ul.querySelector('li');
-			const rowH = row ? row.getBoundingClientRect().height : 34;
-			fit = Math.max(3, Math.floor(ul.clientHeight / rowH));
+			const [a, b] = ul.querySelectorAll('li');
+			if (!a) return;
+			// offset*, not getBoundingClientRect, so the card's hover tilt doesn't skew it; the step between two rows includes any gap
+			const rowH = b ? b.offsetTop - a.offsetTop : a.offsetHeight;
+			const cs = getComputedStyle(ul);
+			const room = ul.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+			if (rowH > 0) fit = Math.min(MAX_NEWS, Math.max(1, Math.floor(room / rowH)));
 		});
 		ro.observe(ul);
 		return () => ro.disconnect();
 	});
-	// a few rows past what fits, the card clips them under its fade so the bottom is never left empty
-	const recentPreview = $derived(recent.slice(0, fit + 3));
+	const recentPreview = $derived(recent.slice(0, scrolls ? SCROLL_NEWS : fit));
 
 	const att = $derived(snap.attendance);
 	const lastAbsence = $derived(att?.days[0] ?? null);
@@ -350,7 +367,8 @@
 			profile?.firstName ?? '',
 			now,
 			() => roll,
-			inClass ? { course: prettyCourse(inClass.course), first: inClass.first, last: inClass.last } : null
+			inClass ? { course: prettyCourse(inClass.course), first: inClass.first, last: inClass.last } : null,
+			snap.courses.map((c) => prettyCourse(c.name))
 		)
 	);
 
@@ -724,7 +742,7 @@
 								class:incog={app.incognito}
 								style:--i={i}
 								role={n.courseId ? 'link' : undefined}
-								tabindex={n.courseId ? (i < fit ? 0 : -1) : undefined}
+								tabindex={n.courseId ? 0 : undefined}
 								onclick={(ev) => onRowClick(ev, n)}
 								onkeydown={(ev) => onRowKeydown(ev, n)}
 							>
@@ -736,7 +754,7 @@
 						{/each}
 					</ul>
 					<a class="btn all" href="/app/activity"
-						>{recent.length > fit ? `${recent.length - fit} more` : 'All activity'}
+						>{recent.length > recentPreview.length ? `${recent.length - recentPreview.length} more` : 'All activity'}
 						<Icon name="arrow" size={15} /></a
 					>
 				{/if}
@@ -761,7 +779,8 @@
 	.small { font-size: 0.8rem; }
 	.err { color: var(--bad); margin: 6px 0 0; }
 	/* desktop only, hidden on a phone below */
-	.tleft { flex: none; display: flex; flex-direction: column; gap: 3px; align-items: flex-end; min-width: 150px; max-width: 260px; }
+	/* right margin clears the fixed feedback and incognito buttons in the top right corner, ~105px wide each when hovered open plus their 14px inset */
+	.tleft { flex: none; margin-right: 120px; display: flex; flex-direction: column; gap: 3px; align-items: flex-end; min-width: 150px; max-width: 260px; }
 	.tleft .cap { font-size: 0.78rem; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 	.tleft .num { font-size: 0.85rem; color: var(--text-2); }
 	.tleft .ends { font-size: 0.78rem; margin-top: -2px; }
@@ -885,10 +904,8 @@
 	/* clip, not hidden: hidden is still a scroll container, focusing a row scrolled it sideways to show the overhang and shaved the dot off the left */
 	/* own rule so `.news ul` (reset margin and padding, more specific) can't zero the room, which made the clip edge cut the dot's ring */
 	.news ul.preview { margin: 0 -10px; padding: 0 10px; }
-	.preview { list-style: none; flex: 1; min-height: 0; overflow: clip;
-		/* no scrolling, more rows are rendered than fit and the last one just fades out at the card's bottom edge */
-		-webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
-		mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent); }
+	/* no scrolling and no fade, the script renders only the rows that fully fit */
+	.preview { list-style: none; flex: 1; min-height: 0; overflow: clip; }
 	.all { margin-top: 8px; width: 100%; justify-content: center; padding: 6px 12px; font-size: 0.83rem; background: var(--surface-2); }
 	.all:hover { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
 
@@ -1012,17 +1029,15 @@
 		.home { height: auto; min-height: 0; overflow: visible; }
 		.table { overflow-x: visible; }
 		.table .cascade { overflow-y: visible; }
-		/* no fixed height to share out, so don't force an inner scrollbar on a list already capped to 6 */
+		/* no fixed height to share out, so don't force an inner scrollbar on a list already capped to SCROLL_NEWS */
 		.side > .card { overflow-y: visible; }
 		.preview { overflow-x: clip; overflow-y: visible; }
-		.preview { -webkit-mask-image: none; mask-image: none; }
 	}
 	@media (max-height: 760px) and (min-width: 1101px) {
 		.home { height: auto; overflow: visible; }
 		.table .cascade { overflow-y: visible; }
 		.side > .card { overflow-y: visible; }
 		.preview { overflow-x: clip; overflow-y: visible; }
-		.preview { -webkit-mask-image: none; mask-image: none; }
 	}
 	.mobile-only { display: none; }
 

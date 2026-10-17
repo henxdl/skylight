@@ -173,16 +173,36 @@ const BY_SUBJECT: ReadonlyArray<{ re: RegExp; lines: readonly string[] }> = [
 	{ re: /COMP|\bCS\b|PROGRAM|CODING|ROBOT|CYBER/, lines: ['Compiling in {class}, {name}', 'No bugs in your grades, hopefully, {name}'] }
 ];
 
+// any time of day, about one of the student's own classes (one with a colloquial name, picked at random)
+const ANY_CLASS: readonly string[] = [
+	"How's {class} going, {name}",
+	"How's {class} treating you, {name}",
+	'Keeping up with {class}, {name}',
+	'All good in {class}, {name}'
+];
+
 // a name opening the line is capitalised, mid-line it stays as written ("Mid-calc", "Calc is on")
 const fill = (line: string, nick: string): string =>
 	line.startsWith('{class}') ? nick[0]!.toUpperCase() + nick.slice(1) + line.slice(7).replaceAll('{class}', nick) : line.replaceAll('{class}', nick);
 
-export function greeting(name: string, at = new Date(), pick = Math.random, cls: ClassCtx | null = null): string {
+export function greeting(
+	name: string,
+	at = new Date(),
+	pick = Math.random,
+	cls: ClassCtx | null = null,
+	courses: readonly string[] = []
+): string {
 	const h = at.getHours();
 	const part = h < 5 ? LATE : h < 12 ? MORNING : h < 17 ? AFTERNOON : h < 21 ? EVENING : LATE;
 	const pool = [...part, ...part, ...(BY_DAY[at.getDay()] ?? []), ...ANYTIME];
 	// no colloquial name for this course, no class greeting
-	const nick = cls ? colloquial(cls.course) : null;
+	let nick = cls ? colloquial(cls.course) : null;
+	// outside class, sometimes ask about one of their classes instead; a second draw so the class isn't tied to the line
+	const named = cls ? [] : courses.map(colloquial).filter((n): n is string => n != null);
+	if (named.length) {
+		nick = named[Math.floor(((pick() * 7919) % 1) * named.length)]!;
+		pool.push(...ANY_CLASS);
+	}
 	if (cls && nick) {
 		const raw = cls.course.toUpperCase();
 		const mine = [
