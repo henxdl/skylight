@@ -2,6 +2,7 @@
 	"schools": {
 		"plano west": {
 			"name": "Plano West Senior High",
+			"level": "senior",
 			"periods": [
 				{ "period": "0", "start": "08:00", "end": "08:50" },
 				{ "period": "1", "start": "09:05", "end": "09:52" },
@@ -12,8 +13,9 @@
 				{ "period": "7", "start": "15:42", "end": "16:30" }
 			]
 		},
-		"plano senior": {
+		"plano": {
 			"name": "Plano Senior High",
+			"level": "senior",
 			"periods": [
 				{ "period": "0", "start": "08:05", "end": "08:51" },
 				{ "period": "1", "start": "09:05", "end": "09:51" },
@@ -27,6 +29,7 @@
 		},
 		"jasper": {
 			"name": "Jasper High School",
+			"level": "high",
 			"periods": [
 				{ "period": "1", "start": "09:05", "end": "09:53" },
 				{ "period": "2", "start": "09:58", "end": "10:46" },
@@ -38,6 +41,7 @@
 		},
 		"vines": {
 			"name": "Vines High School",
+			"level": "high",
 			"periods": [
 				{ "period": "1", "start": "09:05", "end": "09:53" },
 				{ "period": "2", "start": "09:58", "end": "10:46" },
@@ -50,6 +54,7 @@
 		},
 		"shepton": {
 			"name": "Shepton High School",
+			"level": "high",
 			"periods": [
 				{ "period": "1", "start": "09:05", "end": "09:53" },
 				{ "period": "2", "start": "09:58", "end": "10:50" },

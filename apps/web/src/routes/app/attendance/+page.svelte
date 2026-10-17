@@ -3,27 +3,18 @@
 	import { tick } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
 	import { fade, fly } from 'svelte/transition';
-	import {
-		classAttendanceSummaries,
-		entriesOn,
-		excusalOf,
-		schoolYearOf,
-		weekdayRotationCode
-	} from '@skylight/core';
+	import { classAttendanceSummaries, excusalOf, schoolYearOf } from '@skylight/core';
 	import Icon from '$lib/components/Icon.svelte';
 	import { ms } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
-	import { fmtDate, isoToday, prettyCourse } from '$lib/derive';
+	import { classIn, fmtDate, isoToday, prettyCourse } from '$lib/derive';
 
 	const att = $derived(app.snapshot?.attendance ?? null);
-	const schedule = $derived(app.snapshot?.schedule ?? null);
 
-	// schedule can differ by date, so this isn't just today's schedule
+	// by date, since a period can hold a different class each semester
 	function classFor(date: string, period: string): string | null {
-		const day = weekdayRotationCode(date);
-		if (!schedule || !day) return null;
-		const hit = entriesOn(schedule, day, date).find((e) => e.period === period);
-		return hit ? prettyCourse(hit.course) : null;
+		const c = app.snapshot ? classIn(app.snapshot, period, date) : null;
+		return c ? prettyCourse(c.name) : null;
 	}
 
 	const meaning = (code: string) => att?.legend.types[code] ?? null;
@@ -34,7 +25,7 @@
 	// sorted by period so the table reads like a schedule
 	const classRows = $derived(
 		att
-			? classAttendanceSummaries(att, schedule)
+			? classAttendanceSummaries(att, app.snapshot?.courses ?? [])
 					.filter((r) => r.covered)
 					.sort((a, b) => Number(a.periods[0] ?? 0) - Number(b.periods[0] ?? 0))
 			: []

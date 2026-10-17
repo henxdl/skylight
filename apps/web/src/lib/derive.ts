@@ -6,7 +6,10 @@ import {
 	applyWhatIf,
 	computeTermGrade,
 	gradeHistory,
+	labelSemester,
+	periodOf,
 	rollUpPeriods,
+	termDates,
 	type HistoryPoint,
 	type Snapshot,
 	type SnapshotAssignment,
@@ -136,11 +139,22 @@ export const SEMESTER_COLUMNS: Record<Semester, { nw: [string, string]; exam: st
 	S2: { nw: ['NW3', 'NW4'], exam: 'SE2', label: 'Semester 2' }
 };
 
-export function coursePeriod(snap: Snapshot, course: SnapshotCourse): string | null {
-	const periods = [
-		...new Set((snap.schedule?.entries ?? []).filter((e) => e.course.toUpperCase() === course.name.toUpperCase()).map((e) => e.period))
-	].sort((a, b) => Number(a) - Number(b));
-	return periods.length ? periods.join('/') : null;
+// from the grid's class label, 'Period 3 - Year' -> '3'
+export const coursePeriod = (_snap: Snapshot, course: SnapshotCourse): string | null => periodOf(course.schedule);
+
+// S2 starts with NW3 once a bucket read has dated it, january until then
+export function semesterOn(snap: Snapshot, date: string): Semester {
+	const s2 = termDates(snap.courses).get(SEMESTER_COLUMNS.S2.nw[0])?.start;
+	if (s2) return date >= s2 ? 'S2' : 'S1';
+	return Number(date.slice(5, 7)) >= 8 ? 'S1' : 'S2';
+}
+
+// the class in a period on a date; one period can hold an S1 class and a different S2 one, the label's semester picks
+export function classIn(snap: Snapshot, period: string, date: string): SnapshotCourse | null {
+	const p = period.replace(/^0+(?=\d)/, '').toUpperCase();
+	const here = visibleCourses(snap).filter((c) => periodOf(c.schedule) === p);
+	const sem = semesterOn(snap, date);
+	return here.find((c) => labelSemester(c.schedule) === sem) ?? here.find((c) => labelSemester(c.schedule) == null) ?? null;
 }
 
 // skyward sometimes lists a class twice (rescheduled section), one full and one empty,

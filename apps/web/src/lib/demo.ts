@@ -11,7 +11,6 @@ interface Spec {
 	code: string;
 	name: string;
 	teacher: string;
-	room: string;
 	// typical score, majors land a bit lower than minors
 	skill: number;
 	minor: string[];
@@ -19,13 +18,13 @@ interface Spec {
 }
 
 const SPECS: Spec[] = [
-	{ code: 'MAT4410', name: 'AP Calculus BC', teacher: 'Okafor, Dana', room: '214', skill: 97, minor: ['Chain Rule HW', 'Series Quiz', 'Limits HW', 'Integration Practice', 'Related Rates HW'], major: ['Unit 2 Exam', 'Unit 3 Test', 'FRQ Set'] },
-	{ code: 'ENG3310', name: 'AP English Lang & Comp', teacher: 'Marsh, Robin', room: '112', skill: 95, minor: ['Rhetoric Quiz', 'Annotation Check', 'Reading Response', 'Vocab Quiz'], major: ['Synthesis Essay', 'Argument Essay', 'Timed Write'] },
-	{ code: 'SCI4210', name: 'AP Physics 1', teacher: 'Lindqvist, Pat', room: '308', skill: 94, minor: ['Forces Quiz', 'Lab Report', 'Kinematics HW', 'Energy Practice'], major: ['Unit 2 Test', 'Lab Practical', 'Unit 3 Test'] },
-	{ code: 'SOC4510', name: 'AP Psychology', teacher: 'Castellano, Jo', room: '126', skill: 97, minor: ['Memory Quiz', 'Chapter Notes', 'Case Study', 'Vocab Check'], major: ['Unit 2 Exam', 'Research Project', 'Unit 3 Exam'] },
-	{ code: 'LAN3110', name: 'Spanish 3 H', teacher: 'Herrera, Luz', room: '405', skill: 96, minor: ['Preterite Test', 'Vocab Quiz', 'Listening Check', 'Workbook Pages'], major: ['Oral Exam', 'Unit 4 Test', 'Writing Project'] },
-	{ code: 'CTE3310', name: 'Computer Science 2 H', teacher: 'Nakamura, Eli', room: '230', skill: 96, minor: ['Lab 4', 'Array Quiz', 'Code Review', 'Debug Challenge'], major: ['Project 2', 'Unit Test', 'Project 3'] },
-	{ code: 'FIA2210', name: 'Orchestra', teacher: 'Bell, Morgan', room: 'Band Hall', skill: 99, minor: ['Playing Quiz', 'Practice Log', 'Scale Check'], major: ['Concert', 'Chair Audition'] }
+	{ code: 'MAT4410', name: 'AP Calculus BC', teacher: 'Okafor, Dana', skill: 97, minor: ['Chain Rule HW', 'Series Quiz', 'Limits HW', 'Integration Practice', 'Related Rates HW'], major: ['Unit 2 Exam', 'Unit 3 Test', 'FRQ Set'] },
+	{ code: 'ENG3310', name: 'AP English Lang & Comp', teacher: 'Marsh, Robin', skill: 95, minor: ['Rhetoric Quiz', 'Annotation Check', 'Reading Response', 'Vocab Quiz'], major: ['Synthesis Essay', 'Argument Essay', 'Timed Write'] },
+	{ code: 'SCI4210', name: 'AP Physics 1', teacher: 'Lindqvist, Pat', skill: 94, minor: ['Forces Quiz', 'Lab Report', 'Kinematics HW', 'Energy Practice'], major: ['Unit 2 Test', 'Lab Practical', 'Unit 3 Test'] },
+	{ code: 'SOC4510', name: 'AP Psychology', teacher: 'Castellano, Jo', skill: 97, minor: ['Memory Quiz', 'Chapter Notes', 'Case Study', 'Vocab Check'], major: ['Unit 2 Exam', 'Research Project', 'Unit 3 Exam'] },
+	{ code: 'LAN3110', name: 'Spanish 3 H', teacher: 'Herrera, Luz', skill: 96, minor: ['Preterite Test', 'Vocab Quiz', 'Listening Check', 'Workbook Pages'], major: ['Oral Exam', 'Unit 4 Test', 'Writing Project'] },
+	{ code: 'CTE3310', name: 'Computer Science 2 H', teacher: 'Nakamura, Eli', skill: 96, minor: ['Lab 4', 'Array Quiz', 'Code Review', 'Debug Challenge'], major: ['Project 2', 'Unit Test', 'Project 3'] },
+	{ code: 'FIA2210', name: 'Orchestra', teacher: 'Bell, Morgan', skill: 99, minor: ['Playing Quiz', 'Practice Log', 'Scale Check'], major: ['Concert', 'Chair Audition'] }
 ];
 
 // small seeded rng so the demo looks the same every time
@@ -95,7 +94,7 @@ function course(spec: Spec, ci: number, now: number): SnapshotCourse {
 		code: spec.code,
 		name: spec.name,
 		teacher: spec.teacher,
-		schedule: String(ci + 1),
+		schedule: `Period ${ci + 1} - Year`,
 		missingAssignments: 0,
 		grid: {
 			NW1: { raw: String(p1.skywardPercent ?? ''), percent: p1.skywardPercent },
@@ -111,8 +110,6 @@ const HISTORY_GRADES = [97, 95, 98, 96, 96, 94, 99, 97];
 export function demoSnapshot(now = Date.now()): Snapshot {
 	const year = schoolYearOf(iso(now)) ?? '2026-2027';
 	const prev = `${Number(year.slice(0, 4)) - 1}-${year.slice(0, 4)}`;
-	const days = ['M', 'T', 'W', 'R', 'F'];
-	const periods = SPECS.map((_, i) => String(i + 1));
 	const marks = (d: number, code: string, type: string, reason: string | null) => ({
 		id: `d${d}`,
 		date: iso(now - d * DAY),
@@ -130,29 +127,11 @@ export function demoSnapshot(now = Date.now()): Snapshot {
 			totals: { daysAbsent: 1, daysExcused: 1, daysUnexcused: 0, daysOther: 0, tardies: 1 },
 			legend: { types: { TDY: 'Tardy', ADN: 'Absent' }, reasons: { Traffic: 'Traffic', 'Doctor visit': 'Doctor visit' } }
 		},
-		schedule: {
-			days,
-			periods,
-			entries: days.flatMap((day) =>
-				SPECS.map((s, i) => ({
-					day,
-					period: String(i + 1),
-					course: s.name.toUpperCase(),
-					section: `${s.code}.${i + 1}`,
-					teacher: s.teacher,
-					room: s.room,
-					term: 'Full year',
-					startDate: null,
-					endDate: null,
-					adjusted: false
-				}))
-			)
-		},
 		academicHistory: {
 			terms: [
 				{
 					schoolYear: prev,
-					school: 'Plano West Senior High',
+					school: 'Jasper High',
 					periods: ['S1', 'S2', 'FIN'],
 					courses: ['AP Human Geography', 'Algebra 2 H', 'English 1 H', 'Biology H'].map((name, i) => ({
 						name,

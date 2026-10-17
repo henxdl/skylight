@@ -341,9 +341,9 @@
 		return () => clearInterval(t);
 	});
 	const nextSync = $derived(app.autoCheck && app.nextCheckAt ? untilLabel(app.nextCheckAt, clock) : '');
-	// null when the school isn't in bells.json, which also turns the class greeting off
-	const bell = $derived(bellNow(snap, today, new Date(clock)));
-	const inClass = $derived(bellNow(snap, today, now));
+	// null outside class time, which also turns the class greeting off
+	const bell = $derived(bellNow(snap, new Date(clock)));
+	const inClass = $derived(bellNow(snap, now));
 	const roll = Math.random();
 	const hello = $derived(
 		greeting(
@@ -551,7 +551,7 @@
 			<div class="tleft" role="timer" aria-label="{bell.left} minutes left in {prettyCourse(bell.course)}">
 				<span class="cap">Period {bell.period} · {prettyCourse(bell.course)}</span>
 				<span class="num"><b>{bell.left}</b> min left</span>
-				<span class="ends faint">Ends at {bell.ends}</span>
+				<span class="ends faint">Ends {bell.approx ? 'around' : 'at'} {bell.ends}</span>
 				<span class="trk"><span style:width="{(bell.frac * 100).toFixed(1)}%"></span></span>
 			</div>
 		{/if}

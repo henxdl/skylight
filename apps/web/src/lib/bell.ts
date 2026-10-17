@@ -1,7 +1,11 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
-// which class the student is in right now, from the hard-coded bell schedules in bells.json
-import { entriesOn, schoolYearOf, weekdayRotationCode, type Snapshot } from '@skylight/core';
+// which class the student is in right now, from the hard-coded bell schedules in bells.json and the period in each grid class label
+import { schoolYearOf, weekdayRotationCode, type Snapshot } from '@skylight/core';
+import { classIn } from './derive';
 import bells from './bells.json';
+
+// plano isd splits high school in two: grades 9-10 at a high school, 11-12 at a senior high
+type Level = 'high' | 'senior';
 
 interface BellPeriod {
 	period: string;
@@ -12,7 +16,14 @@ interface BellPeriod {
 // periods split by lunch are left out on purpose, no window means the readout turns off for them
 interface BellSchool {
 	name: string;
+	level: Level;
 	periods: BellPeriod[];
+}
+
+interface Window {
+	period: string;
+	s: number; // minutes after midnight, district time
+	e: number;
 }
 
 export interface BellNow {
@@ -21,55 +32,110 @@ export interface BellNow {
 	left: number; // whole minutes, rounded up so the last minute reads 1 not 0
 	frac: number; // 0..1 through the period
 	ends: string; // clock time the period ends, like 9:53 AM
+	approx: boolean; // school not pinned down, times are what every listed school of that level agrees on
 	first: boolean;
 	last: boolean;
 }
 
 const SCHOOLS = bells.schools as Record<string, BellSchool>;
 const DISTRICT_TZ = 'America/Chicago';
-const norm = (s: string): string => s.trim().toLowerCase().replace(/\s+/g, ' ');
-const mins = (hm: string): number => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
+// a school whose bells aren't known gets each period every listed school of its level has within this many minutes,
+// narrowed to the latest start and earliest end, so the readout can start late or stop early but never runs long
+const SLACK_MIN = 6;
 
-// 24h hh:mm to 12h with am/pm, the end of a period is already in district time so no zone math
-const fmtClock = (hm: string): string => {
-	const h = Number(hm.slice(0, 2));
-	return `${h % 12 || 12}:${hm.slice(3, 5)} ${h < 12 ? 'AM' : 'PM'}`;
+const mins = (hm: string): number => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
+const windows = (ps: readonly BellPeriod[]): Window[] => ps.map((p) => ({ period: p.period, s: mins(p.start), e: mins(p.end) }));
+
+// 'Plano West Senior High - 010', 'Jasper High (8/11/2026)', 'Plano Sr. High School' -> 'plano west', 'jasper', 'plano'
+const canon = (s: string): string =>
+	s
+		.toLowerCase()
+		.replace(/\(.*?\)|\s-\s.*$/g, ' ')
+		.replace(/[^a-z ]/g, ' ')
+		.replace(/\b(senior|sr|high|school|hs)\b/g, ' ')
+		.replace(/\s+/g, ' ')
+		.trim();
+
+const levelOf = (grade: number): Level | null => (grade >= 11 ? 'senior' : grade >= 9 ? 'high' : null);
+
+// minutes after midnight to 12h with am/pm, already district time so no zone math
+const fmtClock = (m: number): string => {
+	const h = Math.floor(m / 60);
+	return `${h % 12 || 12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
 };
 
-// the school skyward lists for this school year, matched by a substring of its name (keys in bells.json); null until the first grades post or when it isn't in the file
-function schoolOf(snap: Snapshot, today: string): BellSchool | null {
-	const term = snap.academicHistory?.terms.find((t) => t.schoolYear === schoolYearOf(today));
-	if (!term) return null;
-	const sch = norm(term.school);
-	return Object.entries(SCHOOLS).find(([k]) => sch.includes(k))?.[1] ?? null;
+// date and time of day both in district time, a browser in another zone would otherwise be off by its offset
+const PARTS = new Intl.DateTimeFormat('en-CA', {
+	timeZone: DISTRICT_TZ,
+	year: 'numeric',
+	month: '2-digit',
+	day: '2-digit',
+	hour: '2-digit',
+	minute: '2-digit',
+	second: '2-digit',
+	hourCycle: 'h23'
+});
+function districtClock(at: Date): { date: string; t: number } {
+	const p = Object.fromEntries(PARTS.formatToParts(at).map((x) => [x.type, x.value]));
+	return { date: `${p.year}-${p.month}-${p.day}`, t: Number(p.hour) * 60 + Number(p.minute) + Number(p.second) / 60 };
 }
 
-export const hasBells = (snap: Snapshot, today: string): boolean => schoolOf(snap, today) != null;
+function consensus(pool: readonly BellSchool[]): Window[] {
+	const out: Window[] = [];
+	for (const p of pool[0]?.periods ?? []) {
+		const all = pool.map((sch) => sch.periods.find((q) => q.period === p.period));
+		if (all.some((q) => !q)) continue;
+		const ss = all.map((q) => mins(q!.start));
+		const es = all.map((q) => mins(q!.end));
+		if (Math.max(...ss) - Math.min(...ss) > SLACK_MIN || Math.max(...es) - Math.min(...es) > SLACK_MIN) continue;
+		out.push({ period: p.period, s: Math.max(...ss), e: Math.min(...es) });
+	}
+	return out;
+}
 
-// null outside school hours, between periods, on weekends, or when nothing is scheduled for that period
-export function bellNow(snap: Snapshot, today: string, at: Date): BellNow | null {
-	const school = schoolOf(snap, today);
-	const day = weekdayRotationCode(today);
-	if (!school || !day || !snap.schedule) return null;
-	const [h = '0', m = '0'] = new Intl.DateTimeFormat('en-GB', { timeZone: DISTRICT_TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-		.format(at)
-		.split(':');
-	const sec = at.getSeconds();
-	const t = Number(h) * 60 + Number(m) + sec / 60;
-	const i = school.periods.findIndex((p) => t >= mins(p.start) && t < mins(p.end));
-	const p = school.periods[i];
-	if (!p) return null;
-	const entry = entriesOn(snap.schedule, day, today).find((e) => e.period === p.period);
-	if (!entry) return null;
-	const s = mins(p.start);
-	const e = mins(p.end);
+// the school comes from academic history, which only lists the current year once its first grades post (and the
+// cached copy can lag that), so 10th and 12th graders fall back to last year's school when its level still fits,
+// and anyone else to the windows every school of their level agrees on. levels follow gradeLevel, else the name
+function bellsFor(snap: Snapshot, date: string): { periods: Window[]; approx: boolean } | null {
+	if (snap.gradeLevel != null && snap.gradeLevel < 9) return null;
+	const year = schoolYearOf(date);
+	const prev = `${Number(year.slice(0, 4)) - 1}-${year.slice(0, 4)}`;
+	const terms = snap.academicHistory?.terms ?? [];
+	const cur = terms.find((t) => t.schoolYear === year);
+	const hit = cur ? SCHOOLS[canon(cur.school)] : undefined;
+	if (hit) return { periods: windows(hit.periods), approx: false };
+	if (cur && /\bmiddle\b/i.test(cur.school)) return null;
+	const level = snap.gradeLevel != null ? levelOf(snap.gradeLevel) : cur ? (/\b(senior|sr)\b/i.test(cur.school) ? 'senior' : 'high') : null;
+	const last = terms.find((t) => t.schoolYear === prev);
+	const kept = !cur && last ? SCHOOLS[canon(last.school)] : undefined;
+	if (kept && kept.level === level) return { periods: windows(kept.periods), approx: false };
+	const pool = Object.values(SCHOOLS).filter((sch) => !level || sch.level === level);
+	return { periods: consensus(pool), approx: true };
+}
+
+// null outside school hours, between periods, on weekends, or when no class is in that period
+export function bellNow(snap: Snapshot, at: Date): BellNow | null {
+	const { date, t } = districtClock(at);
+	// holidays aren't known, so a day off on a weekday still gets a readout
+	if (!weekdayRotationCode(date)) return null;
+	const bells = bellsFor(snap, date);
+	if (!bells) return null;
+	// only periods with a class, so first/last are the student's first and last class, not the school's zero period
+	const mine = bells.periods.flatMap((w) => {
+		const c = classIn(snap, w.period, date);
+		return c ? [{ ...w, course: c.name }] : [];
+	});
+	const i = mine.findIndex((w) => t >= w.s && t < w.e);
+	const w = mine[i];
+	if (!w) return null;
 	return {
-		period: p.period,
-		course: entry.course,
-		left: Math.max(1, Math.ceil(e - t)),
-		frac: (t - s) / (e - s),
-		ends: fmtClock(p.end),
+		period: w.period,
+		course: w.course,
+		left: Math.max(1, Math.ceil(w.e - t)),
+		frac: (t - w.s) / (w.e - w.s),
+		ends: fmtClock(w.e),
+		approx: bells.approx,
 		first: i === 0,
-		last: i === school.periods.length - 1
+		last: i === mine.length - 1
 	};
 }
