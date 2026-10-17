@@ -281,7 +281,8 @@
 			background-color 0.15s ease,
 			color 0.15s ease;
 	}
-	.opt.act { background: var(--surface-2); color: var(--text); }
+	/* a hair of delay coming in so sweeping the pointer across rows doesn't strobe */
+	.opt.act { background: var(--surface-2); color: var(--text); transition-delay: 35ms; }
 	.opt.on { color: var(--text); font-weight: 600; }
 	@keyframes optin {
 		from { opacity: 0; transform: translateY(-4px); }

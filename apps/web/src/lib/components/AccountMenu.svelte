@@ -115,8 +115,10 @@
 			<div class="sep" role="separator"></div>
 
 			<button class="row out" type="button" onclick={signOut} disabled={busy}>
-				<Icon name="arrow" size={16} />
-				{busy ? 'Signing out…' : 'Sign out'}
+				<span class="slide">
+					<Icon name="arrow" size={16} />
+					<span class="ul">{busy ? 'Signing out…' : 'Sign out'}</span>
+				</span>
 			</button>
 		</div>
 	{/if}
@@ -141,7 +143,9 @@
 	}
 
 	.who { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 10px; }
-	.who:hover { background: var(--surface-2); }
+	.who { transition: background-color 0.15s ease; }
+	/* a hair of delay coming in so sweeping the pointer across rows doesn't strobe */
+	.who:hover { background: var(--surface-2); transition-delay: 35ms; }
 	.who .text { display: flex; flex-direction: column; min-width: 0; }
 	.who strong { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 	.who .faint { color: var(--text-3); font-size: 0.78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -152,12 +156,29 @@
 		display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 10px;
 		border: 0; border-radius: 10px; background: none; color: var(--text-2);
 		font: inherit; text-align: left; cursor: pointer;
+		transition: background-color 0.15s ease, color 0.15s ease;
 	}
-	.row:hover { background: var(--surface-2); color: var(--text); }
+	.row:hover { background: var(--surface-2); color: var(--text); transition-delay: 35ms; }
 	.row:focus-visible, .who:focus-visible { outline: 2px solid var(--text-3); outline-offset: -2px; }
-	.out { color: var(--bad); }
-	.out:hover { color: var(--bad); }
 	.row:disabled { opacity: 0.55; cursor: default; }
+
+	/* sign out reads as a link, not a menu row: red underline grows in and it nudges right */
+	.out, .out:hover { background: none; color: var(--bad); }
+	.slide { display: inline-flex; align-items: center; gap: 8px; transition: transform 0.2s ease; }
+	.ul { position: relative; }
+	.ul::after {
+		content: '';
+		position: absolute; left: 0; right: 0; bottom: -2px; height: 1.5px;
+		background: var(--bad); border-radius: 999px;
+		transform: scaleX(0); transform-origin: left;
+		transition: transform 0.2s ease;
+	}
+	.out:hover:not(:disabled) .slide, .out:focus-visible .slide { transform: translateX(4px); }
+	.out:hover:not(:disabled) .ul::after, .out:focus-visible .ul::after { transform: scaleX(1); }
+
+	@media (prefers-reduced-motion: reduce) {
+		.row, .who, .slide, .ul::after { transition: none; }
+	}
 
 	@media (max-width: 760px) {
 		.trigger { width: 44px; height: 44px; }
