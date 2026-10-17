@@ -19,7 +19,17 @@ const MIGRATIONS = [
 		kind TEXT NOT NULL,
 		code TEXT NOT NULL,
 		PRIMARY KEY (scope, period, kind, code)
-	)`
+	)`,
+	// its own table so the total never depends on rollups; code is hmac(alltime salt, student key)
+	`CREATE TABLE IF NOT EXISTS analytics_students (
+		code TEXT PRIMARY KEY,
+		first_seen TEXT NOT NULL
+	)`,
+	// students used to live in the alltime scope of analytics_seen under the same salt and hmac, so their
+	// codes move over as is; their real first day is unknown, the move day stands in. no-ops once moved
+	`INSERT OR IGNORE INTO analytics_students (code, first_seen)
+	 SELECT code, date('now') FROM analytics_seen WHERE scope = 'alltime' AND kind = 'student'`,
+	`DELETE FROM analytics_seen WHERE scope = 'alltime' AND kind = 'student'`
 ];
 
 const saltKey = (scope: AnalyticsScope, period: string) => `${scope}:${period}`;
@@ -49,17 +59,6 @@ export class SqlAnalyticsStore implements AnalyticsStore {
 		return this.db.run('INSERT OR IGNORE INTO analytics_seen (scope, period, kind, code) VALUES (?, ?, ?, ?)', [scope, period, kind, code]);
 	}
 
-	async seeAll(scope: AnalyticsScope, period: string, kind: string, codes: readonly string[]): Promise<void> {
-		// chunked so one d1 batch never gets huge
-		for (let i = 0; i < codes.length; i += 50)
-			await this.db.batch(
-				codes.slice(i, i + 50).map((code) => ({
-					sql: 'INSERT OR IGNORE INTO analytics_seen (scope, period, kind, code) VALUES (?, ?, ?, ?)',
-					params: [scope, period, kind, code]
-				}))
-			);
-	}
-
 	countSeen(scope: AnalyticsScope, period: string): Promise<Array<{ kind: string; n: number }>> {
 		return this.db.all('SELECT kind, COUNT(*) AS n FROM analytics_seen WHERE scope = ? AND period = ? GROUP BY kind', [scope, period]);
 	}
@@ -79,6 +78,21 @@ export class SqlAnalyticsStore implements AnalyticsStore {
 			{ sql: 'DELETE FROM analytics_seen WHERE scope = ? AND period = ?', params: [scope, period] },
 			{ sql: 'DELETE FROM analytics_salts WHERE period = ?', params: [saltKey(scope, period)] }
 		]);
+	}
+
+	async addStudents(codes: readonly string[], day: string): Promise<void> {
+		// chunked so one d1 batch never gets huge
+		for (let i = 0; i < codes.length; i += 50)
+			await this.db.batch(
+				codes.slice(i, i + 50).map((code) => ({
+					sql: 'INSERT OR IGNORE INTO analytics_students (code, first_seen) VALUES (?, ?)',
+					params: [code, day]
+				}))
+			);
+	}
+
+	async countStudents(): Promise<number> {
+		return (await this.db.first<{ n: number }>('SELECT COUNT(*) AS n FROM analytics_students'))?.n ?? 0;
 	}
 
 	counts(fromDay: string, toDay: string): Promise<Array<{ day: string; event: string; detail: string; n: number }>> {

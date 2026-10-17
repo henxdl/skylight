@@ -113,26 +113,100 @@ describe('Analytics', () => {
 		expect((await a.report()).live.allTime).toEqual({ student: 3, visitor: 0, mobile: 0 });
 	});
 
-	it('never reads all-time under the busiest closed month (guests from before the set existed)', async () => {
-		for (const who of ['a', 'b', 'c', 'd']) await a.seen('student', who);
+	it('counts the same person once whether they signed up, logged in or synced as a guest', async () => {
+		// all three paths hand over the same student key, the keyed hash of the skyward username
+		await a.seen('student', 'alice-key'); // signup
+		await a.seen('student', 'alice-key'); // login
 		now = at('2026-11-05T15:00:00Z');
-		// september's four are rolled up to a count, only two of them are in the all-time set going forward
-		await a.seen('student', 'e');
-		expect((await a.report()).live.allTime.student).toBeGreaterThanOrEqual(4);
+		await a.seen('student', 'alice-key'); // guest sync after deleting the account
+		await a.student('alice-key');
+		await a.seen('student', 'bob-key');
+		expect((await a.report()).live.allTime.student).toBe(2);
+		const rows = await db.all<{ first_seen: string }>(
+			'SELECT first_seen FROM analytics_students ORDER BY first_seen'
+		);
+		expect(rows.map((r) => r.first_seen)).toEqual(['2026-09-21', '2026-11-05']);
 	});
 
-	it('seeds accounts that predate the all-time set once, and dedupes later visits against them', async () => {
+	it('reads all-time straight from the table, with no floor from a busier closed month', async () => {
+		await db.run(
+			"INSERT INTO analytics_counts (day, event, detail, n) VALUES ('2026-08-01', 'unique', 'student:month', 40)"
+		);
+		await a.seen('student', 'alice');
+		expect((await a.report()).live.allTime.student).toBe(1);
+	});
+
+	it('keeps all-time students out of the generic seen table', async () => {
+		await a.seen('student', 'alice');
+		await a.seen('visitor', 'alice');
+		const rows = await db.all<{ kind: string }>(
+			"SELECT kind FROM analytics_seen WHERE scope = 'alltime'"
+		);
+		expect(rows).toEqual([{ kind: 'visitor' }]);
+	});
+
+	it('seeds existing accounts once, and dedupes later visits against them', async () => {
 		const store = new SqlAnalyticsStore(db);
 		const known = ['alice', 'bob', 'carol'];
-		const b = new Analytics(store, () => now, async () => known);
-		// bob signed up before the all-time set existed and never came back, carol is new today
+		const b = new Analytics(
+			store,
+			() => now,
+			async () => known
+		);
+		// bob signed up before the table existed and never came back, carol is new today
 		await b.seen('student', 'alice');
 		await b.seen('student', 'carol');
 		expect((await b.report()).live.allTime.student).toBe(3);
 
 		await b.seen('student', 'bob');
+		// a later report doesn't seed again, dave only counts once he shows up
 		known.push('dave');
 		expect((await b.report()).live.allTime.student).toBe(3);
+		await b.seen('student', 'dave');
+		expect((await b.report()).live.allTime.student).toBe(4);
+	});
+
+	it('carries members of the old alltime set over, so they still dedupe', async () => {
+		// what the old seen() wrote: hmac(alltime salt, kind + NUL + who) truncated to 16 bytes, in analytics_seen
+		const fresh = new NodeSqliteDriver(':memory:');
+		await fresh.exec('CREATE TABLE analytics_salts (period TEXT PRIMARY KEY, salt TEXT NOT NULL)');
+		await fresh.exec(
+			'CREATE TABLE analytics_seen (scope TEXT NOT NULL, period TEXT NOT NULL, kind TEXT NOT NULL, code TEXT NOT NULL, PRIMARY KEY (scope, period, kind, code))'
+		);
+		const salt = 'old-alltime-salt';
+		await fresh.run("INSERT INTO analytics_salts (period, salt) VALUES ('alltime:all', ?)", [salt]);
+		const hmac = await crypto.subtle.importKey(
+			'raw',
+			new TextEncoder().encode(salt),
+			{ name: 'HMAC', hash: 'SHA-256' },
+			false,
+			['sign']
+		);
+		for (const who of ['alice', 'bob']) {
+			const mac = new Uint8Array(
+				await crypto.subtle.sign('HMAC', hmac, new TextEncoder().encode(`student\u0000${who}`))
+			);
+			const code = Buffer.from(mac.slice(0, 16)).toString('base64url');
+			await fresh.run(
+				"INSERT INTO analytics_seen (scope, period, kind, code) VALUES ('alltime', 'all', 'student', ?)",
+				[code]
+			);
+		}
+		await fresh.run(
+			"INSERT INTO analytics_seen (scope, period, kind, code) VALUES ('alltime', 'all', 'visitor', 'v1')"
+		);
+
+		const store = new SqlAnalyticsStore(fresh);
+		await store.migrate();
+		await store.migrate();
+		const b = new Analytics(store, () => now);
+		expect((await b.report()).live.allTime).toEqual({ student: 2, visitor: 1, mobile: 0 });
+		await b.seen('student', 'alice');
+		await b.student('bob');
+		await b.seen('student', 'carol');
+		expect((await b.report()).live.allTime.student).toBe(3);
+		const left = await fresh.all("SELECT kind FROM analytics_seen WHERE scope = 'alltime'");
+		expect(left).toEqual([{ kind: 'visitor' }]);
 	});
 
 	it('rolls a finished day up to a number, then forgets its codes and its key', async () => {
@@ -147,7 +221,11 @@ describe('Analytics', () => {
 		const keys = await db.all<{ period: string }>('SELECT period FROM analytics_salts');
 		expect(left[0]!.n).toBe(0);
 		// alltime is never rolled up, so its salt outlives the closed day, the week and month are still open
-		expect(keys.map((k) => k.period).sort()).toEqual(['alltime:all', 'month:2026-09', 'week:2026-09-21']);
+		expect(keys.map((k) => k.period).sort()).toEqual([
+			'alltime:all',
+			'month:2026-09',
+			'week:2026-09-21'
+		]);
 	});
 
 	it('rolls a finished month up under its first day', async () => {

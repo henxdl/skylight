@@ -76,22 +76,30 @@ export class Analytics {
 	constructor(
 		private readonly store: AnalyticsStore,
 		private readonly now: () => number = Date.now,
-		// student identities that existed before the all-time set did, seeded in once on first report
+		// student identities of existing accounts, seeded into the all-time table once on first report
 		private readonly known?: () => Promise<readonly string[]>
 	) {}
 
-	// the all-time set only started filling when it shipped, so earlier signups who haven't opened the app
-	// since were missing; every existing account is a student, so seed them (same hmac, later visits dedupe)
+	// accounts from before the table get seeded once; later signups, logins and guest syncs dedupe against them
 	async #backfill(): Promise<void> {
 		if (!this.known) return;
 		// the salt row doubles as a done marker: only the call that inserts it gets its own value back
 		const mark = randomKey();
-		if ((await this.store.salt('alltime', 'backfill', mark)) !== mark) return;
+		if ((await this.store.salt('alltime', 'students-backfill', mark)) !== mark) return;
 		const key = await this.store.salt('alltime', 'all', randomKey());
 		const codes = await Promise.all(
 			(await this.known()).filter(Boolean).map((who) => codeFor(key, 'student', who))
 		);
-		await this.store.seeAll('alltime', 'all', 'student', codes);
+		await this.store.addStudents(codes, periodsAt(this.now()).day);
+	}
+
+	// all-time students: one code per person in its own table, insert-or-ignore so a signup, login or guest
+	// sync of someone already counted changes nothing. the alltime salt keeps it unjoinable with users, and
+	// codes from the older alltime set (same salt, same hmac) still match
+	async student(who: string): Promise<void> {
+		if (!who) return;
+		const key = await this.store.salt('alltime', 'all', randomKey());
+		await this.store.addStudents([await codeFor(key, 'student', who)], periodsAt(this.now()).day);
 	}
 
 	count(event: string, detail = '', n = 1): Promise<void> {
@@ -101,13 +109,16 @@ export class Analytics {
 	async seen(kind: UniqueKind, who: string): Promise<void> {
 		if (!who) return;
 		const { day, month } = periodsAt(this.now());
-		// alltime keeps one salt forever to dedupe across time, so rollup() must never close it
-		for (const [scope, period] of [
+		const scopes: Array<[AnalyticsScope, string]> = [
 			['day', day],
 			['week', weekOf(day)],
-			['month', month],
-			['alltime', 'all']
-		] as const) {
+			['month', month]
+		];
+		// alltime keeps one salt forever to dedupe across time, so rollup() must never close it;
+		// students have their own all-time table instead
+		if (kind === 'student') await this.student(who);
+		else scopes.push(['alltime', 'all']);
+		for (const [scope, period] of scopes) {
 			const key = await this.store.salt(scope, period, randomKey());
 			await this.store.see(scope, period, kind, await codeFor(key, kind, who));
 		}
@@ -135,11 +146,8 @@ export class Analytics {
 				if (KINDS.has(kind)) out[kind as UniqueKind] = n;
 			return out;
 		};
-		// pre-all-time guests can't be recovered by identity, so the busiest closed month is a floor for the total
 		const allTime = await live('alltime', 'all');
-		for (const r of await this.store.counts('1970-01-01', day))
-			if (r.event === 'unique' && r.detail === 'student:month')
-				allTime.student = Math.max(allTime.student, r.n);
+		allTime.student = await this.store.countStudents();
 		return {
 			from,
 			to: day,
