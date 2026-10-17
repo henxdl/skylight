@@ -43,11 +43,16 @@
 
 <style>
 	.back { position: fixed; inset: 0; z-index: 60; background: var(--scrim); }
-	.wrap { position: fixed; inset: 0; z-index: 61; display: grid; place-items: center; padding: 20px; pointer-events: none; }
-	.panel { pointer-events: auto; width: min(440px, 100%); max-height: min(85vh, 560px); overflow-y: auto; padding: 18px 20px 20px; }
+	.wrap { position: fixed; inset: 0; z-index: 61; display: grid; place-items: center; padding: 24px; pointer-events: none; }
+	/* every popup shares this fixed height so they all take the same space, content scrolls inside */
+	.panel { pointer-events: auto; width: min(440px, 100%); height: min(85vh, 760px); overflow-y: auto; padding: 18px 20px 20px; }
 	.panel:focus-visible { outline: 2px solid var(--text-3); outline-offset: 3px; }
 	.head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
 	h2 { margin: 0; font-size: 1.05rem; }
 	.close { display: grid; place-items: center; flex: none; width: 30px; height: 30px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; color: var(--text-2); cursor: pointer; transition: color 0.2s ease; }
 	.close:hover { color: var(--text); }
+	/* same phone height as the bottom sheets */
+	@media (max-width: 760px) {
+		.panel { height: min(85dvh, calc(100dvh - 146px)); }
+	}
 </style>

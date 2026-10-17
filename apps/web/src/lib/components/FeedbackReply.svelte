@@ -98,7 +98,8 @@
 	.wrap { position: fixed; inset: 0; z-index: 41; display: grid; place-items: center; padding: 24px; }
 	.panel {
 		width: min(440px, 100%);
-		max-height: min(85vh, 640px);
+		/* every popup shares this fixed height so they all take the same space, content scrolls inside */
+		height: min(85vh, 760px);
 		display: flex;
 		flex-direction: column;
 		gap: 14px;
@@ -132,5 +133,10 @@
 	.msg { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.875rem; line-height: 1.5; }
 	.reply { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
 	.sign { margin: 4px 0 0; font-size: 0.85rem; }
-	.actions { display: flex; justify-content: flex-end; }
+	/* pinned to the bottom of the fixed-height panel */
+	.actions { margin-top: auto; display: flex; justify-content: flex-end; }
+	/* same phone height as the bottom sheets */
+	@media (max-width: 760px) {
+		.panel { height: min(85dvh, calc(100dvh - 146px)); }
+	}
 </style>

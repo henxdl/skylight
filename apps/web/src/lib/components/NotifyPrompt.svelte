@@ -156,8 +156,9 @@
 <style>
 	.wrap { position: fixed; inset: 0; z-index: 41; display: grid; place-items: center; padding: 24px; }
 	.panel {
-		width: min(420px, 100%);
-		max-height: min(85vh, 640px);
+		width: min(440px, 100%);
+		/* every popup shares this fixed height so they all take the same space, content scrolls inside */
+		height: min(85vh, 760px);
 		display: flex;
 		flex-direction: column;
 		gap: 14px;
@@ -185,6 +186,11 @@
 	.body { display: flex; flex-direction: column; gap: 8px; }
 	.body p { margin: 0; line-height: 1.55; }
 	.body .muted { font-size: 0.9rem; }
-	.actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+	/* pinned to the bottom of the fixed-height panel */
+	.actions { margin-top: auto; display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 	.actions .btn { padding: 8px 14px; font-size: 0.88rem; }
+	/* same phone height as the bottom sheets */
+	@media (max-width: 760px) {
+		.panel { height: min(85dvh, calc(100dvh - 146px)); }
+	}
 </style>

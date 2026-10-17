@@ -177,8 +177,9 @@
 		padding: 24px;
 	}
 	.panel {
-		width: min(1000px, 100%);
-		max-height: min(85vh, 760px);
+		width: min(1040px, 100%);
+		/* every popup shares this fixed height so they all take the same space, content scrolls inside */
+		height: min(85vh, 760px);
 		display: flex;
 		flex-direction: column;
 		padding: 18px 20px;
@@ -217,6 +218,8 @@
 		color: var(--text);
 	}
 	.wiscroll {
+		/* takes the slack in the fixed-height panel so the footer stays at the bottom */
+		flex: 1 1 auto;
 		min-height: 0;
 		overflow: auto;
 	}
@@ -281,8 +284,8 @@
 		}
 		.panel {
 			width: 100%;
-			/* the floating incognito button sits over every popup at 104-138px on phones, so stay below it */
-			max-height: min(92dvh, calc(100dvh - 146px));
+			/* shared phone height, the floating incognito button sits over every popup at 104-138px so stay below it */
+			height: min(85dvh, calc(100dvh - 146px));
 			padding: 16px 14px calc(14px + env(safe-area-inset-bottom));
 			border-radius: var(--radius) var(--radius) 0 0;
 			border-bottom: 0;

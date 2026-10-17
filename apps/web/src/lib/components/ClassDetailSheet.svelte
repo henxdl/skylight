@@ -113,24 +113,51 @@
 		else void gotoApp(location.hostname, '/app');
 	}
 
+	// the pointer that grabbed the bar, a second finger or stray mouse can't hijack the drag
+	let dragId: number | null = null;
+	// a pause this long before letting go means it was set down, not flicked
+	const FLICK_STALE = 80;
+
 	function onDragStart(e: PointerEvent) {
 		if (e.pointerType === 'mouse' && e.button !== 0) return;
-		if ((e.target as Element).closest('.close')) return;
+		if (dragId !== null || (e.target as Element).closest('.close')) return;
+		// a mouse press would start a text selection or native drag in the body below and fight the pull
+		if (e.pointerType === 'mouse') e.preventDefault();
 		clearTimeout(closeTimer);
 		settle = 'rest';
 		dragging = true;
+		dragId = e.pointerId;
 		dragStart = e.clientY - dragY;
 		dragVel = 0;
 		pastClose = false;
 		dragLastY = e.clientY;
 		dragLastAt = e.timeStamp;
-		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+		try {
+			(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+		} catch {
+			/* pointer already gone; the window listeners below still end the drag */
+		}
+		// on window, not the handle: if capture is refused or lost the release would never reach the
+		// bar and the sheet would stay stuck to the cursor
+		addEventListener('pointermove', onDragMove);
+		addEventListener('pointerup', onDragEnd);
+		addEventListener('pointercancel', onDragEnd);
+	}
+
+	function stopDragListeners() {
+		dragId = null;
+		removeEventListener('pointermove', onDragMove);
+		removeEventListener('pointerup', onDragEnd);
+		removeEventListener('pointercancel', onDragEnd);
 	}
 
 	function onDragMove(e: PointerEvent) {
-		if (!dragging) return;
+		if (!dragging || e.pointerId !== dragId) return;
+		// button let go somewhere we never heard about (outside the window, devtools)
+		if (e.pointerType === 'mouse' && e.buttons === 0) return onDragEnd(e);
 		const dt = e.timeStamp - dragLastAt;
-		if (dt > 0) dragVel = dragVel * 0.6 + ((e.clientY - dragLastY) / dt) * 0.4;
+		// mice can fire moves well under a frame apart, a floor keeps one tiny gap from reading as a flick
+		if (dt > 0) dragVel = dragVel * 0.6 + ((e.clientY - dragLastY) / Math.max(dt, 8)) * 0.4;
 		dragLastY = e.clientY;
 		dragLastAt = e.timeStamp;
 		// resists a little past the close point so it feels like it's about to let go
@@ -143,9 +170,12 @@
 		dragY = raw > DRAG_CLOSE ? DRAG_CLOSE + (raw - DRAG_CLOSE) * 0.6 : raw;
 	}
 
-	function onDragEnd() {
+	function onDragEnd(e?: PointerEvent) {
+		if (e && e.pointerId !== dragId) return;
+		if (e) stopDragListeners();
 		if (!dragging) return;
 		dragging = false;
+		if (e && e.timeStamp - dragLastAt > FLICK_STALE) dragVel = 0;
 		const off = typeof window !== 'undefined' ? window.innerHeight : 1000;
 		// far enough, or a quick downward flick
 		if (dragY > DRAG_CLOSE || (dragY > 24 && dragVel > 0.9)) {
@@ -288,6 +318,9 @@
 		};
 	});
 
+	// a drag still held when the sheet unmounts would leave the window listeners behind
+	$effect(() => stopDragListeners);
+
 	function onKeydown(e: KeyboardEvent) {
 		if (courseId && e.key === 'Escape') close();
 	}
@@ -317,6 +350,7 @@
 			openedTime = performance.now();
 			// a pulled-closed sheet leaves pull state parked offscreen, start clean
 			clearTimeout(wheelTimer);
+			stopDragListeners();
 			dragY = 0;
 			dragging = false;
 			clearTimeout(closeTimer);
@@ -361,9 +395,6 @@
 			<div
 				class="chrome"
 				onpointerdown={onDragStart}
-				onpointermove={onDragMove}
-				onpointerup={onDragEnd}
-				onpointercancel={onDragEnd}
 				role="presentation"
 			>
 				<i class="grabber" aria-hidden="true" title="Drag down to close"></i>
@@ -403,17 +434,18 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		padding: 32px;
+		padding: 24px;
 		pointer-events: none;
 	}
 	.sheet {
-		/* the side gap is the card's own padding plus the scroller's --pad, the bottom repeats both so the frame stays even; it lives on the panel because padding inside the scroller would sit under the fade */
+		/* the side gap is the card's own padding plus the scroller's --pad; the bottom one lives inside the scroller so content runs to the card edge mid-scroll instead of stopping above an empty band */
 		--edge: 22px;
 		--pad: 28px;
-		padding: 20px var(--edge) calc(var(--edge) + var(--pad));
+		padding: 20px var(--edge) 0;
 		pointer-events: auto;
 		width: min(1040px, 100%);
-		max-height: min(88vh, 900px);
+		/* every popup shares this fixed height so they all take the same space, content scrolls inside */
+		height: min(85vh, 760px);
 		display: flex;
 		flex-direction: column;
 		box-shadow: 0 30px 80px rgb(0 0 0 / 0.35);
@@ -422,6 +454,11 @@
 	.sheet:focus-visible {
 		outline: 2px solid var(--text-3);
 		outline-offset: -2px;
+	}
+	/* safari still wants the prefix, without it a mouse pull can select the text it passes over */
+	.sheet.dragging {
+		user-select: none;
+		-webkit-user-select: none;
 	}
 
 	/* without touch-action:none the browser's pan claims the touch after a few px, despite setPointerCapture */
@@ -449,6 +486,7 @@
 		.chrome {
 			cursor: grab;
 			user-select: none;
+			-webkit-user-select: none;
 		}
 		.chrome:hover .grabber {
 			width: 52px;
@@ -490,7 +528,8 @@
 		overflow-y: auto;
 		/* no native bounce or chain, the sheet's own pull-down is the overscroll */
 		overscroll-behavior: contain;
-		padding: 4px var(--pad) 0;
+		/* bottom gap matches the sides (card padding + --pad) once scrolled to the end */
+		padding: 4px var(--pad) calc(var(--edge) + var(--pad));
 	}
 	/* outside the scroller, a sticky ::after in .body got pushed up by its bottom padding */
 	.bodywrap {
@@ -529,11 +568,9 @@
 		}
 		.sheet {
 			--pad: 16px;
-			/* home indicator area comes on top of the even gap */
-			padding-bottom: calc(var(--edge) + var(--pad) + env(safe-area-inset-bottom, 0px));
 			width: 100%;
-			max-height: 94vh;
-			height: 94vh;
+			/* shared phone height, the floating incognito button sits at 104-138px so stay below it */
+			height: min(85dvh, calc(100dvh - 146px));
 			border-radius: var(--radius) var(--radius) 0 0;
 			border-bottom: 0;
 		}
@@ -543,7 +580,8 @@
 			padding: 10px 8px 4px;
 		}
 		.body {
-			padding: 4px var(--pad) 0;
+			/* home indicator area comes on top of the even gap */
+			padding: 4px var(--pad) calc(var(--edge) + var(--pad) + env(safe-area-inset-bottom, 0px));
 		}
 		.fade {
 			height: 32px;
