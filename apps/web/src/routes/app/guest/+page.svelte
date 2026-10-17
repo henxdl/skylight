@@ -28,7 +28,6 @@
 		username = loginName(username);
 		return form.run(async () => {
 			const creds = { username, password };
-			password = '';
 			// the demo's made-up student, or another student left in this tab, must not be diffed against or reused
 			const other = !!app.lastUsername && app.lastUsername.toLowerCase() !== username.toLowerCase();
 			if (app.demo || (app.snapshot && other)) app.signOut(false);
@@ -40,6 +39,8 @@
 				app.lastUsername = username;
 				app.holdCredentials(creds);
 			});
+			// cleared only once skyward took it, a typo or a failed sign-in keeps it so it can be fixed instead of retyped
+			password = '';
 			// the tutorial tour's guest trigger keys off this call, not the button click
 			await app.recordGuestSignIn(username);
 			form.done = true;
