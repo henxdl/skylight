@@ -7,7 +7,7 @@ import { PBKDF2_ITERATIONS, deriveAccountKeys, deriveSecretKey } from '../crypto
 import { openCookie, sealCookie } from '../crypto/sealed-cookie.js';
 import type { ChangeSet } from '../changes/diff.js';
 import { summarize } from '../changes/describe.js';
-import { sendWebPush, type VapidConfig } from '../push/index.js';
+import { pushDeviceStatus, sendWebPush, type PushDeviceStatus, type VapidConfig } from '../push/index.js';
 import type { SkywardCredentials } from '../skyward/session.js';
 import { openCheckpoint, sealCheckpoint, type Checkpoint, type CheckpointOwner } from './checkpoint.js';
 import { AuthError } from './errors.js';
@@ -297,6 +297,10 @@ export class AccountService {
 
 	async pushSubscriptionCount(ctx: SessionContext): Promise<number> {
 		return (await this.#store.listPushSubscriptions(ctx.user.id)).length;
+	}
+
+	async pushDevices(ctx: SessionContext, endpoint: string | null): Promise<PushDeviceStatus> {
+		return pushDeviceStatus(await this.#store.listPushSubscriptions(ctx.user.id), endpoint);
 	}
 
 	async pushChanges(userId: string, set: ChangeSet): Promise<number> {
