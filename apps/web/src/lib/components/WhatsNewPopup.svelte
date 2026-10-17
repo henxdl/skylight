@@ -103,8 +103,8 @@
 	}
 	.panel {
 		width: min(440px, 100%);
-		/* every popup shares this fixed height so they all take the same space, content scrolls inside */
-		height: min(85vh, 760px);
+		/* small dialogs size to their content under one shared cap, only the big sheets get a fixed height */
+		max-height: min(85vh, 640px);
 		display: flex;
 		flex-direction: column;
 		padding: 20px 22px;
@@ -135,7 +135,7 @@
 		list-style: none;
 		margin: 14px 0 0;
 		padding: 0;
-		/* takes the slack in the fixed-height panel so the actions stay at the bottom */
+		/* scrolls inside the capped panel so the actions stay visible */
 		flex: 1 1 auto;
 		min-height: 0;
 		overflow-y: auto;
@@ -172,8 +172,8 @@
 		flex-wrap: wrap;
 	}
 	.actions .btn { padding: 8px 14px; font-size: 0.88rem; }
-	/* same phone height as the bottom sheets */
+	/* same phone cap as the bottom sheets */
 	@media (max-width: 760px) {
-		.panel { height: min(85dvh, calc(100dvh - 146px)); }
+		.panel { max-height: min(85dvh, calc(100dvh - 146px)); }
 	}
 </style>
