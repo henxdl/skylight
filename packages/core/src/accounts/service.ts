@@ -9,6 +9,7 @@ import type { ChangeSet } from '../changes/diff.js';
 import { summarize } from '../changes/describe.js';
 import { sendWebPush, type VapidConfig } from '../push/index.js';
 import type { SkywardCredentials } from '../skyward/session.js';
+import { openCheckpoint, sealCheckpoint, type Checkpoint, type CheckpointOwner } from './checkpoint.js';
 import { AuthError } from './errors.js';
 import { createSkywardVerifier, type VerifySkyward } from './skyward-verify.js';
 import { Vault } from './vault.js';
@@ -242,7 +243,11 @@ export class AccountService {
 
 		const dek = await this.#userDek(user, kek);
 		await this.#store.setTier(user.id, tier, await this.#wrapKeys(user.id, dek, kek, tier === 2));
-		if (tier < 2) for (const s of await this.#store.listPushSubscriptions(user.id)) await this.#store.removePushSubscription(s.endpoint);
+		if (tier < 2) {
+			for (const s of await this.#store.listPushSubscriptions(user.id)) await this.#store.removePushSubscription(s.endpoint);
+			// tier 1 carries its checkpoint in the browser, a stored one would outlive the server key it was meant for
+			await this.#store.deleteBlob(user.id, 'checkpoint');
+		}
 		await this.#store.audit(user.id, `tier-${tier}`, this.#cfg.now());
 		return { ...user, tier };
 	}
@@ -323,21 +328,33 @@ export class AccountService {
 		return sent;
 	}
 
+	sealCheckpoint = async (owner: CheckpointOwner, cp: Checkpoint): Promise<string> =>
+		sealCheckpoint(this.#cfg.sessionSecret, cp, await this.#ownerTag(owner), this.#cfg.now());
+
+	openCheckpoint = async (owner: CheckpointOwner, sealed: unknown): Promise<Checkpoint | null> =>
+		openCheckpoint(this.#cfg.sessionSecret, sealed, await this.#ownerTag(owner), this.#cfg.now());
+
+	// guests have no id, so theirs is pinned to the login they sync with, password included, so the sealed
+	// blob alone can't start a guest sync without the password that made it
+	async #ownerTag(owner: CheckpointOwner): Promise<string> {
+		if ('user' in owner) return `user:${owner.user}`;
+		const { username, password } = owner.guest;
+		return `guest:${await this.#hmac('checkpoint-owner', `${username.trim().toLowerCase()}\n${password}`)}`;
+	}
+
 	// same hash accounts get linked by, so analytics count a student once whether guest or signed in
 	studentKey(skywardUsername: string): Promise<string> {
 		return this.#skywardHash(skywardUsername);
 	}
 
 	// HMAC of the lowercased username so the db never stores it directly
-	async #skywardHash(username: string): Promise<string> {
-		const key = await crypto.subtle.importKey(
-			'raw',
-			await deriveSecretKey(this.#cfg.identitySecret ?? this.#cfg.sessionSecret, 'skyward-id'),
-			{ name: 'HMAC', hash: 'SHA-256' },
-			false,
-			['sign']
-		);
-		return toB64Url(new Uint8Array(await crypto.subtle.sign('HMAC', key, utf8.encode(username.trim().toLowerCase()))));
+	#skywardHash(username: string): Promise<string> {
+		return this.#hmac('skyward-id', username.trim().toLowerCase(), this.#cfg.identitySecret ?? this.#cfg.sessionSecret);
+	}
+
+	async #hmac(purpose: string, msg: string, secret: string = this.#cfg.sessionSecret): Promise<string> {
+		const key = await crypto.subtle.importKey('raw', await deriveSecretKey(secret, purpose), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+		return toB64Url(new Uint8Array(await crypto.subtle.sign('HMAC', key, utf8.encode(msg))));
 	}
 
 	async #requireSameStudent(user: UserRecord, creds: SkywardCredentials | undefined): Promise<void> {

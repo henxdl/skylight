@@ -10,17 +10,20 @@ export interface Credentials {
 export interface SyncResult {
 	snapshot: Snapshot;
 	changes: ChangeSet | null;
+	// server-sealed sign-in checkpoint, opaque here; handed back on the next run so it skips most of the login
+	resume: string | null;
 }
 
 export async function runSync(
 	source: Credentials | { useStored: true },
 	onProgress: (p: SyncProgress) => void = () => {},
-	prev: Snapshot | null = null
+	prev: Snapshot | null = null,
+	resume: string | null = null
 ): Promise<SyncResult> {
 	const res = await fetch('/app/api/sync', {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
-		body: JSON.stringify('useStored' in source || !prev ? source : { ...source, previous: prev })
+		body: JSON.stringify({ ...source, ...('useStored' in source || !prev ? {} : { previous: prev }), ...(resume ? { resume } : {}) })
 	});
 	if (!res.ok || !res.body) {
 		// a 429 from the sync limits carries a readable reason, show that instead of the bare status
@@ -43,7 +46,11 @@ export async function runSync(
 			const msg = JSON.parse(line);
 			if (msg.type === 'progress') onProgress(msg as SyncProgress);
 			else if (msg.type === 'done') {
-				result = { snapshot: msg.snapshot as Snapshot, changes: (msg.changes as ChangeSet | null) ?? null };
+				result = {
+					snapshot: msg.snapshot as Snapshot,
+					changes: (msg.changes as ChangeSet | null) ?? null,
+					resume: typeof msg.resume === 'string' ? msg.resume : null
+				};
 				if (typeof msg.guestToken === 'string') writeGuestToken(msg.guestToken);
 			}
 			else if (msg.type === 'error') throw new Error(msg.message);
@@ -58,7 +65,6 @@ export function describeProgress(p: SyncProgress): string {
 		case 'auth': return 'Signing in to Skyward…';
 		case 'grid': return 'Loading your courses…';
 		case 'attendance': return 'Reading attendance…';
-		case 'schedule': return 'Reading your schedule…';
 		case 'history': return 'Reading academic history…';
 		case 'more': return `Loading the rest of your grades (part ${p.run} of ${p.of})…`;
 		default:
@@ -73,7 +79,6 @@ export function progressFraction(p: SyncProgress): number {
 		case 'auth': return 0.06;
 		case 'grid': return 0.22;
 		case 'attendance': return 0.3;
-		case 'schedule': return 0.36;
 		case 'history': return 0.42;
 		case 'more': return 0.1;
 		default: return 0.42 + 0.55 * (p.total ? p.done / p.total : 1);

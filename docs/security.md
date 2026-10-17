@@ -27,8 +27,10 @@ DEK  = 32 random bytes per user
 wrapUser = AES-GCM(KEK, DEK)                          stored for every account
 wrapSrv  = AES-GCM(HKDF(MASTER_KEK, userId), DEK)     stored only for tier 2
 
-credential / snapshot / activity blobs = AES-GCM(DEK, json, aad = "<kind>:<userId>")
+credential / snapshot / activity / checkpoint blobs = AES-GCM(DEK, json, aad = "<kind>:<userId>")
 ```
+
+The `checkpoint` blob exists only for tier 2. See [Sign-in checkpoints](#sign-in-checkpoints).
 
 The session is a sealed cookie: AES-GCM under a key derived from `SESSION_SECRET` via HKDF, `HttpOnly`,
 `SameSite=Lax`, and `Secure` with the `__Host-` prefix in production. Expiry is inside the sealed payload,
@@ -44,7 +46,7 @@ database dump, not a full server compromise.
 
 Every ciphertext is bound to its owner and kind through AAD, so rows can't be swapped between users (a test
 covers this). Changing a password rewraps the same DEK and revokes every other session. Rotating
-`MASTER_KEK` only touches `wrapSrv`, not user data. Deleting an account hard-deletes its rows in `users`,
+`MASTER_KEK` only touches `wrapSrv`, not user data. Dropping to tier 1 deletes the stored checkpoint. Deleting an account hard-deletes its rows in `users`,
 `user_keys`, `blobs`, `settings`, `sessions` and `audit_log`. Nothing is soft-deleted.
 
 ## Identity and password reset
@@ -132,12 +134,62 @@ There's no migration history yet, so after pulling a schema change, delete that 
 ## Background sync
 
 `POST /app/api/cron` runs `runBackgroundSync`. For each tier-2 user it opens their vault with the server key,
-signs into Skyward, diffs the result against the stored snapshot, and saves the new snapshot and whatever
-changed. Any scheduler can call it: a Cloudflare cron trigger, Vercel cron, a plain crontab. Each user costs
-about 25 subrequests, so the job caps users per run (20 by default) to stay inside platform limits.
+signs into Skyward (resuming from the stored checkpoint when it can), diffs the result against the stored
+snapshot, and saves the new snapshot, the new checkpoint and whatever changed. Any scheduler can call it: a
+Cloudflare cron trigger, Vercel cron, a plain crontab. A full sign-in is about 17 subrequests and a resumed
+one is 1, so the job caps users per run (20 by default) to stay inside platform limits.
 
 Changes are written to the user's activity feed and, if enabled, pushed to their devices. They also show up
 as a desktop notification if a tab happens to be open.
+
+## Sign-in checkpoints
+
+A full sign-in walks ClassLink, ADFS, ClassLink's IdP and Skyward's STS, about 17 requests. To avoid paying
+that on every sync, Skylight keeps a **checkpoint**: the session cookies the last sync ended with, so the next
+one can resume. It never contains the password or any ADFS cookie.
+
+| Part      | Contents                                                     | Trusted for                   | Resume cost                                  |
+| --------- | ------------------------------------------------------------ | ----------------------------- | -------------------------------------------- |
+| Skyward   | Cookies scoped to the Skyward host, plus when they were used | 15 minutes after the last use | 1 request (validate)                         |
+| ClassLink | Cookies scoped to `classlink.com`, plus when they were used  | 1 hour after the last use     | about 6 requests (IdP select, STS, validate) |
+
+Skyward ends an idle session after about 20 minutes, so 15 minutes leaves margin. ClassLink's lifetime isn't
+documented and nothing captured shows it, so an hour is a conservative guess (`CLASSLINK_TTL_MS`). A part past
+its window is skipped without spending a request on it.
+
+Resuming always falls back: Skyward session, then ClassLink session, then the stored or typed password. A
+dead checkpoint never fails a sync and never counts as a wrong password. A student signing into Skyward
+themselves ends Skylight's session, which shows up mid-sync as an HTTP 401. When that happens after sign-in
+succeeded, the sync signs in again once from the next checkpoint down, on the same request budget, and then
+gives up.
+
+Where the checkpoint lives depends on the tier:
+
+- **Tier 2.** Stored as the `checkpoint` blob: AES-GCM under the user's DEK with AAD
+  `checkpoint:<userId>`, exactly like the stored credentials. Background runs and the user's own syncs share
+  it, and every sync overwrites it. It's deleted when a sync finds the session dead, when the user drops to
+  tier 1, and with the account.
+- **Tier 1 and guests.** Nothing is stored. The sync response carries the checkpoint sealed with AES-GCM
+  under `HKDF(SESSION_SECRET, "checkpoint")`, with an expiry one hour out inside the ciphertext. The AAD binds
+  it to its owner: `checkpoint:user:<userId>` for an account, or `checkpoint:guest:<HMAC(username, password)>`
+  for a guest, so a guest's blob opens only alongside the same username and password. The page holds it in
+  memory, never in `localStorage` or `sessionStorage`, sends it back with the next sync (continuation runs and
+  the 5-minute checks), and drops it on sign-out or when the tab closes. A blob that fails to open is ignored
+  and the sync signs in from scratch.
+
+What this adds for an attacker:
+
+- **The database alone** holds tier-2 checkpoints as ciphertext, the same as everything else.
+- **The database and `MASTER_KEK`** already open tier-2 passwords. The checkpoint adds only a Skyward session
+  that is live while background checks keep running (each check every 15 minutes refreshes its idle timer)
+  and a ClassLink session of unknown lifetime.
+- **`SESSION_SECRET` and a sealed blob** taken from a tier-1 or guest response would open a Skyward session
+  for up to about 20 minutes after its last use and a ClassLink session for as long as ClassLink honours it.
+  Neither reveals the password. Whoever holds `SESSION_SECRET` can already forge session cookies, so this is
+  not a new class of compromise.
+
+A Skyward or ClassLink session reaches what the student's own login reaches, so treat a leaked checkpoint like
+a short-lived copy of the login, not like the password.
 
 ## Caching
 

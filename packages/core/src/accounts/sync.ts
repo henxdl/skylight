@@ -6,36 +6,51 @@ import { HttpClient } from '../skyward/http/client.js';
 import { DEFAULT_DISTRICT } from '../skyward/districts/plano.js';
 import type { DistrictConfig } from '../skyward/districts/types.js';
 import { SkywardError } from '../skyward/errors.js';
-import { buildSnapshot } from '../snapshot/build.js';
+import { isSessionLost } from '../skyward/session.js';
 import type { Snapshot, SyncProgress } from '../snapshot/types.js';
+import { buildFromCheckpoint, type Checkpoint, type CheckpointResult } from './checkpoint.js';
 import { AuthError, type AccountService } from './service.js';
 import type { Vault } from './vault.js';
 
 export interface SyncResult {
 	snapshot: Snapshot;
 	changes: ChangeSet | null;
+	checkpoint?: Checkpoint | null;
+}
+
+export interface VaultSyncOptions {
+	budget?: number;
+	// 'stored' keeps it in the vault (tier 2, shared with the cron run), otherwise the caller carries it
+	checkpoint?: Checkpoint | null | 'stored';
 }
 
 export async function syncIntoVault(
 	vault: Vault,
 	onProgress?: (p: SyncProgress) => void,
 	district: DistrictConfig = DEFAULT_DISTRICT,
-	options: { budget?: number } = {}
+	options: VaultSyncOptions = {}
 ): Promise<SyncResult> {
 	const creds = await vault.loadCredentials();
 	if (!creds) throw new AuthError('skyward-required');
 	const prev = await vault.loadSnapshot().catch(() => null);
+	const given = options.checkpoint;
+	const stored = given === 'stored';
+	// an unreadable checkpoint only costs a full sign-in
+	const cp = given === 'stored' ? await vault.loadCheckpoint().catch(() => null) : (given ?? null);
 
-	const snapshot = await buildSnapshot(
-		new HttpClient({ jar: new CookieJar() }),
-		district,
-		creds,
-		onProgress,
-		{
+	let r: CheckpointResult;
+	try {
+		r = await buildFromCheckpoint(new HttpClient({ jar: new CookieJar() }), district, creds, onProgress, {
 			previous: prev,
+			checkpoint: cp,
 			...(options.budget === undefined ? {} : { budget: options.budget })
-		}
-	);
+		});
+	} catch (e) {
+		// a dead session would only cost the next run a request to find out again
+		if (stored && cp && isSessionLost(e)) await vault.dropCheckpoint().catch(() => {});
+		throw e;
+	}
+	const { snapshot, checkpoint } = r;
 	const found =
 		prev && prev.version === snapshot.version && prev.districtId === snapshot.districtId
 			? diffSnapshots(prev, snapshot)
@@ -45,7 +60,8 @@ export async function syncIntoVault(
 
 	await vault.saveSnapshot(snapshot);
 	if (changes) await vault.appendActivity(changes);
-	return { snapshot, changes };
+	if (stored && checkpoint) await vault.saveCheckpoint(checkpoint).catch(() => {});
+	return { snapshot, changes, checkpoint };
 }
 
 export interface BackgroundSummary {
@@ -56,7 +72,8 @@ export interface BackgroundSummary {
 	failed: number;
 }
 
-// each sync is ~25 subrequests and platforms cap those per invocation, hence `limit` and the `only` escape hatch
+// a sync is up to ~46 subrequests (sign-in alone ~17, or 1 when the stored session still holds) and platforms
+// cap those per invocation, hence `limit` and the `only` escape hatch
 export async function runBackgroundSync(
 	accounts: AccountService,
 	options: {
@@ -75,7 +92,7 @@ export async function runBackgroundSync(
 		try {
 			const vault = await accounts.serverVault(user);
 			if (!vault) throw new Error('no server key');
-			const { changes } = await (options.sync ?? ((v) => syncIntoVault(v, undefined, options.district, options.budget === undefined ? {} : { budget: options.budget })))(vault);
+			const { changes } = await (options.sync ?? ((v) => syncIntoVault(v, undefined, options.district, { checkpoint: 'stored', ...(options.budget === undefined ? {} : { budget: options.budget }) })))(vault);
 			summary.synced++;
 			if (changes) {
 				summary.changed++;

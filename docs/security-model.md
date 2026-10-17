@@ -57,6 +57,24 @@ Turning alerts off deletes the server-held copy right away and puts you back on 
 your account changes. New accounts start with alerts on, and the signup and settings pages explain this before
 you choose.
 
+## Staying signed in to Skyward between checks
+
+Signing into Skyward from scratch takes about 17 requests through ClassLink and your district's login page.
+To skip most of that, Skylight keeps the Skyward and ClassLink session cookies from your last sync and tries
+them first next time. They never include your password. If Skyward has ended the session (it does after about
+20 minutes idle, or when you sign into Skyward yourself), Skylight falls back to ClassLink's session, then to
+your password, and the sync carries on.
+
+- **Guest and tier 1:** my server stores none of this. It hands the sessions back to your page locked with a
+  server key, so the page can't read them, and they expire after an hour. The page keeps them in memory only
+  and forgets them when you sign out or close the tab. A guest's copy only works together with the same
+  Skyward username and password.
+- **Tier 2:** they're stored encrypted next to your Skyward login, with the same key and the same protection.
+  Because checks run every 15 minutes, the stored Skyward session usually stays live while alerts are on.
+
+Someone who could open these would get a Skyward or ClassLink session, which shows what your login shows,
+but not your password. For tier 2, anyone able to open them could already open your stored login.
+
 ## Side by side
 
 |                                                | Guest | Tier 1         | Tier 2                    |

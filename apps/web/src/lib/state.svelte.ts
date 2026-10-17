@@ -167,6 +167,8 @@ class AppState {
 	tutorialOpen = $state(false);
 
 	#creds: Credentials | null = null;
+	// sealed sign-in checkpoint from the last sync, memory only so it dies with the tab or on sign-out
+	#resume: string | null = null;
 	#timer: ReturnType<typeof setInterval> | null = null;
 	#checkEveryMs = AUTO_CHECK_MS;
 	#backgroundHandled = false;
@@ -361,7 +363,8 @@ class AppState {
 			// what we've got until it's whole or we hit MAX_SYNC_RUNS
 			let prev: Snapshot | null = this.snapshot ?? this.#remembered;
 			for (let run = 1; run <= MAX_SYNC_RUNS; run++) {
-				const r = await runSync(useStored ? { useStored: true } : c!, onProgress, prev);
+				const r = await runSync(useStored ? { useStored: true } : c!, onProgress, prev, this.#resume);
+				this.#resume = r.resume;
 				this.apply(r.snapshot, r.changes);
 				prev = r.snapshot;
 				if (!r.snapshot.incomplete) break;
@@ -538,6 +541,7 @@ class AppState {
 
 	forgetCredentials() {
 		this.#creds = null;
+		this.#resume = null;
 		this.hasCredentials = false;
 		this.#schedule();
 	}

@@ -5,7 +5,7 @@ import {
 	DEFAULT_DISTRICT,
 	HttpClient,
 	SkywardError,
-	buildSnapshot,
+	buildFromCheckpoint,
 	syncIntoVault,
 	type Snapshot,
 	type SkywardErrorKind
@@ -26,7 +26,7 @@ const MESSAGES: Record<SkywardErrorKind, string> = {
 export const POST = api(async (event) => {
 	// guest sends back its existing snapshot so unchanged grades don't get re-read
 	if (Number(event.request.headers.get('content-length') ?? 0) > 2_000_000) throw new HttpFail(413, 'Request too large.');
-	const b = await readJson<{ useStored: boolean; username: string; password: string; previous: unknown }>(event);
+	const b = await readJson<{ useStored: boolean; username: string; password: string; previous: unknown; resume: string }>(event);
 	const { accounts, subrequestBudget } = event.locals.services;
 	const budget = subrequestBudget === undefined ? {} : { budget: subrequestBudget };
 
@@ -36,9 +36,14 @@ export const POST = api(async (event) => {
 		const ctx = requireSession(event);
 		await enforce(event, `sync:user:${ctx.user.id}`, 20, 3600);
 		const vault = await accounts.vault(ctx);
+		// tier 2 shares the stored checkpoint with the cron run; tier 1 gets it back sealed, the browser can't read it
+		const owner = { user: ctx.user.id };
+		const stored = ctx.user.tier === 2;
+		const checkpoint = stored ? 'stored' : await accounts.openCheckpoint(owner, str(b.resume, 16_000));
 		run = async (send) => {
-			const r = await syncIntoVault(vault, (p) => send({ type: 'progress', ...p }), DEFAULT_DISTRICT, budget);
-			send({ type: 'done', snapshot: r.snapshot, changes: r.changes });
+			const r = await syncIntoVault(vault, (p) => send({ type: 'progress', ...p }), DEFAULT_DISTRICT, { ...budget, checkpoint });
+			const resume = !stored && r.checkpoint ? await accounts.sealCheckpoint(owner, r.checkpoint) : null;
+			send({ type: 'done', snapshot: r.snapshot, changes: r.changes, resume });
 			record(event, async (a) => {
 				await a.count('sync', 'account');
 				await a.seen('student', ctx.user.skywardHash);
@@ -55,15 +60,19 @@ export const POST = api(async (event) => {
 		await enforce(event, `sync:skyward-all:${username.toLowerCase()}`, 30, 600);
 		const prev = b.previous as { version?: unknown; districtId?: unknown } | undefined;
 		const previous = prev && typeof prev === 'object' && prev.version === 3 && prev.districtId === DEFAULT_DISTRICT.id ? (b.previous as Snapshot) : null;
+		// continuation runs come seconds apart, so they resume the sign-in the browser hands back sealed
+		const owner = { guest: { username, password } };
+		const checkpoint = await accounts.openCheckpoint(owner, str(b.resume, 16_000));
 		run = async (send) => {
-			const snapshot = await buildSnapshot(
+			const r = await buildFromCheckpoint(
 				new HttpClient({ jar: new CookieJar() }),
 				DEFAULT_DISTRICT,
 				{ username, password },
 				(p) => send({ type: 'progress', ...p }),
-				{ previous, ...budget }
+				{ previous, checkpoint, ...budget }
 			);
-			send({ type: 'done', snapshot, changes: null, guestToken: await guestToken(event, username).catch(() => null) });
+			const resume = r.checkpoint ? await accounts.sealCheckpoint(owner, r.checkpoint) : null;
+			send({ type: 'done', snapshot: r.snapshot, changes: null, resume, guestToken: await guestToken(event, username).catch(() => null) });
 			record(event, async (a) => {
 				await a.count('sync', 'guest');
 				const key = await accounts.studentKey(username);

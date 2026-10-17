@@ -3,15 +3,29 @@ import type { AuthProvider } from './provider.js';
 import type { DistrictConfig } from '../districts/types.js';
 import { appUrl, stsUrl } from '../districts/types.js';
 import { HttpClient } from '../http/client.js';
-import { CookieJar } from '../http/cookie-jar.js';
+import { CookieJar, type Cookie } from '../http/cookie-jar.js';
 import { parseHtml, requireFormAction, requireInputValue } from '../parse/dom.js';
-import { SkywardError } from '../errors.js';
+import { SkywardError, type SkywardErrorKind } from '../errors.js';
 import type { AuthStart, SkywardCredentials, SkywardSession } from '../session.js';
 
 // adfs answers a locked account with its own inline message instead of the usual bad-password one
 const LOCKED_OUT = /account (?:has been|is) locked|locked out|too many (?:failed )?(?:login|sign-?in) attempts/i;
 
 export const isLockoutPage = (html: string): boolean => LOCKED_OUT.test(html);
+
+// transport and rate limits would fail the password path too, so those aren't worth a second chain
+const RESUME_FALLBACK: ReadonlySet<SkywardErrorKind> = new Set(['expired', 'protocol', 'parse']);
+
+const onHost = (c: Cookie, host: string): boolean => c.domain === host || (!c.hostOnly && host.endsWith(`.${c.domain}`));
+
+// splits a jar into what a later run can resume from; adfs cookies are left out, nothing resumes from them
+// and they would only widen what a leaked checkpoint opens
+export function resumeCookies(cookies: readonly Cookie[], district: DistrictConfig): { skyward: Cookie[]; classlink: Cookie[] } {
+	return {
+		skyward: cookies.filter((c) => onHost(c, district.skyward.host)),
+		classlink: cookies.filter((c) => c.domain === 'classlink.com' || c.domain.endsWith('.classlink.com'))
+	};
+}
 
 // classlink -> adfs -> classlink idp -> skyward skysts, ten http hops total
 export class ClassLinkAdfsProvider implements AuthProvider {
@@ -25,27 +39,15 @@ export class ClassLinkAdfsProvider implements AuthProvider {
 		http.beginOperation();
 		if (start.from === 'skyward') {
 			if (await this.validate(start.session, http)) return start.session;
+			// killed or idled out, the next checkpoint down is classlink, then the password
+			if (start.classlink?.some((c) => c.name === 'clsession')) return this.#resumeClassLink(start.classlink, start.credentials, http);
 			if (!start.credentials) {
 				throw new SkywardError('expired', 'Skyward session expired and no credentials were supplied to re-authenticate.');
 			}
-			return this.authenticate({ from: 'credentials', credentials: start.credentials }, http);
+			return this.#login(start.credentials, http);
 		}
-
-		if (start.from === 'classlink') {
-			http.jar.loadFrom(start.cookies);
-			if (!http.jar.get('clsession')) {
-				throw new SkywardError('protocol', 'from: "classlink" resume was given no clsession cookie.');
-			}
-			try {
-				return await this.#fromClassLinkSession(http);
-			} catch (err) {
-				if (!start.credentials || !(err instanceof SkywardError) || err.kind !== 'expired') throw err;
-				return this.authenticate({ from: 'credentials', credentials: start.credentials }, http);
-			}
-		}
-
-		await this.#loginViaAdfs(start.credentials, http);
-		return this.#fromClassLinkSession(http);
+		if (start.from === 'classlink') return this.#resumeClassLink(start.cookies, start.credentials, http);
+		return this.#login(start.credentials, http);
 	}
 
 	async validate(session: SkywardSession, http: HttpClient): Promise<boolean> {
@@ -69,6 +71,26 @@ export class ClassLinkAdfsProvider implements AuthProvider {
 		const underApp = target.pathname === appPath || target.pathname.startsWith(`${appPath}/`);
 		const underSts = target.pathname === stsPath || target.pathname.startsWith(`${stsPath}/`);
 		return underApp && !underSts;
+	}
+
+	async #login(credentials: SkywardCredentials, http: HttpClient): Promise<SkywardSession> {
+		await this.#loginViaAdfs(credentials, http);
+		return this.#fromClassLinkSession(http);
+	}
+
+	async #resumeClassLink(cookies: readonly Cookie[], credentials: SkywardCredentials | undefined, http: HttpClient): Promise<SkywardSession> {
+		http.jar.loadFrom(cookies);
+		if (!http.jar.get('clsession')) {
+			if (credentials) return this.#login(credentials, http);
+			throw new SkywardError('protocol', 'from: "classlink" resume was given no clsession cookie.');
+		}
+		try {
+			return await this.#fromClassLinkSession(http);
+		} catch (err) {
+			// a stale classlink session can break anywhere in the skyward handoff, not only at module select
+			if (!credentials || !(err instanceof SkywardError) || !RESUME_FALLBACK.has(err.kind)) throw err;
+			return this.#login(credentials, http);
+		}
 	}
 
 	async #loginViaAdfs(credentials: SkywardCredentials, http: HttpClient): Promise<string> {

@@ -1,6 +1,6 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import { describe, expect, it } from 'vitest';
-import { ClassLinkAdfsProvider, isLockoutPage } from './classlink-adfs.js';
+import { ClassLinkAdfsProvider, isLockoutPage, resumeCookies } from './classlink-adfs.js';
 import { HttpClient } from '../http/client.js';
 import { CookieJar } from '../http/cookie-jar.js';
 import { PLANO_ISD } from '../districts/plano.js';
@@ -255,6 +255,51 @@ describe('ClassLinkAdfsProvider', () => {
 		await expect(attempt).rejects.toBeInstanceOf(SkywardError);
 	});
 
+	const deadSky: Cookie = { name: 'SessionIDPlanoISDTXSky', value: 'expired', domain: 'skyward.iscorp.com', path: '/', hostOnly: true, secure: true };
+	const cl = (value: string): Cookie => ({ name: 'clsession', value, domain: 'classlink.com', path: '/', hostOnly: false, secure: true });
+
+	it('falls from a dead skyward session to the classlink one before ever touching adfs', async () => {
+		const steps: string[] = [];
+		const http = new HttpClient({ fetch: fakeSkywardServer({ validPassword: 'correct-horse' }), jar: new CookieJar(), onTrace: (e) => steps.push(e.step) });
+		const session = await new ClassLinkAdfsProvider(PLANO_ISD).authenticate(
+			{
+				from: 'skyward',
+				session: { districtId: PLANO_ISD.id, establishedAt: 0, cookies: [deadSky] },
+				classlink: [cl('live-session')],
+				credentials: { username: 'student', password: 'correct-horse' }
+			},
+			http
+		);
+		expect(session.establishedAt).toBeGreaterThan(0);
+		expect(steps.some((s) => s.startsWith('adfs:'))).toBe(false);
+		expect(steps[0]).toBe('validate:home');
+	});
+
+	it('falls through skyward and classlink to the password when both are dead', async () => {
+		const steps: string[] = [];
+		const http = new HttpClient({ fetch: fakeSkywardServer({ validPassword: 'correct-horse' }), jar: new CookieJar(), onTrace: (e) => steps.push(e.step) });
+		const session = await new ClassLinkAdfsProvider(PLANO_ISD).authenticate(
+			{
+				from: 'skyward',
+				session: { districtId: PLANO_ISD.id, establishedAt: 0, cookies: [deadSky] },
+				classlink: [cl('stale')],
+				credentials: { username: 'student', password: 'correct-horse' }
+			},
+			http
+		);
+		expect(session.cookies.map((c: Cookie) => c.name)).toContain('SessionIDPlanoISDTXSky');
+		expect(steps).toContain('adfs:submit-credentials');
+	});
+
+	it('throws expired, not credentials, when every checkpoint is dead and there is no password', async () => {
+		const http = new HttpClient({ fetch: fakeSkywardServer({ validPassword: 'correct-horse' }), jar: new CookieJar() });
+		const attempt = new ClassLinkAdfsProvider(PLANO_ISD).authenticate(
+			{ from: 'skyward', session: { districtId: PLANO_ISD.id, establishedAt: 0, cookies: [deadSky] }, classlink: [cl('stale')] },
+			http
+		);
+		await expect(attempt).rejects.toMatchObject({ kind: 'expired' });
+	});
+
 	it('validate() confirms a live session and rejects a dead one', async () => {
 		const fetchImpl = fakeSkywardServer({ validPassword: 'correct-horse' });
 		const http = new HttpClient({ fetch: fetchImpl, jar: new CookieJar() });
@@ -297,6 +342,18 @@ describe('ClassLinkAdfsProvider', () => {
 			http
 		);
 		expect(dead).toBe(false);
+	});
+});
+
+describe('resumeCookies', () => {
+	it('keeps skyward and classlink cookies apart and leaves adfs out', () => {
+		const c = (name: string, domain: string, hostOnly = true): Cookie => ({ name, value: 'v', domain, path: '/', hostOnly, secure: true });
+		const r = resumeCookies(
+			[c('SessionIDPlanoISDTXSky', 'skyward.iscorp.com'), c('clsession', 'classlink.com', false), c('lp', 'launchpad.classlink.com'), c('MSISAuth', 'dirsync.pisd.edu'), c('x', 'tenant-management-service.classlink.io')],
+			PLANO_ISD
+		);
+		expect(r.skyward.map((x) => x.name)).toEqual(['SessionIDPlanoISDTXSky']);
+		expect(r.classlink.map((x) => x.name)).toEqual(['clsession', 'lp']);
 	});
 });
 
