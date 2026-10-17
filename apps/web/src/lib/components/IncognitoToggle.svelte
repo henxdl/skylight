@@ -17,6 +17,9 @@
 	// once the mouse moves; .hot carries the mouse hover through it and the first move afterwards decides
 	let hot = $state(false);
 	let busy = false;
+	// a click mid-wave skips the running transition and starts a new one; seq stops the old one's cleanup undoing it
+	let cur: ViewTransition | null = null;
+	let seq = 0;
 	const enter = (e: PointerEvent) => e.pointerType === 'mouse' && (hot = true);
 	const leave = () => !busy && (hot = false);
 	const recheck = (e: PointerEvent) => !btn?.contains(e.target as Node) && (hot = false);
@@ -30,11 +33,13 @@
 	function wave() {
 		if (!('startViewTransition' in document) || !btn) return flip();
 		// reduced motion gets the browser's plain root crossfade
+		cur?.skipTransition();
+		const id = ++seq;
 		busy = true;
 		if (reducedMotion()) {
-			const vt = document.startViewTransition(() => flushSync(flip));
+			const vt = (cur = document.startViewTransition(() => flushSync(flip)));
 			vt.ready.catch(() => {});
-			void vt.finished.catch(() => {}).then(settle);
+			void vt.finished.catch(() => {}).then(() => id === seq && settle());
 			return;
 		}
 		const root = document.documentElement;
@@ -46,17 +51,19 @@
 		root.style.setProperty('--incog-y', `${y}px`);
 		root.style.setProperty('--incog-end', `${Math.ceil(far + SOFT)}px`);
 		root.classList.add('incog-wave');
-		const vt = document.startViewTransition(() =>
+		const vt = (cur = document.startViewTransition(() =>
 			flushSync(() => {
 				flip();
 				waving = true;
 			})
-		);
+		));
 		// skipped transitions (hidden tab, a second one started) reject ready, nothing to report
 		vt.ready.catch(() => {});
 		void vt.finished
 			.catch(() => {})
 			.then(() => {
+				if (id !== seq) return;
+				cur = null;
 				waving = false;
 				settle();
 				root.classList.remove('incog-wave');
@@ -201,6 +208,8 @@
 	@keyframes -global-incog-r {
 		to { --incog-r: var(--incog-end, 150vmax); }
 	}
+	/* the overlay would swallow clicks for the whole wave, letting them through means the button can be pressed again mid-wave */
+	:global(html.incog-wave::view-transition) { pointer-events: none; }
 	/* old state sits still underneath, normal blending since the default plus-lighter would brighten the overlap */
 	:global(html.incog-wave::view-transition-old(root)) { animation: none; mix-blend-mode: normal; }
 	/* edge is SOFT (110px) wide, so blur eases in across a band instead of a hard wipe */
