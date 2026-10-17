@@ -1,16 +1,58 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	// persistent top-right toggle mounted in app/+layout.svelte, blurs grade figures until hovered
+	import { flushSync } from 'svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { haptic } from '$lib/haptics';
 	import { reducedMotion } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
 
+	// width of the soft edge between the old and new state, keep in sync with the mask in the styles
+	const SOFT = 110;
+	let btn = $state<HTMLButtonElement>();
+	let waving = $state(false);
+	const flip = () => app.setIncognito(!app.incognito);
+
+	// the new state is revealed over a snapshot of the old by a circle growing from the button, so figures blur (or clear)
+	// as its soft edge passes; one rect read per toggle, the rest is css on the view transition pseudo-elements
+	function wave() {
+		if (!('startViewTransition' in document) || !btn) return flip();
+		// reduced motion gets the browser's plain root crossfade
+		if (reducedMotion()) {
+			document.startViewTransition(() => flushSync(flip)).ready.catch(() => {});
+			return;
+		}
+		const root = document.documentElement;
+		const r = btn.getBoundingClientRect();
+		const x = r.left + r.width / 2;
+		const y = r.top + r.height / 2;
+		const far = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+		root.style.setProperty('--incog-x', `${x}px`);
+		root.style.setProperty('--incog-y', `${y}px`);
+		root.style.setProperty('--incog-end', `${Math.ceil(far + SOFT)}px`);
+		root.classList.add('incog-wave');
+		const vt = document.startViewTransition(() =>
+			flushSync(() => {
+				flip();
+				waving = true;
+			})
+		);
+		// skipped transitions (hidden tab, a second one started) reject ready, nothing to report
+		vt.ready.catch(() => {});
+		void vt.finished
+			.catch(() => {})
+			.then(() => {
+				waving = false;
+				root.classList.remove('incog-wave');
+				for (const p of ['--incog-x', '--incog-y', '--incog-end']) root.style.removeProperty(p);
+			});
+	}
+
 	// same squash-and-stretch pulse as Toggle.svelte
 	let bump = $state(false);
 	let timer: ReturnType<typeof setTimeout> | null = null;
 	function fire() {
-		app.setIncognito(!app.incognito);
+		wave();
 		haptic('select');
 		if (reducedMotion()) return;
 		bump = true;
@@ -19,7 +61,11 @@
 	}
 </script>
 
+<!-- only exists inside a wave, its own view-transition-name keeps it out of the masked root snapshot -->
+{#if waving}<i class="ring" aria-hidden="true"></i>{/if}
+
 <button
+	bind:this={btn}
 	class="trigger"
 	data-keep-sheet
 	class:on={app.incognito}
@@ -124,5 +170,49 @@
 			top: 104px;
 			right: 10px;
 		}
+	}
+	/* wave radius, registered so it can animate inside the gradients below */
+	@property --incog-r {
+		syntax: '<length>';
+		inherits: false;
+		initial-value: 0px;
+	}
+	@keyframes -global-incog-r {
+		to { --incog-r: var(--incog-end, 150vmax); }
+	}
+	/* old state sits still underneath, normal blending since the default plus-lighter would brighten the overlap */
+	:global(html.incog-wave::view-transition-old(root)) { animation: none; mix-blend-mode: normal; }
+	/* edge is SOFT (110px) wide, so blur eases in across a band instead of a hard wipe */
+	:global(html.incog-wave::view-transition-new(root)) {
+		mix-blend-mode: normal;
+		mask-image: radial-gradient(
+			circle at var(--incog-x) var(--incog-y),
+			#000 calc(var(--incog-r) - 110px),
+			transparent var(--incog-r)
+		);
+		animation: incog-r 0.62s cubic-bezier(0.3, 0.55, 0.25, 1) both;
+	}
+	:global(::view-transition-group(incog-ring)),
+	:global(::view-transition-new(incog-ring)) { animation: none; }
+	/* faint band riding just inside the edge, low contrast so it reads as a ripple, not a flash */
+	.ring {
+		position: fixed;
+		inset: 0;
+		z-index: 43;
+		pointer-events: none;
+		view-transition-name: incog-ring;
+		background: radial-gradient(
+			circle at var(--incog-x) var(--incog-y),
+			transparent calc(var(--incog-r) - 70px),
+			color-mix(in srgb, var(--text) 7%, transparent) calc(var(--incog-r) - 30px),
+			transparent calc(var(--incog-r) - 4px)
+		);
+		animation:
+			incog-r 0.62s cubic-bezier(0.3, 0.55, 0.25, 1) both,
+			ring-out 0.62s ease both;
+	}
+	@keyframes ring-out {
+		0%, 45% { opacity: 1; }
+		100% { opacity: 0; }
 	}
 </style>

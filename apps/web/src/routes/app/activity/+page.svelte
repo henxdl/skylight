@@ -975,23 +975,19 @@
 	}
 	/* incognito: only grade values blur, a card reveals on hover, focus or press */
 	/* real text goes transparent and a fixed "99" in the 99% colour sits under the blur */
-	/* transition is on the plain selector so toggling incognito animates too */
+	/* transitions follow the state being entered: revealing waits a beat so sweeping the pointer down the feed doesn't flash every card,
+	   hiding starts at once. the decoy is always there in incognito and only fades, adding and removing it snapped on enter and leave */
 	.gv {
 		transition:
-			filter 0.2s ease,
-			color 0.2s ease,
-			background-color 0.2s ease;
+			filter 0.32s cubic-bezier(0.2, 0.7, 0.2, 1) 90ms,
+			color 0.24s ease 90ms,
+			background-color 0.24s ease 90ms;
 	}
-	.card.incog:not(:hover):not(:focus-within):not(:active) .gv {
-		filter: blur(7px);
+	.card.incog .gv {
 		position: relative;
-		color: transparent !important;
+		filter: blur(0);
 	}
-	/* the up/down tint would give the direction away through the blur */
-	.card.incog:not(:hover):not(:focus-within):not(:active) .chip.gv {
-		background: var(--surface-2);
-	}
-	.card.incog:not(:hover):not(:focus-within):not(:active) .gv::after {
+	.card.incog .gv::after {
 		content: '99.8';
 		position: absolute;
 		left: 0;
@@ -1001,10 +997,36 @@
 		line-height: 1;
 		text-align: center;
 		color: hsl(129 var(--grade-s, 60%) var(--grade-l, 42%));
+		opacity: 0;
+		/* gone while the blur is still heavy, so the two numbers never sit sharp on top of each other */
+		transition: opacity 0.16s ease 90ms;
+	}
+	.card.incog:not(:hover):not(:focus-within):not(:active) .gv {
+		filter: blur(7px);
+		color: transparent !important;
+		transition:
+			filter 0.36s cubic-bezier(0.2, 0.7, 0.2, 1),
+			color 0.2s ease 0.06s,
+			background-color 0.24s ease;
+	}
+	/* the up/down tint would give the direction away through the blur */
+	.card.incog:not(:hover):not(:focus-within):not(:active) .chip.gv {
+		background: var(--surface-2);
+	}
+	/* fades back in once the blur has built up */
+	.card.incog:not(:hover):not(:focus-within):not(:active) .gv::after {
+		opacity: 1;
+		transition: opacity 0.22s ease 0.1s;
+	}
+	/* the incognito toggle's wave does the animating, see IncognitoToggle.svelte */
+	:global(html.incog-wave) .gv,
+	:global(html.incog-wave) .gv::after {
+		transition: none !important;
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.gv {
-			transition: none;
+		.gv,
+		.gv::after {
+			transition: none !important;
 		}
 	}
 	.tlin { animation: rise 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both; }

@@ -18,6 +18,7 @@
 	const d = $derived(decoyPct(seed));
 	const has = $derived(real && app.decoys !== false);
 	// small per-seed stagger, only applied while the toggle is flipping so hover reveals stay instant
+	// browsers with view transitions get the toggle's wave instead and skip it (see .incog-wave below)
 	const delay = $derived(
 		[...seed].reduce((h, ch) => (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0, 7) % 140
 	);
@@ -46,6 +47,8 @@
 	/* same box as the real value, right aligned like the numbers it replaces */
 	.dc { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end; padding-right: var(--ig-pr, 0px); white-space: nowrap; opacity: 0; pointer-events: none; font-variant-numeric: tabular-nums; transition: opacity 0.32s ease; }
 	.swap, .swap .rv, .swap .dc { transition-delay: var(--ig-d); }
+	/* inside the toggle's wave the snapshot reveal is the animation, figures jump straight to their end state so the front stays crisp */
+	:global(html.incog-wave) .ig, :global(html.incog-wave) .rv, :global(html.incog-wave) .dc { transition: none; }
 	/* ancestors opt in with data-ig and .incog, hover or focus inside them reveals */
 	:global([data-ig].incog:not(:hover):not(:focus-within)) .ig { filter: blur(var(--ig-blur, 7px)); }
 	:global([data-ig].incog:not(:hover):not(:focus-within)) .ig.has .rv { opacity: 0; }
