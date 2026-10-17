@@ -13,13 +13,28 @@
 	let waving = $state(false);
 	const flip = () => app.setIncognito(!app.incognito);
 
+	// a view transition hit-tests its overlay instead of the page, so :hover drops mid-wave and only comes back
+	// once the mouse moves; .hot carries the mouse hover through it and the first move afterwards decides
+	let hot = $state(false);
+	let busy = false;
+	const enter = (e: PointerEvent) => e.pointerType === 'mouse' && (hot = true);
+	const leave = () => !busy && (hot = false);
+	const recheck = (e: PointerEvent) => !btn?.contains(e.target as Node) && (hot = false);
+	function settle() {
+		busy = false;
+		if (hot) addEventListener('pointermove', recheck, { once: true });
+	}
+
 	// the new state is revealed over a snapshot of the old by a circle growing from the button, so figures blur (or clear)
 	// as its soft edge passes; one rect read per toggle, the rest is css on the view transition pseudo-elements
 	function wave() {
 		if (!('startViewTransition' in document) || !btn) return flip();
 		// reduced motion gets the browser's plain root crossfade
+		busy = true;
 		if (reducedMotion()) {
-			document.startViewTransition(() => flushSync(flip)).ready.catch(() => {});
+			const vt = document.startViewTransition(() => flushSync(flip));
+			vt.ready.catch(() => {});
+			void vt.finished.catch(() => {}).then(settle);
 			return;
 		}
 		const root = document.documentElement;
@@ -43,6 +58,7 @@
 			.catch(() => {})
 			.then(() => {
 				waving = false;
+				settle();
 				root.classList.remove('incog-wave');
 				for (const p of ['--incog-x', '--incog-y', '--incog-end']) root.style.removeProperty(p);
 			});
@@ -72,6 +88,9 @@
 	class:bump
 	type="button"
 	onclick={fire}
+	onpointerenter={enter}
+	onpointerleave={leave}
+	class:hot
 	aria-pressed={app.incognito}
 	aria-label={app.incognito ? 'Turn off incognito' : 'Turn on incognito'}
 	title={app.incognito ? 'Turn off incognito' : 'Turn on incognito'}
@@ -110,6 +129,7 @@
 			transform 0.55s cubic-bezier(0.34, 1.7, 0.5, 1);
 	}
 	.trigger:hover,
+	.trigger.hot,
 	.trigger:focus-visible {
 		color: var(--text);
 		border-color: var(--text-3);
@@ -160,6 +180,7 @@
 			opacity 0.25s ease;
 	}
 	.trigger:hover span,
+	.trigger.hot span,
 	.trigger:focus-visible span {
 		max-width: 70px;
 		margin-left: 6px;
