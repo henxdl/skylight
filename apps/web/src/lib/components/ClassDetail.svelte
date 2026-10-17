@@ -13,6 +13,7 @@
 	import Toggle from '$lib/components/Toggle.svelte';
 	import ToolPopup from '$lib/components/ToolPopup.svelte';
 	import { gradeColor, letter } from '$lib/color';
+	import { decoyHistory, decoyPct } from '$lib/decoy';
 	import { ms } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
 	import { trackFeature } from '$lib/analytics';
@@ -100,6 +101,69 @@
 	const base = $derived(course ? periodView(course, period, {}) : null);
 	const dirty = $derived(course ? app.hasWhatIf(course.id) : false);
 	const delta = $derived(view?.percent != null && base?.percent != null ? view.percent - base.percent : null);
+	// same seed as the Incog total, so the decoy letter, line and percent all tell one story
+	const decoyOn = $derived(app.decoys !== false);
+	const dseed = $derived(`${courseId}|${period}|total`);
+	const dpct = $derived(decoyPct(dseed));
+	const dhist = $derived(decoyOn && view && base ? decoyHistory(dseed, view.history.length ? view.history : base.history) : []);
+
+	// row enter/leave: the row slides on its own while everything laid out after it springs by its height;
+	// table rows can't collapse their height, so a leaving row stays in flow and the rows below ride up over it
+	// until it is removed, then the held offsets drop in the same task and layout takes over
+	const SPRING = 'cubic-bezier(0.3, 1.5, 0.5, 1)';
+	const FLOW = 'tr, .mstack > *, .msec > *, .mitem';
+	const held = new WeakMap<Element, Animation[]>();
+	// outermost matches only, a group that moves already carries its rows
+	function followers(node: HTMLElement): HTMLElement[] {
+		const root = node.closest('table, .mstack');
+		if (!root) return [];
+		const out: HTMLElement[] = [];
+		for (const el of root.querySelectorAll<HTMLElement>(FLOW)) {
+			if (node.contains(el) || !(node.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+			if (!out.some((o) => o.contains(el))) out.push(el);
+		}
+		return out;
+	}
+	// height plus the flex gap it brings along, 0 for the copy hidden by the desktop/mobile switch
+	function shift(node: HTMLElement): number {
+		if (!node.offsetHeight) return 0;
+		const p = node.parentElement;
+		const gap = p && p.childElementCount > 1 ? parseFloat(getComputedStyle(p).rowGap) || 0 : 0;
+		return node.offsetHeight + gap;
+	}
+	// transforms are composite add so a row that is both leaving and riding up under another leaving row gets both
+	function rowIn(node: HTMLElement) {
+		const d = ms(560);
+		const h = d ? shift(node) : 0;
+		if (!h) return { duration: 0 };
+		node.animate([{ transform: 'translateX(-48px)' }, { transform: 'none' }], { duration: ms(460), delay: ms(100), easing: SPRING, fill: 'backwards', composite: 'add' });
+		node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms(260), delay: ms(100), easing: 'ease-out', fill: 'backwards' });
+		for (const el of followers(node)) el.animate([{ transform: `translateY(${-h}px)` }, { transform: 'none' }], { duration: ms(520), easing: SPRING, composite: 'add' });
+		return { duration: d };
+	}
+	function rowOut(node: HTMLElement) {
+		const d = ms(560);
+		const h = d ? shift(node) : 0;
+		if (!h) return { duration: 0 };
+		node.animate([{ transform: 'none' }, { transform: 'translateX(-56px)' }], { duration: ms(280), easing: 'cubic-bezier(0.5, 0, 0.9, 0.6)', fill: 'forwards', composite: 'add' });
+		node.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms(240), easing: 'ease-in', fill: 'forwards' });
+		held.set(
+			node,
+			followers(node).map((el) =>
+				el.animate([{ transform: 'none' }, { transform: `translateY(${-h}px)` }], { duration: ms(460), delay: ms(100), easing: SPRING, fill: 'forwards', composite: 'add' })
+			)
+		);
+		return { duration: d };
+	}
+	// runs when svelte actually drops the node, after every outro in its block is done
+	function settle(node: HTMLElement) {
+		return {
+			destroy: () => {
+				for (const a of held.get(node) ?? []) a.cancel();
+				held.delete(node);
+			}
+		};
+	}
 
 	type Row = { item: SnapshotAssignment; original: SnapshotAssignment | null; deleted: boolean; edited: boolean };
 	const rows = $derived.by<Row[]>(() => {
@@ -302,7 +366,11 @@
 			<div class="main">
 			<div class="card overview" data-ig class:incog={app.incognito}>
 				<div class="ohead">
-					<strong class="ib" style:color={gradeColor(view.percent)}>{letter(view.percent)}</strong>
+					<!-- letter swaps to the decoy's letter the same way the chart and percent do -->
+					<strong class="cig lt" class:has={decoyOn && view.percent != null} style:color={gradeColor(view.percent)}>
+						<span class="rv">{letter(view.percent)}</span>
+						{#if decoyOn && view.percent != null}<span class="dc" aria-hidden="true" style:color={gradeColor(dpct)}>{letter(dpct)}</span>{/if}
+					</strong>
 					<span class="num grade" style:color={gradeColor(view.percent)}>
 						<Incog seed="{courseId}|{period}|total" dp={2} has={view.percent != null}><CountUp value={view.percent} decimals={2} suffix="%" /></Incog>
 					</span>
@@ -312,7 +380,13 @@
 					<span class="faint small per">{periodLabel(period)}</span>
 				</div>
 				{#if view.history.length || base?.history.length}
-					<div class="ib"><GradeChart points={view.history} baseline={dirty ? base?.history : null} /></div>
+					<!-- real and decoy charts share one box like Incog, the decoy follows the real dates so the axis doesn't jump -->
+					<div class="cig" class:has={decoyOn}>
+						<div class="rv"><GradeChart points={view.history} baseline={dirty ? base?.history : null} /></div>
+						{#if decoyOn}
+							<div class="dc" aria-hidden="true" inert><GradeChart points={dhist} /></div>
+						{/if}
+					</div>
 				{:else}
 					<p class="muted nochart">{editable ? 'No graded assignments yet.' : 'Select a grading period to see the grade over time.'}</p>
 				{/if}
@@ -367,7 +441,7 @@
 						<tbody class="secdiv" aria-hidden="true"><tr><td colspan="4"></td></tr></tbody>
 					{/if}
 				{#each sec.groups as g (g.category)}
-					<tbody class="group" data-sec={sec.key}>
+					<tbody class="group" data-sec={sec.key} in:rowIn out:rowOut use:settle>
 						<tr class="grp" data-ig class:incog={app.incognito}>
 							<th scope="rowgroup" colspan="2">
 								<span class="gname">{g.category}</span>
@@ -379,12 +453,12 @@
 						{#each g.items as r (r.item.id)}
 							{@const pct = pctOf(r.item)}
 							{@const on = editable && whatIfMode}
-							<tr data-assignment-id={r.original?.id} data-ig class:incog={app.incognito} class:deleted={r.deleted} class:edited={r.edited && editable} class:nocount={r.item.noCount} class:pulsing={pulsing(r.original?.id)} onanimationend={(e) => pulseEnd(e, r.original?.id)}>
+							<tr in:rowIn out:rowOut use:settle data-assignment-id={r.original?.id} data-ig class:incog={app.incognito} class:deleted={r.deleted} class:edited={r.edited && editable} class:nocount={r.item.noCount} class:pulsing={pulsing(r.original?.id)} onanimationend={(e) => pulseEnd(e, r.original?.id)}>
 								<td class="nm">{r.item.name}{#if !r.original}<em class="tag">added</em>{/if}{#if r.item.noCount}<em class="tag" title="Your teacher marked this No Count, so it is not part of your grade.">no count</em>{/if}</td>
 								<td class="muted num">{fmtDate(r.item.dueDate)}</td>
 								<td class="r pc">
 									<span class="pcw" class:on>
-										<Incog seed="{courseId}|{r.item.id}" has={pct != null}><PctInput ghost={!on} value={pct} color={gradeColor(pct)} disabled={r.deleted || !r.original || r.item.noCount} onchange={(p) => { if (r.original) setPct(r.item, p); }} /></Incog>
+										<Incog seed="{courseId}|{r.item.id}" has={pct != null}><PctInput ghost={!on || !r.original} value={pct} color={gradeColor(pct)} disabled={r.deleted || !r.original || r.item.noCount} onchange={(p) => { if (r.original) setPct(r.item, p); }} /></Incog>
 										<button class="xb" type="button" tabindex={on ? 0 : -1} aria-hidden={!on} title={r.original ? (r.deleted ? 'Restore' : 'Exclude from grade') : 'Remove'} aria-label={r.original ? (r.deleted ? 'Restore' : 'Exclude from grade') : 'Remove'} onclick={() => (r.original ? app.toggleDelete(course.id, period, r.item.id) : app.removeHypothetical(course.id, period, r.item.id))}>
 											<Icon name={r.deleted ? 'plus' : 'x'} size={14} />
 										</button>
@@ -436,7 +510,7 @@
 			{#each sections as sec, si (sec.key)}
 			<div class="msec" class:divided={si > 0}>
 			{#each sec.groups as g (g.category)}
-				<div class="mgroup">
+				<div class="mgroup" in:rowIn out:rowOut use:settle>
 					<div class="mgrouphead">
 						<span class="gname">{g.category}</span>
 						<span class="gmeta faint">{gmeta(g)}</span>
@@ -446,6 +520,9 @@
 							{@const pct = pctOf(r.item)}
 							<div
 								class="card mitem"
+								in:rowIn
+								out:rowOut
+								use:settle
 								data-assignment-id={r.original?.id}
 								data-ig
 								class:incog={app.incognito}
@@ -566,9 +643,22 @@
 	.main > .overview { flex: 1; justify-content: center; }
 	.side > :last-child { flex: 1; }
 	.overview { display: flex; flex-direction: column; gap: 14px; }
-	/* things with no decoy (letter, chart, gpa points) just blur, grayscale so the grade colour doesn't give it away */
+	/* things with no decoy (gpa points, delta) just blur, grayscale so the grade colour doesn't give it away */
 	.ib { transition: filter 0.4s cubic-bezier(0.3, 0.7, 0.3, 1); }
 	:global([data-ig].incog:not(:hover):not(:focus-within)) .ib { filter: blur(var(--ig-blur, 7px)) grayscale(1); }
+	/* letter and chart swap to fakes like Incog swaps numbers, blurred too; grayscale only when there's no decoy */
+	.cig { position: relative; transition: filter 0.4s cubic-bezier(0.3, 0.7, 0.3, 1); }
+	.cig.lt .dc { display: flex; align-items: center; }
+	.cig .rv, .cig .dc { transition: opacity 0.32s ease; }
+	.cig .dc { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
+	:global([data-ig].incog:not(:hover):not(:focus-within)) .cig { filter: blur(var(--ig-blur, 7px)) grayscale(1); }
+	:global([data-ig].incog:not(:hover):not(:focus-within)) .cig.has { filter: blur(4px); }
+	:global([data-ig].incog:not(:hover):not(:focus-within)) .cig.has .rv { opacity: 0; }
+	:global([data-ig].incog:not(:hover):not(:focus-within)) .cig.has .dc { opacity: 1; }
+	:global([data-ig].incog:not(:hover):not(:focus-within)) .cig.lt.has { filter: blur(var(--ig-blur, 7px)); }
+	@media (prefers-reduced-motion: reduce) {
+		.cig, .cig .rv, .cig .dc { transition: none; }
+	}
 	.ohead { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 	.ohead strong { font-size: 2.6rem; line-height: 1; }
 	.ohead .grade { font-size: 1.4rem; font-weight: 600; }
@@ -604,7 +694,8 @@
 	.aacts .btn { padding: 3px 10px; gap: 6px; font-size: 0.85rem; line-height: 1.3; }
 	.ahead { min-height: 34px; }
 	.ahead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
-	.hint { margin: 4px 0 12px; }
+	/* the card padding is the bottom gap, a margin here doubled it */
+	.hint { margin: 4px 0 0; }
 
 	/* fixed columns so percent inputs line up down the card */
 	.at { table-layout: fixed; }

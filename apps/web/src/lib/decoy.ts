@@ -12,3 +12,13 @@ export function decoyPct(seed: string): number {
 }
 
 export const fmtDecoy = (seed: string): string => decoyPct(seed).toFixed(1);
+
+// fake chart line on the real dates, wanders a little and settles on decoyPct(seed) so it matches the decoy total
+export function decoyHistory<T extends { date: string }>(seed: string, pts: readonly T[]): { date: string; percent: number }[] {
+	const end = decoyPct(seed);
+	const n = Math.max(pts.length - 1, 1);
+	return pts.map((p, i) => ({
+		date: p.date,
+		percent: Math.min(100, end + ((hash(`${seed}|${i}`) % 80) / 10 - 4) * (1 - i / n))
+	}));
+}
