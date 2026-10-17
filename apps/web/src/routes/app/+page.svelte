@@ -211,8 +211,7 @@
 		if (!ul) return;
 		const ro = new ResizeObserver(() => {
 			const row = ul.querySelector('li');
-			// first row skips its border-top, borrow one from a later row for the measurement
-			const rowH = row ? row.getBoundingClientRect().height + 1 : 34;
+			const rowH = row ? row.getBoundingClientRect().height : 34;
 			fit = Math.max(3, Math.floor(ul.clientHeight / rowH));
 		});
 		ro.observe(ul);
@@ -751,6 +750,8 @@
 	/* 78px = shell + page padding from +layout.svelte .shell/main */
 	.home { display: flex; flex-direction: column; gap: 10px; height: calc(100dvh - 78px); min-height: 0; overflow: hidden; }
 	header { position: relative; display: flex; align-items: center; gap: 14px; }
+	/* the avatar's ring is a box-shadow 3px outside its box, .home's overflow (and the shell's clip on a phone) cut it at the top and left edges */
+	header > :global(.avatar) { margin: 3px; }
 	.who { flex: 1; min-width: 0; }
 	h1 { font-size: 1.4rem; }
 	.sub { margin: 3px 0 0; font-size: 0.85rem; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
@@ -863,8 +864,13 @@
 	/* only the list scrolls so the "all activity" link stays at the bottom */
 	.news { padding: 12px 18px 12px; display: flex; flex-direction: column; overflow-y: hidden; }
 	.news ul { list-style: none; margin: 0; padding: 0; }
-	.news li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 3px 0; border-top: 1px solid var(--border); }
-	.news li:first-child { border-top: 0; }
+	/* 4px top is the old 3px plus the 1px border the divider used to take */
+	.news li { position: relative; display: grid; grid-template-columns: 10px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 4px 0 3px; }
+	/* divider is its own line, not border-top: a border follows the clickable rows' rounded corners and bent at both ends */
+	.news li::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 1px; background: var(--border); pointer-events: none; }
+	/* clickable rows overhang 10px each side, pull the line back in to the content edge */
+	.news li.clickable::before { left: 10px; right: 10px; }
+	.news li:first-child::before { display: none; }
 	.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); }
 	.dot.up { background: var(--good); box-shadow: 0 0 0 4px color-mix(in srgb, var(--good) 18%, transparent); }
 	.dot.down { background: var(--bad); box-shadow: 0 0 0 4px color-mix(in srgb, var(--bad) 18%, transparent); }
@@ -877,7 +883,9 @@
 
 	/* 10px of room each side (taken back by the margins) is exactly the clickable rows' -10px overhang, so nothing pokes out sideways */
 	/* clip, not hidden: hidden is still a scroll container, focusing a row scrolled it sideways to show the overhang and shaved the dot off the left */
-	.preview { list-style: none; margin: 6px -10px 0; padding: 0 10px; flex: 1; min-height: 0; overflow: clip;
+	/* own rule so `.news ul` (reset margin and padding, more specific) can't zero the room, which made the clip edge cut the dot's ring */
+	.news ul.preview { margin: 0 -10px; padding: 0 10px; }
+	.preview { list-style: none; flex: 1; min-height: 0; overflow: clip;
 		/* no scrolling, more rows are rendered than fit and the last one just fades out at the card's bottom edge */
 		-webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
 		mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent); }
@@ -887,17 +895,17 @@
 	/* default stretch (no align-items: start) is what matches grades and side card heights */
 	.cols { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 14px; flex: 1; min-height: 0; }
 	.grades { display: flex; flex-direction: column; min-height: 0; padding-top: 16px; padding-bottom: 18px; }
-	.table { min-width: 600px; margin-top: 4px; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-x: auto; }
+	.table { min-width: 620px; margin-top: 4px; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-x: auto; }
 	.table .thead { flex: none; }
 	/* rows flex-grow into spare room when there are few courses, shrink back when there's none */
 	.table .cascade { position: relative; flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
-	.thead, .trow { display: grid; grid-template-columns: 34px minmax(0, 1fr) 76px 76px 76px 92px 22px; gap: 8px; align-items: center; }
-	/* exam column dropped: one fewer 76px track, semcell/go shift down a column */
-	.thead.no-exam, .trow.no-exam { grid-template-columns: 34px minmax(0, 1fr) 76px 76px 92px 22px; }
+	.thead, .trow { display: grid; grid-template-columns: 34px minmax(0, 1fr) 82px 82px 82px 100px 22px; gap: 12px; align-items: center; }
+	/* exam column dropped: one fewer 82px track, semcell/go shift down a column */
+	.thead.no-exam, .trow.no-exam { grid-template-columns: 34px minmax(0, 1fr) 82px 82px 100px 22px; }
 	.trow.no-exam .semcell { grid-column: 5; }
 	.trow.no-exam .go { grid-column: 6; }
-	.thead { font-size: 0.75rem; color: var(--text-3); padding: 0 8px 8px; }
-	.trow { position: relative; z-index: 1; flex: 1 1 auto; padding: 8px 8px; border-radius: 10px; transition: background-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease; }
+	.thead { font-size: 0.75rem; color: var(--text-3); padding: 0 10px 8px; }
+	.trow { position: relative; z-index: 1; flex: 1 1 auto; padding: 10px; border-radius: 10px; transition: background-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease; }
 	.trow::before { content: ''; position: absolute; left: 1px; top: 6px; bottom: 6px; width: 3px; border-radius: 3px; background: var(--accent); opacity: 0; transform: scaleY(0.35); transform-origin: center; transition: opacity 0.2s ease, transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1); }
 	.trow:not(.incog):hover { background: var(--surface-2); transform: translateX(4px); box-shadow: 0 8px 20px rgb(0 0 0 / 0.14); }
 	.trow:not(.incog):hover::before { opacity: 1; transform: scaleY(1); }
@@ -935,7 +943,7 @@
 	}
 	.r.dc::after, .mtrend.dc::after { justify-content: flex-end; }
 	.second .dc, .herodelta .dc { display: inline-block; }
-	.alt { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end; gap: 8px; font-size: inherit; color: var(--dc); opacity: 0; pointer-events: none; }
+	.alt { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end; gap: 10px; font-size: inherit; color: var(--dc); opacity: 0; pointer-events: none; }
 	.mgrade .alt { flex-direction: column; align-items: flex-end; justify-content: center; gap: 2px; }
 	.rchart { position: absolute; inset: 0; }
 	.dchart { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
@@ -974,7 +982,7 @@
 	.r { text-align: right; transition: filter 0.2s ease; }
 	.sm { font-size: 0.92rem; }
 	/* center, not baseline: the letter is much smaller than the percent and floated above its center */
-	.semcell { grid-column: 6; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+	.semcell { grid-column: 6; display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
 	.semcell b { font-size: 1.2rem; }
 	.semcell i { font-style: normal; font-weight: 700; font-size: 0.84rem; width: 1ch; }
 	.avgsk { display: block; width: 140px; height: 34px; border-radius: 10px; }
@@ -1026,13 +1034,13 @@
 
 	/* no display here: .mclasses has .mobile-only, redeclaring it would win by source order and defeat the toggle */
 	.mclasses { flex-direction: column; }
-	.mrow { display: flex; align-items: center; gap: 12px; padding: 15px 2px; border-top: 1px solid var(--border); }
+	.mrow { display: flex; align-items: center; gap: 14px; padding: 16px 2px; border-top: 1px solid var(--border); }
 	.mclasses .mrow:first-child { border-top: 0; }
 	.mname { flex: 1 1 auto; min-width: 0; }
 	.mtitle { display: block; font-size: 0.9375rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-	.mgrade { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; transition: filter 0.2s ease; }
+	.mgrade { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; transition: filter 0.2s ease; }
 	.mgrade span { font-size: 0.9375rem; font-weight: 700; }
-	.mtrend { width: 30px; text-align: right; font-size: 0.75rem; font-weight: 700; transition: filter 0.2s ease; }
+	.mtrend { flex: none; width: 36px; text-align: right; font-size: 0.75rem; font-weight: 700; transition: filter 0.2s ease; }
 
 	.herospark { align-items: center; gap: 10px; border-top: 1px solid var(--border); padding-top: 12px; }
 	.herodelta { font-size: 0.78rem; font-weight: 700; transition: filter 0.2s ease; }
