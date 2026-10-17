@@ -869,7 +869,7 @@
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
 		align-items: stretch;
-		grid-auto-rows: minmax(64px, auto);
+		grid-auto-rows: minmax(48px, auto);
 		gap: 10px;
 		margin-top: 16px;
 	}
@@ -879,7 +879,7 @@
 		align-items: center;
 		gap: 10px;
 		width: 100%;
-		padding: 14px 16px;
+		padding: 10px 16px;
 		color: inherit;
 		font: inherit;
 		text-align: left;
@@ -1214,8 +1214,7 @@
 		flex-direction: column;
 	}
 	.hscroll > * { flex: none; }
-	/* history buttons stretch to fill what the table leaves, and grow past it (the area scrolls) when there are many,
-	   capped so one or two years don't turn into huge slabs */
+	/* history buttons size to their content, stretching them to fill what the table leaves made one or two years into slabs */
 	@media (min-width: 761px) {
 		.hscroll > .histbox {
 			flex: 1 0 auto;
@@ -1223,8 +1222,6 @@
 			flex-direction: column;
 		}
 		.histbox .acc {
-			flex: 1;
-			grid-auto-rows: minmax(64px, 150px);
 			align-content: start;
 		}
 	}

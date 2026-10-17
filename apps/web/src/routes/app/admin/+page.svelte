@@ -264,7 +264,7 @@
 								><Icon name="info" size={16} /></button
 							>
 							<span class="howto popup-surface" id="usage-howto" role="tooltip">
-								A student is counted once a day and once a month, whether they use an account or guest mode. All time counts every account plus each guest since counting began. Visitors are people browsing without signing in, told apart by network and browser, so a whole school on one network can read as a few visitors. Anyone whose browser asks not to be tracked is not counted at all.
+								Students count once a day and once a month, account or guest. Visitors are signed-out browsers, so a shared network can undercount. Browsers sending Do Not Track aren't counted.
 							</span>
 						</span>
 					</h1>
