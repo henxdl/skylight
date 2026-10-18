@@ -10,6 +10,10 @@ export const PEEK_LIST = 'skylight:peek-list';
 export const isPeek = (): boolean => getContext<boolean>(PEEK) === true;
 export const peekList = (): boolean => getContext<boolean>(PEEK_LIST) === true;
 
+// window scroll of the live settings list when a submenu opened over it, so the swipe-back peek shows the list where it was
+// the settings page owns it, 0 whenever no list sits under a submenu
+export const listScroll = { y: 0 };
+
 // true from a committed swipe-back until the page underneath has taken over, the real page appears with no transition
 // read when a transition starts, so a plain object is enough
 export const handoff = { on: false };

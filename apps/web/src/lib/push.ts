@@ -69,6 +69,34 @@ export async function currentSubscription(): Promise<PushSubscription | null> {
 	return reg ? reg.pushManager.getSubscription() : null;
 }
 
+export interface PushDevices {
+	thisDevice: boolean;
+	others: number;
+}
+
+// the server matches this device's endpoint against its list and only ever answers with counts
+export async function pushDevices(): Promise<PushDevices> {
+	const sub = await currentSubscription().catch(() => null);
+	return withTimeout(
+		apiCall<PushDevices>('POST', '/app/api/push/devices', { endpoint: sub?.endpoint ?? null }),
+		'Checking your devices'
+	);
+}
+
+// iphone and ipad only deliver web push to a home-screen app, a safari tab can't subscribe at all
+export function needsHomeScreen(): boolean {
+	if (typeof navigator === 'undefined') return false;
+	// ipados reports itself as a mac, touch points give it away
+	const ios =
+		/iPad|iPhone|iPod/.test(navigator.userAgent) ||
+		(/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+	if (!ios) return false;
+	const standalone =
+		matchMedia('(display-mode: standalone)').matches ||
+		(navigator as Navigator & { standalone?: boolean }).standalone === true;
+	return !standalone;
+}
+
 export class PushBlockedError extends Error {
 	override readonly name = 'PushBlockedError';
 }

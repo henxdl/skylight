@@ -11,6 +11,7 @@
 	import Avatar from '$lib/components/Avatar.svelte';
 	import Field from '$lib/components/Field.svelte';
 	import Icon from '$lib/components/Icon.svelte';
+	import PushDevices from '$lib/components/PushDevices.svelte';
 	import ThemePicker from '$lib/components/ThemePicker.svelte';
 	import Select from '$lib/components/Select.svelte';
 	import Toggle from '$lib/components/Toggle.svelte';
@@ -19,10 +20,10 @@
 	import { dopamine } from '$lib/dopamine.svelte';
 	import { bezier } from '$lib/marketing/phonePose';
 	import { ms, reducedMotion } from '$lib/motion';
-	import { handoff, handoffMs, isPeek, peekList } from '$lib/peek';
+	import { handoff, handoffMs, isPeek, listScroll, peekList } from '$lib/peek';
 	import { PHONE_GRADES, type PhoneGrade } from '$lib/phoneGrade';
 	import { desktopSupported } from '$lib/notify';
-	import { currentSubscription, disablePush, enablePush, PushBlockedError, pushSupported } from '$lib/push';
+	import { needsHomeScreen, pushSupported } from '$lib/push';
 	import { gotoApp } from '$lib/navigate';
 	import { app, apiCall, type Account } from '$lib/state.svelte';
 	import { readGuestToken } from '$lib/guestToken';
@@ -31,6 +32,8 @@
 	// a peek is the list shown under the page being swiped away, so it ignores the url and skips every side effect
 	const peek = isPeek();
 	const forceList = peekList();
+	// where the live list was scrolled when its submenu opened, read once since the peek only lives for one swipe
+	const peekY = forceList ? listScroll.y : 0;
 
 	// phone-only profile row, we have no school or grade level so it's name, photo and account line
 	const profile = $derived(app.snapshot?.profile ?? null);
@@ -173,19 +176,24 @@
 		narrow && urlMenu !== null ? (menus.find((m) => m.id === urlMenu)?.label ?? 'Settings') : 'Settings'
 	);
 	// phone: a push, the menu slides in over the list while the list drifts a quarter left and dims, close runs it backwards
-	// desktop: one sideways move, the list eases left and fades as the menu springs in from the right, back mirrors it
+	// desktop: a short crossfade, the old page fades out first and the new one eases in a few px from the side it came from
 	// transform and opacity only, plus a flat background on the sliding menu so the list doesn't show through it
 	const PUSH = bezier(0.32, 0.72, 0, 1); // fast off the mark, long soft settle
 	const SPRING = bezier(0.25, 1.15, 0.45, 1); // a hair of overshoot, same feel as the nav indicator
 	const off = { duration: 0 };
-	// how far each page travels on desktop, the outgoing one goes a bit less so it reads as being left behind
-	const SUB_X = 36;
-	const LIST_X = 22;
+	// desktop sideways offset, small enough that it reads as a hint of direction, not a slide
+	const NUDGE = 10;
 	// a swipe-back handoff shows the destination as is, same as reduced motion
 	const still = (): boolean => handoff.on || reducedMotion();
-	// the leaving page drops out of flow where it stands, so the stage (and the version line under it) takes the new page's height at once instead of jumping when the outro ends
+	// the leaving page stops counting toward the stage's height, so the stage takes the new page's height at once instead of jumping when the outro ends
+	// phone: out of flow where it stands, its flat background has to cover its whole height while it slides over the list
+	// desktop: stays in the shared grid cell (so it keeps the column's width) with a zero height, its content just overflows while it fades
 	function lift(node: Element) {
 		const el = node as HTMLElement;
+		if (!narrow) {
+			el.style.height = '0';
+			return;
+		}
 		el.style.top = `${el.offsetTop}px`;
 		el.style.position = 'absolute';
 		el.style.left = el.style.right = '0';
@@ -193,52 +201,45 @@
 	// an outro reversed midway reuses the same element, so put it back in flow
 	function land(node: Element) {
 		const el = node as HTMLElement;
-		for (const p of ['position', 'top', 'left', 'right']) el.style.removeProperty(p);
+		for (const p of ['position', 'top', 'left', 'right', 'height']) el.style.removeProperty(p);
 	}
+	const deskIn = (dir: 1 | -1) => ({
+		delay: ms(60),
+		duration: ms(240),
+		easing: cubicOut,
+		css: (t: number, u: number) => `opacity: ${t}; transform: translateX(${dir * u * NUDGE}px)`
+	});
+	const deskOut = (dir: 1 | -1) => ({
+		duration: ms(140),
+		easing: cubicOut,
+		css: (t: number, u: number) => `opacity: ${t}; transform: translateX(${(dir * u * NUDGE) / 2}px)`
+	});
 	// overshoot pushes t past 1, opacity just clamps
 	const rise = (t: number) => Math.min(1, t * 1.4);
 	function subIn(node: Element) {
 		land(node);
 		if (still()) return off;
 		if (narrow) return { duration: ms(380), easing: PUSH, css: (_t: number, u: number) => `transform: translateX(${u * 100}%); background: var(--bg)` };
-		return {
-			delay: ms(40),
-			duration: ms(480),
-			easing: SPRING,
-			css: (t: number, u: number) => `opacity: ${rise(t)}; transform: translateX(${u * SUB_X}px)`
-		};
+		return deskIn(1);
 	}
 	function subOut(node: Element) {
 		if (still()) return off;
 		lift(node);
 		if (narrow) return { duration: ms(320), easing: PUSH, css: (_t: number, u: number) => `transform: translateX(${u * 100}%); background: var(--bg)` };
-		return {
-			duration: ms(220),
-			easing: cubicOut,
-			css: (t: number, u: number) => `opacity: ${t}; transform: translateX(${u * SUB_X}px) scale(${1 - u * 0.015})`
-		};
+		return deskOut(1);
 	}
 	// the list only ever leaves for a menu and comes back from one, so out is always "open" and in is "close"
 	function listOut(node: Element) {
 		if (still()) return off;
 		lift(node);
 		if (narrow) return { duration: ms(380), easing: PUSH, css: (_t: number, u: number) => `opacity: ${1 - u * 0.45}; transform: translateX(${u * -25}%)` };
-		return {
-			duration: ms(240),
-			easing: cubicOut,
-			css: (t: number, u: number) => `opacity: ${t}; transform: translateX(${u * -LIST_X}px) scale(${1 - u * 0.015})`
-		};
+		return deskOut(-1);
 	}
 	function listIn(node: Element) {
 		land(node);
 		if (still()) return off;
 		if (narrow) return { duration: ms(320), easing: PUSH, css: (_t: number, u: number) => `opacity: ${1 - u * 0.45}; transform: translateX(${u * -25}%)` };
-		return {
-			delay: ms(40),
-			duration: ms(480),
-			easing: SPRING,
-			css: (t: number, u: number) => `opacity: ${rise(t)}; transform: translateX(${u * -LIST_X}px)`
-		};
+		return deskIn(-1);
 	}
 	// tier buttons and the trust note open their own height (and the parent's flex gap) instead of popping in, slide() skips the gap
 	function grow(node: Element, { delay = 0, duration = 300 }: { delay?: number; duration?: number } = {}) {
@@ -298,17 +299,28 @@
 		return () => root.style.removeProperty('scrollbar-gutter');
 	});
 	// switching menus doesn't remount, so the old scroll offset would leave the new menu's top under the fade
+	// coming back to the list puts it where it was, the swipe-back peek already showed it there
+	let shown: MenuId | null = null;
 	$effect(() => {
 		if (peek) return;
-		void urlMenu;
+		const m = urlMenu;
 		untrack(() => {
-			window.scrollTo(0, 0);
-			scrolledPastTop = false;
+			const back = shown !== null && m === null;
+			shown = m;
+			window.scrollTo(0, back ? listScroll.y : 0);
+			scrolledPastTop = window.scrollY > 16;
 		});
+	});
+	// a fresh page has no list scroll to return to, and a stale one must not shift the next peek (admin's back swipe peeks the list too)
+	$effect(() => {
+		if (peek) return;
+		listScroll.y = 0;
+		return () => (listScroll.y = 0);
 	});
 	// only a menu we pushed can be popped, one opened by a link or reload has nothing to go back to
 	let pushed = false;
 	function openMenu(id: MenuId) {
+		listScroll.y = window.scrollY;
 		pushed = true;
 		goto(`?s=${id}`, { keepFocus: true });
 	}
@@ -529,29 +541,10 @@
 		await gotoApp(location.hostname, '/app/login');
 	}
 
-	let pushOn = $state(false);
-	const pushOk = $derived(pushSupported());
-	// iphones only allow push to a home-screen web app, never to a plain safari tab
-	const isIos = typeof navigator !== 'undefined' && /iPad|iPhone|iPod/.test(navigator.userAgent);
-	const isAndroid = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
-	const installed =
-		typeof matchMedia !== 'undefined' &&
-		(matchMedia('(display-mode: standalone)').matches ||
-			(navigator as Navigator & { standalone?: boolean }).standalone === true);
-
 	// push is only delivered by the background job, so it needs the second storage tier
 	const bgReady = $derived(app.account?.tier === 2 && app.features.backgroundSync);
 	let needBgOpen = $state(false);
 	let needBgEl = $state<HTMLDivElement | null>(null);
-
-	$effect(() => {
-		const ready = bgReady;
-		// a leftover browser subscription means nothing once the server dropped them with the tier
-		if (pushSupported())
-			currentSubscription().then(
-				(s) => (pushOn = ready && !!s && Notification.permission === 'granted')
-			);
-	});
 
 	$effect(() => {
 		if (!needBgOpen) return;
@@ -569,46 +562,12 @@
 		openTierModal();
 	}
 
-	async function togglePush(want: boolean) {
-		if (want && !bgReady) {
-			needBgOpen = true;
-			return;
-		}
-		await act('push', async () => {
-			if (want) {
-				try {
-					await enablePush(app.features.pushPublicKey!);
-				} catch (e) {
-					if (!(e instanceof PushBlockedError)) throw e;
-					showToast(e.message, 'warn');
-					return;
-				}
-				pushOn = true;
-				await app.refreshMe();
-				showToast('Notifications enabled for this device.');
-				return;
-			}
-			await disablePush();
-			pushOn = false;
-			await app.refreshMe();
-			showToast('Notifications disabled for this device.');
-			return;
-		});
-	}
-
-	const testPush = () =>
-		act('pushtest', async () => {
-			await apiCall('POST', '/app/api/push/test', {});
-			showToast('Test notification sent.');
-			return;
-		});
-
 	// one-line description for the collapsed push row
 	const pushDesc = $derived(
 		!app.features.pushPublicKey
 			? 'Not set up on this server'
-			: !pushOk
-				? isIos && !installed
+			: !pushSupported()
+				? needsHomeScreen()
 					? 'Needs Skylight added to your Home Screen'
 					: "This browser can't receive push"
 				: bgReady
@@ -707,11 +666,19 @@
 			{/if}
 		{/if}
 		<!-- fades the page's own content as it scrolls up underneath the frozen header -->
-		<i class="fade top pgfade" class:on={scrolledPastTop} bind:this={fadeTop} aria-hidden="true"></i>
+		<i class="fade top pgfade" class:on={scrolledPastTop || peekY > 16} bind:this={fadeTop} aria-hidden="true"></i>
 	</header>
 
 	<!-- the page scrolls the window, so dopamine mode masks this from the measured fade edges, modals stay outside it -->
-	<div class="sbody" class:edges={!peek} class:fdt={scrolledPastTop} class:fdb={pageOverflowing} bind:this={bodyEl}>
+	<!-- a peek can't scroll, so it shifts the list up by the live list's scroll instead -->
+	<div
+		class="swrap"
+		class:edges={!peek}
+		class:fdt={scrolledPastTop}
+		class:fdb={pageOverflowing}
+		style:transform={peekY ? `translateY(${-peekY}px)` : undefined}
+		bind:this={bodyEl}
+	>
 	{#if msg}<p class="banner" class:err={msg.kind === 'err'} role="status">{msg.text}</p>{/if}
 	{#if app.syncError && app.serverMode}
 		<p class="banner err" role="alert">
@@ -974,65 +941,7 @@
 	{/snippet}
 
 	{#snippet pushBody()}
-		{#if !app.features.pushPublicKey}
-			<p class="faint fine">
-				Push isn't set up on this server, so you'll see changes when you next open Skylight.
-			</p>
-		{:else if !pushOk}
-			<p class="faint fine">
-				{#if isIos && !installed}This iPhone can only get push notifications once Skylight is
-					added to your Home Screen. See the steps below.{:else}This browser can't receive push
-					notifications.{/if}
-			</p>
-		{:else}
-			<Toggle
-				label="Push notifications"
-				checked={pushOn}
-				busy={busy === 'push'}
-				disabled={!!busy}
-				onchange={togglePush}
-			>
-				{#if bgReady}Sent to this browser when a background check finds a new grade, even
-					with it closed. Encrypted so the push service can't read it. {app.pushDevices} device{app.pushDevices ===
-					1
-						? ''
-						: 's'} registered.{#if app.pushDevices > 1}
-						{pushOn ? 'Enabled' : 'Disabled'} on this device.{/if}{:else}Alerts you even when Skylight is closed. Needs background
-					alerts.{/if}
-			</Toggle>
-			{#if pushOn}
-				<div class="acts">
-					<button class="btn" onclick={testPush} disabled={!!busy}
-						>{busy === 'pushtest' ? 'Sending…' : 'Send a test notification'}</button
-					>
-				</div>
-			{/if}
-		{/if}
-
-		{#if bgReady}
-			<div class="phone">
-				<p class="plabel">Notifications on your phone</p>
-				{#if isIos}
-					<p>
-						Open Skylight in your browser, tap <em>Share</em> (or the menu button in Chrome), then
-						<em>Add to Home Screen</em>. Open Skylight from the new icon, come back here and turn
-						on push. Apple only allows web notifications for Home Screen web apps (iOS 16.4 or
-						newer).
-					</p>
-				{:else if isAndroid}
-					<p>
-						It works right in Chrome. Turn on push above and allow notifications when asked.
-						Installing Skylight from the browser menu is optional.
-					</p>
-				{:else}
-					<p>Open this site on your phone to set up notifications.</p>
-				{/if}
-				<p class="faint">
-					Skylight checks for new grades every 15 minutes and tells your phone the moment one
-					posts, even with the browser closed.
-				</p>
-			</div>
-		{/if}
+		<PushDevices onneedbg={() => (needBgOpen = true)} />
 	{/snippet}
 
 	{#snippet desktopBody()}
@@ -1340,7 +1249,8 @@
 		}
 	}
 	/* nothing above the header's bottom edge shows through it once it's clear, and the bottom fade is 36px */
-	.sbody { --fd-c: transparent; --fd-bh: 36px; }
+	/* not .sbody, that's each setting's flex body, sharing it made this a padded flex column that shrank the centred stage to its content */
+	.swrap { --fd-c: transparent; --fd-bh: 36px; }
 	.ver {
 		margin: 28px 0 0;
 		text-align: center;
@@ -1561,27 +1471,6 @@
 		font-size: 0.85rem;
 	}
 
-	.phone {
-		margin-top: -2px;
-		padding-top: 10px;
-		border-top: 1px solid var(--border);
-		font-size: 0.84rem;
-		line-height: 1.5;
-		color: var(--text-2);
-	}
-	.phone .plabel {
-		margin: 0;
-		color: var(--text);
-		font-weight: 500;
-	}
-	.phone p {
-		margin: 8px 0 0;
-	}
-	.phone em {
-		font-style: normal;
-		color: var(--text);
-	}
-
 	.dform {
 		display: flex;
 		flex-direction: column;
@@ -1742,8 +1631,6 @@
 		grid-area: 1 / 1;
 		min-width: 0;
 	}
-	/* scales from the top edge, a tall list scaling about its middle visibly moved the rows in view */
-	.mlist, .msub { transform-origin: 50% 0; }
 	/* the menu always paints over the list, whichever one is arriving */
 	.msub { position: relative; z-index: 1; }
 	.mlist {
