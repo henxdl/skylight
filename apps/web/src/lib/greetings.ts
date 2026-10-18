@@ -1,7 +1,7 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import { colloquial } from './classNames';
 
-// no name given: ", {name}" drops and bare "{name}" becomes "there"
+// no name given: ", {name}" and a {name} right before the ? drop, any other bare "{name}" becomes "there"
 const ANYTIME: readonly string[] = [
 	'Welcome back, {name}',
 	'Hey {name}',
@@ -9,22 +9,22 @@ const ANYTIME: readonly string[] = [
 	'Hello, {name}',
 	'Good to see you, {name}',
 	'Nice to see you, {name}',
-	'Back again, {name}',
+	'Back again {name}?',
 	'Hey there, {name}',
-	"What's up, {name}",
-	"How's it going, {name}",
-	'How are things, {name}',
+	"What's up, {name}?",
+	"How's it going, {name}?",
+	'How are things, {name}?',
 	'Ready when you are, {name}',
 	"Let's take a look, {name}",
 	"Let's see where things stand, {name}",
 	'Checking in, {name}',
 	'Good timing, {name}',
 	"Glad you're here, {name}",
-	'Your grades, right now',
+	'Your grades, right now.',
 	"Here's where things stand",
 	"Here's the latest",
 	'Everything in one place, {name}',
-	"What's new, {name}",
+	"What's new, {name}?",
 	'Welcome in, {name}',
 	'Good to have you back, {name}'
 ];
@@ -32,19 +32,23 @@ const ANYTIME: readonly string[] = [
 const MORNING: readonly string[] = [
 	'Good morning, {name}',
 	'Morning, {name}',
-	'Rise and shine, {name}',
-	'Up and at it, {name}',
-	'Early start, {name}',
 	'A fresh day, {name}',
 	"Morning, here's where you stand, {name}",
 	'New day, {name}',
 	'Off to a good start, {name}',
+	'Morning check-in, {name}',
+	"Good morning, let's see where things stand, {name}"
+];
+
+// before 9, "up early" at 11am reads wrong
+const EARLY: readonly string[] = [
+	'Rise and shine, {name}',
+	'Up and at it, {name}',
+	'Early start, {name}',
 	'Before the first bell, {name}',
 	'Checking in before class, {name}',
 	'Bright and early, {name}',
-	'Morning check-in, {name}',
-	'Up early, {name}',
-	"Good morning, let's see where things stand, {name}"
+	'Up early, {name}?'
 ];
 
 const AFTERNOON: readonly string[] = [
@@ -53,23 +57,23 @@ const AFTERNOON: readonly string[] = [
 	'Halfway through the day, {name}',
 	"Hope the day's going well, {name}",
 	'Made it past lunch, {name}',
-	"How's the day been, {name}",
+	"How's the day been, {name}?",
 	'Afternoon check-in, {name}',
-	'Almost time to head home, {name}',
-	"School's out soon, {name}",
 	'Keep going, {name}',
 	'Good to see you this afternoon, {name}',
 	'Between classes, {name}',
 	"Good afternoon, here's where things stand, {name}"
 ];
 
+// 2 to 5pm, the end of the school day
+const LATE_AFTERNOON: readonly string[] = ['Almost time to head home, {name}', "School's out soon, {name}"];
+
 const EVENING: readonly string[] = [
 	'Good evening, {name}',
 	'Evening, {name}',
-	'Homework hours, {name}',
 	'Hope the day went well, {name}',
 	'Winding down, {name}',
-	'How was school, {name}',
+	'How was school, {name}?',
 	'A calm evening, {name}',
 	'Time to catch up, {name}',
 	'Evening check-in, {name}',
@@ -78,23 +82,33 @@ const EVENING: readonly string[] = [
 ];
 
 const LATE: readonly string[] = [
-	'Still up, {name}',
-	'Late night, {name}',
-	'Burning the midnight oil, {name}',
-	'Getting some work done, {name}',
+	'Still up, {name}?',
+	'Late night, {name}?',
+	'Burning the midnight oil, {name}?',
+	'Getting some work done, {name}?',
 	'Good night soon, {name}',
 	'One last look before bed, {name}',
 	'Night owl mode, {name}',
-	'Up late, {name}',
+	'Up late, {name}?',
 	'Quiet hours, {name}',
 	'Get some sleep soon, {name}'
+];
+
+// 2 to 4am, on top of the regular late lines
+const ULTRA_LATE: readonly string[] = [
+	"Shouldn't you be asleep, {name}?",
+	'Still awake at this hour, {name}?',
+	"The sun's not even up, {name}",
+	'Way past bedtime, {name}',
+	"It's really late, {name}",
+	'Even the servers are sleeping, {name}'
 ];
 
 const BY_DAY: readonly (readonly string[])[] = [
 	[
 		'Happy Sunday, {name}',
 		'Sunday reset, {name}',
-		'Ready for the week, {name}',
+		'Ready for the week, {name}?',
 		'A slow Sunday, {name}',
 		'Sunday planning, {name}'
 	],
@@ -111,7 +125,7 @@ const BY_DAY: readonly (readonly string[])[] = [
 		'Second day of the week, {name}',
 		'Tuesday check-in, {name}'
 	],
-	['Happy Wednesday, {name}', 'Midweek, {name}', 'Halfway there, {name}', 'Hump day, {name}'],
+	['Happy Wednesday, {name}', 'Midweek, {name}', 'Halfway there, {name}'],
 	[
 		'Happy Thursday, {name}',
 		'Almost Friday, {name}',
@@ -175,15 +189,25 @@ const BY_SUBJECT: ReadonlyArray<{ re: RegExp; lines: readonly string[] }> = [
 
 // any time of day, about one of the student's own classes (one with a colloquial name, picked at random)
 const ANY_CLASS: readonly string[] = [
-	"How's {class} going, {name}",
-	"How's {class} treating you, {name}",
-	'Keeping up with {class}, {name}',
-	'All good in {class}, {name}'
+	"How's {class} going, {name}?",
+	"How's {class} treating you, {name}?",
+	'Keeping up with {class}, {name}?',
+	'All good in {class}, {name}?'
 ];
 
 // a name opening the line is capitalised, mid-line it stays as written ("Mid-calc", "Calc is on")
 const fill = (line: string, nick: string): string =>
 	line.startsWith('{class}') ? nick[0]!.toUpperCase() + nick.slice(1) + line.slice(7).replaceAll('{class}', nick) : line.replaceAll('{class}', nick);
+
+function partOf(h: number): readonly string[] {
+	if (h >= 2 && h < 4) return [...ULTRA_LATE, ...ULTRA_LATE, ...LATE];
+	if (h < 5 || h >= 21) return LATE;
+	if (h < 9) return [...EARLY, ...MORNING];
+	if (h < 12) return MORNING;
+	if (h < 14) return AFTERNOON;
+	if (h < 17) return [...AFTERNOON, ...LATE_AFTERNOON];
+	return EVENING;
+}
 
 export function greeting(
 	name: string,
@@ -192,8 +216,7 @@ export function greeting(
 	cls: ClassCtx | null = null,
 	courses: readonly string[] = []
 ): string {
-	const h = at.getHours();
-	const part = h < 5 ? LATE : h < 12 ? MORNING : h < 17 ? AFTERNOON : h < 21 ? EVENING : LATE;
+	const part = partOf(at.getHours());
 	const pool = [...part, ...part, ...(BY_DAY[at.getDay()] ?? []), ...ANYTIME];
 	// no colloquial name for this course, no class greeting
 	let nick = cls ? colloquial(cls.course) : null;
@@ -218,5 +241,8 @@ export function greeting(
 	const first = name.trim();
 	return first
 		? line.replaceAll('{name}', first)
-		: line.replace(/,\s*\{name\}/, '').replaceAll('{name}', 'there');
+		: line
+				.replace(/,\s*\{name\}/, '')
+				.replace(/ \{name\}(?=[?.]$)/, '')
+				.replaceAll('{name}', 'there');
 }
