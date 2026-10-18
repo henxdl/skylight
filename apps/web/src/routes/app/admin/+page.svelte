@@ -198,10 +198,13 @@
 
 	// ranges zero-fill every day, so trim the dead leading stretch on young sites and the bars widen to the real data
 	const chartDays = $derived.by(() => {
-		const firstReal = table.findIndex((d) => d.students > 0 || d.visitors > 0);
+		const firstReal = table.findIndex((d) => d.students > 0 || d.visitors > 0 || d.signups > 0);
 		return firstReal <= 0 ? table : table.slice(firstReal);
 	});
-	const peak = $derived(Math.max(1, ...chartDays.map((d) => d.students)));
+	// same bars, either unique students or new accounts
+	let metric = $state<'students' | 'signups'>('students');
+	const METRICS = { students: 'Students', signups: 'Sign-ups' } as const;
+	const peak = $derived(Math.max(1, ...chartDays.map((d) => d[metric])));
 	let hover = $state<number | null>(null);
 	const shown = $derived(hover == null ? null : chartDays[hover]);
 	// the tip stays mounted and slides between bars, so it keeps the last day while it fades out
@@ -342,36 +345,56 @@
 
 				<section class="card">
 					<div class="row">
-						<h2>Students per day</h2>
-						<span class="faint small">{dayLabel(report.from)} to {dayLabel(report.to)}</span>
+						<h2>{METRICS[metric]} per day</h2>
+						<div class="cmeta">
+							<span class="faint small">{dayLabel(report.from)} to {dayLabel(report.to)}</span>
+							<div class="seg mini" role="radiogroup" aria-label="Chart">
+								{#each Object.entries(METRICS) as [k, lab] (k)}
+									<button
+										class="btn"
+										class:primary={metric === k}
+										role="radio"
+										aria-checked={metric === k}
+										onclick={() => (metric = k as typeof metric)}>{lab}</button
+									>
+								{/each}
+							</div>
+						</div>
 					</div>
 					<div
 						class="chart"
 						role="img"
-						aria-label="Unique students per day. The same numbers are in the day by day table."
+						aria-label={metric === 'students'
+							? 'Unique students per day. The same numbers are in the day by day table.'
+							: 'New accounts per day.'}
 					>
 						<div class="peakline" aria-hidden="true"><span class="num">{fig(peak)}</span></div>
-						{#key days}
+						{#key `${days}:${metric}`}
 						<div class="cols" style:--n={chartDays.length}>
 							{#each chartDays as d, i (d.day)}
 								<button
 									class="slot"
 									class:today={d.day === report.live.day}
-									aria-label="{dayLabel(d.day)}: {d.students} students"
+									aria-label="{dayLabel(d.day)}: {d[metric]} {metric === 'students' ? 'students' : 'sign-ups'}"
 									onpointerenter={() => (hover = i)}
 									onpointerleave={() => (hover = null)}
 									onfocus={() => (hover = i)}
 									onblur={() => (hover = null)}
 								>
-									<i style:height="{(d.students / peak) * 100}%" style:--i={i}></i>
+									<i style:height="{(d[metric] / peak) * 100}%" style:--i={i}></i>
 								</button>
 							{/each}
 						</div>
 					{/key}
 						{#if tipDay}
 							<div class="tip" class:on={!!shown} role="status" style:--x={lastHover / Math.max(1, chartDays.length - 1)}>
-								<strong class="num">{tipDay.students}</strong> students
-								<span class="faint">· {tipDay.visitors} visitors · {dayLabel(tipDay.day)}</span>
+								{#if metric === 'students'}
+									<strong class="num">{tipDay.students}</strong> students
+									<span class="faint">· {tipDay.visitors} visitors · {dayLabel(tipDay.day)}</span>
+								{:else}
+									<strong class="num">{tipDay.signups}</strong> {tipDay.signups === 1 ? 'sign-up' : 'sign-ups'}
+									<span class="faint">· {dayLabel(tipDay.day)}</span>
+								{/if}
 							</div>
 						{/if}
 					</div>
@@ -715,6 +738,8 @@
 		display: flex;
 		gap: 6px;
 	}
+	.cmeta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+	.seg.mini .btn { padding: 3px 10px; font-size: var(--fs-xs); }
 	.banner.err {
 		color: var(--bad);
 		margin: 0;
