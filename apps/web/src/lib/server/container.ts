@@ -34,13 +34,13 @@ interface PlatformEnv {
 	[key: string]: unknown;
 }
 
-let cached: Promise<Services> | null = null;
+let cached: Services | null = null;
 
-export function getServices(platform: { env?: PlatformEnv } | undefined): Promise<Services> {
-	return (cached ??= build(platform?.env ?? {}).catch((e) => {
-		cached = null; // don't cache a failed start
-		throw e;
-	}));
+// share only the finished value, a pending one dies with its request
+export async function getServices(platform: { env?: PlatformEnv } | undefined): Promise<Services> {
+	if (cached) return cached;
+	const s = await build(platform?.env ?? {});
+	return (cached ??= s);
 }
 
 async function build(pe: PlatformEnv): Promise<Services> {

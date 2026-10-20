@@ -100,11 +100,14 @@ describe('cachedStore', () => {
 		expect(calls).toHaveLength(2);
 	});
 
-	it('shares one database read between concurrent misses', async () => {
+	it('never makes a concurrent miss wait on another read (real case: hung requests until the isolate died)', async () => {
 		const { store, calls } = fakeStore();
+		const real = store.getUser.bind(store);
+		let n = 0;
+		store.getUser = (id: string) => (n++ ? real(id) : new Promise(() => {}));
 		const c = cachedStore(store);
-		const rows = await Promise.all([c.getUser('u1'), c.getUser('u1'), c.getUser('u1')]);
-		expect(rows.every((r) => r?.id === 'u1')).toBe(true);
+		void c.getUser('u1');
+		expect((await c.getUser('u1'))?.id).toBe('u1');
 		expect(calls).toEqual(['getUser:u1']);
 	});
 

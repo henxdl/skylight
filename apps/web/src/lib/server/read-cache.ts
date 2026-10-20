@@ -18,34 +18,22 @@ type Method = (...args: unknown[]) => Promise<unknown>;
 export function cachedStore(store: AccountStore, opts: CacheOptions = {}): AccountStore {
 	const now = opts.now ?? Date.now;
 	const mem = new Map<string, { value: unknown; until: number }>();
-	const inflight = new Map<string, Promise<unknown>>();
 	let epoch = 0; // a load that started before a write must not put what it read back in the cache
 
 	async function read<T>(key: string, load: () => Promise<T>): Promise<T> {
 		const hit = mem.get(key);
 		if (hit && hit.until > now()) return hit.value as T;
-		// concurrent misses share one database read
-		const pending = inflight.get(key);
-		if (pending) return pending as Promise<T>;
-		const p = (async () => {
-			const at = epoch;
-			const value = await load();
-			// unknown users stay uncached so probing usernames can't fill it
-			if (value !== null && at === epoch) mem.set(key, { value, until: now() + MEM_TTL });
-			return value;
-		})().finally(() => {
-			if (inflight.get(key) === p) inflight.delete(key);
-		});
-		inflight.set(key, p);
-		return p;
+		// a shared pending read dies with its request, d1 reads are cheaper
+		const at = epoch;
+		const value = await load();
+		// unknown users stay uncached so probing usernames can't fill it
+		if (value !== null && at === epoch) mem.set(key, { value, until: now() + MEM_TTL });
+		return value;
 	}
 
 	function forget(id: string): void {
 		epoch++;
-		for (const k of Object.values(KEYS)) {
-			mem.delete(`ac:${k}:${id}`);
-			inflight.delete(`ac:${k}:${id}`);
-		}
+		for (const k of Object.values(KEYS)) mem.delete(`ac:${k}:${id}`);
 	}
 
 	return new Proxy(store, {
