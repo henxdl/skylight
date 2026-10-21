@@ -1,11 +1,9 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { cubicOut } from 'svelte/easing';
-	import { fade, fly } from 'svelte/transition';
 	import { classAttendanceSummaries, excusalOf, schoolYearOf } from '@skylight/core';
 	import Icon from '$lib/components/Icon.svelte';
-	import { ms } from '$lib/motion';
+	import Sheet from '$lib/components/Sheet.svelte';
 	import { app } from '$lib/state.svelte';
 	import { classIn, fmtDate, isoToday, prettyCourse } from '$lib/derive';
 
@@ -335,44 +333,31 @@
 </div>
 
 {#if allOpen && att}
-	<div class="popup-backdrop" aria-hidden="true" onclick={closeAll} transition:fade={{ duration: ms(200) }}></div>
-	<!-- the wrap covers the backdrop, so a click on its own padding is the outside click -->
-	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -- escape closes it from the window keydown -->
-	<div class="wrap" onclick={(e) => e.target === e.currentTarget && closeAll()}>
-		<div
-			class="panel popup-surface"
-			role="dialog"
-			aria-modal="true"
-			aria-labelledby="entries-popup-title"
-			bind:this={panel}
-			tabindex="-1"
-			transition:fly={{ y: 16, duration: ms(260), easing: cubicOut }}
-		>
-			<div class="phead">
-				<h2 id="entries-popup-title">
-					{cls ?? 'All entries'}
-					<span class="faint count">{shownCount} {shownCount === 1 ? 'entry' : 'entries'}</span>
-				</h2>
-				<button class="close" type="button" onclick={closeAll} aria-label="Close"
-					><Icon name="x" size={18} /></button
-				>
-			</div>
-			<div class="scroll entries">
-				{#if shownDays.length === 0}
-					<p class="muted mempty">No attendance entries for this class.</p>
-				{:else}
-					<div class="desktop-only">{@render entriesTable(shownDays)}</div>
-					<div class="mobile-only mlist">
-						{#each shownDays as d (d.id)}
-							{#each d.marks as m (m.period)}
-								{@render mrow(d, m, false)}
-							{/each}
-						{/each}
-					</div>
-				{/if}
-			</div>
+	<Sheet bind:panel onclose={closeAll} labelledby="entries-popup-title" width="760px" maxh="min(85vh, 760px)" pad="18px 20px" phonePad="4px 16px calc(16px + env(safe-area-inset-bottom, 0px))">
+		<div class="phead">
+			<h2 id="entries-popup-title">
+				{cls ?? 'All entries'}
+				<span class="faint count">{shownCount} {shownCount === 1 ? 'entry' : 'entries'}</span>
+			</h2>
+			<button class="close" type="button" onclick={closeAll} aria-label="Close"
+				><Icon name="x" size={18} /></button
+			>
 		</div>
-	</div>
+		<div class="scroll entries">
+			{#if shownDays.length === 0}
+				<p class="muted mempty">No attendance entries for this class.</p>
+			{:else}
+				<div class="desktop-only">{@render entriesTable(shownDays)}</div>
+				<div class="mobile-only mlist">
+					{#each shownDays as d (d.id)}
+						{#each d.marks as m (m.period)}
+							{@render mrow(d, m, false)}
+						{/each}
+					{/each}
+				</div>
+			{/if}
+		</div>
+	</Sheet>
 {/if}
 
 <style>
@@ -739,25 +724,6 @@
 	}
 
 	/* per-class entries popup, same shape as the gpa one */
-	.wrap {
-		position: fixed;
-		inset: 0;
-		z-index: 40;
-		display: grid;
-		place-items: center;
-		padding: 24px;
-	}
-	.panel {
-		width: min(760px, 100%);
-		max-height: min(85vh, 760px);
-		display: flex;
-		flex-direction: column;
-		padding: 18px 20px;
-	}
-	.panel:focus-visible {
-		outline: 2px solid var(--text-3);
-		outline-offset: 3px;
-	}
 	.phead {
 		display: flex;
 		align-items: flex-start;
@@ -884,6 +850,9 @@
 			grid-template-columns: 1fr;
 			grid-auto-rows: minmax(0, 1fr);
 		}
+	}
+	@media (max-width: 760px) {
+		.close { display: none; }
 	}
 	@media (max-width: 700px) {
 		/* same sizing as the gpa tab */

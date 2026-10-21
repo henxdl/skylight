@@ -8,6 +8,7 @@
 	import { FEEDBACK_CATEGORIES, FEEDBACK_MAX_IMAGES, FEEDBACK_MAX_LENGTH } from '@skylight/core';
 	import Icon from '$lib/components/Icon.svelte';
 	import Select from '$lib/components/Select.svelte';
+	import Sheet from '$lib/components/Sheet.svelte';
 	import { IMAGE_ACCEPT, prepareImage, type PreparedImage } from '$lib/feedbackImage';
 	import { readGuestToken } from '$lib/guestToken';
 	import { ms, reducedMotion } from '$lib/motion';
@@ -180,6 +181,7 @@
 <button
 	class="trigger"
 	class:inApp
+	data-corner="feedback"
 	type="button"
 	onclick={openPopup}
 	aria-label="Send feedback"
@@ -190,122 +192,108 @@
 </button>
 
 {#if open}
-	<div class="popup-backdrop" aria-hidden="true" onclick={close} transition:fade={{ duration: ms(320) }}></div>
-	<!-- the wrap covers the backdrop, so a click on its own padding is the outside click -->
-	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -- escape closes it from the window keydown -->
-	<div class="wrap" onclick={(e) => e.target === e.currentTarget && close()}>
-		<div
-			class="panel popup-surface"
-			role="dialog"
-			aria-modal="true"
-			aria-labelledby="feedback-popup-title"
-			bind:this={panel}
-			tabindex="-1"
-			in:squish={{ duration: 640 }}
-				out:squishOut={{ duration: 240 }}
-		>
-			<div class="head">
-				<div>
-					<h2 id="feedback-popup-title">Send feedback</h2>
-					<p class="muted">A bug, an idea, or anything else you want the admin to read.</p>
-				</div>
-				<button class="close" type="button" onclick={close} aria-label="Close"
-					><Icon name="x" size={18} /></button
-				>
+	<Sheet bind:panel onclose={close} labelledby="feedback-popup-title" backMs={320} enter={squish} leave={squishOut}>
+		<div class="head">
+			<div>
+				<h2 id="feedback-popup-title">Send feedback</h2>
+				<p class="muted">A bug, an idea, or anything else you want the admin to read.</p>
 			</div>
-
-			<div
-				class="swap"
-				bind:this={swap}
-				style:height={swapH == null ? null : `${swapH}px`}
-				style:transition-duration="{ms(420)}ms"
-				ontransitionend={(e) => e.propertyName === 'height' && (swapH = null)}
+			<button class="close" type="button" onclick={close} aria-label="Close"
+				><Icon name="x" size={18} /></button
 			>
-			{#if sent}
-				<div class="pane" bind:this={sentEl} in:fade={{ duration: ms(240), delay: ms(140) }} out:paneOut>
-					<p class="sent">Thanks, your feedback was sent.</p>
-					<div class="actions"><button class="btn primary" type="button" onclick={close}>Close</button></div>
-				</div>
-			{:else}
-				<form
-					class="form pane"
-					class:dragging
-					ondragover={onDragOver}
-					ondragleave={(e) => e.currentTarget === e.target && (dragging = false)}
-					ondrop={onDrop}
-					out:paneOut
-					in:fade={{ duration: ms(200) }}
-					onsubmit={(e) => {
-						e.preventDefault();
-						void send();
-					}}
-				>
-					<label class="field">
-						<span class="l">Category</span>
-						<Select bind:value={category} options={categoryOptions} disabled={busy} label="Category" />
-					</label>
-					<label class="field">
-						<span class="l">
-							Message <em>{text.length}/{FEEDBACK_MAX_LENGTH}</em>
-						</span>
-						<textarea
-							bind:value={text}
-							rows="5"
-						onpaste={onPaste}
-							maxlength={FEEDBACK_MAX_LENGTH}
-							required
-							disabled={busy}
-							aria-describedby="feedback-note"
-						></textarea>
-					</label>
-					<div class="atts">
-						<input
-							bind:this={fileInput}
-							class="file"
-							type="file"
-							accept={IMAGE_ACCEPT}
-							multiple
-							tabindex="-1"
-							onchange={(e) => {
-								void addFiles([...(e.currentTarget.files ?? [])]);
-								e.currentTarget.value = '';
-							}}
-						/>
-						<button
-							class="btn add"
-							type="button"
-							disabled={busy || images.length + prepping >= FEEDBACK_MAX_IMAGES}
-							onclick={() => fileInput?.click()}
-						>
-							<Icon name="plus" size={14} />
-							{prepping ? 'Adding…' : 'Add image'}
-						</button>
-						{#each images as im, i (im.key)}
-							<div class="thumb" in:scale={{ start: 0.6, duration: ms(240) }} out:scale={{ start: 0.6, duration: ms(180) }}>
-								<img src={dataUrl(im)} alt="Attachment {i + 1}" />
-								<button
-									class="rm"
-									type="button"
-									disabled={busy}
-									aria-label="Remove image {i + 1}"
-									onclick={() => (images = images.filter((x) => x.key !== im.key))}><Icon name="x" size={12} /></button
-								>
-							</div>
-						{/each}
-						<span class="faint fine cnt">{images.length}/{FEEDBACK_MAX_IMAGES}</span>
-					</div>
-					<p id="feedback-note" class="faint fine note">{note}</p>
-					{#if err}<p class="err" role="alert">{err}</p>{/if}
-					<div class="actions">
-						<button class="btn primary" type="submit" disabled={!canSend}
-							>{busy ? 'Sending…' : 'Send feedback'}</button
-						>
-					</div>
-				</form>
-			{/if}
-			</div>
 		</div>
-	</div>
+
+		<div
+			class="swap"
+			bind:this={swap}
+			style:height={swapH == null ? null : `${swapH}px`}
+			style:transition-duration="{ms(420)}ms"
+			ontransitionend={(e) => e.propertyName === 'height' && (swapH = null)}
+		>
+		{#if sent}
+			<div class="pane" bind:this={sentEl} in:fade={{ duration: ms(240), delay: ms(140) }} out:paneOut>
+				<p class="sent">Thanks, your feedback was sent.</p>
+				<div class="actions"><button class="btn primary" type="button" onclick={close}>Close</button></div>
+			</div>
+		{:else}
+			<form
+				class="form pane"
+				class:dragging
+				ondragover={onDragOver}
+				ondragleave={(e) => e.currentTarget === e.target && (dragging = false)}
+				ondrop={onDrop}
+				out:paneOut
+				in:fade={{ duration: ms(200) }}
+				onsubmit={(e) => {
+					e.preventDefault();
+					void send();
+				}}
+			>
+				<label class="field">
+					<span class="l">Category</span>
+					<Select bind:value={category} options={categoryOptions} disabled={busy} label="Category" />
+				</label>
+				<label class="field">
+					<span class="l">
+						Message <em>{text.length}/{FEEDBACK_MAX_LENGTH}</em>
+					</span>
+					<textarea
+						bind:value={text}
+						rows="5"
+					onpaste={onPaste}
+						maxlength={FEEDBACK_MAX_LENGTH}
+						required
+						disabled={busy}
+						aria-describedby="feedback-note"
+					></textarea>
+				</label>
+				<div class="atts">
+					<input
+						bind:this={fileInput}
+						class="file"
+						type="file"
+						accept={IMAGE_ACCEPT}
+						multiple
+						tabindex="-1"
+						onchange={(e) => {
+							void addFiles([...(e.currentTarget.files ?? [])]);
+							e.currentTarget.value = '';
+						}}
+					/>
+					<button
+						class="btn add"
+						type="button"
+						disabled={busy || images.length + prepping >= FEEDBACK_MAX_IMAGES}
+						onclick={() => fileInput?.click()}
+					>
+						<Icon name="plus" size={14} />
+						{prepping ? 'Adding…' : 'Add image'}
+					</button>
+					{#each images as im, i (im.key)}
+						<div class="thumb" in:scale={{ start: 0.6, duration: ms(240) }} out:scale={{ start: 0.6, duration: ms(180) }}>
+							<img src={dataUrl(im)} alt="Attachment {i + 1}" />
+							<button
+								class="rm"
+								type="button"
+								disabled={busy}
+								aria-label="Remove image {i + 1}"
+								onclick={() => (images = images.filter((x) => x.key !== im.key))}><Icon name="x" size={12} /></button
+							>
+						</div>
+					{/each}
+					<span class="faint fine cnt">{images.length}/{FEEDBACK_MAX_IMAGES}</span>
+				</div>
+				<p id="feedback-note" class="faint fine note">{note}</p>
+				{#if err}<p class="err" role="alert">{err}</p>{/if}
+				<div class="actions">
+					<button class="btn primary" type="submit" disabled={!canSend}
+						>{busy ? 'Sending…' : 'Send feedback'}</button
+					>
+				</div>
+			</form>
+		{/if}
+		</div>
+	</Sheet>
 {/if}
 
 <style>
@@ -313,7 +301,7 @@
 		position: fixed;
 		/* clears the 62px sticky header on marketing pages, .inApp has an empty corner */
 		top: 70px;
-		right: 14px;
+		right: calc(14px + 100% - 100vw);
 		z-index: 10;
 		display: inline-flex;
 		align-items: center;
@@ -372,27 +360,6 @@
 		}
 	}
 
-	.wrap {
-		position: fixed;
-		inset: 0;
-		z-index: 40;
-		display: grid;
-		place-items: center;
-		padding: 24px;
-	}
-	.panel {
-		width: min(440px, 100%);
-		/* small dialogs size to their content under one shared cap, only the big sheets get a fixed height */
-		max-height: min(85vh, 640px);
-		display: flex;
-		flex-direction: column;
-		padding: 20px 22px;
-		overflow-y: auto;
-	}
-	.panel:focus-visible {
-		outline: 2px solid var(--text-3);
-		outline-offset: 3px;
-	}
 	.head {
 		display: flex;
 		align-items: flex-start;
@@ -521,8 +488,7 @@
 		gap: 8px;
 		margin-top: 2px;
 	}
-	/* same phone cap as the bottom sheets */
 	@media (max-width: 760px) {
-		.panel { max-height: min(85dvh, calc(100dvh - 146px)); }
+		.close { display: none; }
 	}
 </style>

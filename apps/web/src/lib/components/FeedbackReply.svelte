@@ -5,6 +5,7 @@
 	import { fade, scale } from 'svelte/transition';
 	import type { ReplyView } from '@skylight/core';
 	import Icon from '$lib/components/Icon.svelte';
+	import Sheet from '$lib/components/Sheet.svelte';
 	import { loadReplies, markReplySeen } from '$lib/feedbackReplies';
 	import { readGuestToken } from '$lib/guestToken';
 	import { ms } from '$lib/motion';
@@ -15,7 +16,10 @@
 	const fmtDay = (ms: number): string => new Date(ms).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
 
 	let queue = $state<ReplyView[]>([]);
+	const pop = (node: Element) => scale(node, { start: 0.94, duration: ms(260) });
+
 	let panel = $state<HTMLDivElement | null>(null);
+	let sheet = $state<Sheet | null>(null);
 	const cur = $derived(queue[0] ?? null);
 	let checkedFor: string | null = null;
 
@@ -47,7 +51,9 @@
 		queue = queue.slice(1);
 		// fire and forget, if it fails the popup just comes back next load
 		markReplySeen(r.id, !!app.account).catch(() => {});
-		if (queue.length) void tick().then(() => panel?.focus());
+		if (!queue.length) return;
+		sheet?.reset();
+		void tick().then(() => panel?.focus());
 	}
 	function onKeydown(e: KeyboardEvent) {
 		if (cur && e.key === 'Escape') close();
@@ -57,20 +63,10 @@
 <svelte:window onkeydown={onKeydown} />
 
 {#if cur}
-	{#key cur.id}
-		<div class="popup-backdrop" aria-hidden="true" onclick={close} transition:fade={{ duration: ms(240) }}></div>
-		<!-- the wrap covers the backdrop, so a click on its own padding is the outside click -->
-		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -- escape closes it from the window keydown -->
-		<div class="wrap" onclick={(e) => e.target === e.currentTarget && close()}>
-			<div
-				class="panel popup-surface"
-				role="dialog"
-				aria-modal="true"
-				aria-labelledby="fbr-title"
-				bind:this={panel}
-				tabindex="-1"
-				transition:scale={{ start: 0.94, duration: ms(260) }}
-			>
+	<Sheet bind:this={sheet} bind:panel onclose={close} labelledby="fbr-title" backMs={240} enter={pop} leave={pop}>
+		<!-- local transition in {#key} in {#if} never plays on first show -->
+		{#key cur.id}
+			<div class="pane" in:fade={{ duration: ms(200) }}>
 				<div class="head">
 					<span class="badge" aria-hidden="true"><Icon name="message" size={18} /></span>
 					<div class="ttl">
@@ -90,23 +86,12 @@
 				</section>
 				<div class="actions"><button class="btn primary" type="button" onclick={close}>Close</button></div>
 			</div>
-		</div>
-	{/key}
+		{/key}
+	</Sheet>
 {/if}
 
 <style>
-	.wrap { position: fixed; inset: 0; z-index: 41; display: grid; place-items: center; padding: 24px; }
-	.panel {
-		width: min(440px, 100%);
-		/* small dialogs size to their content under one shared cap, only the big sheets get a fixed height */
-		max-height: min(85vh, 640px);
-		display: flex;
-		flex-direction: column;
-		gap: 14px;
-		padding: 20px 22px;
-		overflow-y: auto;
-	}
-	.panel:focus-visible { outline: 2px solid var(--text-3); outline-offset: 3px; }
+	.pane { display: flex; flex-direction: column; flex: 1 0 auto; gap: 14px; }
 	.head { display: flex; align-items: flex-start; gap: 12px; }
 	.badge { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2); }
 	.ttl { flex: 1; min-width: 0; }
@@ -135,8 +120,7 @@
 	.sign { margin: 4px 0 0; font-size: 0.85rem; }
 	/* pinned to the bottom of the fixed-height panel */
 	.actions { margin-top: auto; display: flex; justify-content: flex-end; }
-	/* same phone cap as the bottom sheets */
 	@media (max-width: 760px) {
-		.panel { max-height: min(85dvh, calc(100dvh - 146px)); }
+		.close { display: none; }
 	}
 </style>

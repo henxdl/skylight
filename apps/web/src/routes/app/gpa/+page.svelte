@@ -2,12 +2,13 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
-	import { fade, fly } from 'svelte/transition';
+	import { fade, fly, slide } from 'svelte/transition';
 	import CountUp from '$lib/components/CountUp.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import Incog from '$lib/components/Incog.svelte';
 	import OverallWhatIf from '$lib/components/OverallWhatIf.svelte';
 	import PctInput from '$lib/components/PctInput.svelte';
+	import Sheet from '$lib/components/Sheet.svelte';
 	import Toggle from '$lib/components/Toggle.svelte';
 	import { gradeColor } from '$lib/color';
 	import { ms } from '$lib/motion';
@@ -38,19 +39,19 @@
 
 	type Row = GpaCourse & { sem: 'S1' | 'S2' };
 
-	const current = $derived<Row[]>(
+	const rowsOf = (wi: boolean): Row[] =>
 		(snap?.courses ?? []).flatMap((c) =>
 			(['S1', 'S2'] as const)
 				.map((sem) => ({
 					name: c.name,
 					sem,
-					percent: courseGrade(c, sem, app.whatIf[c.id], app.overall[c.id]),
+					percent: wi ? courseGrade(c, sem, app.whatIf[c.id], app.overall[c.id]) : courseGrade(c, sem, undefined),
 					credit: 0.5,
 					finished: semesterFinished(c, sem, today)
 				}))
 				.filter((x) => x.percent != null)
-		)
-	);
+		);
+	const current = $derived(rowsOf(true));
 	// what-if grades typed into the year popups, memory only so leaving the page drops them
 	// key is year id + period + course name, the course name is what mergeSections() merges on
 	const wiKey = (yid: string, p: string, name: string) => `${yid}\u0000${p}\u0000${name}`;
@@ -83,7 +84,7 @@
 	const prior = $derived<GpaCourse[]>(wiHistory ? priorGpaCourses(wiHistory, schoolYear) : []);
 	const report = $derived(computeGpaReport(current, prior, CFG));
 	const realPrior = $derived<GpaCourse[]>(history ? priorGpaCourses(history, schoolYear) : []);
-	const realReport = $derived(computeGpaReport(current, realPrior, CFG));
+	const realReport = $derived(computeGpaReport(rowsOf(false), realPrior, CFG));
 	// this year alone, same math with an empty prior list
 	const thisYearReport = $derived(computeGpaReport(current, [], CFG));
 
@@ -132,7 +133,7 @@
 		rank: boolean;
 		counted: boolean;
 		percent: number;
-		weighted: string;
+		weighted: number;
 		key: string | null; // set on rows whose grade can be edited
 		base: number; // the real grade, what reset goes back to
 		edited: boolean;
@@ -159,7 +160,7 @@
 		rank: CFG.countsForRank(e.name),
 		counted: countsInGpa(e, CFG),
 		percent: e.percent,
-		weighted: weightedPoints(e.name, e.percent, CFG).toFixed(2),
+		weighted: weightedPoints(e.name, e.percent, CFG),
 		key: e.key ?? null,
 		base: e.base ?? e.percent,
 		edited: e.key != null && e.key in hwi
@@ -360,7 +361,10 @@
 		if (now == null || real == null || Math.abs(now - real) < 0.005) return null;
 		return now - real;
 	}
-	const fmtDelta = (d: number) => (d > 0 ? '+' : '') + d.toFixed(2);
+	function grow(node: Element) {
+		const h = (node as HTMLElement).offsetHeight + 4;
+		return { duration: ms(260), easing: cubicOut, css: (t: number, u: number) => `opacity: ${t}; margin-bottom: ${-u * h}px` };
+	}
 
 	const tiles = $derived<
 		Array<{
@@ -445,11 +449,11 @@
 <div class="tiles stagger">
 	{#each tiles as t (t.label)}
 		<div class="card tile" class:incog={app.incognito} title={t.hint}>
-			<span class="tyline faint num">This year <b>{fmt(t.thisYear)}</b></span>
+			<span class="tyline faint num">This year <b><CountUp value={t.thisYear} decimals={2} /></b></span>
 			<strong class="num"><CountUp value={t.big} decimals={2} /></strong>
 			<span class="label">{t.label}</span>
-			{#if t.delta != null}<span class="delta num" class:up={t.delta > 0} title="Change from your real GPA">{fmtDelta(t.delta)}</span>{/if}
-			<span class="companion num">{fmt(t.small)}</span>
+			{#if t.delta != null}<span class="delta num" class:up={t.delta > 0} title="Change from your real GPA" transition:grow>{t.delta > 0 ? '+' : ''}<CountUp value={t.delta} decimals={2} /></span>{/if}
+			<span class="companion num"><CountUp value={t.small} decimals={2} /></span>
 		</div>
 	{/each}
 </div>
@@ -532,7 +536,7 @@
 
 {#snippet wibar()}
 	{#if hasHwi}
-		<div class="wibar">
+		<div class="wibar" transition:slide={{ duration: ms(220) }}>
 			<span class="faint small">History what-if is on, GPA figures include your edits.</span>
 			<button class="btn" type="button" onclick={() => (hwi = {})}>Reset all</button>
 		</div>
@@ -549,7 +553,7 @@
 					{#if y.current}In progress{:else if y.school}{y.school}{/if}
 				</span>
 			</span>
-			<span class="ygpa"><span class="num">{fmt(y.gpa)}</span><span class="faint">GPA</span></span>
+			<span class="ygpa"><span class="num"><CountUp value={y.gpa} decimals={2} /></span><span class="faint">GPA</span></span>
 			<span class="chev"><Icon name="arrow" size={15} /></span>
 		</button>
 	{/each}
@@ -583,81 +587,71 @@
 </div>
 
 {#if historyYear}
-	<div class="popup-backdrop" aria-hidden="true" onclick={closeYear} transition:fade={{ duration: ms(200) }}></div>
-	<!-- the wrap covers the backdrop, so a click on its own padding is the outside click -->
-	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -- escape closes it from the window keydown -->
-	<div class="wrap" onclick={(e) => e.target === e.currentTarget && closeYear()}>
-		<div
-			class="panel popup-surface"
-			role="dialog"
-			aria-modal="true"
-			aria-labelledby="history-popup-title"
-			bind:this={historyPanel}
-			tabindex="-1"
-			transition:fly={{ y: 16, duration: ms(260), easing: cubicOut }}
-		>
-			<div class="phead">
-				<div>
-					<h2 id="history-popup-title">{historyYear.label}</h2>
-					<p class="faint small ysubtitle">
-						{#if historyYear.current}In progress{:else if historyYear.school}{historyYear.school}{/if}
-					</p>
-				</div>
-				<div class="pbtns">
-					{#if hasHwi}<button class="btn" type="button" onclick={() => (hwi = {})}>Reset all</button>{/if}
-					<button class="close" type="button" onclick={closeYear} aria-label="Close"
-						><Icon name="x" size={18} /></button
-					>
-				</div>
+	<Sheet bind:panel={historyPanel} onclose={closeYear} labelledby="history-popup-title" width="920px" maxh="min(88vh, 820px)" pad="24px 28px" phonePad="4px 16px calc(18px + env(safe-area-inset-bottom, 0px))">
+		<div class="phead">
+			<div>
+				<h2 id="history-popup-title">{historyYear.label}</h2>
+				<p class="faint small ysubtitle">
+					{#if historyYear.current}In progress{:else if historyYear.school}{historyYear.school}{/if}
+				</p>
 			</div>
-			{#if historyYear.semesters.some((s) => s.courses.some((c) => c.key))}
-				<div class="witog">
-					<Toggle
-						label="What-if"
-						checked={wiOn}
-						onchange={(v) => {
-							wiOn = v;
-							if (!v) hwi = {};
-						}}
-					>
-						Type a grade to see how it would change your GPA. Nothing is saved.
-					</Toggle>
-				</div>
-			{/if}
-			<div class="scroll" class:incog={app.incognito}>
-				{#each historyYear.semesters as s (s.id)}
-					<section class="sem" aria-label="{s.label} {historyYear.label}">
-						<header class="shead">
-							<span>{s.label}{#if s.current}<em class="inprog">In progress</em>{/if}</span>
-							<span class="sgpa"><span class="num">{fmt(s.gpa)}</span> <span class="faint small">{gpaKindLabel}</span></span>
-						</header>
-						<div class="chead">
-							<span>Course</span><span class="c">Rk</span><span class="r">Grade</span><span class="r">Pts</span>
-						</div>
-						{#each s.courses as c (c.name)}
-							<div class="crow" data-ig class:incog={app.incognito} class:off={!c.counted} class:edited={c.edited} title={c.counted ? undefined : 'Not counted in GPA'}>
-								<span class="cname">
-									{prettyCourse(c.name)}
-									{#if c.level !== 'Regular'}<em class="levelchip">{c.level}</em>{/if}
-								</span>
-								<span class="c">{c.rank && c.counted ? '✓' : '–'}</span>
-								{#if c.key && !app.incognito && wiOn}
-								{@const k = c.key}
-								<span class="r gedit" in:fly={{ y: 4, duration: ms(220), easing: cubicOut }}>
-									<button class="rs" type="button" aria-label="Reset {prettyCourse(c.name)}" title="Reset" onclick={() => setHwi(k, null, c.base)}><Icon name="x" size={12} /></button>
-									<PctInput label="{prettyCourse(c.name)} {s.label}" value={c.percent} onchange={(v) => setHwi(k, v, c.base)} />
-								</span>
-							{:else}
-								<span class="r num faint gcell" in:fade={{ duration: ms(180) }}><Incog seed="gpa|{historyYear.id}|{s.id}|{c.name}" has={c.percent != null}>{fmtPct(c.percent)}</Incog></span>
-							{/if}
-								<span class="r num" style:color={c.counted ? gradeColor(c.percent) : undefined}>{c.counted ? c.weighted : '–'}</span>
-							</div>
-						{/each}
-					</section>
-				{/each}
+			<div class="pbtns">
+					{#if hasHwi}<button class="btn" type="button" transition:fly={{ x: 16, duration: ms(260), easing: cubicOut }} onclick={() => (hwi = {})}>Reset all</button>{/if}
+				<button class="close" type="button" onclick={closeYear} aria-label="Close"
+					><Icon name="x" size={18} /></button
+				>
 			</div>
 		</div>
-	</div>
+		{#if historyYear.semesters.some((s) => s.courses.some((c) => c.key))}
+			<div class="witog">
+				<Toggle
+					label="What-if"
+					checked={wiOn}
+					onchange={(v) => {
+						wiOn = v;
+						if (!v) hwi = {};
+					}}
+				>
+					Type a grade to see how it would change your GPA. Nothing is saved.
+				</Toggle>
+			</div>
+		{/if}
+		<div class="scroll" class:incog={app.incognito}>
+			{#each historyYear.semesters as s (s.id)}
+				<section class="sem" aria-label="{s.label} {historyYear.label}">
+					<header class="shead">
+						<span>{s.label}{#if s.current}<em class="inprog">In progress</em>{/if}</span>
+						<span class="sgpa"><span class="num"><CountUp value={s.gpa} decimals={2} /></span> <span class="faint small">{gpaKindLabel}</span></span>
+					</header>
+					<div class="chead">
+						<span>Course</span><span class="c">Rk</span><span class="r">Grade</span><span class="r">Pts</span>
+					</div>
+					{#each s.courses as c (c.name)}
+						<div class="crow" data-ig class:incog={app.incognito} class:off={!c.counted} class:edited={c.edited} title={c.counted ? undefined : 'Not counted in GPA'}>
+							<span class="cname">
+								{prettyCourse(c.name)}
+								{#if c.level !== 'Regular'}<em class="levelchip">{c.level}</em>{/if}
+							</span>
+							<span class="c">{c.rank && c.counted ? '✓' : '–'}</span>
+								{#if c.key}
+									{@const k = c.key}
+									{@const on = !app.incognito && wiOn}
+									<span class="r gedit gcell">
+										<span class="pcw" class:on>
+											<Incog seed="gpa|{historyYear.id}|{s.id}|{c.name}" has={c.percent != null}><PctInput ghost={!on} label="{prettyCourse(c.name)} {s.label}" value={c.percent} onchange={(v) => setHwi(k, v, c.base)} /></Incog>
+											<button class="rs" type="button" tabindex={on && c.edited ? 0 : -1} aria-hidden={!on || !c.edited} aria-label="Reset {prettyCourse(c.name)}" title="Reset" onclick={() => setHwi(k, null, c.base)}><Icon name="x" size={12} /></button>
+										</span>
+									</span>
+								{:else}
+									<span class="r num faint gcell"><Incog seed="gpa|{historyYear.id}|{s.id}|{c.name}" has={c.percent != null}>{fmtPct(c.percent)}</Incog></span>
+								{/if}
+							<span class="r num" style:color={c.counted ? gradeColor(c.percent) : undefined}><CountUp value={c.counted ? c.weighted : null} decimals={2} /></span>
+						</div>
+					{/each}
+				</section>
+			{/each}
+		</div>
+	</Sheet>
 {/if}
 
 <style>
@@ -935,32 +929,8 @@
 	}
 
 	/* year popup, same shape as the admin "view all" popups */
-	.wrap {
-		position: fixed;
-		inset: 0;
-		z-index: 40;
-		display: grid;
-		place-items: center;
-		padding: 24px;
-	}
-	.panel {
-		width: min(920px, 100%);
-		max-height: min(88vh, 820px);
-		display: flex;
-		flex-direction: column;
-		padding: 24px 28px;
-	}
-	@media (max-width: 700px) {
-		.wrap {
-			padding: 12px;
-		}
-		.panel {
-			padding: 18px 16px;
-		}
-	}
-	.panel:focus-visible {
-		outline: 2px solid var(--text-3);
-		outline-offset: 3px;
+	@media (max-width: 760px) {
+		.close { display: none; }
 	}
 	.phead {
 		display: flex;
@@ -1052,7 +1022,7 @@
 		padding-left: 6px;
 		padding-right: 6px;
 		border-radius: 8px;
-		transition: background-color 0.15s ease;
+		transition: background-color 0.15s ease, box-shadow 0.2s ease;
 	}
 	@media (hover: hover) {
 		.crow:hover { background: var(--surface-2); }
@@ -1102,7 +1072,6 @@
 		display: flex;
 		align-items: center;
 		justify-content: flex-end;
-		gap: 4px;
 	}
 	.rs {
 		display: grid;
@@ -1115,13 +1084,26 @@
 		background: none;
 		color: var(--text-3);
 		cursor: pointer;
-		visibility: hidden;
+		opacity: 0;
+		pointer-events: none;
+		transition: opacity 0.2s ease;
 	}
-	.crow.edited .rs { visibility: visible; }
+	.crow.edited .pcw.on .rs { opacity: 1; pointer-events: auto; }
+	.pcw {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		color: var(--text-3);
+		transform: translateX(22px);
+		transition: transform 0.7s cubic-bezier(0.3, 2.4, 0.5, 1), color 0.3s ease;
+	}
+	.pcw.on { color: var(--text); transform: none; }
+	.pcw :global(input) { padding: 2px 8px; }
 	.rs:hover { color: var(--text); background: var(--surface); }
 	.delta {
 		font-size: 0.78rem;
 		color: var(--bad);
+		transition: color 0.2s ease;
 	}
 	.delta.up { color: var(--good); }
 	.chead .c,
@@ -1174,9 +1156,11 @@
 	.acc.incog .yr:focus-visible .ygpa .num {
 		filter: none;
 	}
-	.scroll .sgpa .num,
-	.scroll .crow .num {
+	.scroll .sgpa .num {
 		transition: filter 0.2s ease;
+	}
+	.scroll .crow .num {
+		transition: filter 0.2s ease, color 0.4s ease;
 	}
 	.scroll.incog .sgpa .num,
 	.scroll.incog .crow .num:not(.gcell) {
@@ -1195,7 +1179,11 @@
 		tr .num,
 		.acc .ygpa .num,
 		.scroll .sgpa .num,
-		.scroll .crow .num {
+		.scroll .crow .num,
+		.crow,
+		.rs,
+		.pcw,
+		.scroll .pcw :global(.pi input) {
 			transition: none;
 		}
 	}
