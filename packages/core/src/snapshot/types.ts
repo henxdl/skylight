@@ -3,6 +3,7 @@ import type { DatedItem } from '../grades/history.js';
 import type { CategoryWeightInput } from '../grades/calc.js';
 import type { AttendanceData } from '../skyward/parse/attendance.js';
 import type { AcademicHistory } from '../skyward/parse/academic-history.js';
+import type { SkywardMessage } from '../skyward/parse/messages.js';
 
 // everything the ui needs as plain json; server builds this once per sync, browser does the rest locally
 export interface SnapshotAssignment extends DatedItem {
@@ -64,6 +65,9 @@ export interface Snapshot {
 	attendance: AttendanceData | null;
 	// last successful attendance read, it's refetched once this is ATTENDANCE_MAX_AGE_MS old
 	attendanceAt?: string;
+	messages?: SkywardMessage[];
+	messagesAt?: string;
+	messagesUnread?: number;
 	academicHistory: AcademicHistory | null;
 	// from skyward's student information card, the gpa system falls back to counting history years without it
 	gradeLevel?: number;

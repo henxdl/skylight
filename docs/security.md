@@ -32,6 +32,15 @@ credential / snapshot / activity / checkpoint blobs = AES-GCM(DEK, json, aad = "
 
 The `checkpoint` blob exists only for tier 2. See [Sign-in checkpoints](#sign-in-checkpoints).
 
+The snapshot also holds the newest 20 Skyward inbox rows: sender, subject and a preview of about 125 characters.
+They get the same treatment as grades: encrypted under the DEK at rest, and for guests kept only in the browser
+with the rest of the last sync.
+
+Full messages are never stored. The rest of the inbox, a message's full text and its attachments are read from
+Skyward when the user asks and passed straight to the browser, which holds rows and opened messages in tab memory
+only. Attachments are streamed through unread. Opening a message counts as opening it in Skyward, so an unread
+message becomes read there.
+
 The session is a sealed cookie: AES-GCM under a key derived from `SESSION_SECRET` via HKDF, `HttpOnly`,
 `SameSite=Lax`, and `Secure` with the `__Host-` prefix in production. Expiry is inside the sealed payload,
 and a database row backs each session so it can be revoked on logout or password change. A session lasts
@@ -190,6 +199,13 @@ What this adds for an attacker:
 
 A Skyward or ClassLink session reaches what the student's own login reaches, so treat a leaked checkpoint like
 a short-lived copy of the login, not like the password.
+
+The inbox routes use the same checkpoints and the same fallback. Every tier resumes as a sync does, with one
+difference for tier 2: an inbox call writes the stored checkpoint only when it minted a new session. Minting
+one ends the old session anyway, and a call that reused the session writes nothing, so it can't put a stale copy
+over one a background run just saved. Tier 1 and guests get a fresh sealed blob back with each reply. Guest
+limits share the sync counters unless the sealed blob opens, because the blob opens only with the right
+password. Without it, an inbox call is a login attempt.
 
 ## Caching
 

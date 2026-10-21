@@ -30,6 +30,7 @@
 	import Gpa from './gpa/+page.svelte';
 	import Grades from './grades/+page.svelte';
 	import Home from './+page.svelte';
+	import Inbox from './inbox/+page.svelte';
 	import Settings from './settings/+page.svelte';
 
 	let { children } = $props();
@@ -52,15 +53,17 @@
 		{ href: '/app/grades', label: 'Grades', icon: 'list' },
 		{ href: '/app/gpa', label: 'GPA', icon: 'gpa' },
 		{ href: '/app/attendance', label: 'Attendance', icon: 'check' },
-		{ href: '/app/activity', label: 'Activity', icon: 'bell' }
+		{ href: '/app/activity', label: 'Activity', icon: 'bell' },
+		{ href: '/app/inbox', label: 'Inbox', icon: 'message' }
 	] as const;
 
-	// phones get 4 tabs, attendance lives on a home tile and activity swaps with gpa
+	// phones get 5 tabs, attendance lives on a home tile and activity swaps with gpa
 	const mobile = [
 		{ href: '/app', label: 'Home', icon: 'home' },
 		{ href: '/app/grades', label: 'Grades', icon: 'list' },
 		{ href: '/app/activity', label: 'Activity', icon: 'bell' },
-		{ href: '/app/gpa', label: 'GPA', icon: 'gpa' }
+		{ href: '/app/gpa', label: 'GPA', icon: 'gpa' },
+		{ href: '/app/inbox', label: 'Inbox', icon: 'message' }
 	] as const;
 
 	// admin flag comes from /app/api/auth/me, the page is still gated on the server
@@ -228,7 +231,8 @@
 		'/app': Home,
 		'/app/grades': Grades,
 		'/app/gpa': Gpa,
-		'/app/activity': Activity
+		'/app/activity': Activity,
+		'/app/inbox': Inbox
 	};
 	// fixed box over the content column, so a neighbour lines up with the page it sits next to
 	let peekBox = $state({ top: 0, left: 0, width: 0 });

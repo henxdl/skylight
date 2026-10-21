@@ -53,9 +53,11 @@ Cloudflare's free plan allows 50 subrequests per worker invocation, so a sync ru
 | Profile photo    | 1 or 2   | When the last sync was more than a day ago, or on an older `PHOTO_REV` |
 | Grade bucket     | 3 or 5   | Per changed nine-weeks, 5 when the category weights are read too       |
 | Assignment popup | 2        | Per flagged assignment, at most `MAX_DETAIL_LOOKUPS` per nine-weeks    |
+| Inbox            | 3        | When the unread badge moved, or the last read is 4 hours old           |
 
-**A quiet sync costs 20 requests: sign-in and the grid.** It is 23 when attendance is due and 4 more
-when the hourly list read is due. Attendance is 4 requests only when its legend has to be read again.
+**A quiet sync costs 20 requests: sign-in and the grid.** It is 23 when attendance is due, 3 more when
+the inbox is due and 4 more when the hourly list read is due. Attendance is 4 requests only when its
+legend has to be read again. The inbox runs after the buckets, so grades get the budget first.
 The class schedule is not read at all. Each class's period comes from its grade grid label
 (`Period 3 - Year`, read by `periodOf`). `tools/capture/src/count-requests.ts` measures these numbers
 against a real account.
@@ -109,3 +111,100 @@ The screen has a "Filter By" selector,
 `Current` (current term) and `AllYear`. The choice is stored per account and decides what the
 browses return. **Skylight never changes it.** It reports the value it found
 (`AssignmentList.filter`), so a caller seeing `Current` knows earlier terms are not in the list.
+
+## Messages
+
+The My Messages screen is a Vue browse, a different protocol from `GetBrowse`. Code:
+`packages/core/src/skyward/messages.ts` and `packages/core/src/skyward/parse/messages.ts`.
+
+- **Screen.** `POST /MessageCenter/Message/MyMessages`, then follow the 302. The tabs (Inbox, Sent
+  Replies, Trash) are all this screen.
+- **Config.** There is no `browseList` entry. The page holds
+  `<div id="MyMessagesInboxList" data-skyvue="{…}">`, HTML-escaped JSON with `hashes` and `features`.
+- **List.** `POST /SkySys/VueData/GetData/?w=…&p=…` with the same headers as `GetBrowse`. The form comes
+  from the config: `dataSourceType`, `identifierField`, `dataSourceParameters` and
+  `dataSourceParametersHash`, `dataSourceFields` and `dataSourceFieldsHash`, `filterTypeIdentifier`,
+  `filterType` and `filterTypeHash`, `pagingTypeIdentifier`, `pagingType`, `pagingPage` and
+  `pagingIdentifierValue`. The hashes are server-issued. Send the JSON unchanged.
+- **Paging.** Infinite scroll with a page size of 20. `pagingPage=first` with a blank identifier gets the
+  newest page. `pagingPage=next` with `pagingIdentifierValue` set to the last row's `MessageID` gets the rows
+  after it, and works on a freshly loaded screen, so the cursor is all a later call needs. A short page ends
+  the list. Syncs read only the first page. The inbox route reads up to 3 pages a call
+  (`fetchMessageList`) and hands back a cursor for the rest.
+- **Request cost.** Three requests for a sync: the screen post, its redirect and `GetData`
+  (`MESSAGES_COST`). The inbox route adds 1 to resume the session and 1 for each extra page.
+- **Unread badge.** Every page header carries
+  `#MessageNotificationContainer .notificationBubble[data-count]`. The grade grid page already has it, so
+  an unchanged badge skips the inbox read without spending a request.
+
+### Reply format
+
+`GetData` replies in columns, not rows. Each field is one array, and `$repeat` holds how many rows a
+list has:
+
+```json
+{
+  "values": { "$repeat": [2], "MessageID": [2, 1], "Subject": ["…", "…"] },
+  "nonPageableValues": { "RecordCount": [] }
+}
+```
+
+`$nullable`, when present, is a run-length mask starting with a run of nulls. It has one slot per row and
+one per field in the row, and a null takes no place in its column. `expandVueData` follows Skyward's own
+decoder. The inbox replies captured so far carry no mask.
+
+| Field              | Meaning                                                           |
+| ------------------ | ----------------------------------------------------------------- |
+| `MessageID`        | Row id, descending                                                |
+| `From`             | Sender                                                            |
+| `Subject`          | Subject                                                           |
+| `TruncatedContent` | First 125 characters then `...`, plain text with line breaks      |
+| `CreatedTime`      | Local time with no zone, 6 or 7 fraction digits                   |
+| `IsRead`           | Drives the unread dot                                             |
+| `IsHighPriority`   | Priority flag                                                     |
+| `HasAttachments`   | Attachment flag, the files are not in the list                    |
+| `HasReplies`       | The recipient replied                                             |
+| `IsHidden`         | Moved to Trash, the Inbox filter already excludes these           |
+| `MessageTypeID`    | Keys the screen's icon map                                        |
+| `RepliedToName`    | The account's own name on the Inbox tab. Skylight doesn't read it |
+
+Skyward renders these as text, so Skylight does too. Upstream text never goes through `{@html}`.
+
+### Full message
+
+`GET /MessageCenter/Message/Details/{id}?renderType=contentOnly`. The first reply is a 302 that adds `p` and `w`,
+so it costs 2 requests, and neither the screen nor a CSRF header is needed first. The page is about 26 KB. An opened
+message costs 3 requests: resume the session, then those 2. `parseMessageDetail` reads it with parser events and
+builds no tree.
+
+| `data-automation-id`                      | Holds                                            |
+| ----------------------------------------- | ------------------------------------------------ |
+| `messageSubject`                          | Subject                                          |
+| `myMessageHeaderDate`                     | `M/D/YYYY h:mm AM`, the district's local time    |
+| `myMessageHeaderFrom`                     | `From: …`                                        |
+| `myMessageHeaderTo`                       | `To: …`                                          |
+| `myMessageHeaderNamesOfCarbonCopiedUsers` | `Cc: …`                                          |
+| `messageContent`                          | An iframe. The body is HTML in its `srcdoc`      |
+
+The body is staff-written HTML, and Skyward shows it in a sandboxed iframe. Skylight does not pass it on:
+`parseMessageBody` reduces it to plain data (`BodyBlock`: paragraphs, headings, lists, quotes and text runs marked
+bold, italic, underline or link) and the page builds elements from that. Only `http`, `https` and `mailto` links
+survive. Scripts, styles, frames and event handlers are dropped, and images are counted but not shown.
+
+### Attachments
+
+Each one is an `a.AttachmentDownloadButton` on the Details page. Its `onclick` carries an attachment id, which is
+not the message id, and its text is the name and size. `GET /MessageCenter/MessageMaster/AttachmentDownloadMediaMyMessages/{id}`
+redirects to the same path with `mediaVerificationToken`, `p` and `w`, and that reply is the file with a
+`Content-Disposition: attachment` header. That's 2 requests plus the session resume. The redirect is followed only on
+Skyward's own origin. Skylight streams the file to the browser unread and always sends it as a download of type
+`application/octet-stream`, so an uploaded HTML file can't run on Skylight's origin.
+
+### Read state
+
+**A sync or a list read never opens a message. Only an explicit open does.** The full body comes from `Details`,
+and opening one is expected to mark it read in Skyward. The screen's client marks a row read locally and fetches
+`Details`. It has a `MarkAsUnread` post and no mark-read post, so `Details` itself has to set the flag on the
+server. This is inferred from the client code. It has not been observed, because the only test would change a real
+account's state, so live checks open only messages that are already read. Skylight never calls `MarkAsUnread` or
+`ToggleHidden`.

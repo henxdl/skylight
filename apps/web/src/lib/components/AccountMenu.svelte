@@ -101,6 +101,7 @@
 
 			<div class="sep" role="separator"></div>
 
+			<a class="row inbox" href="/app/inbox" onclick={() => close()}>Inbox</a>
 			{#if app.account}
 				<a class="row" href="/app/settings#password" onclick={() => close()}>Change password</a>
 				<a class="row" href="/app/settings#skyward" onclick={() => close()}>Update Skyward login</a>
@@ -161,6 +162,7 @@
 	.row:hover { background: var(--surface-2); color: var(--text); transition-delay: 35ms; }
 	.row:focus-visible, .who:focus-visible { outline: 2px solid var(--text-3); outline-offset: -2px; }
 	.row:disabled { opacity: 0.55; cursor: default; }
+	.row.inbox { display: none; }
 
 	/* sign out reads as a link, not a menu row: red underline grows in and it nudges right */
 	.out, .out:hover { background: none; color: var(--bad); }
@@ -182,6 +184,7 @@
 
 	@media (max-width: 760px) {
 		.trigger { width: 44px; height: 44px; }
+		.row.inbox { display: flex; }
 		.menu-panel { position: fixed; left: 12px; right: 12px; bottom: 74px; width: auto; }
 	}
 </style>

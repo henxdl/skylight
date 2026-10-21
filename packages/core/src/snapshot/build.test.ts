@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	ATTENDANCE_MAX_AGE_MS,
+	MESSAGES_MAX_AGE_MS,
 	PHOTO_REV,
 	attendanceDue,
 	districtChanged,
@@ -10,6 +11,7 @@ import {
 	carriedOver,
 	gridMoved,
 	listDue,
+	messagesDue,
 	photoNeedsFetch,
 	reusableHistory
 } from './build.js';
@@ -172,5 +174,31 @@ describe('attendanceDue', () => {
 	it(`keeps a read younger than ${ATTENDANCE_MAX_AGE_MS / 3_600_000} hours, rereads after`, () => {
 		expect(attendanceDue(read('2026-10-29T09:00:00.000Z'), at)).toBe(false);
 		expect(attendanceDue(read('2026-10-29T08:00:00.000Z'), at)).toBe(true);
+	});
+});
+
+describe('messagesDue', () => {
+	const at = Date.parse('2026-10-29T12:00:00.000Z');
+	const read = (messagesAt?: string, messagesUnread?: number): Snapshot => ({
+		...snap('plano-isd-tx'),
+		...(messagesAt ? { messagesAt } : {}),
+		...(messagesUnread != null ? { messagesUnread } : {})
+	});
+	const fresh = '2026-10-29T09:00:00.000Z';
+
+	it('reads on a first sync and for a copy saved before messages existed', () => {
+		expect(messagesDue(null, 0, at)).toBe(true);
+		expect(messagesDue(read(), 0, at)).toBe(true);
+	});
+
+	it('spends nothing while the badge holds, rereads when it moves either way', () => {
+		expect(messagesDue(read(fresh, 1), 1, at)).toBe(false);
+		expect(messagesDue(read(fresh, 1), 2, at)).toBe(true);
+		expect(messagesDue(read(fresh, 1), 0, at)).toBe(true);
+	});
+
+	it(`goes by age alone with no badge, rereading after ${MESSAGES_MAX_AGE_MS / 3_600_000} hours`, () => {
+		expect(messagesDue(read(fresh, 1), null, at)).toBe(false);
+		expect(messagesDue(read('2026-10-29T08:00:00.000Z', 1), null, at)).toBe(true);
 	});
 });

@@ -15,6 +15,8 @@ export * from './parse/grade-bucket.js';
 export * from './parse/assignment-list.js';
 export * from './grade-bucket-detail.js';
 export * from './assignment-list.js';
+export * from './parse/messages.js';
+export * from './messages.js';
 export * from './parse/attendance.js';
 export * from './parse/class-label.js';
 export * from './calendar.js';

@@ -31,9 +31,14 @@
 					<ul>
 						<li>your Skylight username and settings</li>
 						<li>your Skyward login, encrypted</li>
-						<li>your grades, encrypted</li>
+						<li>your grades and Skyward message previews, encrypted</li>
 						<li>push subscriptions, if you turn on notifications</li>
 					</ul>
+					<p>
+						Full messages and attachments are never stored. They pass through the server when you open
+						them and stay in your browser until you close the tab. Opening a message in Skylight also
+						marks it read in Skyward.
+					</p>
 					<p>
 						<a class="u" href="/security">The security page</a> explains how the encryption works and
 						what each storage level keeps.

@@ -6,7 +6,9 @@ import { fetchAcademicHistory, fetchAttendance, fetchGradeLevel, fetchProfilePho
 import { fetchGradeBucket } from '../skyward/grade-bucket-detail.js';
 import { ASSIGNMENT_LIST_COST, fetchAssignmentList } from '../skyward/assignment-list.js';
 import type { HttpClient } from '../skyward/http/client.js';
+import { MESSAGES_COST, fetchMessages } from '../skyward/messages.js';
 import type { ListAssignment } from '../skyward/parse/assignment-list.js';
+import { parseUnreadBadge } from '../skyward/parse/messages.js';
 import { parseProfile } from '../skyward/parse/profile.js';
 import { parseStudentGrades, type CourseGrades, type GradeCell } from '../skyward/parse/student-grades.js';
 import type { AuthStart, SkywardCredentials, SkywardSession } from '../skyward/session.js';
@@ -36,6 +38,9 @@ export const LIST_MAX_AGE_MS = 3_600_000;
 
 // absences get entered through the day, a few reads a day is plenty for the exemption count and the activity feed
 export const ATTENDANCE_MAX_AGE_MS = 4 * 3_600_000;
+
+// the badge misses a message read and another arriving between checks
+export const MESSAGES_MAX_AGE_MS = 4 * 3_600_000;
 
 // popups for flagged assignments, per period; one course full of flags would otherwise spend the whole budget
 export const MAX_DETAIL_LOOKUPS = 6;
@@ -74,6 +79,11 @@ export function listDue(previous: Snapshot | null, moved: boolean, nowMs: number
 // a copy saved before attendanceAt existed counts as stale, the read then stamps it
 export function attendanceDue(previous: Snapshot | null, nowMs: number): boolean {
 	return !previous?.attendanceAt || nowMs - Date.parse(previous.attendanceAt) >= ATTENDANCE_MAX_AGE_MS;
+}
+
+export function messagesDue(previous: Snapshot | null, badge: number | null, nowMs: number): boolean {
+	if (!previous?.messagesAt || nowMs - Date.parse(previous.messagesAt) >= MESSAGES_MAX_AGE_MS) return true;
+	return badge != null && badge !== previous.messagesUnread;
 }
 
 // a blank nine-weeks borrows the closest earlier one's weights until its bucket can be read
@@ -283,6 +293,20 @@ export async function buildSnapshot(
 	}
 	onProgress({ stage: 'course', done: jobs.length, total: jobs.length, label: '' });
 
+	const badge = parseUnreadBadge(page.html);
+	let messages = previous?.messages;
+	let messagesAt = previous?.messagesAt;
+	let messagesUnread = previous?.messagesUnread;
+	if (messagesDue(previous, badge, nowMs) && room(MESSAGES_COST)) {
+		const got = await fetchMessages(http, district).catch(() => null);
+		// only stamped on success, so a failed or skipped read is tried again next run
+		if (got) {
+			messages = got;
+			messagesAt = new Date(nowMs).toISOString();
+			messagesUnread = badge ?? undefined;
+		}
+	}
+
 	// this run's reads first, they're the newest word on the nine-weeks dates
 	const terms = termDates([...out.map((periods) => ({ periods })), ...(previous?.courses ?? [])]);
 	const courses: SnapshotCourse[] = tbl.courses.map((c, ci) => {
@@ -325,6 +349,9 @@ export async function buildSnapshot(
 		courses,
 		attendance,
 		...(attendanceAt ? { attendanceAt } : {}),
+		...(messages ? { messages } : {}),
+		...(messagesAt ? { messagesAt } : {}),
+		...(messagesUnread != null ? { messagesUnread } : {}),
 		academicHistory,
 		...(level != null ? { gradeLevel: level } : {}),
 		...(missing > 0 ? { incomplete: true as const } : {}),

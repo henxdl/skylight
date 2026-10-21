@@ -13,7 +13,7 @@ import {
 	type FakeRow
 } from '../skyward/testing/assignment-list-fixtures.js';
 import { computeTermGrade } from '../grades/calc.js';
-import { ATTENDANCE_MAX_AGE_MS, MAX_DETAIL_LOOKUPS, buildSnapshot } from './build.js';
+import { ATTENDANCE_MAX_AGE_MS, MAX_DETAIL_LOOKUPS, MESSAGES_MAX_AGE_MS, buildSnapshot } from './build.js';
 import type { Snapshot, SnapshotPeriod } from './types.js';
 
 interface Row {
@@ -35,6 +35,8 @@ type World = Record<string, { name: string; periods: Record<string, Bucket> }>;
 
 interface Opts {
 	list?: 'AllYear' | 'Current' | 'fail';
+	badge?: number;
+	inbox?: 'fail';
 }
 
 const BASE = 'https://skyward.iscorp.com/PlanoISDTXSky';
@@ -157,6 +159,23 @@ function gridHtml(w: World): string {
 const GRID_PAGE = `<script>var x = { sessionGuidHash: 'guid-hash' };
 skyward.browse.browseList['${P}'] = { routeModule:"Grading",routeObject:"StudentGrades" };</script>`;
 
+const badgeHtml = (n: number) =>
+	`<div id="MessageNotificationContainer"><div class="notificationBubble" data-count="${n}"></div></div>`;
+const INBOX_CFG = {
+	hashes: { dataSource: 'A', fields: 'B', filterType: 'C' },
+	features: {
+		dataSource: { typeIdentifier: 'mymessages', identifierField: 'MessageID' },
+		fields: [],
+		filterType: { typeIdentifier: 'SearchConditionFilter' },
+		pagingType: { typeIdentifier: 'InfiniteScroll' }
+	}
+};
+const INBOX_PAGE = `<script>var x = { sessionGuidHash: 'guid-hash' };</script>
+<div id="MyMessagesInboxList" data-skyvue="${JSON.stringify(INBOX_CFG).replaceAll('"', '&quot;')}"></div>`;
+const INBOX_REPLY = JSON.stringify({
+	values: { $repeat: [1], MessageID: [5], From: ['Ms. Example'], Subject: ['Hi'], TruncatedContent: ['Hello'], CreatedTime: ['2026-10-01T08:00:00.0000000'], IsRead: [false] }
+});
+
 const WEIGHTS = (cats: string[]) =>
 	`<table><tr><td id="CG_unlockedHeaderColumnText_0"><div>Category Description</div></td><td id="CG_unlockedHeaderColumnText_1"><div>Weight Percent</div></td></tr>` +
 	cats
@@ -205,7 +224,7 @@ function fakeSkyward(w: World, log: string[], opts: Opts): typeof fetch {
 		log.push(`${method} ${path}`);
 		if (path === '/Grading/StudentSection/StudentAccess') {
 			if (post) return redirect(`${BASE}${path}?w=WW&p=PP`);
-			return new Response(GRID_PAGE);
+			return new Response(GRID_PAGE + (opts.badge != null ? badgeHtml(opts.badge) : ''));
 		}
 		if (path === '/Grading/StudentGrades/GetBrowse')
 			return new Response(JSON.stringify({ html: gridHtml(w) }));
@@ -248,6 +267,11 @@ function fakeSkyward(w: World, log: string[], opts: Opts): typeof fetch {
 		const calc =
 			/^\/Gradebook\/ProgressReport\/GradeBucketCalculationDetailsStudentAccess\/(\w+)$/.exec(path);
 		if (calc) return new Response(WEIGHTS(Object.keys(bucket(calc[1]!)!.cats)));
+		if (path === '/MessageCenter/Message/MyMessages') {
+			if (opts.inbox === 'fail') return new Response('nope', { status: 500 });
+			return post ? redirect(`${BASE}${path}?w=WW&p=PP`) : new Response(INBOX_PAGE);
+		}
+		if (path === '/SkySys/VueData/GetData/') return new Response(INBOX_REPLY);
 		// history and grade level: not under test, they fail and fall back
 		return new Response('nope', { status: 404 });
 	}) as typeof fetch;
@@ -467,6 +491,48 @@ describe('buildSnapshot when the list is missing', () => {
 	});
 });
 
+describe('buildSnapshot inbox', () => {
+	const reads = (log: string[]) => log.filter((l) => l === 'POST /SkySys/VueData/GetData/').length;
+
+	it('keeps the list in the snapshot and only rereads when the badge moves or the copy ages out', async () => {
+		const w = nw1World();
+		const s0 = await sync(w, T0, null, 46, { badge: 1 });
+		expect(reads(s0.log)).toBe(1);
+		expect(s0.snap.messages?.map((m) => [m.id, m.read])).toEqual([['5', false]]);
+		expect(s0.snap.messagesUnread).toBe(1);
+
+		const quiet = await sync(w, T0 + 30 * 60_000, s0.snap, 46, { badge: 1 });
+		expect(reads(quiet.log)).toBe(0);
+		expect(quiet.snap.messages).toEqual(s0.snap.messages);
+
+		const moved = await sync(w, T0 + 40 * 60_000, quiet.snap, 46, { badge: 2 });
+		expect(reads(moved.log)).toBe(1);
+		expect(moved.snap.messagesUnread).toBe(2);
+
+		const aged = await sync(w, T0 + 40 * 60_000 + MESSAGES_MAX_AGE_MS, moved.snap, 46, { badge: 2 });
+		expect(reads(aged.log)).toBe(1);
+	});
+
+	it('keeps the stored inbox unstamped through a failed read', async () => {
+		const w = nw1World();
+		const s0 = await sync(w, T0, null);
+		const failed = await sync(w, T0 + MESSAGES_MAX_AGE_MS, s0.snap, 46, { inbox: 'fail' });
+		expect(failed.snap.messages).toEqual(s0.snap.messages);
+		expect(failed.snap.messagesAt).toBe(s0.snap.messagesAt);
+	});
+
+	it('gives the budget to grades first and leaves the read for a later run', async () => {
+		const w = nw1World();
+		const { used, snap } = await sync(w, T0, null, 30);
+		expect(used).toBeLessThanOrEqual(30);
+		expect(snap.incomplete).toBe(true);
+		expect(snap.messages).toBeUndefined();
+		const next = await sync(w, T0 + 60_000, snap);
+		expect(next.snap.incomplete).toBeUndefined();
+		expect(next.snap.messages).toHaveLength(1);
+	});
+});
+
 describe('buildSnapshot budget', () => {
 	// the requests a run spends before any bucket: sign-in, grid, list, the extras
 	async function overhead(w: World, previous: Snapshot, at: number, opts: Opts): Promise<number> {
@@ -594,8 +660,8 @@ describe('buildSnapshot request cost', () => {
 		const due = await sync(w, T0 + ATTENDANCE_MAX_AGE_MS, quiet.snap);
 		expect(attReads(due.log)).toBe(1);
 		expect(due.snap.attendanceAt).toBe(new Date(T0 + ATTENDANCE_MAX_AGE_MS).toISOString());
-		// the hourly list read (4) plus attendance with its legend already known (3)
-		expect(due.used - quiet.used).toBe(7);
+		// hourly list read (4), attendance with legend known (3), inbox (3)
+		expect(due.used - quiet.used).toBe(10);
 	});
 
 	it('reads attendance once for a snapshot saved before attendanceAt existed', async () => {
