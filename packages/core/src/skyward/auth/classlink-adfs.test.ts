@@ -108,6 +108,7 @@ function fakeSkywardServer(options: { validPassword: string }) {
 				if (assertion !== 'assertion-classlink-to-skyward') {
 					return new Response('bad assertion', { status: 400 });
 				}
+				if (cookieOf(req.headers, 'SessionIDPlanoISDTXSky')) return redirect('https://skyward.iscorp.com/PlanoISDTXSky/Session/Signin');
 				return new Response(
 					`<form action="/PlanoISDTXSkySTS/SSOAuthentication/Finish" method="post">` +
 						`<input type="hidden" name="SAMLResponse" value="assertion-relay">` +

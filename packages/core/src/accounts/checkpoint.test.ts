@@ -1,6 +1,6 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 // drives the real sign-in chain and buildSnapshot against a fake skyward that can kill sessions, through the injected fetch
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { AccountStore, BlobKind } from '@skylight/ports';
 import { generateDek } from '../crypto/envelope.js';
 import { PLANO_ISD } from '../skyward/districts/plano.js';
@@ -15,6 +15,7 @@ import {
 	type Checkpoint
 } from './checkpoint.js';
 import { AccountService } from './service.js';
+import { syncIntoVault } from './sync.js';
 import { Vault } from './vault.js';
 
 const BASE = 'https://skyward.iscorp.com/PlanoISDTXSky';
@@ -101,7 +102,9 @@ function fakeSkyward(w: World): typeof fetch {
 			case 'GET idp.classlink.com/sso/lpssotoken/xyz':
 				return form('/x', 'clsky');
 			case 'POST skyward.iscorp.com/PlanoISDTXSkySTS/SSOAuthentication/AuthenticateSAMLResponse':
-				return form('/PlanoISDTXSkySTS/SSOAuthentication/Finish', 'relay');
+				return cookieOf(cookie, 'SessionIDPlanoISDTXSky')
+					? redirect(`${BASE}/Session/Signin`)
+					: form('/PlanoISDTXSkySTS/SSOAuthentication/Finish', 'relay');
 			case 'POST skyward.iscorp.com/PlanoISDTXSkySTS/SSOAuthentication/Finish': {
 				const id = `sky${++w.n}`;
 				w.sky.add(id);
@@ -369,5 +372,21 @@ describe('stored checkpoints', () => {
 
 		await new Vault(store, 'a', dek, () => T0).dropCheckpoint();
 		expect(rows.has('a:checkpoint')).toBe(false);
+	});
+
+	it('recovers a stored checkpoint whose skyward session died (real bg-sync-failed:parse case)', async () => {
+		const { store } = memStore();
+		const v = new Vault(store, 'a', generateDek(), Date.now);
+		const w = world();
+		const first = await run(w, null, Date.now());
+		await v.saveCredentials(CREDS);
+		await v.saveCheckpoint(first.checkpoint!);
+		w.sky.clear();
+
+		vi.stubGlobal('fetch', fakeSkyward(w));
+		const r = await syncIntoVault(v, undefined, PLANO_ISD, { checkpoint: 'stored' }).finally(() => vi.unstubAllGlobals());
+		expect(r.snapshot.courses).toHaveLength(1);
+		expect(w.sky.size).toBe(1);
+		expect((await v.loadCheckpoint())?.skyward?.cookies.map((c) => c.value)).toEqual([...w.sky]);
 	});
 });

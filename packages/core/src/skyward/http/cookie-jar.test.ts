@@ -9,6 +9,15 @@ function res(setCookies: string[]): Response {
 }
 
 describe('CookieJar', () => {
+	it('drops only what would be sent to a host', () => {
+		const jar = new CookieJar();
+		jar.storeFromHeader('a=1; path=/PlanoISDTXSky', 'https://skyward.iscorp.com/PlanoISDTXSky/x');
+		jar.storeFromHeader('b=2; Domain=iscorp.com; path=/', 'https://skyward.iscorp.com/');
+		jar.storeFromHeader('c=3; path=/', 'https://idp.classlink.com/');
+		jar.dropHost('skyward.iscorp.com');
+		expect(jar.toJSON().map((c) => c.name)).toEqual(['c']);
+	});
+
 	it('reads multiple Set-Cookie headers without folding them together', () => {
 		const jar = new CookieJar();
 		jar.storeFromResponse(

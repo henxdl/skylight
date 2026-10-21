@@ -171,6 +171,9 @@ export class ClassLinkAdfsProvider implements AuthProvider {
 	}
 
 	async #fromClassLinkSession(http: HttpClient): Promise<SkywardSession> {
+		// skysts answers dead cookies with a bare 302, not its relay form
+		http.jar.dropHost(this.district.skyward.host);
+
 		const moduleUrl = `https://idp.classlink.com/sso/select/${this.district.classlink.idpModuleSelector}`;
 
 		const lpssoPage = await http.follow(moduleUrl, { step: 'classlink-idp:select-module' });

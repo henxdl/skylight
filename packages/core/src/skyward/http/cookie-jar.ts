@@ -72,6 +72,10 @@ export class CookieJar {
 		return matches.map((c) => `${c.name}=${c.value}`).join('; ');
 	}
 
+	dropHost(host: string): void {
+		for (const [k, c] of this.#cookies) if (domainMatches(host, c)) this.#cookies.delete(k);
+	}
+
 	toJSON(): Cookie[] {
 		return [...this.#cookies.values()];
 	}
