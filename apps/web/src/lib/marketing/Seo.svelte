@@ -12,46 +12,50 @@
 
 	const url = $derived(path === '/' ? `${SITE_URL}/` : SITE_URL + path);
 
+	const HOME_GRAPH = [
+		{
+			'@type': 'WebSite',
+			'@id': `${SITE_URL}/#website`,
+			url: `${SITE_URL}/`,
+			name: 'Skylight',
+			description: SITE_DESCRIPTION,
+			inLanguage: 'en-US',
+			publisher: { '@id': `${SITE_URL}/#organization` }
+		},
+		{
+			'@type': 'Organization',
+			'@id': `${SITE_URL}/#organization`,
+			name: 'Skylight',
+			url: `${SITE_URL}/`,
+			logo: {
+				'@type': 'ImageObject',
+				url: `${SITE_URL}/app/icons/icon-512.png`,
+				width: 512,
+				height: 512
+			},
+			sameAs: [REPO_URL]
+		},
+		{
+			'@type': 'SoftwareApplication',
+			'@id': `${SITE_URL}/#software`,
+			name: 'Skylight',
+			url: `${SITE_URL}/`,
+			description: SITE_DESCRIPTION,
+			applicationCategory: 'EducationalApplication',
+			operatingSystem: 'Any with a modern web browser',
+			offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+			isAccessibleForFree: true,
+			license: 'https://polyformproject.org/licenses/noncommercial/1.0.0/',
+			codeRepository: REPO_URL,
+			publisher: { '@id': `${SITE_URL}/#organization` }
+		}
+	];
+
 	const jsonld = $derived(
 		JSON.stringify({
 			'@context': 'https://schema.org',
 			'@graph': [
-				{
-					'@type': 'WebSite',
-					'@id': `${SITE_URL}/#website`,
-					url: `${SITE_URL}/`,
-					name: 'Skylight',
-					description: SITE_DESCRIPTION,
-					inLanguage: 'en-US',
-					publisher: { '@id': `${SITE_URL}/#organization` }
-				},
-				{
-					'@type': 'Organization',
-					'@id': `${SITE_URL}/#organization`,
-					name: 'Skylight',
-					url: `${SITE_URL}/`,
-					logo: {
-						'@type': 'ImageObject',
-						url: `${SITE_URL}/app/icons/icon-512.png`,
-						width: 512,
-						height: 512
-					},
-					sameAs: [REPO_URL]
-				},
-				{
-					'@type': 'SoftwareApplication',
-					'@id': `${SITE_URL}/#software`,
-					name: 'Skylight',
-					url: `${SITE_URL}/`,
-					description: SITE_DESCRIPTION,
-					applicationCategory: 'EducationalApplication',
-					operatingSystem: 'Any with a modern web browser',
-					offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
-					isAccessibleForFree: true,
-					license: 'https://polyformproject.org/licenses/noncommercial/1.0.0/',
-					codeRepository: REPO_URL,
-					publisher: { '@id': `${SITE_URL}/#organization` }
-				},
+				...(path === '/' ? HOME_GRAPH : []),
 				{
 					'@type': 'WebPage',
 					'@id': `${url}#webpage`,
@@ -80,6 +84,7 @@
 	<meta property="og:description" content={description} />
 	<meta property="og:url" content={url} />
 	<meta property="og:image" content={IMAGE} />
+	<meta property="og:image:type" content="image/png" />
 	<meta property="og:image:width" content="1200" />
 	<meta property="og:image:height" content="630" />
 	<meta property="og:image:alt" content={IMAGE_ALT} />

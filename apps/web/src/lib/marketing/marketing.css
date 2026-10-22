@@ -1,6 +1,59 @@
 /* Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. */
 /* scoped under .site so it never leaks into the app shell; colors still come from app.css tokens */
 
+/* :has so the app's light theme is left alone once .site is gone */
+:root[data-theme='light']:has(.site) {
+	--bg: #f6f7f9;
+	--surface: #ffffff;
+	--surface-2: #eff1f5;
+	--border: #dfe3e9;
+	--text: #15171c;
+	--text-2: #4a4f58;
+	/* all clear 4.5:1 on --surface-2, the darkest panel */
+	--text-3: #666b75;
+	--accent: #15171c;
+	--accent-text: #ffffff;
+	--good: #17793f;
+	--warn: #8f5a0c;
+	--bad: #b3261e;
+	--grade-s: 72%;
+	--grade-l: 26%;
+	--shadow: 0 1px 2px rgb(30 42 64 / 0.05), 0 8px 24px rgb(30 42 64 / 0.06);
+	--m-lift-2: 0 2px 6px rgb(30 42 64 / 0.06), 0 18px 40px rgb(30 42 64 / 0.14);
+	--m-lift-3: 0 2px 6px rgb(30 42 64 / 0.05), 0 16px 36px rgb(30 42 64 / 0.08),
+		0 44px 90px rgb(30 42 64 / 0.14);
+	--m-edge: #cdd3dc;
+	--m-lamp: #c6ccd6;
+	--m-hero:
+		radial-gradient(52% 58% at 76% 34%, rgb(150 226 182 / 0.34), transparent 72%),
+		linear-gradient(180deg, #dfe8f3, #edf1f7 46%, transparent);
+	--m-beam: rgb(255 255 255 / 0.9);
+	--m-aura: rgb(112 216 154 / 0.5);
+	--m-pool: rgb(132 164 214 / 0.26);
+	--m-band-top: rgb(186 208 236 / 0.38);
+	--m-card-top: rgb(196 232 212 / 0.5);
+	--m-score-glow: none;
+	--m-letter: 1;
+}
+:root[data-theme='light'] .site .btn:not(.primary) {
+	background: var(--surface);
+	border-color: var(--m-edge);
+	box-shadow: 0 1px 2px rgb(30 42 64 / 0.06);
+}
+:root[data-theme='light'] .site .btn.ghost {
+	background: rgb(255 255 255 / 0.6);
+}
+:root[data-theme='light'] .site .btn:not(.primary):hover {
+	border-color: var(--text-3);
+}
+:root[data-theme='light'] .site .iconbtn {
+	background: var(--surface);
+	border-color: var(--m-edge);
+}
+:root[data-theme='light'] .site header.top.stuck {
+	box-shadow: 0 6px 20px rgb(30 42 64 / 0.06);
+}
+
 .site {
 	display: flex;
 	flex-direction: column;

@@ -134,7 +134,7 @@
 	.lt {
 		font-size: 0.78rem;
 		font-weight: 700;
-		opacity: 0.8;
+		opacity: var(--m-letter, 0.8);
 	}
 
 	/* has to fit the phone screen it's stuck to, so rows collapse and the last course drops off */

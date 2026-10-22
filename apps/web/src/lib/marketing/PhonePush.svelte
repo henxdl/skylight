@@ -268,6 +268,7 @@
 	class:frames={mode === 'frames'}
 	class:done
 	bind:this={scene}
+	data-nosnippet
 >
 	<div class="host" bind:this={host} aria-hidden="true"></div>
 	<canvas class="seq" bind:this={seq} aria-hidden="true"></canvas>
@@ -384,6 +385,8 @@
 		--wall: url('/marketing/wall-dark.webp');
 		--warm: #ffb27a;
 		--cool: #9cc8ff;
+		--spill: 14%;
+		--contact: rgb(0 0 0 / 0.45);
 		position: relative;
 		width: min(310px, 100%);
 	}
@@ -394,6 +397,10 @@
 		--glass-edge: rgb(255 255 255 / 0.7);
 		--ink: #000000;
 		--ink-2: rgb(0 0 0 / 0.5);
+	}
+	:global(:root[data-theme='light']) .scene {
+		--spill: 34%;
+		--contact: rgb(30 42 64 / 0.3);
 	}
 	.lt {
 		display: none;
@@ -807,12 +814,12 @@
 		background:
 			radial-gradient(
 				35% 30% at 20% 40%,
-				color-mix(in srgb, var(--warm) 14%, transparent),
+				color-mix(in srgb, var(--warm) var(--spill), transparent),
 				transparent 70%
 			),
 			radial-gradient(
 				35% 30% at 80% 55%,
-				color-mix(in srgb, var(--cool) 14%, transparent),
+				color-mix(in srgb, var(--cool) var(--spill), transparent),
 				transparent 70%
 			);
 		filter: blur(10px);
@@ -826,7 +833,7 @@
 		bottom: -6%;
 		height: 5%;
 		border-radius: 50%;
-		background: radial-gradient(closest-side, rgb(0 0 0 / 0.45), transparent);
+		background: radial-gradient(closest-side, var(--contact), transparent);
 		filter: blur(8px);
 		z-index: -1;
 	}

@@ -144,7 +144,7 @@
 	});
 </script>
 
-<div class="stage" class:ready bind:this={stage}>
+<div class="stage" class:ready bind:this={stage} data-nosnippet>
 	<div class="aura" aria-hidden="true"></div>
 	<div class="enter">
 		<div class="mock" use:tilt={{ max: 5 }}>
@@ -239,7 +239,7 @@
 		z-index: -1;
 		pointer-events: none;
 		border-radius: 50%;
-		background: radial-gradient(closest-side, color-mix(in srgb, var(--good) 34%, transparent), transparent);
+		background: radial-gradient(closest-side, var(--m-aura, color-mix(in srgb, var(--good) 34%, transparent)), transparent);
 		filter: blur(50px);
 	}
 
@@ -251,7 +251,7 @@
 		padding: 0;
 		overflow: hidden;
 		box-shadow:
-			0 40px 90px rgb(0 0 0 / 0.28),
+			var(--m-lift-3, 0 40px 90px rgb(0 0 0 / 0.28)),
 			0 0 0 1px color-mix(in srgb, var(--text) 6%, transparent);
 	}
 	.sheettop {
@@ -266,7 +266,7 @@
 		width: 9px;
 		height: 9px;
 		border-radius: 50%;
-		background: var(--border);
+		background: var(--m-lamp, var(--border));
 	}
 	.crumb {
 		margin-left: 10px;
@@ -312,7 +312,7 @@
 		line-height: 1;
 		font-variant-numeric: tabular-nums;
 		transform-origin: right center;
-		text-shadow: 0 0 24px color-mix(in srgb, var(--good) 45%, transparent);
+		text-shadow: var(--m-score-glow, 0 0 24px color-mix(in srgb, var(--good) 45%, transparent));
 	}
 	.letter {
 		width: 30px;
@@ -449,7 +449,7 @@
 		border-radius: 14px;
 		background: var(--surface);
 		border: 1px solid var(--border);
-		box-shadow: 0 18px 40px rgb(0 0 0 / 0.3);
+		box-shadow: var(--m-lift-2, 0 18px 40px rgb(0 0 0 / 0.3));
 		font-size: 0.82rem;
 		pointer-events: none;
 	}

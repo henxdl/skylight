@@ -63,8 +63,8 @@
 				{#each HEAD as w, i (w)}<span class="w" class:hl={i === HEAD.length - 1} style:--i={i}>{w}</span>{' '}{/each}
 			</h1>
 			<p class="lede">
-				Every class on one screen, a what-if calculator for each one, and a notification when a new
-				grade posts. Sign in with your Plano ISD Skyward login.
+				Skylight shows every class on one screen, with a what-if calculator for each one and a
+				notification when a new grade posts. Sign in with your Plano ISD Skyward login.
 			</p>
 
 			<div class="actions">
@@ -189,6 +189,7 @@
 	.hero {
 		position: relative;
 		overflow: clip;
+		background: var(--m-hero, none);
 		padding: clamp(40px, 7vw, 96px) 0 clamp(72px, 10vw, 140px);
 	}
 	/* two shafts of light from above onto the card, gray so they work on every theme */
@@ -203,7 +204,7 @@
 		background: conic-gradient(
 			at 50% 0%,
 			transparent 150deg,
-			color-mix(in srgb, var(--text) 16%, transparent) 180deg,
+			var(--m-beam, color-mix(in srgb, var(--text) 16%, transparent)) 180deg,
 			transparent 210deg
 		);
 		mask-image: linear-gradient(#000 20%, transparent 85%);
@@ -352,12 +353,12 @@
 		position: absolute;
 		inset: -12% -8%;
 		z-index: -1;
-		background: radial-gradient(closest-side, color-mix(in srgb, var(--text) 9%, transparent), transparent);
+		background: radial-gradient(closest-side, var(--m-pool, color-mix(in srgb, var(--text) 9%, transparent)), transparent);
 		filter: blur(20px);
 	}
 	#what-if {
 		background:
-			radial-gradient(60% 50% at 50% 0%, color-mix(in srgb, var(--text) 7%, transparent), transparent),
+			radial-gradient(60% 50% at 50% 0%, var(--m-band-top, color-mix(in srgb, var(--text) 7%, transparent)), transparent),
 			color-mix(in srgb, var(--surface) 55%, transparent);
 	}
 
@@ -458,10 +459,10 @@
 		align-items: center;
 		gap: 20px;
 		background:
-			radial-gradient(70% 90% at 50% 0%, color-mix(in srgb, var(--text) 9%, transparent), transparent),
+			radial-gradient(70% 90% at 50% 0%, var(--m-card-top, color-mix(in srgb, var(--text) 9%, transparent)), transparent),
 			var(--surface);
 		box-shadow:
-			0 50px 120px rgb(0 0 0 / 0.35),
+			var(--m-lift-3, 0 50px 120px rgb(0 0 0 / 0.35)),
 			0 0 0 1px color-mix(in srgb, var(--text) 6%, transparent);
 	}
 	/* a bright edge that runs around the card, masked down to just the border */

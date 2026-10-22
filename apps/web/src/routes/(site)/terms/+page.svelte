@@ -21,7 +21,7 @@
 
 <Seo
 	title="Terms · Skylight"
-	description="Terms for Skylight, a free and unofficial grade app for Plano ISD Skyward: use your own login, nothing here is an official record, provided as is."
+	description="The rules for using the app: use your own login, treat every number as unofficial, and accept that it is provided as is."
 	path="/terms"
 />
 

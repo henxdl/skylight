@@ -5,7 +5,7 @@
 	let { crumb, children }: { crumb: string; children: Snippet } = $props();
 </script>
 
-<div class="card frame">
+<div class="card frame" data-nosnippet>
 	<div class="top">
 		<span class="lamp"></span><span class="lamp"></span><span class="lamp"></span>
 		<span class="crumb">{crumb}</span>
@@ -17,7 +17,7 @@
 	.frame {
 		padding: 0;
 		overflow: hidden;
-		box-shadow: 0 24px 60px rgb(0 0 0 / 0.14);
+		box-shadow: var(--m-lift-3, 0 24px 60px rgb(0 0 0 / 0.14));
 	}
 	.top {
 		display: flex;
@@ -31,7 +31,7 @@
 		width: 8px;
 		height: 8px;
 		border-radius: 50%;
-		background: var(--border);
+		background: var(--m-lamp, var(--border));
 	}
 	.crumb {
 		margin-left: 10px;

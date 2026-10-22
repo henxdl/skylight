@@ -85,7 +85,7 @@
 	const num = (v: string, max = 100000) => Math.min(max, Math.max(0, Number(v) || 0));
 </script>
 
-<div class="demo card">
+<div class="demo card" data-nosnippet>
 	<div class="cols">
 		<div class="left">
 			<div class="lefthead">
