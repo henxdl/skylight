@@ -10,14 +10,18 @@
 	// width of the soft edge between the old and new state, keep in sync with the mask in the styles
 	const SOFT = 110;
 	let btn = $state<HTMLButtonElement>();
-	let waving = $state(false);
-	const flip = () => app.setIncognito(!app.incognito);
+	let waving = $state(0);
+	// callbacks can queue, so they apply this instead of toggling
+	let target: boolean | null = null;
+	function apply() {
+		if (target != null) app.setIncognito(target);
+		target = null;
+	}
 
 	// a view transition hit-tests its overlay instead of the page, so :hover drops mid-wave and only comes back
 	// once the mouse moves; .hot carries the mouse hover through it and the first move afterwards decides
 	let hot = $state(false);
 	let busy = false;
-	// a click mid-wave skips the running transition and starts a new one; seq stops the old one's cleanup undoing it
 	let cur: ViewTransition | null = null;
 	let seq = 0;
 	const enter = (e: PointerEvent) => e.pointerType === 'mouse' && (hot = true);
@@ -28,33 +32,71 @@
 		if (hot) addEventListener('pointermove', recheck, { once: true });
 	}
 
+	const SLOP = 6;
+	function over(e: PointerEvent): boolean {
+		const r = btn?.getBoundingClientRect();
+		return !!r && e.clientX >= r.left - SLOP && e.clientX <= r.right + SLOP && e.clientY >= r.top - SLOP && e.clientY <= r.bottom + SLOP;
+	}
+	// mid-wave down and up can hit different targets, so no click fires
+	let eat = 0;
+	function press(e: PointerEvent) {
+		if (e.button || !over(e)) return;
+		e.stopPropagation();
+		eat = Infinity;
+		addEventListener('pointerup', release, true);
+		addEventListener('pointercancel', release, true);
+		fire();
+	}
+	// touch can deliver its click a moment after the finger lifts
+	function release() {
+		eat = performance.now() + 400;
+		unhold();
+	}
+	function unhold() {
+		removeEventListener('pointerup', release, true);
+		removeEventListener('pointercancel', release, true);
+	}
+	// detail 0 is keyboard activation
+	function click(e: MouseEvent) {
+		if (e.detail && performance.now() < eat) eat = 0;
+		else fire();
+	}
+
+	function finish() {
+		const root = document.documentElement;
+		cur = null;
+		waving = 0;
+		removeEventListener('pointerdown', press, true);
+		root.classList.remove('incog-wave');
+		for (const p of ['--incog-x', '--incog-y', '--incog-end']) root.style.removeProperty(p);
+	}
+
 	// the new state is revealed over a snapshot of the old by a circle growing from the button, so figures blur (or clear)
 	// as its soft edge passes; one rect read per toggle, the rest is css on the view transition pseudo-elements
 	function wave() {
-		if (!('startViewTransition' in document) || !btn) return flip();
-		// reduced motion gets the browser's plain root crossfade
-		cur?.skipTransition();
+		target = !(target ?? app.incognito);
+		if (!('startViewTransition' in document) || !btn) return apply();
 		const id = ++seq;
 		busy = true;
-		if (reducedMotion()) {
-			const vt = (cur = document.startViewTransition(() => flushSync(flip)));
-			vt.ready.catch(() => {});
-			void vt.finished.catch(() => {}).then(() => id === seq && settle());
-			return;
+		addEventListener('pointerdown', press, true);
+		// reduced motion gets the browser's plain root crossfade
+		const plain = reducedMotion();
+		if (!plain) {
+			const root = document.documentElement;
+			const r = btn.getBoundingClientRect();
+			const x = r.left + r.width / 2;
+			const y = r.top + r.height / 2;
+			const far = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+			root.style.setProperty('--incog-x', `${x}px`);
+			root.style.setProperty('--incog-y', `${y}px`);
+			root.style.setProperty('--incog-end', `${Math.ceil(far + SOFT)}px`);
+			root.classList.add('incog-wave');
 		}
-		const root = document.documentElement;
-		const r = btn.getBoundingClientRect();
-		const x = r.left + r.width / 2;
-		const y = r.top + r.height / 2;
-		const far = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
-		root.style.setProperty('--incog-x', `${x}px`);
-		root.style.setProperty('--incog-y', `${y}px`);
-		root.style.setProperty('--incog-end', `${Math.ceil(far + SOFT)}px`);
-		root.classList.add('incog-wave');
+		// starting one skips the one running, whose callback still runs
 		const vt = (cur = document.startViewTransition(() =>
 			flushSync(() => {
-				flip();
-				waving = true;
+				apply();
+				if (!plain && id === seq) waving = id;
 			})
 		));
 		// skipped transitions (hidden tab, a second one started) reject ready, nothing to report
@@ -63,11 +105,8 @@
 			.catch(() => {})
 			.then(() => {
 				if (id !== seq) return;
-				cur = null;
-				waving = false;
+				finish();
 				settle();
-				root.classList.remove('incog-wave');
-				for (const p of ['--incog-x', '--incog-y', '--incog-end']) root.style.removeProperty(p);
 			});
 	}
 
@@ -82,19 +121,30 @@
 		if (timer) clearTimeout(timer);
 		timer = setTimeout(() => (bump = false), 340);
 	}
+
+	$effect(() => () => {
+		seq++;
+		cur?.skipTransition();
+		finish();
+		unhold();
+		removeEventListener('pointermove', recheck);
+		if (timer) clearTimeout(timer);
+	});
 </script>
 
 <!-- only exists inside a wave, its own view-transition-name keeps it out of the masked root snapshot -->
-{#if waving}<i class="ring" aria-hidden="true"></i>{/if}
+{#if waving}{#key waving}<i class="ring" aria-hidden="true"></i>{/key}{/if}
 
 <button
 	bind:this={btn}
 	class="trigger"
 	data-keep-sheet
+	data-corner="incognito"
 	class:on={app.incognito}
 	class:bump
 	type="button"
-	onclick={fire}
+	onclick={click}
+	onpointerdown={() => (eat = 0)}
 	onpointerenter={enter}
 	onpointerleave={leave}
 	class:hot
@@ -113,7 +163,8 @@
 	.trigger {
 		position: fixed;
 		top: 60px;
-		right: 14px;
+		/* 100% shrinks when a scrollbar appears, snapping them sideways */
+		right: calc(14px + 100% - 100vw);
 		/* above every popup (39-41) so it works over any of them, under the tour (44+) */
 		z-index: 42;
 		display: inline-flex;
@@ -208,7 +259,6 @@
 	@keyframes -global-incog-r {
 		to { --incog-r: var(--incog-end, 150vmax); }
 	}
-	/* the overlay would swallow clicks for the whole wave, letting them through means the button can be pressed again mid-wave */
 	:global(html.incog-wave::view-transition) { pointer-events: none; }
 	/* old state sits still underneath, normal blending since the default plus-lighter would brighten the overlap */
 	:global(html.incog-wave::view-transition-old(root)) { animation: none; mix-blend-mode: normal; }
@@ -222,6 +272,7 @@
 		);
 		animation: incog-r 0.62s cubic-bezier(0.3, 0.55, 0.25, 1) both;
 	}
+	:global(::view-transition-old(incog-ring)) { display: none; }
 	:global(::view-transition-group(incog-ring)),
 	:global(::view-transition-new(incog-ring)) { animation: none; }
 	/* faint band riding just inside the edge, low contrast so it reads as a ripple, not a flash */
