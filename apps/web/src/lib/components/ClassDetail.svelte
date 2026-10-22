@@ -81,16 +81,22 @@
 			css: (t: number, u: number) => `transform: translateX(${-d * 6 * u}px); opacity: ${t}; pointer-events: none`
 		};
 	}
-	// last populated pane's height is held as the stage's min-height, so an empty period leaves blank
-	// space below its message instead of shrinking the popup
+	function scroller(node: HTMLElement): HTMLElement {
+		for (let el = node.parentElement; el; el = el.parentElement) {
+			if (/auto|scroll/.test(getComputedStyle(el).overflowY)) return el;
+		}
+		return document.documentElement;
+	}
+	// overflow comes off the hold, so reserved space can't be scrolled to
 	let reserve = $state(0);
-	function measure(node: HTMLElement, p: string) {
+	function hold(node: HTMLElement) {
+		const sc = scroller(node);
 		const ro = new ResizeObserver(() => {
-			// a pane on its way out must not overwrite the reserve
-			if (p !== period || empty || !node.offsetHeight) return;
-			reserve = node.offsetHeight;
+			const h = node.offsetHeight;
+			if (h) reserve = Math.max(0, h - Math.max(0, sc.scrollHeight - sc.clientHeight));
 		});
 		ro.observe(node);
+		ro.observe(sc);
 		return { destroy: () => ro.disconnect() };
 	}
 	const editable = $derived(isNineWeeks(period));
@@ -353,9 +359,9 @@
 		{/snippet}
 
 		<!-- old and new pane share one grid cell so they overlap instead of stacking, height is held by the reserve -->
-		<div class="stage" style:min-height={reserve ? `${reserve}px` : null}>
+		<div class="stage" use:hold style:min-height={reserve ? `${reserve}px` : null}>
 			{#key period}
-			<div class="pane" use:measure={period} in:enter={{ dir }} out:leave={{ dir }}>
+			<div class="pane" in:enter={{ dir }} out:leave={{ dir }}>
 			{#if empty}
 				<div class="card blank">
 					<h2>No grades in {periodLabel(period)} yet.</h2>
@@ -458,7 +464,7 @@
 								<td class="muted num">{fmtDate(r.item.dueDate)}</td>
 								<td class="r pc">
 									<span class="pcw" class:on>
-										<Incog seed="{courseId}|{r.item.id}" has={pct != null}><PctInput ghost={!on || !r.original} value={pct} color={gradeColor(pct)} disabled={r.deleted || !r.original || r.item.noCount} onchange={(p) => { if (r.original) setPct(r.item, p); }} /></Incog>
+										<Incog seed="{courseId}|{r.item.id}" has={pct != null} boxed={on && !!r.original} off={r.deleted || r.item.noCount}><PctInput ghost={!on || !r.original} value={pct} color={gradeColor(pct)} disabled={r.deleted || !r.original || r.item.noCount} onchange={(p) => { if (r.original) setPct(r.item, p); }} /></Incog>
 										<button class="xb" type="button" tabindex={on ? 0 : -1} aria-hidden={!on} title={r.original ? (r.deleted ? 'Restore' : 'Exclude from grade') : 'Remove'} aria-label={r.original ? (r.deleted ? 'Restore' : 'Exclude from grade') : 'Remove'} onclick={() => (r.original ? app.toggleDelete(course.id, period, r.item.id) : app.removeHypothetical(course.id, period, r.item.id))}>
 											<Icon name={r.deleted ? 'plus' : 'x'} size={14} />
 										</button>
@@ -541,7 +547,7 @@
 									<span class="faint small">{fmtDate(r.item.dueDate)}</span>
 								</div>
 								{#if editable && whatIfMode && !r.deleted && r.original && !r.item.noCount}
-									<Incog seed="{courseId}|{r.item.id}" has={pct != null}><PctInput value={pct} color={gradeColor(pct)} onchange={(p) => setPct(r.item, p)} /></Incog>
+									<Incog seed="{courseId}|{r.item.id}" has={pct != null} boxed><PctInput value={pct} color={gradeColor(pct)} onchange={(p) => setPct(r.item, p)} /></Incog>
 								{:else}
 									<div class="num mitemstatic" style:color={gradeColor(pct)}><Incog seed="{courseId}|{r.item.id}" has={pct != null}>{fmtPct(pct)}</Incog></div>
 								{/if}
@@ -648,7 +654,9 @@
 	:global([data-ig].incog:not(:hover):not(:focus-within)) .ib { filter: blur(var(--ig-blur, 7px)) grayscale(1); }
 	/* letter and chart swap to fakes like Incog swaps numbers, blurred too; grayscale only when there's no decoy */
 	.cig { position: relative; transition: filter 0.4s cubic-bezier(0.3, 0.7, 0.3, 1); }
-	.cig.lt .dc { display: flex; align-items: center; }
+	.cig.lt.has { display: grid; }
+	.cig.lt.has > * { grid-area: 1 / 1; }
+	.cig.lt .dc { position: static; display: flex; align-items: center; white-space: nowrap; }
 	.cig .rv, .cig .dc { transition: opacity 0.32s ease; }
 	.cig .dc { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
 	:global([data-ig].incog:not(:hover):not(:focus-within)) .cig { filter: blur(var(--ig-blur, 7px)) grayscale(1); }

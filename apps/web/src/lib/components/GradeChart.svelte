@@ -18,10 +18,10 @@
 	const x0 = $derived(all.length ? Math.min(...all.map((p) => t(p.date))) : 0);
 	const x1 = $derived(all.length ? Math.max(...all.map((p) => t(p.date))) : 1);
 	const lo = $derived(all.length ? Math.max(0, Math.floor((Math.min(...all.map((p) => p.percent)) - 3) / 5) * 5) : 60);
-	const hi = 100;
+	const hi = $derived(Math.ceil(Math.max(100, ...all.map((p) => p.percent))));
 
 	const px = (d: string) => (x1 === x0 ? (L + W - R) / 2 : L + ((t(d) - x0) / (x1 - x0)) * (W - L - R));
-	const py = (v: number) => T + (1 - (Math.min(v, hi) - lo) / (hi - lo)) * (H - T - B);
+	const py = (v: number) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
 	const path = (pts: HistoryPoint[]) => pts.map((p, i) => `${i ? 'L' : 'M'}${px(p.date).toFixed(1)},${py(p.percent).toFixed(1)}`).join('');
 
 	const yTicks = $derived(Array.from({ length: Math.floor((hi - lo) / 5) + 1 }, (_, i) => lo + i * 5).filter((_, i, a) => a.length <= 6 || i % 2 === 0));
