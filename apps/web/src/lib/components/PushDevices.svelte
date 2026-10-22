@@ -1,7 +1,10 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	// push settings for this device, a plain toggle when it's the only one, a this-device-only button once others have it on
+	import { cubicOut } from 'svelte/easing';
+	import { slide } from 'svelte/transition';
 	import Toggle from '$lib/components/Toggle.svelte';
+	import { ms } from '$lib/motion';
 	import {
 		currentSubscription,
 		disablePush,
@@ -33,6 +36,7 @@
 	let st = $state<PushDevices | null>(null);
 	let busy = $state<'' | 'push' | 'pushtest'>('');
 	let seq = 0;
+	let toggled = $state(false);
 
 	// a granted permission matters too, a server row for a device that later blocked us delivers nothing
 	const thisOn = $derived(
@@ -70,6 +74,7 @@
 			return;
 		}
 		busy = 'push';
+		toggled = true;
 		try {
 			if (want) {
 				try {
@@ -163,7 +168,7 @@
 {/if}
 
 {#if pushOk && app.features.pushPublicKey && thisOn}
-	<div class="acts">
+	<div class="acts" transition:slide={{ duration: toggled ? ms(260) : 0, easing: cubicOut }}>
 		<button class="btn" type="button" onclick={testPush} disabled={!!busy}
 			>{busy === 'pushtest' ? 'Sending…' : 'Send a test notification'}</button
 		>

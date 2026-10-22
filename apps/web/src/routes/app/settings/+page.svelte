@@ -5,13 +5,14 @@
 	import { untrack } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
 	import { fade, fly } from 'svelte/transition';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { FEEDBACK_CATEGORIES, FEEDBACK_MAX_LENGTH, loginName } from '@skylight/core';
 	import Avatar from '$lib/components/Avatar.svelte';
 	import Field from '$lib/components/Field.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import PushDevices from '$lib/components/PushDevices.svelte';
+	import Sheet from '$lib/components/Sheet.svelte';
 	import ThemePicker from '$lib/components/ThemePicker.svelte';
 	import Select from '$lib/components/Select.svelte';
 	import Toggle from '$lib/components/Toggle.svelte';
@@ -27,6 +28,7 @@
 	import { gotoApp } from '$lib/navigate';
 	import { app, apiCall, type Account } from '$lib/state.svelte';
 	import { readGuestToken } from '$lib/guestToken';
+	import { incogWave } from '$lib/sheetGesture.svelte';
 	import { showToast } from '$lib/toast.svelte';
 
 	// a peek is the list shown under the page being swiped away, so it ignores the url and skips every side effect
@@ -40,7 +42,6 @@
 	const fname = $derived(profile ? `${profile.firstName} ${profile.lastName}`.trim() : '');
 	// the avatar preview mirrors Avatar's rule, no <img> at all while hidden so the photo isn't fetched
 	const avPhoto = $derived(profile?.photo && !app.hideAvatar ? profile.photo : null);
-	const avInitial = $derived((fname.trim()[0] ?? 'S').toUpperCase());
 
 	// syncError can be a raw browser message with no trailing period
 	const sentence = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`);
@@ -175,71 +176,37 @@
 	const htitle = $derived(
 		narrow && urlMenu !== null ? (menus.find((m) => m.id === urlMenu)?.label ?? 'Settings') : 'Settings'
 	);
-	// phone: a push, the menu slides in over the list while the list drifts a quarter left and dims, close runs it backwards
-	// desktop: a short crossfade, the old page fades out first and the new one eases in a few px from the side it came from
-	// transform and opacity only, plus a flat background on the sliding menu so the list doesn't show through it
 	const PUSH = bezier(0.32, 0.72, 0, 1); // fast off the mark, long soft settle
 	const SPRING = bezier(0.25, 1.15, 0.45, 1); // a hair of overshoot, same feel as the nav indicator
+	const SLIDE = 360;
+	const MSTAGE_PAD = 24;
 	const off = { duration: 0 };
-	// desktop sideways offset, small enough that it reads as a hint of direction, not a slide
-	const NUDGE = 10;
-	// a swipe-back handoff shows the destination as is, same as reduced motion
-	const still = (): boolean => handoff.on || reducedMotion();
-	// the leaving page stops counting toward the stage's height, so the stage takes the new page's height at once instead of jumping when the outro ends
-	// phone: out of flow where it stands, its flat background has to cover its whole height while it slides over the list
-	// desktop: stays in the shared grid cell (so it keeps the column's width) with a zero height, its content just overflows while it fades
-	function lift(node: Element) {
-		const el = node as HTMLElement;
-		if (!narrow) {
-			el.style.height = '0';
-			return;
-		}
-		el.style.top = `${el.offsetTop}px`;
-		el.style.position = 'absolute';
-		el.style.left = el.style.right = '0';
-	}
-	// an outro reversed midway reuses the same element, so put it back in flow
-	function land(node: Element) {
-		const el = node as HTMLElement;
-		for (const p of ['position', 'top', 'left', 'right', 'height']) el.style.removeProperty(p);
-	}
-	const deskIn = (dir: 1 | -1) => ({
-		delay: ms(60),
-		duration: ms(240),
-		easing: cubicOut,
-		css: (t: number, u: number) => `opacity: ${t}; transform: translateX(${dir * u * NUDGE}px)`
-	});
-	const deskOut = (dir: 1 | -1) => ({
-		duration: ms(140),
-		easing: cubicOut,
-		css: (t: number, u: number) => `opacity: ${t}; transform: translateX(${(dir * u * NUDGE) / 2}px)`
-	});
+	const still = (): boolean => handoff.on || app.tutorialOpen || reducedMotion();
 	// overshoot pushes t past 1, opacity just clamps
 	const rise = (t: number) => Math.min(1, t * 1.4);
-	function subIn(node: Element) {
-		land(node);
-		if (still()) return off;
-		if (narrow) return { duration: ms(380), easing: PUSH, css: (_t: number, u: number) => `transform: translateX(${u * 100}%); background: var(--bg)` };
-		return deskIn(1);
+	let wipe = $state<{ list: boolean } | null>(null);
+	const wipeTo = (u: number) => {
+		if (!wipe || !fadeTop) return;
+		fadeTop.style.clipPath = wipe.list ? `inset(0 ${100 - u * 100}% 0 0)` : `inset(0 0 0 ${u * 100}%)`;
+	};
+	function wipeEnd() {
+		if (!wipe) return;
+		wipe = null;
+		requestAnimationFrame(() => {
+			if (wipe || !fadeTop) return;
+			fadeTop.style.removeProperty('clip-path');
+			void fadeTop.offsetWidth;
+			fadeTop.style.removeProperty('transition');
+		});
 	}
-	function subOut(node: Element) {
+	function menuSlide(_node: Element) {
 		if (still()) return off;
-		lift(node);
-		if (narrow) return { duration: ms(320), easing: PUSH, css: (_t: number, u: number) => `transform: translateX(${u * 100}%); background: var(--bg)` };
-		return deskOut(1);
+		return { duration: ms(SLIDE), easing: PUSH, css: (_t: number, u: number) => `transform: translateX(${u * 100}%); background: var(--bg)`, tick: (_t: number, u: number) => wipeTo(u) };
 	}
-	// the list only ever leaves for a menu and comes back from one, so out is always "open" and in is "close"
-	function listOut(node: Element) {
+	// the menu's edge sits 100 - 75u% across the drifted list
+	function listSlide(_node: Element) {
 		if (still()) return off;
-		lift(node);
-		if (narrow) return { duration: ms(380), easing: PUSH, css: (_t: number, u: number) => `opacity: ${1 - u * 0.45}; transform: translateX(${u * -25}%)` };
-		return deskOut(-1);
-	}
-	function listIn(node: Element) {
-		land(node);
-		if (still()) return off;
-		if (narrow) return { duration: ms(320), easing: PUSH, css: (_t: number, u: number) => `opacity: ${1 - u * 0.45}; transform: translateX(${u * -25}%)` };
-		return deskIn(-1);
+		return { duration: ms(SLIDE), easing: PUSH, css: (_t: number, u: number) => `opacity: ${1 - u * 0.45}; transform: translateX(${u * -25}%); clip-path: inset(0 ${u * 75}% 0 0)` };
 	}
 	// tier buttons and the trust note open their own height (and the parent's flex gap) instead of popping in, slide() skips the gap
 	function grow(node: Element, { delay = 0, duration = 300 }: { delay?: number; duration?: number } = {}) {
@@ -278,19 +245,6 @@
 			css: (t: number, u: number) => `opacity: ${t}; transform: translateY(${u * 6}px)`
 		};
 	}
-	// the photo and the initial swap in the same circle, the new one pops up from small while the old one shrinks away
-	function pop(_node: Element) {
-		if (reducedMotion()) return off;
-		return {
-			duration: ms(420),
-			easing: SPRING,
-			css: (t: number) => `opacity: ${rise(t)}; transform: scale(${0.6 + t * 0.4})`
-		};
-	}
-	function unpop(_node: Element) {
-		if (reducedMotion()) return off;
-		return { duration: ms(180), easing: cubicOut, css: (t: number) => `opacity: ${t}; transform: scale(${0.85 + t * 0.15})` };
-	}
 	// a menu taller or shorter than the list toggles the page scrollbar, which nudged the centred column a few px sideways
 	$effect(() => {
 		if (peek) return;
@@ -300,16 +254,41 @@
 	});
 	// switching menus doesn't remount, so the old scroll offset would leave the new menu's top under the fade
 	// coming back to the list puts it where it was, the swipe-back peek already showed it there
-	let shown: MenuId | null = null;
+	let shown: MenuId | null | undefined;
+	let stage = $state<HTMLDivElement | null>(null);
+	let backEl = $state<HTMLElement | null>(null);
+	let refocus: MenuId | 'menu' | null = null;
 	$effect(() => {
 		if (peek) return;
 		const m = urlMenu;
 		untrack(() => {
-			const back = shown !== null && m === null;
+			const was = shown;
+			const y0 = window.scrollY;
 			shown = m;
-			window.scrollTo(0, back ? listScroll.y : 0);
-			scrolledPastTop = window.scrollY > 16;
+			window.scrollTo(0, was != null && m === null ? listScroll.y : 0);
+			const y1 = window.scrollY;
+			scrolledPastTop = y1 > 16;
+			const flip = was !== undefined && (was === null) !== (m === null);
+			if (flip) refocus = was ?? 'menu';
+			const list = m === null ? y1 > 16 : y0 > 16;
+			const sub = m === null && y0 > 16;
+			if (flip && !still() && list !== sub && fadeTop) {
+				wipe = { list };
+				fadeTop.style.transition = 'none';
+			} else wipeEnd();
+			if (!stage) return;
+			const top = stage.getBoundingClientRect().top + y1 - y0 + MSTAGE_PAD;
+			stage.style.setProperty('--shift', `${y1 - y0}px`);
+			stage.style.setProperty('--room', `${Math.ceil(window.innerHeight - top)}px`);
 		});
+	});
+	// the router resets focus on popstate after the page updates
+	afterNavigate(() => {
+		const to = refocus;
+		refocus = null;
+		if (peek || !to || app.tutorialOpen) return;
+		const el = to === 'menu' ? backEl : stage?.querySelector<HTMLElement>(`[data-menu="${to}"]`);
+		el?.focus({ preventScroll: true });
 	});
 	// a fresh page has no list scroll to return to, and a stale one must not shift the next peek (admin's back swipe peeks the list too)
 	$effect(() => {
@@ -470,6 +449,7 @@
 	// pendingTier is a staged choice, null = nothing staged; committing always goes through the confirm popup
 	const currentTier = $derived(app.account?.tier ?? 1);
 	let pendingTier = $state<1 | 2 | null>(null);
+	const noAnim = () => ({ duration: 0 });
 	let tierModalOpen = $state(false);
 	let tierModalEl = $state<HTMLDivElement | null>(null);
 	let tierPw = $state('');
@@ -482,7 +462,7 @@
 	$effect(() => {
 		if (!tierModalOpen) return;
 		const away = (e: PointerEvent) => {
-			if (!tierModalEl?.contains(e.target as Node)) closeTierModal();
+			if (!incogWave() && !tierModalEl?.contains(e.target as Node)) closeTierModal();
 		};
 		document.addEventListener('pointerdown', away, true);
 		return () => document.removeEventListener('pointerdown', away, true);
@@ -549,7 +529,7 @@
 	$effect(() => {
 		if (!needBgOpen) return;
 		const away = (e: PointerEvent) => {
-			if (!needBgEl?.contains(e.target as Node)) needBgOpen = false;
+			if (!incogWave() && !needBgEl?.contains(e.target as Node)) needBgOpen = false;
 		};
 		document.addEventListener('pointerdown', away, true);
 		return () => document.removeEventListener('pointerdown', away, true);
@@ -638,7 +618,7 @@
 			<!-- phone-only: settings isn't a bottom tab, so it needs its own way back, one step at a time -->
 			{#if narrow}
 				{#if urlMenu !== null}
-					<button type="button" class="back" aria-label="Back to settings" onclick={closeMenu}>
+					<button type="button" class="back" aria-label="Back to settings" onclick={closeMenu} bind:this={backEl}>
 						<Icon name="back" size={18} />
 					</button>
 				{:else}
@@ -666,7 +646,7 @@
 			{/if}
 		{/if}
 		<!-- fades the page's own content as it scrolls up underneath the frozen header -->
-		<i class="fade top pgfade" class:on={scrolledPastTop || peekY > 16} bind:this={fadeTop} aria-hidden="true"></i>
+		<i class="fade top pgfade" class:on={scrolledPastTop || peekY > 16 || !!wipe} bind:this={fadeTop} aria-hidden="true"></i>
 	</header>
 
 	<!-- the page scrolls the window, so dopamine mode masks this from the measured fade edges, modals stay outside it -->
@@ -708,13 +688,7 @@
 
 	{#snippet hideAvatarBody()}
 		<div class="avprev">
-			<span class="avbox" aria-hidden="true">
-				{#if avPhoto}
-					<img src={avPhoto} alt="" width="46" height="46" draggable="false" in:pop out:unpop />
-				{:else}
-					<b in:pop out:unpop>{avInitial}</b>
-				{/if}
-			</span>
+			<span class="avbox" aria-hidden="true"><Avatar photo={profile?.photo ?? null} name={fname} size={46} /></span>
 			<!-- one grid cell so the two lines cross over without the row changing size -->
 			<span class="avtxt muted">
 				{#key avPhoto === null}
@@ -1055,13 +1029,9 @@
 
 
 	<!-- plain menu list that opens into a subpage at every width -->
-	<div class="mstage">
+	<div class="mstage" class:open={urlMenu !== null} style:--pad="{MSTAGE_PAD}px" bind:this={stage}>
 		{#if urlMenu === null}
-			<div
-				class="mlist"
-				in:listIn
-				out:listOut
-			>
+			<div class="mlist" transition:listSlide>
 				<div class="mprofile">
 					<Avatar photo={profile?.photo ?? null} name={fname} size={46} />
 					<div class="mpwho">
@@ -1079,7 +1049,7 @@
 						<p class="mglabel">{g.label}</p>
 						<div class="mrows">
 							{#each g.items as m (m.id)}
-								<button type="button" class="mcatrow" class:danger={m.id === 'delete'} onclick={() => openMenu(m.id)}>
+								<button type="button" class="mcatrow" class:danger={m.id === 'delete'} data-menu={m.id} onclick={() => openMenu(m.id)}>
 									<span class="mcaticon"><Icon name={CATEGORY_ICON[m.id]} size={18} /></span>
 									<span class="mcattext">
 										<span class="mcatlabel">{m.label}</span>
@@ -1091,42 +1061,28 @@
 						</div>
 					</div>
 				{/each}
+				<p class="ver faint">Skylight v{version} · Copyright 2026 henxdl</p>
 			</div>
 		{:else}
-			{#key urlMenu}
-				<div
-					class="msub"
-					in:subIn
-					out:subOut
-				>
-					<!-- the phone header carries the name and the back arrow -->
-					{#if !narrow}
-						<button type="button" class="mback" aria-label="Back to settings" onclick={closeMenu}>
-							<Icon name="back" size={16} />
-							<span>{menus.find((m) => m.id === urlMenu)?.label}</span>
-						</button>
-					{/if}
-					<div class="mcolumn stagger">
-						{@render categoryContent(urlMenu)}
-					</div>
+			<div class="msub" transition:menuSlide onintroend={wipeEnd} onoutroend={wipeEnd}>
+				<!-- the phone header carries the name and the back arrow -->
+				{#if !narrow}
+					<button type="button" class="mback" aria-label="Back to settings" onclick={closeMenu} bind:this={backEl}>
+						<Icon name="back" size={16} />
+						<span>{menus.find((m) => m.id === urlMenu)?.label}</span>
+					</button>
+				{/if}
+				<div class="mcolumn">
+					{@render categoryContent(urlMenu)}
 				</div>
-			{/key}
+			</div>
 		{/if}
 	</div>
-
-	{#if urlMenu === null}<p class="ver faint" in:fade={{ duration: handoffMs(220), delay: handoffMs(120) }}>Skylight v{version} · Copyright 2026 henxdl</p>{/if}
 	</div>
 
 	{#if needBgOpen}
-		<div class="popup-backdrop" aria-hidden="true"></div>
-		<div class="modal-wrap">
-			<div
-				class="tier-modal popup-surface"
-				role="dialog"
-				aria-modal="true"
-				aria-labelledby="bg-modal-title"
-				bind:this={needBgEl}
-			>
+		<Sheet bind:panel={needBgEl} onclose={() => (needBgOpen = false)} labelledby="bg-modal-title" outside={false} width="420px" enter={noAnim} leave={noAnim} backMs={0}>
+			<div class="tier-modal">
 				<h3 id="bg-modal-title">You need background alerts to continue</h3>
 				<p class="muted fine">
 					Push notifications are sent by the background check, which runs while Skylight is closed.
@@ -1146,19 +1102,12 @@
 					{/if}
 				</div>
 			</div>
-		</div>
+		</Sheet>
 	{/if}
 
 	{#if tierModalOpen && pendingTier}
-		<div class="popup-backdrop" aria-hidden="true"></div>
-		<div class="modal-wrap">
-			<div
-				class="tier-modal popup-surface"
-				role="dialog"
-				aria-modal="true"
-				aria-labelledby="tier-modal-title"
-				bind:this={tierModalEl}
-			>
+		<Sheet bind:panel={tierModalEl} onclose={closeTierModal} locked={busy === 'tier'} labelledby="tier-modal-title" outside={false} width="420px" enter={noAnim} leave={noAnim} backMs={0}>
+			<div class="tier-modal">
 				<h3 id="tier-modal-title">Confirm the switch</h3>
 				<p class="muted fine">
 					Switching to <strong>{tierNames[pendingTier]}</strong> needs your Skylight password.
@@ -1188,7 +1137,7 @@
 					</div>
 				</form>
 			</div>
-		</div>
+		</Sheet>
 	{/if}
 
 	<i class="fade bottom pgfade" class:on={pageOverflowing} bind:this={fadeBottom} aria-hidden="true"></i>
@@ -1252,7 +1201,7 @@
 	/* not .sbody, that's each setting's flex body, sharing it made this a padded flex column that shrank the centred stage to its content */
 	.swrap { --fd-c: transparent; --fd-bh: 36px; }
 	.ver {
-		margin: 28px 0 0;
+		margin: 10px 0 0;
 		text-align: center;
 		font-size: 0.8rem;
 	}
@@ -1488,19 +1437,6 @@
 		color: var(--accent-text);
 		border-color: var(--bad);
 	}
-	/* surface/border/radius/shadow come from .popup-surface/.popup-backdrop, this is just layout */
-	.modal-wrap {
-		position: fixed;
-		inset: 0;
-		z-index: 40;
-		display: grid;
-		place-items: center;
-		padding: 24px;
-	}
-	.tier-modal {
-		width: min(420px, 100%);
-		padding: 20px 22px;
-	}
 	.tier-modal h3 {
 		margin: 0 0 6px;
 		font-size: 1.05rem;
@@ -1619,8 +1555,7 @@
 	/* both pages share one grid cell so they can slide past each other, capped and centered past phone width */
 	.mstage {
 		/* content starts below the header's fade so the first label isn't faded at scroll 0 */
-		padding-top: 24px;
-		/* containing block for the page that's leaving, see lift() */
+		padding-top: var(--pad);
 		position: relative;
 		display: grid;
 		overflow-x: clip;
@@ -1633,6 +1568,15 @@
 	}
 	/* the menu always paints over the list, whichever one is arriving */
 	.msub { position: relative; z-index: 1; }
+	.mstage.open > .mlist,
+	.mstage:not(.open) > .msub {
+		position: absolute;
+		top: var(--shift, 0);
+		left: 0;
+		right: 0;
+		max-height: var(--room, none);
+		overflow: clip;
+	}
 	.mlist {
 		display: flex;
 		flex-direction: column;
@@ -1736,24 +1680,7 @@
 		border-radius: 4px;
 	}
 	.avprev { display: flex; align-items: center; gap: 12px; }
-	.avbox {
-		display: grid;
-		place-items: center;
-		width: 46px;
-		height: 46px;
-		flex: none;
-		border-radius: 50%;
-		overflow: hidden;
-		background: var(--accent);
-		color: var(--accent-text);
-		font-size: 19px;
-		line-height: 1;
-		box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--border);
-	}
-	.avbox > * { grid-area: 1 / 1; }
-	/* school photos run tall, crop from the top like Avatar does */
-	.avbox img { width: 100%; height: 100%; object-fit: cover; object-position: center top; }
-	.avbox b { font-weight: 700; transform: translateY(0.04em); user-select: none; }
+	.avbox { display: flex; flex: none; }
 	.avtxt { display: grid; font-size: 0.85rem; }
 	.avtxt > * { grid-area: 1 / 1; }
 	.mcolumn {
