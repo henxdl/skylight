@@ -33,6 +33,8 @@ const K = {
 } as const;
 
 const AUTO_CHECK_MS = 5 * 60 * 1000;
+const ME_RETRY_MS: readonly number[] = [1500, 3500];
+const ME_TIMEOUT_MS = 8000;
 const PULL_MS = 5 * 60 * 1000;
 const AUTO_CHECK_HEARTBEAT_MS = 30 * 1000;
 // same bound as the vault, guests keep it in localStorage so it stays far below the quota
@@ -127,6 +129,7 @@ class AppState {
 	demo = $state(false);
 	// true once the quick "who am I" call resolves, before the snapshot pull, so auth pages redirect early
 	meChecked = $state(false);
+	authFailed = $state(false);
 
 	account = $state<Account | null>(null);
 	features = $state<{ backgroundSync: boolean; pushPublicKey: string | null; ai: boolean; admin?: boolean }>({ backgroundSync: false, pushPublicKey: null, ai: false });
@@ -225,11 +228,7 @@ class AppState {
 		this.lastChecked = getRaw('local', K.lastSync) ?? '';
 		this.lastAttempt = getRaw('local', K.lastAttempt) ?? this.lastChecked;
 
-		try {
-			await this.refreshMe();
-		} catch {
-			this.account = null;
-		}
+		if (!(await this.#checkMe())) return;
 		this.meChecked = true;
 		this.#applyWhatsNew();
 		this.#applyDefaultGpa();
@@ -266,6 +265,43 @@ class AppState {
 		this.ready = true;
 	}
 
+	// a 5xx says nothing about the session, only "no user" signs out
+	async #checkMe(): Promise<boolean> {
+		for (let i = 0; ; i++) {
+			try {
+				await Promise.race([this.refreshMe(), new Promise((_, no) => setTimeout(no, ME_TIMEOUT_MS))]);
+				this.#watchAuth(false);
+				return true;
+			} catch {
+				const wait = ME_RETRY_MS[i];
+				if (wait === undefined) break;
+				await new Promise((go) => setTimeout(go, wait));
+			}
+		}
+		if (read<Snapshot>('session', K.snap)?.version === 3) return true;
+		this.authFailed = true;
+		this.#loading = null;
+		this.#watchAuth(true);
+		return false;
+	}
+
+	#authRetry = () => {
+		if (this.authFailed && document.visibilityState === 'visible') void this.retryAuth();
+	};
+
+	#watchAuth(on: boolean) {
+		if (typeof window === 'undefined') return;
+		const toggle = on ? 'addEventListener' : 'removeEventListener';
+		window[toggle]('online', this.#authRetry);
+		document[toggle]('visibilitychange', this.#authRetry);
+	}
+
+	retryAuth(): Promise<void> {
+		if (this.ready) return Promise.resolve();
+		this.authFailed = false;
+		return this.load();
+	}
+
 	// only a load with data counts as a visit, the previous one is the "since last visit" cutoff
 	#openSession() {
 		if (!this.serverMode && !this.snapshot) return;
@@ -286,7 +322,16 @@ class AppState {
 			features: { backgroundSync: boolean; pushPublicKey: string | null; ai: boolean; admin?: boolean };
 			pushDevices: number;
 			settings: Record<string, unknown> | null;
-		}>('GET', '/app/api/auth/me');
+		}>('GET', '/app/api/auth/me').catch((e: unknown) => {
+			if (e instanceof ApiError && e.status === 401) return null;
+			throw e;
+		});
+		if (!me) {
+			this.account = null;
+			return;
+		}
+		// apiCall turns a 200 that isn't json into {}, not a "no user"
+		if (me.user === undefined || !me.features) throw new Error('Unexpected reply from /auth/me.');
 		this.account = me.user;
 		this.features = me.features;
 		this.pushDevices = me.pushDevices;
@@ -539,6 +584,15 @@ class AppState {
 		}
 	}
 
+	// sent only to the inbox routes, never kept past the tab
+	inboxAuth(): { creds: Credentials | null; resume: string | null } {
+		return { creds: this.#creds, resume: this.#resume };
+	}
+
+	setResume(resume: string | null) {
+		this.#resume = resume;
+	}
+
 	forgetCredentials() {
 		this.#creds = null;
 		this.#resume = null;
@@ -647,6 +701,8 @@ class AppState {
 		this.activity = [];
 		drop('session', K.snap);
 		await this.refreshMe().catch(() => {});
+		this.authFailed = false;
+		this.#watchAuth(false);
 		this.#applyWhatsNew();
 		this.#applyDefaultGpa();
 		await this.#refreshTutorialOpen();
@@ -656,6 +712,8 @@ class AppState {
 			await this.pull(false);
 		}
 		this.#openSession();
+		this.meChecked = true;
+		this.ready = true;
 	}
 
 	async changeUsername(username: string, password: string): Promise<void> {
@@ -684,6 +742,7 @@ class AppState {
 		this.period = latestPeriod(snap);
 		write('session', K.snap, snap);
 		write('session', K.demo, '1');
+		if (this.authFailed) void this.retryAuth();
 	}
 
 	signOut(forgetDevice = true) {

@@ -3,10 +3,20 @@ import type { Handle, HandleServerError } from '@sveltejs/kit';
 import { dev } from '$app/environment';
 import { setSessionCookie } from '$lib/server/api';
 import { getServices } from '$lib/server/container';
+import { appHref } from '$lib/site';
 
 const SAFE = new Set(['GET', 'HEAD', 'OPTIONS']);
+// the session cookie is host-only, it wouldn't follow to app.<domain>
+const SIGN_IN = /^\/app\/(login|signup|reset|guest)\/?$/;
 
 export const handle: Handle = async ({ event, resolve }) => {
+	if (SAFE.has(event.request.method) && SIGN_IN.test(event.url.pathname)) {
+		const href = appHref(event.url.hostname, event.url.pathname);
+		if (href.startsWith('https://') && new URL(href).hostname !== event.url.hostname) {
+			return new Response(null, { status: 307, headers: { location: href + event.url.search } });
+		}
+	}
+
 	const isApi = event.url.pathname.startsWith('/app/api/');
 
 	if (isApi) {
@@ -24,7 +34,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 		const session = await event.locals.services.accounts.resolve(cookie);
 		event.locals.session = session;
 		// sliding expiry; a handler that signs in, out or rotates the cookie sets it again later and wins
-		const renewed = session && (await event.locals.services.accounts.renew(session));
+		const renewed = session && (await event.locals.services.accounts.renew(session).catch(() => null));
 		if (renewed) setSessionCookie(event, renewed.cookie, renewed.maxAge);
 	}
 

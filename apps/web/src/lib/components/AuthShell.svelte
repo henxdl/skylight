@@ -2,6 +2,7 @@
 <script lang="ts">
 	import { onMount, type Snippet } from 'svelte';
 	import { page } from '$app/state';
+	import AuthRetry from '$lib/components/AuthRetry.svelte';
 	import CountUp from '$lib/components/CountUp.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { ms } from '$lib/motion';
@@ -72,7 +73,9 @@
 		<main class="panel">
 			<div class="formcard card">
 				<!-- hidden until we know you're not signed in, so the form doesn't flash before the redirect -->
-				{#if app.meChecked && !app.serverMode}
+				{#if app.authFailed}
+					<AuthRetry />
+				{:else if app.meChecked && !app.serverMode}
 					{@render children()}
 				{:else}
 					<div class="checking"><span class="spinner bigspinner" aria-label="Checking sign-in status"></span></div>
