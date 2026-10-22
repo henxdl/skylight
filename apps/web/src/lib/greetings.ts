@@ -9,7 +9,7 @@ const ANYTIME: readonly string[] = [
 	'Hello, {name}',
 	'Good to see you, {name}',
 	'Nice to see you, {name}',
-	'Back again {name}?',
+	'Back again?',
 	'Hey there, {name}',
 	"What's up, {name}?",
 	"How's it going, {name}?",
@@ -36,8 +36,7 @@ const MORNING: readonly string[] = [
 	"Morning, here's where you stand, {name}",
 	'New day, {name}',
 	'Off to a good start, {name}',
-	'Morning check-in, {name}',
-	"Good morning, let's see where things stand, {name}"
+	"Good morning, let's see where things stand"
 ];
 
 // before 9, "up early" at 11am reads wrong
@@ -61,7 +60,6 @@ const AFTERNOON: readonly string[] = [
 	'Afternoon check-in, {name}',
 	'Keep going, {name}',
 	'Good to see you this afternoon, {name}',
-	'Between classes, {name}',
 	"Good afternoon, here's where things stand, {name}"
 ];
 
@@ -153,6 +151,9 @@ export interface ClassCtx {
 	course: string;
 	first: boolean;
 	last: boolean;
+	frac: number;
+	left: number;
+	gone: number;
 }
 
 const IN_CLASS: readonly string[] = [
@@ -173,6 +174,15 @@ const LAST_PERIOD: readonly string[] = [
 	'Almost out of {class}, {name}',
 	'One more bell, {name}'
 ];
+
+const JUST_STARTED: readonly string[] = ['Class just started, {name}', 'That was quick, {name}', 'Already, {name}?'];
+const HALFWAY: readonly string[] = ['Halfway through {class}, {name}', 'Half of {class} down, {name}'];
+const PAST_HALF: readonly string[] = ['More behind you than ahead, {name}', 'The downhill half of {class}, {name}'];
+const LAST_TEN: readonly string[] = ['{left} minutes left, {name}', 'Almost out of {class}, {name}'];
+const LAST_TWO: readonly string[] = ['Any second now, {name}', 'Pack up soon, {name}', 'Watching the clock, {name}?'];
+
+const progressOf = (c: ClassCtx): readonly string[] =>
+	c.left <= 2 ? LAST_TWO : c.left <= 10 ? LAST_TEN : c.gone < 5 ? JUST_STARTED : c.frac >= 0.8 ? [] : c.frac >= 0.55 ? PAST_HALF : c.frac >= 0.45 ? HALFWAY : [];
 
 // matched against the raw upper-case skyward course name
 const BY_SUBJECT: ReadonlyArray<{ re: RegExp; lines: readonly string[] }> = [
@@ -195,6 +205,43 @@ const ANY_CLASS: readonly string[] = [
 	'All good in {class}, {name}?'
 ];
 
+const PASSING: readonly string[] = [
+	'Between classes, {name}',
+	'Walk and scroll, {name}?',
+	'Passing period, {name}',
+	'Quick look between bells, {name}',
+	'On the move, {name}'
+];
+
+const PASSING_CLASS: readonly string[] = [
+	'Off to {class}, {name}',
+	'Quick look before {class}, {name}',
+	'{class} is next, {name}',
+	'Heading to {class}, {name}?'
+];
+
+const BURST: readonly string[] = ['Back already, {name}?', 'Checking again, {name}?', 'Right back here, {name}', 'Chill on the refreshing, {name}'];
+
+const BURST_STILL: readonly string[] = [
+	'Nothing new since your last look, {name}',
+	'Still the same grades, {name}',
+	"The gradebook hasn't moved, {name}"
+];
+
+const ORDINALS: Record<number, string> = { 3: 'Third', 4: 'Fourth', 5: 'Fifth', 6: 'Sixth' };
+
+export interface GreetCtx {
+	passing?: string | null;
+	opens?: number | null;
+	still?: boolean;
+	left?: number | null;
+}
+
+function weigh(pool: string[], lines: readonly string[], share: number): void {
+	const n = Math.ceil((pool.length * share) / ((1 - share) * lines.length));
+	for (let i = 0; i < n; i++) pool.push(...lines);
+}
+
 // a name opening the line is capitalised, mid-line it stays as written ("Mid-calc", "Calc is on")
 const fill = (line: string, nick: string): string =>
 	line.startsWith('{class}') ? nick[0]!.toUpperCase() + nick.slice(1) + line.slice(7).replaceAll('{class}', nick) : line.replaceAll('{class}', nick);
@@ -214,18 +261,20 @@ export function greeting(
 	at = new Date(),
 	pick = Math.random,
 	cls: ClassCtx | null = null,
-	courses: readonly string[] = []
+	courses: readonly string[] = [],
+	ctx: GreetCtx = {}
 ): string {
 	const part = partOf(at.getHours());
 	const pool = [...part, ...part, ...(BY_DAY[at.getDay()] ?? []), ...ANYTIME];
 	// no colloquial name for this course, no class greeting
-	let nick = cls ? colloquial(cls.course) : null;
+	let nick = cls ? colloquial(cls.course) : ctx.passing ? colloquial(ctx.passing) : null;
 	// outside class, sometimes ask about one of their classes instead; a second draw so the class isn't tied to the line
-	const named = cls ? [] : courses.map(colloquial).filter((n): n is string => n != null);
+	const named = cls || ctx.passing ? [] : courses.map(colloquial).filter((n): n is string => n != null);
 	if (named.length) {
 		nick = named[Math.floor(((pick() * 7919) % 1) * named.length)]!;
 		pool.push(...ANY_CLASS);
 	}
+	const progress = cls ? progressOf(cls).filter((l) => nick || !l.includes('{class}')) : [];
 	if (cls && nick) {
 		const raw = cls.course.toUpperCase();
 		const mine = [
@@ -233,11 +282,23 @@ export function greeting(
 			...(cls.first ? FIRST_PERIOD : []),
 			...(cls.last ? LAST_PERIOD : []),
 			...(BY_SUBJECT.find((s) => s.re.test(raw))?.lines ?? [])
-		];
+		].filter((l) => !progress.includes(l));
 		// weighted so a class greeting shows up often while you're in one
 		pool.push(...mine, ...mine, ...mine);
 	}
-	const line = fill(pool[Math.floor(pick() * pool.length)] ?? 'Hello', nick ?? 'class');
+	if (progress.length) weigh(pool, progress, 0.25);
+	if (ctx.passing) weigh(pool, [...PASSING, ...(nick ? PASSING_CLASS : [])], 0.6);
+	if (ctx.opens != null) {
+		const said = ORDINALS[ctx.opens];
+		const count = said ? `${said} time in a minute, {name}` : `${ctx.opens} opens in a minute, {name}`;
+		weigh(pool, [count, ...BURST, ...(ctx.still ? BURST_STILL : [])], 0.5);
+	}
+	// re-run every tick with the same pick, so a {left} line counts down
+	const left = ctx.left === undefined ? (cls?.left ?? null) : ctx.left;
+	const clean = pool.filter((l) => !l.includes('{left}'));
+	const drawn = pool[Math.floor(pick() * pool.length)] ?? 'Hello';
+	const raw = left == null && drawn.includes('{left}') ? (clean[Math.floor(pick() * clean.length)] ?? 'Hello') : drawn;
+	const line = fill(raw, nick ?? 'class').replace('{left} minutes', left === 1 ? '1 minute' : `${left} minutes`);
 	const first = name.trim();
 	return first
 		? line.replaceAll('{name}', first)

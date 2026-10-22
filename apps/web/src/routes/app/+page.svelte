@@ -11,6 +11,8 @@
 		type SnapshotCourse
 	} from '@skylight/core';
 	import { tick, untrack } from 'svelte';
+	import { cubicOut } from 'svelte/easing';
+	import type { TransitionConfig } from 'svelte/transition';
 	import { gotoApp } from '$lib/navigate';
 	import AiOverview from '$lib/components/AiOverview.svelte';
 	import Avatar from '$lib/components/Avatar.svelte';
@@ -19,11 +21,12 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import OverallChart from '$lib/components/OverallChart.svelte';
 	import Progress from '$lib/components/Progress.svelte';
-	import { bellNow } from '$lib/bell';
+	import { bellNow, passingNow } from '$lib/bell';
 	import { gradeColor, letter } from '$lib/color';
 	import { decoyPct, fmtDecoy } from '$lib/decoy';
+	import { decoyActivity } from '$lib/decoyRow';
 	import { greeting } from '$lib/greetings';
-	import { rotateStatus } from '$lib/messages';
+	import { BURST_MS, isBurst, prevOpen, recentOpens, rotateStatus } from '$lib/messages';
 	import { ms } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
 	import {
@@ -122,43 +125,24 @@
 	);
 	const daysLeft = $derived(termEnd ? Math.max(0, daysBetween(today, termEnd)) : null);
 
-	type Row = Brief & { at: string; courseId: string | null; period: string | null; assignmentIds: string[] };
+	type Row = Brief & { key: string; at: string; courseId: string | null; period: string | null; assignmentIds: string[] };
 
 	const rowsOf = (set: ChangeSet): Row[] =>
-		set.events.map((e) => ({
-			at: set.at,
-			...briefEvent(e),
-			courseId: e.type === 'grade' || e.type === 'missing' ? e.courseId : null,
-			period: e.type === 'grade' ? e.period : null,
-			assignmentIds: e.type === 'grade' ? e.items.map((it) => it.id) : []
-		}));
+		set.events.map((e) => {
+			const b = briefEvent(e);
+			return {
+				key: `${set.at}:${b.title}:${b.line}`,
+				at: set.at,
+				...b,
+				courseId: e.type === 'grade' || e.type === 'missing' ? e.courseId : null,
+				period: e.type === 'grade' ? e.period : null,
+				assignmentIds: e.type === 'grade' ? e.items.map((it) => it.id) : []
+			};
+		});
 
 	const signed = (d: number | null) => (d == null ? '' : `${d > 0.004 ? '+' : d < -0.004 ? '−' : '±'}${Math.abs(d).toFixed(1)}`);
 	const moved = (r: Row) => r.before != null && r.after != null;
-	// splits a change line so incognito blurs only the numbers, anchored to describe.ts wording so "Quiz 4" stays put
-	const NUMS =/^(\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)?)(?= on | missing| grades| new grades)|(?<=re-scored )\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)?|(?<= → )\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)?$|(?<=was )\d+$/g;
-	// a made-up number shaped like the real one (X/Y keeps the real Y, plain stays plain), counts at the start of a line are kept
-	function decoyNum(t: string, seed: string, count: boolean): string {
-		if (count) return t;
-		const pct = decoyPct(seed);
-		const [num = '', den] = t.split('/');
-		if (den == null) return num.includes('.') ? pct.toFixed(1) : String(Math.round(pct));
-		return `${((pct / 100) * Number(den)).toFixed(num.split('.')[1]?.length ?? 0)}/${den}`;
-	}
-	function numParts(r: Row, seed: string): Array<{ t: string; n: boolean; d?: string }> {
-		if (r.kind !== 'grade' && r.kind !== 'missing') return [{ t: r.line, n: false }];
-		const out: Array<{ t: string; n: boolean; d?: string }> = [];
-		let at = 0;
-		for (const m of r.line.matchAll(NUMS)) {
-			if (m.index > at) out.push({ t: r.line.slice(at, m.index), n: false });
-			const count = m.index === 0 && !m[0].includes('/');
-			const s = `${seed}:${m.index}`;
-			out.push({ t: m[0], n: true, d: decoyNum(m[0], s, count) });
-			at = m.index + m[0].length;
-		}
-		if (at < r.line.length) out.push({ t: r.line.slice(at), n: false });
-		return out;
-	}
+	const decoyOf = (r: Row) => decoyActivity(r, r.courseId ? decoyPct(`${r.courseId}:${sem}`) : null);
 
 	// row that points at a real course: open grades on the period it happened in, highlight the changed items
 	async function goToCourse(row: Row) {
@@ -177,7 +161,8 @@
 		void goToCourse(row);
 	}
 
-	const news = $derived(app.activity.flatMap(rowsOf).slice(0, 6));
+	const MAX_NEWS = 60;
+	const news = $derived(app.activity.flatMap(rowsOf).slice(0, MAX_NEWS));
 
 	const recent = $derived.by(() => {
 		const items: Row[] = [];
@@ -186,6 +171,7 @@
 				for (const a of p.assignments) {
 					if (!a.dueDate || a.earned == null || a.possible == null || a.possible <= 0 || a.noCount) continue;
 					items.push({
+						key: `${c.id}:${a.id}`,
 						at: a.dueDate,
 						kind: 'grade',
 						title: prettyCourse(c.name),
@@ -203,8 +189,6 @@
 		items.push(...news);
 		return items.sort((x, y) => Date.parse(y.at) - Date.parse(x.at));
 	});
-	// only rows that fully fit the card, never more than MAX_NEWS even on a tall screen
-	const MAX_NEWS = 6;
 	// once the page scrolls the card has no fixed height to fill, so it's a flat few with "all activity" for the rest
 	const SCROLL_NEWS = 5;
 	// same conditions as the two media queries below that switch .home to height: auto
@@ -217,25 +201,7 @@
 		mq.addEventListener('change', on);
 		return () => mq.removeEventListener('change', on);
 	});
-	let newsUl = $state<HTMLUListElement | null>(null);
-	let fit = $state(4);
-	$effect(() => {
-		const ul = newsUl;
-		if (!ul || scrolls) return;
-		// the list is flex: 1 with min-height: 0, so its height comes from the card and not from how many rows are in it, no feedback loop
-		const ro = new ResizeObserver(() => {
-			const [a, b] = ul.querySelectorAll('li');
-			if (!a) return;
-			// offset*, not getBoundingClientRect, so the card's hover tilt doesn't skew it; the step between two rows includes any gap
-			const rowH = b ? b.offsetTop - a.offsetTop : a.offsetHeight;
-			const cs = getComputedStyle(ul);
-			const room = ul.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
-			if (rowH > 0) fit = Math.min(MAX_NEWS, Math.max(1, Math.floor(room / rowH)));
-		});
-		ro.observe(ul);
-		return () => ro.disconnect();
-	});
-	const recentPreview = $derived(recent.slice(0, scrolls ? SCROLL_NEWS : fit));
+	const recentPreview = $derived(recent.slice(0, scrolls ? SCROLL_NEWS : MAX_NEWS));
 
 	const att = $derived(snap.attendance);
 	const lastAbsence = $derived(att?.days[0] ?? null);
@@ -301,23 +267,24 @@
 	const decoyOn = $derived(app.decoys !== false);
 	const dt = (seed: string): string | undefined => (decoyOn ? `${fmtDecoy(seed)}%` : undefined);
 	const dcol = (seed: string): string => gradeColor(decoyPct(seed));
-	// 0..2 point nudge for the trend figures, sign flips on a seed so they aren't all green
-	const dnudge = (seed: string): number => (decoyPct(seed) - 92) / 4;
-	const dsign = (seed: string): string => (Math.round(dnudge(seed) * 10) % 3 === 0 ? '−' : '+');
+	const dnudge = (seed: string): number => 0.1 + (decoyPct(seed) - 99) / 0.95;
 	// one headline everywhere it shows (hero, trend figure, chart end), cumulative a bit under it like the real one
 	const headDecoy = decoyPct('headline');
-	const cumDecoy = Math.min(decoyPct('cumulative'), headDecoy - 0.3);
+	const cumDecoy = Math.max(99, Math.min(decoyPct('cumulative'), headDecoy - 0.3));
+	const TREND_RISE = 1.4;
 	// same point count and labels as the real trend so the fake chart has the same axis and marker density
 	const decoyTrend = $derived.by(() => {
 		const n = trend.length >= 8 ? Math.min(40, trend.length) : 8;
+		const steps = Array.from({ length: n - 1 }, (_, i) => decoyPct(`trend:${i}`) - 98.9);
+		const tot = steps.reduce((s, x) => s + x, 0);
+		let v = headDecoy - TREND_RISE;
 		return Array.from({ length: n }, (_, i) => {
 			const label =
 				trend.length >= 8
 					? trend[Math.round((i / (n - 1)) * (trend.length - 1))]!.label
 					: fmtShortDate(new Date(Date.parse(today) - (n - 1 - i) * 86_400_000).toISOString().slice(0, 10));
-			const wobble = (decoyPct(`trend:${i}`) - 96) / 4;
-			const v = i === n - 1 ? headDecoy : Math.min(99.9, headDecoy - (1 - i / (n - 1)) * 2.2 + wobble * 0.6);
-			return { label, percent: v };
+			if (i) v += (steps[i - 1]! / tot) * TREND_RISE;
+			return { label, percent: i === n - 1 ? headDecoy : v };
 		});
 	});
 
@@ -361,16 +328,59 @@
 	// null outside class time, which also turns the class greeting off
 	const bell = $derived(bellNow(snap, new Date(clock)));
 	const inClass = $derived(bellNow(snap, now));
+	const walking = $derived(passingNow(snap, now));
+	const opens = isBurst() ? recentOpens(BURST_MS) : null;
+	const lastOpen = prevOpen();
+	const still = lastOpen != null && app.remember && Date.parse(app.lastChecked) > lastOpen && !(Date.parse(app.activity[0]?.at ?? '') >= lastOpen);
 	const roll = Math.random();
 	const hello = $derived(
 		greeting(
 			profile?.firstName ?? '',
 			now,
 			() => roll,
-			inClass ? { course: prettyCourse(inClass.course), first: inClass.first, last: inClass.last } : null,
-			snap.courses.map((c) => prettyCourse(c.name))
+			inClass ? { course: prettyCourse(inClass.course), first: inClass.first, last: inClass.last, frac: inClass.frac, left: inClass.left, gone: inClass.gone } : null,
+			snap.courses.map((c) => prettyCourse(c.name)),
+			{ passing: walking ? prettyCourse(walking.next) : null, opens, still, left: bell && bell.period === inClass?.period ? bell.left : null }
 		)
 	);
+
+	const pass = $derived(passingNow(snap, new Date(clock)));
+	const tmr = $derived.by(() => {
+		if (bell) {
+			const name = prettyCourse(bell.course);
+			return {
+				id: `class:${bell.period}`,
+				cap: `Period ${bell.period} · ${name}`,
+				left: bell.left,
+				unit: 'min left',
+				foot: `Ends ${bell.approx ? 'around' : 'at'} ${bell.ends}`,
+				frac: bell.frac,
+				aria: `${bell.left} ${bell.left === 1 ? 'minute' : 'minutes'} left in ${name}`
+			};
+		}
+		if (!pass) return null;
+		const name = prettyCourse(pass.next);
+		return {
+			id: `pass:${pass.period}`,
+			cap: `Next: Period ${pass.period} · ${name}`,
+			left: pass.left,
+			unit: 'min to get there',
+			foot: `Starts ${pass.approx ? 'around' : 'at'} ${pass.starts}`,
+			frac: pass.frac,
+			aria: `${pass.left} ${pass.left === 1 ? 'minute' : 'minutes'} until ${name}`
+		};
+	});
+
+	let tmrId = '';
+	let ticking = false;
+	$effect.pre(() => {
+		const id = tmr && !app.syncing ? tmr.id : '';
+		ticking = id === tmrId;
+		tmrId = id;
+	});
+	function rollMin(_n: Element, { dir }: { dir: number }): TransitionConfig {
+		return { duration: ticking ? ms(280) : 0, easing: cubicOut, css: (t, u) => `opacity: ${t}; transform: translateY(${(dir * u * 70).toFixed(1)}%)` };
+	}
 
 	async function refresh() {
 		try {
@@ -564,13 +574,12 @@
 			{#if app.syncing}<div class="bar"><Progress value={0.6} label={status} /></div>{/if}
 			{#if app.syncError}<p class="err small">{app.syncError}</p>{/if}
 		</div>
-		<!-- desktop only: minutes left in the class the bell schedule says is on now -->
-		{#if bell && !app.syncing}
-			<div class="tleft" role="timer" aria-label="{bell.left} minutes left in {prettyCourse(bell.course)}">
-				<span class="cap">Period {bell.period} · {prettyCourse(bell.course)}</span>
-				<span class="num"><b>{bell.left}</b> min left</span>
-				<span class="ends faint">Ends {bell.approx ? 'around' : 'at'} {bell.ends}</span>
-				<span class="trk"><span style:width="{(bell.frac * 100).toFixed(1)}%"></span></span>
+		{#if tmr && !app.syncing}
+			<div class="tleft" role="timer" aria-label={tmr.aria}>
+				<span class="cap">{tmr.cap}</span>
+				<span class="num"><span class="mins">{#key tmr.left}<b in:rollMin={{ dir: -1 }} out:rollMin={{ dir: 1 }}>{tmr.left}</b>{/key}</span> {tmr.unit}</span>
+				<span class="ends faint">{tmr.foot}</span>
+				<span class="trk"><span style:width="{(tmr.frac * 100).toFixed(1)}%"></span></span>
 			</div>
 		{/if}
 	</header>
@@ -628,7 +637,7 @@
 
 	<!-- phone-only: gpa/attendance/activity at a glance plus a plain class list, full breakdown is on the grades tab -->
 	<section class="glance mobile-only stagger">
-		<a href="/app/gpa" class="card glancecard">
+		<a href="/app/gpa" class="card glancecard" class:incog={app.incognito}>
 			<span class="num big">{glanceGpa == null ? '–' : glanceGpa.toFixed(2)}</span>
 			<span class="cap">GPA</span>
 		</a>
@@ -690,7 +699,7 @@
 							<span class="num" style:color={gradeColor(shown)}>{fmtPct(shown)}</span>
 							{#if decoyOn && shown != null}<small class="alt" aria-hidden="true"><span class="num">{fmtDecoy(`${r.c.id}:${sem}`)}%</span></small>{/if}
 						</span>
-						<span class="mtrend num" class:dc={trend != null} data-decoy={decoyOn ? `+${Math.round(dnudge(`${r.c.id}:trend`))}` : undefined} style:--dc="var(--text-3)" style:color={trend == null ? 'var(--text-3)' : trend > 0 ? 'var(--good)' : trend < 0 ? 'var(--bad)' : 'var(--text-3)'}>
+						<span class="mtrend num" class:dc={trend != null} data-decoy={decoyOn ? `+${Math.max(1, Math.round(dnudge(`${r.c.id}:trend`)))}` : undefined} style:--dc="var(--text-3)" style:color={trend == null ? 'var(--text-3)' : trend > 0 ? 'var(--good)' : trend < 0 ? 'var(--bad)' : 'var(--text-3)'}>
 							{trend == null ? '' : trend > 0 ? `+${trend}` : trend}
 						</span>
 					</a>
@@ -734,8 +743,9 @@
 				{#if recent.length === 0}
 					<p class="muted empty">Nothing yet. New grades, missing work and attendance changes show up here.</p>
 				{:else}
-					<ul class="preview" bind:this={newsUl}>
+					<ul class="preview">
 						{#each recentPreview as n, i (n.at + n.title + i)}
+							{@const dr = decoyOf(n)}
 							<!-- svelte-ignore a11y_no_noninteractive_tabindex -- role/tabindex/keydown all toggle together with courseId -->
 							<li
 								class:clickable={!!n.courseId}
@@ -747,14 +757,14 @@
 								onkeydown={(ev) => onRowKeydown(ev, n)}
 							>
 								<span class="dot" class:up={(n.delta ?? 0) > 0.004} class:down={(n.delta ?? 0) < -0.004}></span>
-								<span class="t"><strong>{n.title}</strong><span class="line">{#each numParts(n, `${n.title}:${n.at}:${i}`) as g, gi (gi)}{#if g.n}<span class="blr dc" data-decoy={decoyOn ? g.d : undefined} style:--dc="var(--text-2)">{g.t}</span>{:else}{g.t}{/if}{/each}</span></span>
-								<span class="chipcell">{#if moved(n)}<em class="chip dc" class:up={(n.delta ?? 0) > 0.004} class:down={(n.delta ?? 0) < -0.004} data-decoy={decoyOn ? `${dsign(`${n.title}:${i}`)}${dnudge(`${n.title}:${i}`).toFixed(1)}` : undefined} style:--dc="var(--text-2)">{signed(n.delta)}</em>{/if}</span>
+								<span class="t"><strong>{n.title}</strong><span class="line">{#each dr.parts as g, gi (gi)}{#if g.n}<span class="blr dc" class:long={n.kind === 'missing'} data-decoy={decoyOn ? g.d : undefined} style:--dc="var(--text-2)">{g.t}</span>{:else}{g.t}{/if}{/each}</span></span>
+								<span class="chipcell">{#if moved(n)}<em class="chip dc" class:up={(n.delta ?? 0) > 0.004} class:down={(n.delta ?? 0) < -0.004} data-decoy={decoyOn ? (dr.chip ?? undefined) : undefined} style:--dc="var(--text-2)">{signed(n.delta)}</em>{/if}</span>
 								<span class="when faint">{timeAgo(n.at)}</span>
 							</li>
 						{/each}
 					</ul>
 					<a class="btn all" href="/app/activity"
-						>{recent.length > recentPreview.length ? `${recent.length - recentPreview.length} more` : 'All activity'}
+						>{scrolls && recent.length > recentPreview.length ? `${recent.length - recentPreview.length} more` : 'All activity'}
 						<Icon name="arrow" size={15} /></a
 					>
 				{/if}
@@ -779,12 +789,16 @@
 	.small { font-size: 0.8rem; }
 	.err { color: var(--bad); margin: 6px 0 0; }
 	/* desktop only, hidden on a phone below */
-	/* right margin clears the fixed feedback and incognito buttons in the top right corner, ~105px wide each when hovered open plus their 14px inset */
-	.tleft { flex: none; margin-right: 120px; display: flex; flex-direction: column; gap: 3px; align-items: flex-end; min-width: 150px; max-width: 260px; }
+	/* clears the collapsed corner buttons, 37px wide at 14px inset */
+	.tleft { flex: none; margin-right: 44px; display: flex; flex-direction: column; gap: 3px; align-items: flex-end; min-width: 150px; max-width: 260px; transition: transform 0.6s cubic-bezier(0.34, 1.7, 0.5, 1); }
+	:global(body:has([data-corner='incognito']:is(:hover, .hot, :focus-visible))) .tleft { transform: translateX(-59px); }
+	:global(body:has([data-corner='feedback']:is(:hover, .hot, :focus-visible))) .tleft { transform: translateX(-61px); }
+	@media (prefers-reduced-motion: reduce) { .tleft { transition: none; } }
 	.tleft .cap { font-size: 0.78rem; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 	.tleft .num { font-size: 0.85rem; color: var(--text-2); }
 	.tleft .ends { font-size: 0.78rem; margin-top: -2px; }
-	.tleft b { font-size: 1.15rem; font-weight: 650; color: var(--text); }
+	.mins { display: inline-grid; justify-items: end; min-width: 2ch; font-size: 1.15rem; }
+	.mins b { grid-area: 1 / 1; font-weight: 650; color: var(--text); }
 	.trk { align-self: stretch; height: 3px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
 	.trk span { display: block; height: 100%; border-radius: inherit; background: var(--text-3); transition: width 1s linear; }
 	.notice { margin: 0; padding: 10px 14px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); font-size: 0.9rem; }
@@ -838,7 +852,8 @@
 		.herodelta,
 		.trendfull .row .num,
 		.trendfull .chart,
-		.gpas b {
+		.gpas b,
+		.glancecard .big {
 			transition: none;
 		}
 	}
@@ -852,6 +867,7 @@
 	.news li.incog:not(:is(:hover, :focus, :focus-within, :active)) .dot { background: var(--text-3); box-shadow: none; }
 	.chip.dc, .blr.dc { display: inline-block; }
 	.chip.dc::after, .blr.dc::after { justify-content: center; }
+	.blr.dc.long::after { justify-content: flex-start; }
 	.chip { font-style: normal; font-size: 0.78rem; font-weight: 650; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); font-variant-numeric: tabular-nums; }
 	.chip.up { color: var(--good); background: color-mix(in srgb, var(--good) 15%, transparent); }
 	.chip.down { color: var(--bad); background: color-mix(in srgb, var(--bad) 15%, transparent); }
@@ -904,8 +920,14 @@
 	/* clip, not hidden: hidden is still a scroll container, focusing a row scrolled it sideways to show the overhang and shaved the dot off the left */
 	/* own rule so `.news ul` (reset margin and padding, more specific) can't zero the room, which made the clip edge cut the dot's ring */
 	.news ul.preview { margin: 0 -10px; padding: 0 10px; }
-	/* no scrolling and no fade, the script renders only the rows that fully fit */
 	.preview { list-style: none; flex: 1; min-height: 0; overflow: clip; }
+	/* same conditions as SCROLL_MQ, flipped */
+	@media (min-width: 1101px) and (min-height: 761px) {
+		.news ul.preview {
+			-webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent);
+			mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent);
+		}
+	}
 	.all { margin-top: 8px; width: 100%; justify-content: center; padding: 6px 12px; font-size: 0.83rem; background: var(--surface-2); }
 	.all:hover { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
 
@@ -995,7 +1017,8 @@
 		.home .dc, .home .dc > *, .dc::after { transition: none; }
 	}
 	/* the gpa figures are the real numbers, plainly blurred, no decoy */
-	.compact.incog:not(:is(:hover, :focus-within)) .gpas b { filter: blur(4px); }
+	.compact.incog:not(:is(:hover, :focus-within)) .gpas b { filter: blur(6px); }
+	.glancecard.incog:not(:is(:hover, :focus-visible, :active)) .big { filter: blur(6px); }
 	.r { text-align: right; transition: filter 0.2s ease; }
 	.sm { font-size: 0.92rem; }
 	/* center, not baseline: the letter is much smaller than the percent and floated above its center */
@@ -1043,7 +1066,7 @@
 
 	.glance { display: none; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 	.glancecard { position: relative; padding: 16px 10px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 7px; }
-	.glancecard .big { font-size: 1.4rem; font-weight: 700; }
+	.glancecard .big { font-size: 1.4rem; font-weight: 700; transition: filter 0.2s ease; }
 	.glancecard .cap { color: var(--text-3); font-size: 0.68rem; letter-spacing: 0.01em; }
 	.dotflag { position: absolute; top: 13px; right: 13px; width: 6px; height: 6px; border-radius: 999px; background: var(--bad); }
 

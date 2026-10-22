@@ -31,10 +31,20 @@ export interface BellNow {
 	course: string;
 	left: number; // whole minutes, rounded up so the last minute reads 1 not 0
 	frac: number; // 0..1 through the period
+	gone: number;
 	ends: string; // clock time the period ends, like 9:53 AM
 	approx: boolean; // school not pinned down, times are what every listed school of that level agrees on
 	first: boolean;
 	last: boolean;
+}
+
+export interface BellPassing {
+	period: string;
+	next: string;
+	left: number;
+	frac: number;
+	starts: string;
+	approx: boolean;
 }
 
 const SCHOOLS = bells.schools as Record<string, BellSchool>;
@@ -42,6 +52,8 @@ const DISTRICT_TZ = 'America/Chicago';
 // a school whose bells aren't known gets each period every listed school of its level has within this many minutes,
 // narrowed to the latest start and earliest end, so the readout can start late or stop early but never runs long
 const SLACK_MIN = 6;
+// widest real gap in bells.json is 15, lunch 60+, a free about 50
+const MAX_PASSING_MIN = 15;
 
 const mins = (hm: string): number => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
 const windows = (ps: readonly BellPeriod[]): Window[] => ps.map((p) => ({ period: p.period, s: mins(p.start), e: mins(p.end) }));
@@ -113,18 +125,24 @@ function bellsFor(snap: Snapshot, date: string): { periods: Window[]; approx: bo
 	return { periods: consensus(pool), approx: true };
 }
 
-// null outside school hours, between periods, on weekends, or when no class is in that period
-export function bellNow(snap: Snapshot, at: Date): BellNow | null {
+function myDay(snap: Snapshot, at: Date): { t: number; mine: (Window & { course: string })[]; approx: boolean } | null {
 	const { date, t } = districtClock(at);
 	// holidays aren't known, so a day off on a weekday still gets a readout
 	if (!weekdayRotationCode(date)) return null;
 	const bells = bellsFor(snap, date);
 	if (!bells) return null;
-	// only periods with a class, so first/last are the student's first and last class, not the school's zero period
 	const mine = bells.periods.flatMap((w) => {
 		const c = classIn(snap, w.period, date);
 		return c ? [{ ...w, course: c.name }] : [];
 	});
+	return { t, mine, approx: bells.approx };
+}
+
+// null outside school hours, between periods, on weekends, or when no class is in that period
+export function bellNow(snap: Snapshot, at: Date): BellNow | null {
+	const day = myDay(snap, at);
+	if (!day) return null;
+	const { t, mine, approx } = day;
 	const i = mine.findIndex((w) => t >= w.s && t < w.e);
 	const w = mine[i];
 	if (!w) return null;
@@ -133,9 +151,28 @@ export function bellNow(snap: Snapshot, at: Date): BellNow | null {
 		course: w.course,
 		left: Math.max(1, Math.ceil(w.e - t)),
 		frac: (t - w.s) / (w.e - w.s),
+		gone: t - w.s,
 		ends: fmtClock(w.e),
-		approx: bells.approx,
+		approx,
 		first: i === 0,
 		last: i === mine.length - 1
+	};
+}
+
+export function passingNow(snap: Snapshot, at: Date): BellPassing | null {
+	const day = myDay(snap, at);
+	if (!day) return null;
+	const { t, mine, approx } = day;
+	const i = mine.findIndex((w) => t < w.s);
+	const prev = mine[i - 1];
+	const w = mine[i];
+	if (!prev || !w || t < prev.e || w.s - prev.e > MAX_PASSING_MIN) return null;
+	return {
+		period: w.period,
+		next: w.course,
+		left: Math.max(1, Math.ceil(w.s - t)),
+		frac: (t - prev.e) / (w.s - prev.e),
+		starts: fmtClock(w.s),
+		approx
 	};
 }
