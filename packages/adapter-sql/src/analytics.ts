@@ -24,12 +24,7 @@ const MIGRATIONS = [
 	`CREATE TABLE IF NOT EXISTS analytics_students (
 		code TEXT PRIMARY KEY,
 		first_seen TEXT NOT NULL
-	)`,
-	// students used to live in the alltime scope of analytics_seen under the same salt and hmac, so their
-	// codes move over as is; their real first day is unknown, the move day stands in. no-ops once moved
-	`INSERT OR IGNORE INTO analytics_students (code, first_seen)
-	 SELECT code, date('now') FROM analytics_seen WHERE scope = 'alltime' AND kind = 'student'`,
-	`DELETE FROM analytics_seen WHERE scope = 'alltime' AND kind = 'student'`
+	)`
 ];
 
 const saltKey = (scope: AnalyticsScope, period: string) => `${scope}:${period}`;

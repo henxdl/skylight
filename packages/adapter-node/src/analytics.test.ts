@@ -166,47 +166,11 @@ describe('Analytics', () => {
 		expect((await b.report()).live.allTime.student).toBe(4);
 	});
 
-	it('carries members of the old alltime set over, so they still dedupe', async () => {
-		// what the old seen() wrote: hmac(alltime salt, kind + NUL + who) truncated to 16 bytes, in analytics_seen
-		const fresh = new NodeSqliteDriver(':memory:');
-		await fresh.exec('CREATE TABLE analytics_salts (period TEXT PRIMARY KEY, salt TEXT NOT NULL)');
-		await fresh.exec(
-			'CREATE TABLE analytics_seen (scope TEXT NOT NULL, period TEXT NOT NULL, kind TEXT NOT NULL, code TEXT NOT NULL, PRIMARY KEY (scope, period, kind, code))'
-		);
-		const salt = 'old-alltime-salt';
-		await fresh.run("INSERT INTO analytics_salts (period, salt) VALUES ('alltime:all', ?)", [salt]);
-		const hmac = await crypto.subtle.importKey(
-			'raw',
-			new TextEncoder().encode(salt),
-			{ name: 'HMAC', hash: 'SHA-256' },
-			false,
-			['sign']
-		);
-		for (const who of ['alice', 'bob']) {
-			const mac = new Uint8Array(
-				await crypto.subtle.sign('HMAC', hmac, new TextEncoder().encode(`student\u0000${who}`))
-			);
-			const code = Buffer.from(mac.slice(0, 16)).toString('base64url');
-			await fresh.run(
-				"INSERT INTO analytics_seen (scope, period, kind, code) VALUES ('alltime', 'all', 'student', ?)",
-				[code]
-			);
-		}
-		await fresh.run(
-			"INSERT INTO analytics_seen (scope, period, kind, code) VALUES ('alltime', 'all', 'visitor', 'v1')"
-		);
-
-		const store = new SqlAnalyticsStore(fresh);
-		await store.migrate();
-		await store.migrate();
-		const b = new Analytics(store, () => now);
-		expect((await b.report()).live.allTime).toEqual({ student: 2, visitor: 1, mobile: 0 });
-		await b.seen('student', 'alice');
-		await b.student('bob');
-		await b.seen('student', 'carol');
-		expect((await b.report()).live.allTime.student).toBe(3);
-		const left = await fresh.all("SELECT kind FROM analytics_seen WHERE scope = 'alltime'");
-		expect(left).toEqual([{ kind: 'visitor' }]);
+	it('only creates tables on migrate, so a cold start reads no rows', async () => {
+		const run: string[] = [];
+		await new SqlAnalyticsStore({ exec: async (sql: string) => void run.push(sql) } as never).migrate();
+		expect(run.length).toBeGreaterThan(0);
+		expect(run.every((sql) => sql.startsWith('CREATE '))).toBe(true);
 	});
 
 	it('rolls a finished day up to a number, then forgets its codes and its key', async () => {
