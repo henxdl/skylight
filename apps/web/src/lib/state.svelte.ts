@@ -268,7 +268,7 @@ class AppState {
 			this.notice = st.notice ?? '';
 			if (st.ok === false) this.noteOutage(st);
 		}
-		if (!known) return;
+		if (!known || this.ready) return;
 		this.meChecked = true;
 		this.#applyWhatsNew();
 		this.#applyDefaultGpa();
@@ -318,11 +318,27 @@ class AppState {
 				await new Promise((go) => setTimeout(go, wait));
 			}
 		}
-		if (read<Snapshot>('session', K.snap)?.version === 3) return true;
+		if (this.ready || read<Snapshot>('session', K.snap)?.version === 3) return true;
 		this.authFailed = true;
 		this.#loading = null;
 		this.#watchAuth(true);
 		return false;
+	}
+
+	#settle() {
+		this.#loading ??= Promise.resolve();
+		this.authFailed = false;
+		this.#watchAuth(false);
+		this.meChecked = true;
+		this.ready = true;
+	}
+
+	// a guest needs nothing from the server, so don't wait on auth
+	#finishGuest() {
+		if (this.ready) return;
+		this.#applyWhatsNew();
+		this.#applyDefaultGpa();
+		this.#settle();
 	}
 
 	#authRetry = () => {
@@ -518,6 +534,8 @@ class AppState {
 		this.syncing = true;
 		try {
 			const owner = c && !this.serverMode ? await hashUsername(c.username) : null;
+			// an unfinished load hasn't read this, the first diff would overwrite it
+			if (owner && !this.ready && this.remember) this.activity = read<ChangeSet[]>('local', K.activity) ?? [];
 			this.#remembered = owner ? this.#rememberedFor(owner) : null;
 			// a sync too big for one request budget comes back flagged incomplete, re-run with
 			// what we've got until it's whole or we hit MAX_SYNC_RUNS
@@ -784,6 +802,7 @@ class AppState {
 	async recordGuestSignIn(username: string): Promise<void> {
 		this.#guestUsernameHash = await hashUsername(username);
 		await this.#refreshTutorialOpen();
+		this.#finishGuest();
 	}
 
 	async markTutorialSeen(): Promise<void> {
@@ -820,19 +839,19 @@ class AppState {
 		this.activity = [];
 		drop('session', K.snap);
 		await this.refreshMe().catch(() => {});
-		this.authFailed = false;
-		this.#watchAuth(false);
 		this.#applyWhatsNew();
 		this.#applyDefaultGpa();
 		await this.#refreshTutorialOpen();
-		if (this.serverMode) {
-			this.#schedule();
-			this.#applyAccountTheme();
-			await this.pull(false);
+		try {
+			if (this.serverMode) {
+				this.#schedule();
+				this.#applyAccountTheme();
+				await this.pull(false);
+			}
+			this.#openSession();
+		} finally {
+			this.#settle();
 		}
-		this.#openSession();
-		this.meChecked = true;
-		this.ready = true;
 	}
 
 	async changeUsername(username: string, password: string): Promise<void> {
@@ -861,7 +880,7 @@ class AppState {
 		this.period = latestPeriod(snap);
 		write('session', K.snap, snap);
 		write('session', K.demo, '1');
-		if (this.authFailed) void this.retryAuth();
+		this.#finishGuest();
 	}
 
 	signOut(forgetDevice = true) {
