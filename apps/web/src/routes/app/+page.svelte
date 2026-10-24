@@ -595,7 +595,6 @@
 				{:else}<a class="link" href="/app/guest">refresh</a>{/if}
 			</p>
 			{#if app.syncing}<div class="bar"><Progress value={0.6} label={status} /></div>{/if}
-			{#if app.syncError}<p class="err small">{app.syncError}</p>{/if}
 		</div>
 		{#if tmr && !app.syncing}
 			<div class="tleft" role="timer" aria-label={tmr.aria}>
@@ -807,16 +806,17 @@
 	h1 { font-size: 1.4rem; }
 	.sub { margin: 3px 0 0; font-size: 0.85rem; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 	/* out of flow so starting a refresh never pushes the cards down */
-	.bar { position: absolute; top: 50%; right: 0; width: min(260px, 40%); transform: translateY(-50%); }
+	.bar { position: absolute; top: 50%; right: 44px; width: min(260px, 40%); transform: translateY(-50%); transition: translate 0.6s cubic-bezier(0.34, 1.7, 0.5, 1); }
 	.link { background: none; border: 0; padding: 0; cursor: pointer; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 2px; display: inline-flex; gap: 6px; align-items: center; }
 	.small { font-size: 0.8rem; }
-	.err { color: var(--bad); margin: 6px 0 0; }
 	/* desktop only, hidden on a phone below */
 	/* clears the collapsed corner buttons, 37px wide at 14px inset */
 	.tleft { flex: none; margin-right: 44px; display: flex; flex-direction: column; gap: 3px; align-items: flex-end; min-width: 150px; max-width: 260px; transition: transform 0.6s cubic-bezier(0.34, 1.7, 0.5, 1); }
 	:global(body:has([data-corner='incognito']:is(:hover, .hot, :focus-visible))) .tleft { transform: translateX(-59px); }
+	:global(body:has([data-corner='incognito']:is(:hover, .hot, :focus-visible))) .bar { translate: -59px 0; }
 	:global(body:has([data-corner='feedback']:is(:hover, .hot, :focus-visible))) .tleft { transform: translateX(-61px); }
-	@media (prefers-reduced-motion: reduce) { .tleft { transition: none; } }
+	:global(body:has([data-corner='feedback']:is(:hover, .hot, :focus-visible))) .bar { translate: -61px 0; }
+	@media (prefers-reduced-motion: reduce) { .tleft, .bar { transition: none; } }
 	.tleft .cap { font-size: 0.78rem; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 	.tleft .num { font-size: 0.85rem; color: var(--text-2); }
 	.tleft .ends { font-size: 0.78rem; margin-top: -2px; }
