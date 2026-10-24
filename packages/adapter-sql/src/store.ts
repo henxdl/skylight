@@ -93,7 +93,9 @@ const toUser = (r: UserRow): UserRecord => ({
 export class SqlAccountStore implements AccountStore {
 	constructor(private readonly db: SqlDriver) {}
 
-	// idempotent, safe on every cold start
+	readonly schema = MIGRATIONS;
+
+	// idempotent
 	async migrate(): Promise<void> {
 		for (const sql of MIGRATIONS) await this.db.exec(sql);
 	}

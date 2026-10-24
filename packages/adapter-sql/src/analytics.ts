@@ -30,6 +30,7 @@ const MIGRATIONS = [
 const saltKey = (scope: AnalyticsScope, period: string) => `${scope}:${period}`;
 
 export class SqlAnalyticsStore implements AnalyticsStore {
+	readonly schema = MIGRATIONS;
 	constructor(private readonly db: SqlDriver) {}
 
 	async migrate(): Promise<void> {

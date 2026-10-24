@@ -35,6 +35,8 @@ export class SqlReleaseStore implements ReleaseStore {
 		this.#db = db;
 	}
 
+	readonly schema = MIGRATIONS;
+
 	async migrate(): Promise<void> {
 		for (const sql of MIGRATIONS) await this.#db.exec(sql);
 	}

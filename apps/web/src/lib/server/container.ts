@@ -3,7 +3,7 @@ import { env } from '$env/dynamic/private';
 import { dev } from '$app/environment';
 import { D1Driver, type D1DatabaseLike } from '@skylight/adapter-cloudflare';
 import { MemoryRateLimiter, NodeSqliteDriver } from '@skylight/adapter-node';
-import { SqlAccountStore, SqlAnalyticsStore, SqlFeedbackStore, SqlRateLimiter, SqlReleaseStore } from '@skylight/adapter-sql';
+import { migrateOnce, SqlAccountStore, SqlAnalyticsStore, SqlFeedbackStore, SqlRateLimiter, SqlReleaseStore } from '@skylight/adapter-sql';
 import { AccountService, Analytics, Feedback, generateVapidKeys, Releases, type VapidConfig } from '@skylight/core';
 import type { RateLimiter, SqlDriver } from '@skylight/ports';
 import type * as NodeFs from 'node:fs';
@@ -88,15 +88,10 @@ async function build(pe: PlatformEnv): Promise<Services> {
 	// dev reads a local file, nothing worth caching
 	const store = dev ? sqlStore : cachedStore(sqlStore);
 	const analyticsStore = new SqlAnalyticsStore(db);
-	await sqlStore.migrate();
-	if (limiter instanceof SqlRateLimiter) await limiter.migrate();
-	await analyticsStore.migrate();
-	// after the accounts migrate: feedback.user_id references users
 	const feedbackStore = new SqlFeedbackStore(db);
-	await feedbackStore.migrate();
-	// release_seen references users too
 	const releaseStore = new SqlReleaseStore(db);
-	await releaseStore.migrate();
+	// accounts first: feedback.user_id and release_seen reference users
+	await migrateOnce(db, [sqlStore, ...(limiter instanceof SqlRateLimiter ? [limiter] : []), analyticsStore, feedbackStore, releaseStore]);
 	const admins = new Set(
 		(secret('ADMIN_USERNAMES') ?? '')
 			.split(',')

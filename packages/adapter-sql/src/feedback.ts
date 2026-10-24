@@ -75,6 +75,8 @@ export class SqlFeedbackStore implements FeedbackStore {
 		this.#db = db;
 	}
 
+	readonly schema = MIGRATIONS;
+
 	async migrate(): Promise<void> {
 		for (const sql of MIGRATIONS) await this.#db.exec(sql);
 	}

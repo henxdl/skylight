@@ -10,6 +10,7 @@ const MIGRATIONS = [
 ];
 
 export class SqlRateLimiter implements RateLimiter {
+	readonly schema = MIGRATIONS;
 	readonly #db: SqlDriver;
 	readonly #now: () => number;
 
