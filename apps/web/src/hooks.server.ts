@@ -1,8 +1,9 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import type { Handle, HandleServerError } from '@sveltejs/kit';
 import { dev } from '$app/environment';
-import { setSessionCookie } from '$lib/server/api';
+import { outageResponse, setSessionCookie } from '$lib/server/api';
 import { getServices } from '$lib/server/container';
+import { classifyOutage } from '$lib/server/health';
 import { appHref } from '$lib/site';
 
 const SAFE = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -18,8 +19,9 @@ export const handle: Handle = async ({ event, resolve }) => {
 	}
 
 	const isApi = event.url.pathname.startsWith('/app/api/');
+	let down: Response | null = null;
 
-	if (isApi) {
+	if (isApi && event.url.pathname !== '/app/api/status') {
 		// cron is called by a scheduler not a browser, it authenticates with its own secret
 		const exempt = event.url.pathname === '/app/api/cron';
 		if (!exempt && !SAFE.has(event.request.method) && event.request.headers.get('origin') !== event.url.origin) {
@@ -29,16 +31,20 @@ export const handle: Handle = async ({ event, resolve }) => {
 			});
 		}
 
-		event.locals.services = await getServices(event.platform);
-		const cookie = event.cookies.get(event.locals.services.sessionCookie.name);
-		const session = await event.locals.services.accounts.resolve(cookie);
-		event.locals.session = session;
-		// sliding expiry; a handler that signs in, out or rotates the cookie sets it again later and wins
-		const renewed = session && (await event.locals.services.accounts.renew(session).catch(() => null));
-		if (renewed) setSessionCookie(event, renewed.cookie, renewed.maxAge);
+		try {
+			event.locals.services = await getServices(event.platform);
+			const cookie = event.cookies.get(event.locals.services.sessionCookie.name);
+			const session = await event.locals.services.accounts.resolve(cookie);
+			event.locals.session = session;
+			// sliding expiry; a handler that signs in, out or rotates the cookie sets it again later and wins
+			const renewed = session && (await event.locals.services.accounts.renew(session).catch(() => null));
+			if (renewed) setSessionCookie(event, renewed.cookie, renewed.maxAge);
+		} catch (e) {
+			down = outageResponse(event, classifyOutage(e, Date.now()));
+		}
 	}
 
-	const response = await resolve(event);
+	const response = down ?? (await resolve(event));
 	response.headers.set('x-content-type-options', 'nosniff');
 	response.headers.set('referrer-policy', 'no-referrer');
 	response.headers.set('permissions-policy', 'camera=(), microphone=(), geolocation=()');

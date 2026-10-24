@@ -35,6 +35,11 @@ const K = {
 const AUTO_CHECK_MS = 5 * 60 * 1000;
 const ME_RETRY_MS: readonly number[] = [1500, 3500];
 const ME_TIMEOUT_MS = 8000;
+const OUTAGE_BASE_MS = 30 * 1000;
+const OUTAGE_MAX_MS = 5 * 60 * 1000;
+// everyone learns the same reset time, so spread the return
+const OUTAGE_SPREAD_MS = 3 * 60 * 1000;
+const OUTAGE_WAKE_MS = 60 * 1000;
 const PULL_MS = 5 * 60 * 1000;
 const AUTO_CHECK_HEARTBEAT_MS = 30 * 1000;
 // same bound as the vault, guests keep it in localStorage so it stays far below the quota
@@ -114,8 +119,30 @@ export async function apiCall<T = Record<string, unknown>>(method: 'GET' | 'POST
 		...(body === undefined ? {} : { body: JSON.stringify(body) })
 	});
 	const data = (await res.json().catch(() => ({}))) as T & { error?: string; code?: string };
+	if (res.status === 503 && data.code === 'unavailable') app.noteOutage(data as OutageBody);
 	if (!res.ok) throw new ApiError(data.error ?? `Request failed (HTTP ${res.status}).`, res.status, data.code);
+	app.clearOutage();
 	return data;
+}
+
+export interface Outage {
+	reason: string;
+	retryAt: number | null;
+	line: string;
+	notice: string;
+}
+
+interface OutageBody {
+	ok?: boolean;
+	error?: string;
+	reason?: string;
+	retryAt?: number | null;
+	notice?: string;
+}
+
+export function backAround(retryAt: number | null): string | null {
+	if (retryAt === null || retryAt <= Date.now()) return null;
+	return new Date(retryAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
 class AppState {
@@ -130,6 +157,8 @@ class AppState {
 	// true once the quick "who am I" call resolves, before the snapshot pull, so auth pages redirect early
 	meChecked = $state(false);
 	authFailed = $state(false);
+	outage = $state<Outage | null>(null);
+	notice = $state('');
 
 	account = $state<Account | null>(null);
 	features = $state<{ backgroundSync: boolean; pushPublicKey: string | null; ai: boolean; admin?: boolean }>({ backgroundSync: false, pushPublicKey: null, ai: false });
@@ -184,6 +213,9 @@ class AppState {
 	#guestUsernameHash: string | null = null;
 	// device copy of this guest's last sync while a sync runs, what it diffs against and reuses
 	#remembered: Snapshot | null = null;
+	#outageTimer: ReturnType<typeof setTimeout> | null = null;
+	#outageTries = 0;
+	#outageChecked = 0;
 
 	get unseen(): ChangeSet[] {
 		return this.activity.filter((c) => c.at > this.seenAt);
@@ -228,7 +260,15 @@ class AppState {
 		this.lastChecked = getRaw('local', K.lastSync) ?? '';
 		this.lastAttempt = getRaw('local', K.lastAttempt) ?? this.lastChecked;
 
-		if (!(await this.#checkMe())) return;
+		const status = this.#fetchStatus();
+		const known = await this.#checkMe();
+		// a signed-out /auth/me needs no db, it can pass during an outage
+		const st = await status;
+		if (st) {
+			this.notice = st.notice ?? '';
+			if (st.ok === false) this.noteOutage(st);
+		}
+		if (!known) return;
 		this.meChecked = true;
 		this.#applyWhatsNew();
 		this.#applyDefaultGpa();
@@ -272,9 +312,9 @@ class AppState {
 				await Promise.race([this.refreshMe(), new Promise((_, no) => setTimeout(no, ME_TIMEOUT_MS))]);
 				this.#watchAuth(false);
 				return true;
-			} catch {
+			} catch (e) {
 				const wait = ME_RETRY_MS[i];
-				if (wait === undefined) break;
+				if (wait === undefined || (e instanceof ApiError && e.code === 'unavailable')) break;
 				await new Promise((go) => setTimeout(go, wait));
 			}
 		}
@@ -286,7 +326,7 @@ class AppState {
 	}
 
 	#authRetry = () => {
-		if (this.authFailed && document.visibilityState === 'visible') void this.retryAuth();
+		if (this.authFailed && !this.outage && document.visibilityState === 'visible') void this.retryAuth();
 	};
 
 	#watchAuth(on: boolean) {
@@ -297,9 +337,84 @@ class AppState {
 	}
 
 	retryAuth(): Promise<void> {
+		if (this.outage) return this.#recheck();
 		if (this.ready) return Promise.resolve();
 		this.authFailed = false;
 		return this.load();
+	}
+
+	noteOutage(b: OutageBody) {
+		this.notice = b.notice ?? '';
+		this.outage = { reason: b.reason ?? 'unknown', retryAt: b.retryAt ?? null, line: b.error ?? 'Skylight is having a problem on its end.', notice: this.notice };
+		this.#watchOutage(true);
+		this.#armOutageRetry();
+	}
+
+	clearOutage() {
+		const was = this.outage;
+		if (!was) return;
+		this.outage = null;
+		this.#outageTries = 0;
+		this.#failures = 0;
+		this.#watchOutage(false);
+		if (this.#outageTimer) clearTimeout(this.#outageTimer);
+		this.#outageTimer = null;
+		if (this.syncError === was.line) this.syncError = '';
+		if (this.autoCheck && this.ready) void this.#runCheck();
+	}
+
+	#outageWake = () => {
+		if (this.outage && document.visibilityState === 'visible' && Date.now() - this.#outageChecked >= OUTAGE_WAKE_MS) void this.#recheck();
+	};
+
+	#watchOutage(on: boolean) {
+		if (typeof window === 'undefined') return;
+		const toggle = on ? 'addEventListener' : 'removeEventListener';
+		window[toggle]('online', this.#outageWake);
+		document[toggle]('visibilitychange', this.#outageWake);
+	}
+
+	#armOutageRetry() {
+		if (this.#outageTimer || !this.outage || typeof window === 'undefined') return;
+		const left = (this.outage.retryAt ?? 0) - Date.now();
+		const backoff = Math.min(OUTAGE_BASE_MS * 2 ** this.#outageTries++, OUTAGE_MAX_MS);
+		const wait = left > 0 ? left + Math.random() * OUTAGE_SPREAD_MS : backoff * (0.75 + Math.random() / 2);
+		this.#outageTimer = setTimeout(() => {
+			this.#outageTimer = null;
+			if (document.visibilityState === 'visible') void this.#recheck();
+		}, wait);
+	}
+
+	// status can pass while the hook fails, a failed load retries /auth/me
+	async #recheck(): Promise<void> {
+		if (this.#outageTimer) clearTimeout(this.#outageTimer);
+		this.#outageTimer = null;
+		this.#outageChecked = Date.now();
+		try {
+			if (this.authFailed) {
+				this.authFailed = false;
+				await this.load();
+			} else await this.#checkStatus();
+		} finally {
+			this.#armOutageRetry();
+		}
+	}
+
+	async #fetchStatus(): Promise<OutageBody | null> {
+		try {
+			const res = await fetch('/app/api/status', { signal: AbortSignal.timeout(ME_TIMEOUT_MS) });
+			return res.ok ? ((await res.json()) as OutageBody) : null;
+		} catch {
+			return null;
+		}
+	}
+
+	async #checkStatus(): Promise<void> {
+		const st = await this.#fetchStatus();
+		if (!st) return;
+		this.notice = st.notice ?? '';
+		if (st.ok === false) this.noteOutage(st);
+		else if (st.ok === true) this.clearOutage();
 	}
 
 	// only a load with data counts as a visit, the previous one is the "since last visit" cutoff
@@ -420,6 +535,9 @@ class AppState {
 			this.lastAttempt = this.lastChecked;
 			this.#scheduleNext();
 			this.syncError = '';
+		} catch (e) {
+			void this.#checkStatus();
+			throw e;
 		} finally {
 			this.#remembered = null;
 			this.syncing = false;
@@ -545,7 +663,7 @@ class AppState {
 	}
 
 	#due(): boolean {
-		if (this.syncing) return false;
+		if (this.syncing || this.outage) return false;
 		if (!this.lastAttempt) return true;
 		return Date.now() - Date.parse(this.lastAttempt) >= this.#interval();
 	}
@@ -570,6 +688,7 @@ class AppState {
 	async #runCheck() {
 		if (this.syncing) return;
 		this.#markAttempt();
+		void this.#checkStatus();
 		try {
 			if (this.#backgroundHandled) await this.pull(true);
 			else await this.sync();

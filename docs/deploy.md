@@ -181,6 +181,47 @@ pnpm exec wrangler d1 execute skylight --remote --command "SELECT count(*) FROM 
 curl -X POST https://<your-cron-worker>.workers.dev -H "authorization: Bearer $CRON_SECRET"   # trigger the schedule manually
 ```
 
+## When Skylight is down
+
+Status is worked out from real failures, so there is nothing to switch on and nothing to clean up afterward.
+
+- **Marketing pages and the app shell stay up.** They are static. Only `/app/api/*` depends on the database.
+- **API failures return a 503** with `code: "unavailable"`, a `reason` and, when it is known, a `retryAt` and a
+  `Retry-After` header. Reasons are `db-quota`, `db` and `unknown`. D1's daily limits reset at 00:00 UTC, so
+  `db-quota` computes its return time from that rule. The other reasons have no estimate.
+- **`GET /app/api/status`** returns `{ ok, reason?, retryAt?, notice? }` and doesn't need the app's services. It
+  reads one row, at most every 30 seconds per isolate. A bare `SELECT 1` reads no rows and still succeeds while
+  the read limit is in force, so it would not detect that block. The check can't see a block on writes alone, so
+  it also reports any failure a real request hit in the same isolate in the last 60 seconds. Isolates don't share
+  this, so treat a single `ok: true` as a hint. `/app/api/auth/me` remains the main signal for the app.
+- **The app** shows the outage on the sign-in pages and in place of the dashboard. Anyone with data already on
+  screen keeps it, with a small banner, and syncing pauses. It retries by itself and clears the message on the
+  next success. With a known return time, clients spread their retries over the three minutes after it.
+
+### Posting a notice
+
+The `NOTICE` variable shows a plain text banner to everyone, whether or not anything is failing. It needs no code
+change. Add it in the Cloudflare dashboard under your Pages project, Settings, Variables and Secrets, for the
+Production environment, or from a terminal:
+
+```sh
+cd apps/web
+pnpm exec wrangler pages secret put NOTICE --project-name <name>
+```
+
+**A change applies from the next deployment.** Cloudflare's docs say to redeploy after changing bindings and to
+set secrets before the deployment that uses them. Projects deployed with `wrangler pages deploy` have no Retry
+button, so run `pnpm deploy:web` again. The same goes for clearing a notice.
+
+To make a notice clear itself, start the value with an ISO time and a pipe. Past that time it is ignored, with no
+redeploy:
+
+```text
+2030-01-01T06:00Z|Skyward is down for maintenance tonight.
+```
+
+Notices are capped at 300 characters and shown as plain text.
+
 ## Running somewhere other than Cloudflare
 
 Only three places know about Cloudflare: `apps/web/src/lib/server/container.ts`, `svelte.config.js` and the

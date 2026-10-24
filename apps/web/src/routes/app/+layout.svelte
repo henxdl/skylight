@@ -21,6 +21,7 @@
 	import FeedbackReply from '$lib/components/FeedbackReply.svelte';
 	import NotifyPrompt from '$lib/components/NotifyPrompt.svelte';
 	import ReleaseAlert from '$lib/components/ReleaseAlert.svelte';
+	import StatusBanner from '$lib/components/StatusBanner.svelte';
 	import { haptic } from '$lib/haptics';
 	import { ms, reducedMotion } from '$lib/motion';
 	import { handoff } from '$lib/peek';
@@ -798,7 +799,7 @@
 </svelte:head>
 
 {#if onAuth}
-	{#if app.ready}
+	{#if app.ready || app.authFailed || app.outage}
 		{@render children()}
 	{:else}
 		{@render boot()}
@@ -894,6 +895,8 @@
 				</div>
 			{/if}
 
+			<StatusBanner />
+
 			<div class="swipe-area" bind:this={swipeArea}>
 				{#if underlay && backTo}
 					<div
@@ -959,7 +962,7 @@
 	<FeedbackReply />
 	<ReleaseAlert />
 	<NotifyPrompt />
-{:else if app.authFailed}
+{:else if app.authFailed || app.outage}
 	<div class="cantreach"><AuthRetry /></div>
 {:else if !app.ready}
 	{@render boot()}

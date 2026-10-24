@@ -1,14 +1,17 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import { json, type RequestEvent } from '@sveltejs/kit';
+import { env } from '$env/dynamic/private';
 import type { RateLimiter } from '@skylight/ports';
 import {
 	AuthError,
 	FeedbackInvalidError,
 	FeedbackNotFoundError,
+	SkywardError,
 	type AuthErrorCode,
 	type SessionContext,
 	type Analytics
 } from '@skylight/core';
+import { classifyOutage, noteOutage, outageLine, parseNotice, retryAfterSeconds, type Outage } from './health';
 
 // handlers throw HttpFail/AuthError, api() turns them into { error } json
 export class HttpFail extends Error {
@@ -48,11 +51,31 @@ export const api =
 		} catch (e) {
 			if (e instanceof HttpFail) return json({ error: e.message }, { status: e.status, headers: e.headers });
 			if (e instanceof AuthError) return json({ error: e.message, code: e.code }, { status: AUTH_STATUS[e.code] });
+			const o = e instanceof SkywardError ? null : classifyOutage(e, Date.now());
+			if (o && o.reason !== 'unknown') return outageResponse(event, o);
 			// never echo internal messages, they can carry request/response text
 			console.error('api error', event.url.pathname, e instanceof Error ? e.name : typeof e);
 			return json({ error: 'Something went wrong. Please try again.' }, { status: 500 });
 		}
 	};
+
+export function siteNotice(event: RequestEvent): string | null {
+	const pe = (event.platform as { env?: Record<string, unknown> } | undefined)?.env;
+	const v = pe?.NOTICE ?? env.NOTICE;
+	return parseNotice(typeof v === 'string' ? v : undefined, Date.now());
+}
+
+export function outageResponse(event: RequestEvent, o: Outage): Response {
+	const now = Date.now();
+	noteOutage(o, now);
+	console.error('outage', event.url.pathname, o.reason);
+	const retry = retryAfterSeconds(o, now);
+	const notice = siteNotice(event);
+	return json(
+		{ error: outageLine(o), code: 'unavailable', reason: o.reason, retryAt: o.retryAt, ...(notice ? { notice } : {}) },
+		{ status: 503, headers: retry === null ? {} : { 'retry-after': String(retry) } }
+	);
+}
 
 // fire-and-forget, keeps running via waitUntil after the response is sent
 export function record(event: RequestEvent, fn: (a: Analytics) => Promise<unknown>): void {

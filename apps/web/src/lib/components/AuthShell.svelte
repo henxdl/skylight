@@ -5,6 +5,7 @@
 	import AuthRetry from '$lib/components/AuthRetry.svelte';
 	import CountUp from '$lib/components/CountUp.svelte';
 	import Icon from '$lib/components/Icon.svelte';
+	import StatusBanner from '$lib/components/StatusBanner.svelte';
 	import { ms } from '$lib/motion';
 	import { gotoApp } from '$lib/navigate';
 	import { siteHref } from '$lib/site';
@@ -71,9 +72,10 @@
 		</aside>
 
 		<main class="panel">
+			<StatusBanner noticeOnly />
 			<div class="formcard card">
 				<!-- hidden until we know you're not signed in, so the form doesn't flash before the redirect -->
-				{#if app.authFailed}
+				{#if app.authFailed || app.outage}
 					<AuthRetry />
 				{:else if app.meChecked && !app.serverMode}
 					{@render children()}
