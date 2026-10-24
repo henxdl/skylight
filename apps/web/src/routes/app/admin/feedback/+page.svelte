@@ -2,10 +2,12 @@
 	import { onMount } from 'svelte';
 	import { flip } from 'svelte/animate';
 	import { backOut, cubicOut } from 'svelte/easing';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { crossfade, fade, fly, scale, slide } from 'svelte/transition';
 	import { FEEDBACK_MAX_LENGTH, type FeedbackView } from '@skylight/core';
 	import { feedbackCache } from '$lib/adminCache';
 	import Icon from '$lib/components/Icon.svelte';
+	import Sheet from '$lib/components/Sheet.svelte';
 	import { ms } from '$lib/motion';
 	import { scrollCues } from '$lib/scrollCues.svelte';
 	import { apiCall, ApiError } from '$lib/state.svelte';
@@ -26,6 +28,8 @@
 	let replyId = $state<string | null>(null);
 	let replyText = $state('');
 	let shown = $state<string | null>(null);
+	let lbPanel = $state<HTMLDivElement | null>(null);
+	const phone = new MediaQuery('(max-width: 760px)', false);
 	let showResolved = $state(false);
 
 	const newest = (a: FeedbackView, b: FeedbackView) => b.createdAt - a.createdAt;
@@ -129,6 +133,13 @@
 	function onKeydown(e: KeyboardEvent) {
 		if (shown && e.key === 'Escape') shown = null;
 	}
+
+	$effect(() => {
+		if (!lbPanel) return;
+		const from = document.activeElement as HTMLElement | null;
+		lbPanel.focus();
+		return () => from?.focus();
+	});
 </script>
 
 <svelte:window onkeydown={onKeydown} />
@@ -289,7 +300,12 @@
 	</div>
 {/if}
 
-{#if shown}
+<!-- one else-if chain, a nested if would skip the sheet's slide-out -->
+{#if shown && phone.current}
+	<Sheet bind:panel={lbPanel} onclose={() => (shown = null)} label="Image" z={60} phonePad="0 12px calc(12px + env(safe-area-inset-bottom, 0px))">
+		<img class="lbimg" src={shown} alt="Attachment" />
+	</Sheet>
+{:else if shown}
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -- escape closes it from the window keydown -->
 	<div class="lb" role="dialog" aria-modal="true" aria-label="Image" tabindex="-1" onclick={(e) => e.target !== e.currentTarget || (shown = null)} transition:fade={{ duration: ms(200) }}>
 		<img src={shown} alt="Attachment" in:scale={{ start: 0.92, duration: ms(260), easing: cubicOut }} />
@@ -475,6 +491,7 @@
 		cursor: default;
 	}
 	.lbx { position: absolute; top: 16px; right: 16px; }
+	.lbimg { align-self: center; min-height: 0; max-width: 100%; border-radius: 10px; object-fit: contain; }
 	.reply {
 		display: flex;
 		flex-direction: column;

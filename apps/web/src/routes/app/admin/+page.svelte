@@ -1,12 +1,10 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
-	import { cubicOut } from 'svelte/easing';
-	import { fade, fly } from 'svelte/transition';
 	import { summarizeTour, type AnalyticsReport } from '@skylight/core';
 	import { analyticsCache } from '$lib/adminCache';
 	import Icon from '$lib/components/Icon.svelte';
-	import { ms } from '$lib/motion';
+	import Sheet from '$lib/components/Sheet.svelte';
 	import { scrollCues } from '$lib/scrollCues.svelte';
 	import { apiCall, ApiError } from '$lib/state.svelte';
 
@@ -132,9 +130,9 @@
 	const tour = $derived(report ? summarizeTour(report.rows, report.from) : null);
 	// tour steps are counted by index, so the names live here in the same order as TutorialOverlay
 	const TOUR_STEPS = ['Welcome', 'Skylight', 'Navigation', 'At a glance', 'Classes', 'GPA', 'Alerts', "What's new", 'Settings', 'Done'];
-	const pctOf = (n: number, d: number) => (d > 0 ? `${Math.round((n / d) * 100)}%` : '�');
+	const pctOf = (n: number, d: number) => (d > 0 ? `${Math.round((n / d) * 100)}%` : '–');
 	const secs = (v: number | null) => {
-		if (v == null) return '�';
+		if (v == null) return '–';
 		const s = Math.round(v / 1000);
 		return s >= 60 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${s}s`;
 	};
@@ -506,12 +504,12 @@
 							<div><span class="label">Completed</span><strong>{fig(tour.completed)}</strong></div>
 							<div>
 								<span class="label">Completion rate</span>
-								<strong>{tour.completionRate == null ? '�' : pctOf(tour.completed, tour.started)}</strong>
+								<strong>{tour.completionRate == null ? '–' : pctOf(tour.completed, tour.started)}</strong>
 							</div>
 							<div><span class="label">Skipped</span><strong>{fig(tour.skipped)}</strong></div>
 							<div>
 								<span class="label">Steps seen before skip</span>
-								<strong>{tour.avgStepsBeforeSkip == null ? '�' : tour.avgStepsBeforeSkip.toFixed(1)}</strong>
+								<strong>{tour.avgStepsBeforeSkip == null ? '–' : tour.avgStepsBeforeSkip.toFixed(1)}</strong>
 							</div>
 							<div>
 								<span class="label">Time to finish</span>
@@ -575,107 +573,89 @@
 		</div>
 		<!-- outside the scroller, dopamine mode masks it and would clip a fixed popup to its box -->
 		{#if full && report}
-			<div
-				class="popup-backdrop"
-				aria-hidden="true"
-				onclick={closeFull}
-				transition:fade={{ duration: ms(200) }}
-			></div>
-			<!-- the wrap covers the backdrop, so a click on its own padding is the outside click -->
-			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -- escape closes it from the window keydown -->
-			<div class="wrap" onclick={(e) => e.target === e.currentTarget && closeFull()}>
-				<div
-					class="panel popup-surface"
-					role="dialog"
-					aria-modal="true"
-					aria-labelledby="usage-full-title"
-					bind:this={panel}
-					tabindex="-1"
-					transition:fly={{ y: 16, duration: ms(260), easing: cubicOut }}
-				>
-					<div class="phead">
-						<h2 id="usage-full-title">{FULL_TITLES[full]}</h2>
-						<button class="close" type="button" onclick={closeFull} aria-label="Close"
-							><Icon name="x" size={18} /></button
-						>
-					</div>
-					<div class="scroll">
-						{#if full === 'days'}
-							<table class="wide">
-								<thead>
-									<tr>
-										<th>Day</th>
-										<th class="r">Students</th>
-										<th class="r">Visitors</th>
-										<th class="r">Page views</th>
-										<th class="r">Sign-ups</th>
-										<th class="r">Sign-ins</th>
-										<th class="r">Opens</th>
-										<th class="r">Syncs: account</th>
-										<th class="r">guest</th>
-										<th class="r">background</th>
-									</tr>
-								</thead>
-								<tbody>
-									{#each recent as d (d.day)}
-										<tr>
-											<td
-												>{dayLabel(d.day)}{#if d.day === report.live.day}
-													<span class="faint">(so far)</span>{/if}</td
-											>
-											<td class="r">{d.students}</td>
-											<td class="r">{d.visitors}</td>
-											<td class="r">{d.pageviews}</td>
-											<td class="r">{d.signups}</td>
-											<td class="r">{d.signins}</td>
-											<td class="r">{d.opens}</td>
-											<td class="r">{d.syncAccount}</td>
-											<td class="r">{d.syncGuest}</td>
-											<td class="r">{d.syncBackground}</td>
-										</tr>
-									{/each}
-								</tbody>
-							</table>
-						{:else if full === 'months'}
-							<table>
-								<thead
-									><tr><th>Month</th><th class="r">Students</th><th class="r">Visitors</th></tr
-									></thead
-								>
-								<tbody>
-									{#each months as m (m.month)}
-										<tr
-											><td>{monthLabel(m.month)}</td><td class="r">{m.students}</td><td class="r"
-												>{m.visitors}</td
-											></tr
-										>
-									{/each}
-								</tbody>
-							</table>
-						{:else if full === 'pages'}
-							<table>
-								<thead><tr><th>Page</th><th class="r">Views</th></tr></thead>
-								<tbody>
-									{#each pages as p (p.detail)}
-										<tr><td>{PAGE_NAMES[p.detail] ?? p.detail}</td><td class="r">{p.n}</td></tr>
-									{/each}
-								</tbody>
-							</table>
-						{:else}
-							<table>
-								<thead><tr><th>Feature</th><th class="r">Uses</th></tr></thead>
-								<tbody>
-									{#each features as f (f.detail)}
-										<tr><td>{FEATURE_NAMES[f.detail] ?? f.detail}</td><td class="r">{f.n}</td></tr
-										>
-									{/each}
-								</tbody>
-							</table>
-							<p class="faint small">Counted once per page view, not once per keystroke.</p>
-						{/if}
-					</div>
+			<Sheet bind:panel onclose={closeFull} labelledby="usage-full-title" width="880px" maxh="min(85vh, 760px)" pad="18px 20px">
+				<div class="phead">
+					<h2 id="usage-full-title">{FULL_TITLES[full]}</h2>
+					<button class="close" type="button" onclick={closeFull} aria-label="Close"
+						><Icon name="x" size={18} /></button
+					>
 				</div>
-			</div>
+				<div class="scroll">
+					{#if full === 'days'}
+						<table class="wide">
+							<thead>
+								<tr>
+									<th>Day</th>
+									<th class="r">Students</th>
+									<th class="r">Visitors</th>
+									<th class="r">Page views</th>
+									<th class="r">Sign-ups</th>
+									<th class="r">Sign-ins</th>
+									<th class="r">Opens</th>
+									<th class="r">Syncs: account</th>
+									<th class="r">guest</th>
+									<th class="r">background</th>
+								</tr>
+							</thead>
+							<tbody>
+								{#each recent as d (d.day)}
+									<tr>
+										<td
+											>{dayLabel(d.day)}{#if d.day === report.live.day}
+												<span class="faint">(so far)</span>{/if}</td
+										>
+										<td class="r">{d.students}</td>
+										<td class="r">{d.visitors}</td>
+										<td class="r">{d.pageviews}</td>
+										<td class="r">{d.signups}</td>
+										<td class="r">{d.signins}</td>
+										<td class="r">{d.opens}</td>
+										<td class="r">{d.syncAccount}</td>
+										<td class="r">{d.syncGuest}</td>
+										<td class="r">{d.syncBackground}</td>
+									</tr>
+								{/each}
+							</tbody>
+						</table>
+					{:else if full === 'months'}
+						<table>
+							<thead
+								><tr><th>Month</th><th class="r">Students</th><th class="r">Visitors</th></tr
+								></thead
+							>
+							<tbody>
+								{#each months as m (m.month)}
+									<tr
+										><td>{monthLabel(m.month)}</td><td class="r">{m.students}</td><td class="r"
+											>{m.visitors}</td
+										></tr
+									>
+								{/each}
+							</tbody>
+						</table>
+					{:else if full === 'pages'}
+						<table>
+							<thead><tr><th>Page</th><th class="r">Views</th></tr></thead>
+							<tbody>
+								{#each pages as p (p.detail)}
+									<tr><td>{PAGE_NAMES[p.detail] ?? p.detail}</td><td class="r">{p.n}</td></tr>
+								{/each}
+							</tbody>
+						</table>
+					{:else}
+						<table>
+							<thead><tr><th>Feature</th><th class="r">Uses</th></tr></thead>
+							<tbody>
+								{#each features as f (f.detail)}
+									<tr><td>{FEATURE_NAMES[f.detail] ?? f.detail}</td><td class="r">{f.n}</td></tr
+									>
+								{/each}
+							</tbody>
+						</table>
+						<p class="faint small">Counted once per page view, not once per keystroke.</p>
+					{/if}
+				</div>
+			</Sheet>
 		{/if}
 	</div>
 {/if}
@@ -972,25 +952,6 @@
 		border-radius: 4px;
 	}
 
-	.wrap {
-		position: fixed;
-		inset: 0;
-		z-index: 40;
-		display: grid;
-		place-items: center;
-		padding: 24px;
-	}
-	.panel {
-		width: min(880px, 100%);
-		max-height: min(85vh, 760px);
-		display: flex;
-		flex-direction: column;
-		padding: 18px 20px;
-	}
-	.panel:focus-visible {
-		outline: 2px solid var(--text-3);
-		outline-offset: 3px;
-	}
 	.phead {
 		display: flex;
 		align-items: center;
@@ -1047,9 +1008,9 @@
 		.grid {
 			grid-template-columns: 1fr;
 		}
-		.wrap {
-			padding: 12px;
-		}
+	}
+	@media (max-width: 760px) {
+		.close { display: none; }
 	}
 
 	.mobile-only {

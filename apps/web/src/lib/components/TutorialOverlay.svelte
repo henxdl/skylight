@@ -6,6 +6,7 @@
 	import { gotoApp } from '$lib/navigate';
 	import { appPath } from '$lib/site';
 	import { bounceOut, cubicOut } from 'svelte/easing';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { fade, fly } from 'svelte/transition';
 	import Confetti from '$lib/components/Confetti.svelte';
 	import ThemePicker from '$lib/components/ThemePicker.svelte';
@@ -14,6 +15,7 @@
 	import { DEFAULT_GPAS, type DefaultGpa } from '$lib/defaultGpa';
 	import { trackTour, type TourExit } from '$lib/analytics';
 	import { ms } from '$lib/motion';
+	import { SheetGesture } from '$lib/sheetGesture.svelte';
 	import { disablePush, enablePush, pushSupported } from '$lib/push';
 	import { app } from '$lib/state.svelte';
 
@@ -132,6 +134,20 @@
 	let runId = 0;
 	let raf = 0;
 	let confetti: Confetti;
+	let bodyEl = $state<HTMLDivElement | null>(null);
+	// px off the bottom edge, for a target the docked sheet would cover
+	let lift = $state(0);
+
+	const phone = new MediaQuery('(max-width: 760px)', false);
+	const g = new SheetGesture(
+		() => skip(),
+		() => navigating
+	);
+	const move = $derived.by(() => {
+		if (!phone.current) return null;
+		const t = g.transition;
+		return t === 'none' ? t : `${t}, bottom ${ms(300)}ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity ${ms(200)}ms ease`;
+	});
 
 	const step = $derived(steps[index] ?? steps[0]!); // steps is never empty, this just satisfies ts
 	const progress = $derived(Math.round(((index + 1) / steps.length) * 100));
@@ -189,6 +205,13 @@
 		const vh = innerHeight;
 		const pw = panel.offsetWidth;
 		const ph = panel.offsetHeight;
+		if (phone.current) {
+			const covered = has && rect.top + rect.height > vh - ph - GAP;
+			// a target too tall to clear stays docked, its top still shows
+			lift = covered && rect.top - GAP - ph >= EDGE ? vh - rect.top + GAP : 0;
+			placed = true;
+			return;
+		}
 		let top = vh - ph - 32;
 		let left = (vw - pw) / 2;
 		if (has) {
@@ -231,7 +254,8 @@
 		if (id !== runId) return;
 		if (el) {
 			const r = el.getBoundingClientRect();
-			if (r.top < EDGE || r.bottom > innerHeight - EDGE) el.scrollIntoView({ block: 'center' });
+			const floor = phone.current && panel ? innerHeight - panel.offsetHeight - GAP : innerHeight - EDGE;
+			if (r.top < EDGE || r.bottom > floor) el.scrollIntoView({ block: phone.current ? 'start' : 'center' });
 		}
 		measure();
 	}
@@ -356,6 +380,8 @@
 			furthest = 0;
 			index = 0;
 			placed = false;
+			lift = 0;
+			g.reset();
 			panel?.focus({ preventScroll: true });
 			void goToStep(0);
 		});
@@ -369,6 +395,11 @@
 			cancelAnimationFrame(raf);
 		};
 	});
+
+	$effect(() => {
+		if (bodyEl && phone.current) return g.bind(bodyEl, false);
+	});
+	$effect(() => () => g.destroy());
 
 	// declared after the open effect so the opener is captured before the app goes inert
 	$effect(() => {
@@ -408,6 +439,9 @@
 	<div
 		class="card panel"
 		class:unplaced={!placed}
+		class:lifted={lift > 0}
+		class:dragging={g.dragging}
+		data-sheet
 		role="dialog"
 		aria-modal="true"
 		aria-label="Skylight tour"
@@ -415,85 +449,95 @@
 		tabindex="-1"
 		style:top="{card.top}px"
 		style:left="{card.left}px"
+		style:bottom={phone.current ? `${lift}px` : null}
+		style:transform={phone.current && g.dragY ? `translateY(${g.dragY}px)` : null}
+		style:transition={move}
 		in:fly={{ y: 10, duration: ms(200), easing: cubicOut }}
 		out:fade={{ duration: ms(120) }}
 	>
-		<div class="topline">
-			<span class="pill">Tour · {index + 1}/{steps.length}</span>
-			<div class="bar"><span style:width="{progress}%"></span></div>
-		</div>
-		<h2>{step.title}</h2>
-		<p>{step.body}</p>
-
-		{#if step.theme}
-			<div class="theme-row"><ThemePicker fade /></div>
+		{#if phone.current}
+			<div class="chrome" onpointerdown={g.grab} role="presentation">
+				<i class="grabber" aria-hidden="true" title="Drag down to skip the tour"></i>
+			</div>
 		{/if}
+		<div class="tbody" bind:this={bodyEl}>
+			<div class="topline">
+				<span class="pill">Tour · {index + 1}/{steps.length}</span>
+				<div class="bar"><span style:width="{progress}%"></span></div>
+			</div>
+			<h2>{step.title}</h2>
+			<p>{step.body}</p>
 
-		{#if step.notify}
-			<div class="notify-row">
-				{#if guestMode || !canPush}
-					<Toggle
-						label="Enable notifications"
-						checked={app.desktopAlerts}
-						busy={busy}
-						onchange={toggleNotifications}
-					/>
-				{:else if isIos && !installedHome}
-					<p class="faint small">
-						Add Skylight to your Home Screen first.
-					</p>
-				{:else}
-					<Toggle
-						label="Enable background alerts"
-						checked={app.pushDevices > 0}
-						busy={busy}
-						onchange={toggleNotifications}
-					/>
-				{/if}
-				{#if err}
-					<!-- keyed so a repeat refusal replays the drop-in -->
-					{#key err}
-						<p
-							class="notice"
-							role="alert"
-							in:fly={{ y: -28, duration: ms(650), easing: bounceOut }}
-							out:fade={{ duration: ms(120) }}
-						>
-							{err}
+			{#if step.theme}
+				<div class="theme-row"><ThemePicker fade /></div>
+			{/if}
+
+			{#if step.notify}
+				<div class="notify-row">
+					{#if guestMode || !canPush}
+						<Toggle
+							label="Enable notifications"
+							checked={app.desktopAlerts}
+							busy={busy}
+							onchange={toggleNotifications}
+						/>
+					{:else if isIos && !installedHome}
+						<p class="faint small">
+							Add Skylight to your Home Screen first.
 						</p>
-					{/key}
-				{/if}
-			</div>
-		{/if}
+					{:else}
+						<Toggle
+							label="Enable background alerts"
+							checked={app.pushDevices > 0}
+							busy={busy}
+							onchange={toggleNotifications}
+						/>
+					{/if}
+					{#if err}
+						<!-- keyed so a repeat refusal replays the drop-in -->
+						{#key err}
+							<p
+								class="notice"
+								role="alert"
+								in:fly={{ y: -28, duration: ms(650), easing: bounceOut }}
+								out:fade={{ duration: ms(120) }}
+							>
+								{err}
+							</p>
+						{/key}
+					{/if}
+				</div>
+			{/if}
 
-		{#if step.whatsNew}
-			<div class="notify-row">
-				<Toggle label="Show what's new" checked={app.whatsNew} onchange={(on) => app.setWhatsNew(on)} />
-			</div>
-		{/if}
+			{#if step.whatsNew}
+				<div class="notify-row">
+					<Toggle label="Show what's new" checked={app.whatsNew} onchange={(on) => app.setWhatsNew(on)} />
+				</div>
+			{/if}
 
-		{#if step.defaultGpa}
-			<div class="notify-row">
-				<label class="gpa-pick">
-					<span>Phone home screen shows</span>
-					<Select
-						value={app.defaultGpa}
-						options={DEFAULT_GPAS.map((g) => ({ value: g.id, label: g.label }))}
-						label="Phone home screen shows"
-						auto
-						onchange={(v) => app.setDefaultGpa(v as DefaultGpa)}
-					/>
-				</label>
-			</div>
-		{/if}
+			{#if step.defaultGpa}
+				<div class="notify-row">
+					<label class="gpa-pick">
+						<span>Phone home screen shows</span>
+						<Select
+							value={app.defaultGpa}
+							options={DEFAULT_GPAS.map((g) => ({ value: g.id, label: g.label }))}
+							label="Phone home screen shows"
+							auto
+							onchange={(v) => app.setDefaultGpa(v as DefaultGpa)}
+						/>
+					</label>
+				</div>
+			{/if}
 
-		<div class="actions">
-			<button class="btn linkbtn" onclick={skip} disabled={navigating}>Skip</button>
-			<div class="steps">
-				{#if index > 0}<button class="btn" onclick={back} disabled={navigating}>Back</button>{/if}
-				<button class="btn primary" onclick={next} disabled={navigating}
-					>{index === steps.length - 1 ? 'Done' : 'Next'}</button
-				>
+			<div class="actions">
+				<button class="btn linkbtn" onclick={skip} disabled={navigating}>Skip</button>
+				<div class="steps">
+					{#if index > 0}<button class="btn" onclick={back} disabled={navigating}>Back</button>{/if}
+					<button class="btn primary" onclick={next} disabled={navigating}
+						>{index === steps.length - 1 ? 'Done' : 'Next'}</button
+					>
+				</div>
 			</div>
 		</div>
 	</div>
@@ -620,14 +664,40 @@
 	.linkbtn { background: none; border: 0; color: var(--text-2); }
 	/* the full list is long, so it scrolls inside the panel instead of pushing the buttons off screen */
 	.theme-row { margin-top: 12px; }
-	@media (max-width: 700px) {
+	.chrome {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		flex: none;
+		min-height: 36px;
+		touch-action: none;
+	}
+	.grabber { width: 36px; height: 4px; border-radius: 999px; background: var(--border); }
+	.dragging { user-select: none; -webkit-user-select: none; }
+	@media (max-width: 760px) {
 		.panel {
-			position: fixed;
-			left: 12px !important;
-			right: 12px;
+			display: flex;
+			flex-direction: column;
+			left: 0 !important;
+			right: 0;
 			width: auto;
 			top: auto !important;
-			bottom: 84px;
+			bottom: 0;
+			max-height: min(85dvh, calc(100dvh - 146px));
+			padding: 0;
+			overflow: hidden;
+			border-radius: var(--radius) var(--radius) 0 0;
+			border-width: 1px 0 0;
 		}
+		.panel.lifted { border-radius: var(--radius); }
+		.unplaced { transform: translateY(100%); }
+		.tbody {
+			min-height: 0;
+			overflow-y: auto;
+			overscroll-behavior: contain;
+			padding: 0 18px calc(14px + env(safe-area-inset-bottom, 0px));
+		}
+		/* the theme step can outgrow the sheet, the buttons stay reachable */
+		.actions { position: sticky; bottom: 0; padding-top: 8px; background: var(--surface); }
 	}
 </style>
