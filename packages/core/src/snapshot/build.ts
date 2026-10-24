@@ -11,7 +11,8 @@ import type { ListAssignment } from '../skyward/parse/assignment-list.js';
 import { parseUnreadBadge } from '../skyward/parse/messages.js';
 import { parseProfile } from '../skyward/parse/profile.js';
 import { parseStudentGrades, type CourseGrades, type GradeCell } from '../skyward/parse/student-grades.js';
-import type { AuthStart, SkywardCredentials, SkywardSession } from '../skyward/session.js';
+import { SkywardError } from '../skyward/errors.js';
+import { isSessionLost, type AuthStart, type SkywardCredentials, type SkywardSession } from '../skyward/session.js';
 import { bucketToEngine } from '../grades/adapter.js';
 import type { CategoryWeightInput } from '../grades/calc.js';
 import { fillPeriod, groupRows, placeRows, planPeriod, rowsHash, termDates } from './list-merge.js';
@@ -44,6 +45,14 @@ export const MESSAGES_MAX_AGE_MS = 4 * 3_600_000;
 
 // popups for flagged assignments, per period; one course full of flags would otherwise spend the whole budget
 export const MAX_DETAIL_LOOKUPS = 6;
+
+// more bad panels than this in one run means the session is the problem, not the panels
+export const MAX_BAD_PANELS = 2;
+
+// one course's panel failing shouldn't fail every other course's sync
+export function panelSkippable(e: unknown): boolean {
+	return e instanceof SkywardError && !isSessionLost(e) && (e.kind === 'protocol' || e.kind === 'parse');
+}
 
 // older than a day is refetched so late grade fixes show up
 export function isFresh(fetchedAt: string, nowMs: number): boolean {
@@ -245,6 +254,7 @@ export async function buildSnapshot(
 	jobs.sort((a, b) => fresher(a) - fresher(b) || rank(a.ci) - rank(b.ci));
 
 	let missing = 0;
+	let badPanels = 0;
 	let resumeFrom: string | undefined;
 	const read = new Set<string>();
 	const teachers = new Map<number, string>();
@@ -265,12 +275,21 @@ export async function buildSnapshot(
 		// two reqs per details popup (a post, then skyward's 302), capped so one course can't eat the rest
 		const spare = budget - http.totalRequests - base - (skipWeights ? 2 : 0);
 		const known = j.known?.weights;
-		const detail = await fetchGradeBucket(http, district, page, j.cell, {
-			skipWeights,
-			detailLookups: Math.min(MAX_DETAIL_LOOKUPS, Math.max(0, Math.floor(spare / 2))),
-			// a new category costs one more panel for the weights, only offered when it fits
-			...(skipWeights && known && room(base + 2) ? { knownCategories: known.map((w) => w.category) } : {})
-		});
+		let detail: Awaited<ReturnType<typeof fetchGradeBucket>>;
+		try {
+			detail = await fetchGradeBucket(http, district, page, j.cell, {
+				skipWeights,
+				detailLookups: Math.min(MAX_DETAIL_LOOKUPS, Math.max(0, Math.floor(spare / 2))),
+				// a new category costs one more panel for the weights, only offered when it fits
+				...(skipWeights && known && room(base + 2) ? { knownCategories: known.map((w) => w.category) } : {})
+			});
+		} catch (e) {
+			if (!panelSkippable(e) || ++badPanels > MAX_BAD_PANELS) throw e;
+			missing++;
+			resumeFrom ??= c.studentSectionId;
+			if (j.known) out[j.ci]![j.nw] = { ...j.known, readRaw: j.known.readRaw ?? j.rawBefore ?? '' };
+			continue;
+		}
 		const { items, weights } = bucketToEngine(detail);
 		const flat = detail.categories.flatMap((cat) => cat.assignments);
 		const used = detail.weights || !skipWeights ? weights : known!;

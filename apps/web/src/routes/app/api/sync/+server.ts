@@ -91,7 +91,7 @@ export const POST = api(async (event) => {
 			} catch (e) {
 				const kind: SkywardErrorKind = e instanceof SkywardError ? e.kind : 'protocol';
 				// never log the message, it can carry raw response text
-				console.error('sync failed', kind, e instanceof SkywardError ? e.step : e instanceof Error ? e.name : '');
+				console.error('sync failed', kind, e instanceof SkywardError ? e.step : e instanceof Error ? e.name : '', e instanceof SkywardError ? (e.status ?? '') : '');
 				send({
 					type: 'error',
 					kind,
