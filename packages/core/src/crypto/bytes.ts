@@ -2,10 +2,13 @@
 export const utf8 = new TextEncoder();
 export const utf8d = new TextDecoder();
 
+// a snapshot is 100KB+, byte-at-a-time was the slowest step of sealing one
+const B64_CHUNK = 8192;
+
 export function toB64Url(bytes: Uint8Array): string {
-	let s = '';
-	for (const b of bytes) s += String.fromCharCode(b);
-	return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+	const parts: string[] = [];
+	for (let i = 0; i < bytes.length; i += B64_CHUNK) parts.push(String.fromCharCode(...bytes.subarray(i, i + B64_CHUNK)));
+	return btoa(parts.join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
 export function fromB64Url(s: string): Uint8Array<ArrayBuffer> {

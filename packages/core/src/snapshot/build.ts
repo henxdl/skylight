@@ -161,7 +161,9 @@ export async function buildSnapshot(
 	}
 
 	// name is free (it's in every page header), photo is at most 2 requests, refreshed daily at most
-	const info = parseProfile(page.html);
+	// the whole page gets parsed for this, an hourly read keeps a name change close enough
+	const profiled = !!previous?.profile && !photoNeedsFetch(previous.profile, canReuse) && !listDue(previous, false, nowMs);
+	const info = profiled ? null : parseProfile(page.html);
 	let photo = previous?.profile?.photo ?? null;
 	let photoRev = previous?.profile?.photoRev;
 	if (info?.photoPath && !carry && photoNeedsFetch(previous?.profile, canReuse) && room(2)) {
