@@ -1,5 +1,6 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
+	import { showToast } from '$lib/toast.svelte';
 	import { onMount, tick } from 'svelte';
 	import { summarizeTour, type AnalyticsReport } from '@skylight/core';
 	import { analyticsCache } from '$lib/adminCache';
@@ -17,7 +18,6 @@
 	let report = $state<AnalyticsReport | null>(null);
 	let loading = $state(true);
 	let denied = $state(false);
-	let err = $state('');
 
 	// every range is fetched when the tab opens, so switching 7/30/90 never waits
 	async function fetchRange(d: (typeof RANGES)[number]) {
@@ -26,11 +26,10 @@
 			analyticsCache.set(d, r);
 			if (d === days) {
 				report = r;
-				err = '';
 			}
 		} catch (e) {
 			if (e instanceof ApiError && (e.status === 404 || e.status === 401)) denied = true;
-			else if (d === days && !analyticsCache.has(d)) err = e instanceof Error ? e.message : 'Could not load usage.';
+			else if (d === days && !analyticsCache.has(d)) showToast(e instanceof Error ? e.message : 'Could not load usage.', 'error');
 		} finally {
 			if (d === days) loading = false;
 		}
@@ -287,8 +286,6 @@
 		<div class="bodywrap">
 			<i class="fade top pgfade" class:on={cues.past} aria-hidden="true"></i>
 			<div class="scroller edges" class:fdt={cues.past} class:fdb={cues.more} bind:this={scroller}>
-
-		{#if err}<p class="banner err" role="alert">{err}</p>{/if}
 
 		{#if report}
 			<div class="body" class:stale={loading}>
@@ -720,10 +717,6 @@
 	}
 	.cmeta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
 	.seg.mini .btn { padding: 3px 10px; font-size: var(--fs-xs); }
-	.banner.err {
-		color: var(--bad);
-		margin: 0;
-	}
 	.body {
 		display: flex;
 		flex-direction: column;

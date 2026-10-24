@@ -1,10 +1,10 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import type { SyncProgress } from '@skylight/core';
 import { describeProgress, progressFraction } from './sync';
+import { showToast } from './toast.svelte';
 
 export class AuthForm {
 	busy = $state(false);
-	error = $state('');
 	message = $state('');
 	progress = $state(0);
 	done = $state(false);
@@ -17,13 +17,12 @@ export class AuthForm {
 	async run(fn: () => Promise<void>): Promise<void> {
 		if (this.busy) return;
 		this.busy = true;
-		this.error = '';
 		this.message = '';
 		this.progress = 0;
 		try {
 			await fn();
 		} catch (err) {
-			this.error = err instanceof Error ? err.message : 'Something went wrong.';
+			showToast(err instanceof Error ? err.message : 'Something went wrong.', 'error');
 			this.done = false;
 		} finally {
 			this.busy = false;

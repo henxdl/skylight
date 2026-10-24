@@ -14,7 +14,6 @@
 	let data = $state<ReleaseAdminView | null>(null);
 	let loading = $state(true);
 	let denied = $state(false);
-	let err = $state('');
 	let busy = $state(false);
 	let confirmDel = $state(false);
 	let title = $state('');
@@ -23,10 +22,9 @@
 	async function load() {
 		try {
 			data = await apiCall<ReleaseAdminView>('GET', '/app/api/admin/releases');
-			err = '';
 		} catch (e) {
 			if (e instanceof ApiError && (e.status === 404 || e.status === 401)) denied = true;
-			else err = e instanceof Error ? e.message : 'Could not load releases.';
+			else showToast(e instanceof Error ? e.message : 'Could not load releases.', 'error');
 		} finally {
 			loading = false;
 		}
@@ -39,7 +37,6 @@
 	async function publish() {
 		if (busy || !title.trim() || !body.trim()) return;
 		busy = true;
-		err = '';
 		try {
 			await apiCall('POST', '/app/api/admin/releases', { title, body });
 			title = '';
@@ -47,7 +44,7 @@
 			await load();
 			showToast('Release published.');
 		} catch (e) {
-			err = e instanceof Error ? e.message : 'Could not publish that release.';
+			showToast(e instanceof Error ? e.message : 'Could not publish that release.', 'error');
 		} finally {
 			busy = false;
 		}
@@ -56,14 +53,13 @@
 	async function removeLatest() {
 		if (busy) return;
 		busy = true;
-		err = '';
 		try {
 			await apiCall('POST', '/app/api/admin/releases/delete');
 			confirmDel = false;
 			await load();
 			showToast('Release deleted.');
 		} catch (e) {
-			err = e instanceof Error ? e.message : 'Could not delete that release.';
+			showToast(e instanceof Error ? e.message : 'Could not delete that release.', 'error');
 		} finally {
 			busy = false;
 		}
@@ -88,7 +84,6 @@
 		<div class="bodywrap">
 			<i class="fade top pgfade" class:on={cues.past} aria-hidden="true"></i>
 			<div class="scroller edges" class:fdt={cues.past} class:fdb={cues.more} bind:this={scroller}>
-			{#if err}<p class="banner err" role="alert">{err}</p>{/if}
 
 			<form
 				class="card form"
@@ -178,7 +173,6 @@
 	.fade.bottom { bottom: 0; background: linear-gradient(to top, var(--bg), transparent); }
 	.scroller { display: flex; flex-direction: column; gap: 12px; flex: 1; min-height: 0; overflow-y: auto; }
 	h2 { margin: 0 0 8px; font-size: 1rem; }
-	.banner.err { color: var(--bad); margin: 0; }
 	.form { display: flex; flex-direction: column; gap: 10px; }
 	.form h2 { margin: 0; }
 	.form input,

@@ -1,5 +1,6 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
+	import { showToast } from '$lib/toast.svelte';
 	import { fade, fly } from 'svelte/transition';
 	import type { BodyBlock, MessageAttachment, MessageDetail, SkywardMessage } from '@skylight/core';
 	import Avatar from '$lib/components/Avatar.svelte';
@@ -38,7 +39,6 @@
 	let showRest = $state(false);
 	let fetching = $state<string | null>(null);
 	let saved = $state<string[]>([]);
-	let fileError = $state('');
 
 	const at = $derived(head.at ?? detail?.at ?? null);
 	const parts = $derived(tidyBody(detail?.blocks ?? []));
@@ -57,12 +57,11 @@
 	async function download(a: MessageAttachment) {
 		if (fetching) return;
 		fetching = a.id;
-		fileError = '';
 		try {
 			await downloadAttachment(a);
 			if (!saved.includes(a.id)) saved.push(a.id);
 		} catch (e) {
-			fileError = fail(e);
+			showToast(fail(e), 'error');
 		} finally {
 			fetching = null;
 		}
@@ -162,7 +161,6 @@
 							</li>
 						{/each}
 					</ul>
-					{#if fileError}<p class="fail" role="alert">{fileError}</p>{/if}
 				{/if}
 			</div>
 		{:else if error}
@@ -269,5 +267,4 @@
 	.state { display: grid; place-items: center; flex: none; width: 18px; height: 18px; color: var(--text-3); }
 	.state .spinner { width: 14px; height: 14px; }
 	.down { display: grid; transform: rotate(90deg); }
-	.fail { margin: 8px 0 0; font-size: var(--fs-xs); color: var(--bad); }
 </style>

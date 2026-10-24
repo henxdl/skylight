@@ -1,6 +1,7 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	// persistent trigger + popup mounted once in +layout.svelte, a faster way in than settings
+	import { showToast } from '$lib/toast.svelte';
 	import { tick } from 'svelte';
 	import { page } from '$app/state';
 	import { cubicIn } from 'svelte/easing';
@@ -52,7 +53,6 @@
 	let category = $state<FeedbackCategory>('idea');
 	let text = $state('');
 	let busy = $state(false);
-	let err = $state('');
 	let sent = $state(false);
 	// each carries a key so the thumbnails animate individually
 	let images = $state<(PreparedImage & { key: number })[]>([]);
@@ -71,17 +71,16 @@
 	async function addFiles(files: File[]) {
 		const picked = files.filter((f) => f.type.startsWith('image/'));
 		if (picked.length === 0) return;
-		err = '';
 		for (const f of picked) {
 			if (images.length + prepping >= FEEDBACK_MAX_IMAGES) {
-				err = `You can attach up to ${FEEDBACK_MAX_IMAGES} images.`;
+				showToast(`You can attach up to ${FEEDBACK_MAX_IMAGES} images.`, 'error');
 				break;
 			}
 			prepping++;
 			try {
 				images.push({ ...(await prepareImage(f)), key: ++imgKey });
 			} catch (e) {
-				err = e instanceof Error ? e.message : 'That image could not be attached.';
+				showToast(e instanceof Error ? e.message : 'That image could not be attached.', 'error');
 			} finally {
 				prepping--;
 			}
@@ -137,7 +136,6 @@
 		opener = e.currentTarget as HTMLElement;
 		open = true;
 		sent = false;
-		err = '';
 		dragging = false;
 		void tick().then(() => panel?.focus());
 	}
@@ -153,7 +151,6 @@
 	async function send() {
 		if (!canSend) return;
 		busy = true;
-		err = '';
 		try {
 			// guests prove who they are with the token from their last sync, no token means no guest sign-in yet
 			const guestToken = app.account ? null : readGuestToken();
@@ -169,7 +166,7 @@
 			category = 'idea';
 			await showSent();
 		} catch (e) {
-			err = e instanceof Error ? e.message : 'Could not send feedback. Try again.';
+			showToast(e instanceof Error ? e.message : 'Could not send feedback. Try again.', 'error');
 		} finally {
 			busy = false;
 		}
@@ -284,7 +281,6 @@
 					<span class="faint fine cnt">{images.length}/{FEEDBACK_MAX_IMAGES}</span>
 				</div>
 				<p id="feedback-note" class="faint fine note">{note}</p>
-				{#if err}<p class="err" role="alert">{err}</p>{/if}
 				<div class="actions">
 					<button class="btn primary" type="submit" disabled={!canSend}
 						>{busy ? 'Sending…' : 'Send feedback'}</button
@@ -466,11 +462,6 @@
 	.cnt { margin-left: auto; }
 	.note {
 		margin: -4px 0 0;
-	}
-	.err {
-		margin: 0;
-		color: var(--bad);
-		font-size: 0.85rem;
 	}
 	.swap {
 		position: relative;

@@ -277,7 +277,7 @@
 		position: fixed;
 		top: 0;
 		left: 0;
-		z-index: 1000; /* above popups (80), toast (60) and the auth shell (100) */
+		z-index: 1000; /* above popups (80), the auth shell (100) and toast (110) */
 		pointer-events: none;
 		will-change: transform;
 		transition: opacity 0.15s ease;

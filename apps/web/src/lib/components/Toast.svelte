@@ -3,7 +3,7 @@
 	import { backOut, cubicOut } from 'svelte/easing';
 	import Icon from '$lib/components/Icon.svelte';
 	import { ms } from '$lib/motion';
-	import { TOAST_MS, toast } from '$lib/toast.svelte';
+	import { toast } from '$lib/toast.svelte';
 
 	function drop(_node: Element) {
 		return {
@@ -27,7 +27,8 @@
 	let remaining = $state(1);
 	let live = false; // a toast is already up, so a new one is a refresh
 	$effect(() => {
-		if (!toast.current) {
+		const life = toast.current?.life;
+		if (!life) {
 			live = false;
 			return;
 		}
@@ -43,7 +44,7 @@
 			remaining =
 				fill > 0 && el < fill
 					? from + (1 - from) * cubicOut(el / fill)
-					: Math.max(0, 1 - (el - fill) / (TOAST_MS - fill));
+					: Math.max(0, 1 - (el - fill) / (life - fill));
 			if (remaining > 0) raf = requestAnimationFrame(step);
 		};
 		remaining = from;
@@ -57,9 +58,9 @@
 		<!-- local intros only play when their own block re-ran: wrapper on the first toast, inner box on a replacement -->
 		<div class="wrap" in:drop out:dropOut>
 			{#key toast.current.id}
-				<div class="toast popup-surface" class:warn={toast.current.kind === 'warn'} role={toast.current.kind === 'warn' ? 'alert' : 'status'} aria-live="polite" in:drop>
+				<div class="toast popup-surface" class:warn={toast.current.kind === 'warn'} class:error={toast.current.kind === 'error'} role={toast.current.kind === 'ok' ? 'status' : 'alert'} aria-live="polite" in:drop>
 					<div class="msg">
-						<Icon name={toast.current.kind === 'warn' ? 'info' : 'check'} size={16} />
+						<Icon name={toast.current.kind === 'ok' ? 'check' : 'info'} size={16} />
 						<span>{toast.current.text}</span>
 					</div>
 					<div class="track" aria-hidden="true">
@@ -77,7 +78,7 @@
 		top: 16px;
 		left: 0;
 		right: 0;
-		z-index: 60;
+		z-index: 110;
 		display: flex;
 		justify-content: center;
 		pointer-events: none;
@@ -97,6 +98,8 @@
 	}
 	.toast.warn .msg :global(svg) { color: var(--warn); flex: none; }
 	.toast.warn .track span { background: var(--warn); }
+	.toast.error .msg :global(svg) { color: var(--bad); flex: none; }
+	.toast.error .track span { background: var(--bad); }
 	.track { height: 3px; background: var(--surface-2); }
 	.track span {
 		display: block;

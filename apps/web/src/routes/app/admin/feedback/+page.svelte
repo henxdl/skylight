@@ -22,7 +22,6 @@
 	let items = $state<FeedbackView[]>([]);
 	let loading = $state(true);
 	let denied = $state(false);
-	let err = $state('');
 	let busy = $state('');
 	let confirmId = $state<string | null>(null);
 	let replyId = $state<string | null>(null);
@@ -54,10 +53,9 @@
 		try {
 			items = (await apiCall<{ items: FeedbackView[] }>('GET', '/app/api/admin/feedback')).items;
 			feedbackCache.items = items;
-			err = '';
 		} catch (e) {
 			if (e instanceof ApiError && (e.status === 404 || e.status === 401)) denied = true;
-			else if (!cached) err = e instanceof Error ? e.message : 'Could not load feedback.';
+			else if (!cached) showToast(e instanceof Error ? e.message : 'Could not load feedback.', 'error');
 		} finally {
 			loading = false;
 		}
@@ -70,13 +68,12 @@
 	async function setStatus(f: FeedbackView, status: Status) {
 		if (busy) return;
 		busy = f.id;
-		err = '';
 		try {
 			await apiCall('POST', `/app/api/admin/feedback/${f.id}/status`, { status });
 			items = items.map((x) => (x.id === f.id ? { ...x, status } : x));
 			feedbackCache.items = items;
 		} catch (e) {
-			err = e instanceof Error ? e.message : 'Could not update that entry.';
+			showToast(e instanceof Error ? e.message : 'Could not update that entry.', 'error');
 		} finally {
 			busy = '';
 		}
@@ -91,7 +88,6 @@
 	async function sendReply(f: FeedbackView) {
 		if (busy || !replyText.trim()) return;
 		busy = f.id;
-		err = '';
 		try {
 			await apiCall('POST', `/app/api/admin/feedback/${f.id}/reply`, { reply: replyText });
 			const text = replyText.trim();
@@ -100,7 +96,7 @@
 			replyId = null;
 			showToast('Reply sent.');
 		} catch (e) {
-			err = e instanceof Error ? e.message : 'Could not send that reply.';
+			showToast(e instanceof Error ? e.message : 'Could not send that reply.', 'error');
 		} finally {
 			busy = '';
 		}
@@ -109,7 +105,6 @@
 	async function remove(f: FeedbackView) {
 		if (busy) return;
 		busy = f.id;
-		err = '';
 		try {
 			await apiCall('POST', `/app/api/admin/feedback/${f.id}/delete`);
 			items = items.filter((x) => x.id !== f.id);
@@ -117,7 +112,7 @@
 			confirmId = null;
 			showToast('Feedback deleted.');
 		} catch (e) {
-			err = e instanceof Error ? e.message : 'Could not delete that entry.';
+			showToast(e instanceof Error ? e.message : 'Could not delete that entry.', 'error');
 		} finally {
 			busy = '';
 		}
@@ -241,8 +236,6 @@
 			<i class="fade top pgfade" class:on={cues.past} aria-hidden="true"></i>
 			<div class="scroller edges" class:fdt={cues.past} class:fdb={cues.more} bind:this={scroller}>
 
-		{#if err}<p class="banner err" role="alert">{err}</p>{/if}
-
 		{#if loading}
 			<p class="muted">Loading…</p>
 		{:else if items.length === 0}
@@ -365,10 +358,6 @@
 	}
 	.small {
 		font-size: var(--fs-sm);
-	}
-	.banner.err {
-		color: var(--bad);
-		margin: 0;
 	}
 	.list {
 		list-style: none;

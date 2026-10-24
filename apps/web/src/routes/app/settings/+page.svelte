@@ -43,9 +43,6 @@
 	// the avatar preview mirrors Avatar's rule, no <img> at all while hidden so the photo isn't fetched
 	const avPhoto = $derived(profile?.photo && !app.hideAvatar ? profile.photo : null);
 
-	// syncError can be a raw browser message with no trailing period
-	const sentence = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`);
-
 	let denied = $state(false);
 
 	$effect(() => {
@@ -376,8 +373,6 @@
 			(g) => g.items.length
 		)
 	);
-
-	let msg = $state<{ kind: 'ok' | 'err'; text: string } | null>(null);
 	let curPw = $state('');
 	let oldPw = $state('');
 	let newPw = $state('');
@@ -391,7 +386,6 @@
 	async function act(name: string, fn: () => Promise<string | void>) {
 		if (busy) return;
 		busy = name;
-		msg = null;
 		try {
 			const text = await Promise.race([
 				fn(),
@@ -402,9 +396,9 @@
 					)
 				)
 			]);
-			if (text) msg = { kind: 'ok', text };
+			if (text) showToast(text);
 		} catch (e) {
-			msg = { kind: 'err', text: e instanceof Error ? e.message : 'Something went wrong.' };
+			showToast(e instanceof Error ? e.message : 'Something went wrong.', 'error');
 		} finally {
 			busy = '';
 			oldPw = newPw = skyPw = delPw = curPw = userPw = '';
@@ -453,7 +447,6 @@
 	let tierModalOpen = $state(false);
 	let tierModalEl = $state<HTMLDivElement | null>(null);
 	let tierPw = $state('');
-	let tierErr = $state('');
 
 	function pickTier(t: 1 | 2) {
 		pendingTier = t === currentTier ? null : t;
@@ -474,7 +467,6 @@
 		if (!pendingTier) return;
 		tierOpener = document.activeElement as HTMLElement | null;
 		tierPw = '';
-		tierErr = '';
 		tierModalOpen = true;
 	}
 
@@ -482,14 +474,12 @@
 		if (busy === 'tier') return;
 		tierModalOpen = false;
 		tierPw = '';
-		tierErr = '';
 		tierOpener?.focus();
 	}
 
 	async function confirmTierChange() {
 		if (busy || !pendingTier) return;
 		busy = 'tier';
-		tierErr = '';
 		try {
 			const r = await apiCall<{ user: Account }>('POST', '/app/api/account/tier', {
 				password: tierPw,
@@ -498,9 +488,9 @@
 			await app.adoptAccount(r.user);
 			pendingTier = null;
 			tierModalOpen = false;
-			msg = { kind: 'ok', text: 'Storage option updated.' };
+			showToast('Storage option updated.');
 		} catch (e) {
-			tierErr = e instanceof Error ? e.message : 'Something went wrong.';
+			showToast(e instanceof Error ? e.message : 'Something went wrong.', 'error');
 		} finally {
 			busy = '';
 			tierPw = '';
@@ -567,7 +557,6 @@
 	let fbCategory = $state<FeedbackCategory>('idea');
 	let fbText = $state('');
 	let fbBusy = $state(false);
-	let fbErr = $state('');
 	const fbCanSend = $derived(fbText.trim().length > 0 && !fbBusy);
 	const fbNote = $derived(
 		!app.account
@@ -578,7 +567,6 @@
 	async function sendFeedback() {
 		if (!fbCanSend) return;
 		fbBusy = true;
-		fbErr = '';
 		try {
 			await apiCall('POST', '/app/api/feedback', {
 				message: fbText,
@@ -589,7 +577,7 @@
 			fbCategory = 'idea';
 			showToast('Thanks, your feedback was sent.');
 		} catch (e) {
-			fbErr = e instanceof Error ? e.message : 'Could not send feedback. Try again.';
+			showToast(e instanceof Error ? e.message : 'Could not send feedback. Try again.', 'error');
 		} finally {
 			fbBusy = false;
 		}
@@ -659,12 +647,6 @@
 		style:transform={peekY ? `translateY(${-peekY}px)` : undefined}
 		bind:this={bodyEl}
 	>
-	{#if msg}<p class="banner" class:err={msg.kind === 'err'} role="status">{msg.text}</p>{/if}
-	{#if app.syncError && app.serverMode}
-		<p class="banner err" role="alert">
-			{sentence(app.syncError)} If your PISD password changed, update it under Skyward login.
-		</p>
-	{/if}
 
 	<!-- one setting on a subpage: label, description, then the control -->
 	<!-- id is its stable id (tour and #hash links), danger tints the destructive action -->
@@ -975,7 +957,6 @@
 					aria-describedby="fb-note"></textarea>
 			</label>
 			<p id="fb-note" class="faint fine fb-note">{fbNote}</p>
-			{#if fbErr}<p class="fb-err" role="alert">{fbErr}</p>{/if}
 			<button class="btn primary" type="submit" disabled={!fbCanSend}
 				>{fbBusy ? 'Sending…' : 'Send feedback'}</button
 			>
@@ -1126,7 +1107,6 @@
 						autocomplete="current-password"
 						disabled={busy === 'tier'}
 					/>
-					{#if tierErr}<p class="err" role="alert">{tierErr}</p>{/if}
 					<div class="acts">
 						<button class="btn" type="button" onclick={closeTierModal} disabled={busy === 'tier'}
 							>Cancel</button
@@ -1248,18 +1228,6 @@
 		.pair {
 			grid-template-columns: 1fr;
 		}
-	}
-
-	.banner {
-		margin: 14px 0 0;
-		padding: 11px 15px;
-		border-radius: 12px;
-		background: var(--surface-2);
-		border: 1px solid var(--border);
-	}
-	.banner.err {
-		color: var(--bad);
-		border-color: color-mix(in srgb, var(--bad) 40%, var(--border));
 	}
 
 	.opts {
@@ -1414,12 +1382,6 @@
 	.fb-note {
 		margin: -4px 0 0;
 	}
-	.fb-err {
-		margin: 0;
-		color: var(--bad);
-		font-size: 0.85rem;
-	}
-
 	.dform {
 		display: flex;
 		flex-direction: column;
@@ -1444,12 +1406,6 @@
 	.tier-modal .form {
 		margin-top: 12px;
 	}
-	.tier-modal .err {
-		margin: 0;
-		color: var(--bad);
-		font-size: 0.85rem;
-	}
-
 	.htitle {
 		display: flex;
 		align-items: center;

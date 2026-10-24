@@ -1,6 +1,6 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
-	import { cubicOut } from 'svelte/easing';
+	import { showToast } from '$lib/toast.svelte';
 	import { gotoApp } from '$lib/navigate';
 	import { tick } from 'svelte';
 	import { fade, fly, slide } from 'svelte/transition';
@@ -65,7 +65,6 @@
 	const reuse = $derived(samePw && reusable);
 
 	async function go(to: number) {
-		form.error = '';
 		dir = to > step ? 1 : -1;
 		step = to;
 		await tick();
@@ -77,7 +76,7 @@
 		if (step === 1) {
 			username = loginName(username);
 			if (!reuse && password !== confirm) {
-				form.error = 'The passwords do not match.';
+				showToast('The passwords do not match.', 'error');
 				return;
 			}
 		}
@@ -189,8 +188,6 @@
 				</fieldset>
 			{/key}
 		</div>
-
-		{#if form.error}<p class="err" role="alert" transition:slide={{ duration: ms(240), easing: cubicOut }}>{form.error}</p>{/if}
 		{#if form.busy}<Progress value={form.progress} label={form.message} />{/if}
 
 		<div class="nav">

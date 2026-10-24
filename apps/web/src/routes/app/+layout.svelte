@@ -1,5 +1,6 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
+	import { showToast } from '$lib/toast.svelte';
 	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { gotoApp } from '$lib/navigate';
@@ -174,6 +175,19 @@
 	const syncFailed = $derived(!!app.syncError && !app.snapshot && !app.signingIn && !app.syncing);
 	// a bad or missing skyward login needs settings, retrying won't fix it
 	const credsFailed = $derived(/username or password|credentials/i.test(app.syncError));
+
+	// a failing auto-check re-sets this every few minutes, one toast until a sync succeeds
+	let toasted = '';
+	$effect(() => {
+		const e = app.syncError;
+		if (!e) {
+			if (!app.syncing) toasted = '';
+			return;
+		}
+		if (!app.snapshot || app.outage || e === toasted) return;
+		toasted = e;
+		showToast(credsFailed ? `${e} If your PISD password changed, update it under Skyward login.` : e, 'error');
+	});
 
 	onMount(() => app.load());
 
@@ -957,7 +971,6 @@
 
 	<IncognitoToggle />
 	<TutorialOverlay root={shell} />
-	<Toast />
 	<WhatsNewPopup />
 	<FeedbackReply />
 	<ReleaseAlert />
@@ -967,6 +980,8 @@
 {:else if !app.ready}
 	{@render boot()}
 {/if}
+
+<Toast />
 
 <style>
 	/* text sizes are rem, so growing the root on big screens scales every font in the app; 16px up to 1600px wide,
