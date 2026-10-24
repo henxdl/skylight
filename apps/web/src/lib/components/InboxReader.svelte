@@ -1,6 +1,7 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	import { showToast } from '$lib/toast.svelte';
+	import { tick } from 'svelte';
 	import { fade, fly } from 'svelte/transition';
 	import type { BodyBlock, MessageAttachment, MessageDetail, SkywardMessage } from '@skylight/core';
 	import Avatar from '$lib/components/Avatar.svelte';
@@ -36,6 +37,7 @@
 	const cues = scrollCues(() => el);
 
 	let showWho = $state(false);
+	let whoAnim: Animation | null = null;
 	let showRest = $state(false);
 	let fetching = $state<string | null>(null);
 	let saved = $state<string[]>([]);
@@ -52,6 +54,24 @@
 		const opts: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' };
 		if (d.getFullYear() !== new Date().getFullYear()) opts.year = 'numeric';
 		return `${d.toLocaleDateString(undefined, opts)} at ${time}`;
+	}
+
+	// the wrapped text stays until it has folded, the one-line ellipsis would leave a blank box
+	async function toggleWho(e: MouseEvent) {
+		const span = (e.currentTarget as HTMLElement).firstElementChild as HTMLElement;
+		const from = span.offsetHeight;
+		whoAnim?.cancel();
+		const closing = showWho;
+		const opts = { duration: ms(260), easing: 'cubic-bezier(0.32, 0.72, 0, 1)' };
+		if (closing) {
+			whoAnim = span.animate({ height: [`${from}px`, getComputedStyle(span).lineHeight] }, opts);
+			await whoAnim.finished.catch(() => {});
+			if (whoAnim.playState === 'finished') showWho = false;
+			return;
+		}
+		showWho = true;
+		await tick();
+		whoAnim = span.animate({ height: [`${from}px`, `${span.offsetHeight}px`] }, opts);
 	}
 
 	async function download(a: MessageAttachment) {
@@ -106,7 +126,7 @@
 			<div class="who">
 				{#if who}
 					{#if who.length > WHO_LINE}
-						<button type="button" class="reveal" class:open={showWho} aria-expanded={showWho} in:fade={{ duration: ms(160) }} onclick={() => (showWho = !showWho)}>
+						<button type="button" class="reveal" class:open={showWho} aria-expanded={showWho} in:fade={{ duration: ms(160) }} onclick={toggleWho}>
 							<span>{who}</span>
 						</button>
 					{:else}
@@ -214,7 +234,7 @@
 	.who > span { display: block; overflow-wrap: anywhere; }
 	.reveal { display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: color 0.2s ease; }
 	.reveal span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-	.reveal.open span { white-space: normal; overflow-wrap: anywhere; }
+	.reveal.open span { white-space: normal; overflow-wrap: anywhere; overflow: hidden; }
 	@media (hover: hover) {
 		.reveal:hover { color: var(--text-2); }
 	}
