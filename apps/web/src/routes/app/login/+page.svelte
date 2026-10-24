@@ -56,7 +56,7 @@
 			<h1 class="auth-title">Sign in</h1>
 		</div>
 
-		<Field label="Skylight username" bind:value={username} autocomplete="username" hint="your Skyward username, unless you changed it" disabled={form.busy} />
+		<Field label="Skylight username" bind:value={username} autocomplete="username" placeholder="first.last.1" hint="your PISD username, unless you changed it" disabled={form.busy} />
 		<Field label="Password" type="password" bind:value={password} autocomplete="current-password" disabled={form.busy} />
 
 		{#if form.error}<p class="err" role="alert" transition:slide={{ duration: ms(240), easing: cubicOut }}>{form.error}</p>{/if}

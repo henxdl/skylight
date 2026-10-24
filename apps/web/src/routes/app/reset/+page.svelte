@@ -48,8 +48,8 @@
 			<p class="auth-sub">Sign in with Skyward to prove it's you, then choose a new password.</p>
 		</div>
 
-		<Field label="Skyward username" bind:value={skyUser} autocomplete="username" disabled={form.busy} />
-		<Field label="Skyward password" type="password" bind:value={skyPw} autocomplete="current-password" disabled={form.busy} />
+		<Field label="PISD username" placeholder="first.last.1" bind:value={skyUser} autocomplete="username" disabled={form.busy} />
+		<Field label="PISD password" type="password" bind:value={skyPw} autocomplete="current-password" disabled={form.busy} />
 		<Field label="New Skylight password" type="password" bind:value={password} autocomplete="new-password" hint="8+ characters" minlength={8} disabled={form.busy} />
 		<Field label="Confirm new password" type="password" bind:value={confirm} autocomplete="new-password" disabled={form.busy} />
 

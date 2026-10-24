@@ -133,8 +133,8 @@
 					<legend><span class="n" aria-live="polite">Step {step + 1} of {STEPS.length}</span>{STEPS[step]}</legend>
 
 					{#if step === 0}
-						<Field label="Skyward username" bind:value={skyUser} oninput={() => { if (!customName) username = skyUser; }} autocomplete="off" disabled={form.busy} />
-						<Field label="Skyward password" type="password" bind:value={skyPw} autocomplete="off" disabled={form.busy} />
+						<Field label="PISD username" placeholder="first.last.1" bind:value={skyUser} oninput={() => { if (!customName) username = skyUser; }} autocomplete="off" disabled={form.busy} />
+						<Field label="PISD password" type="password" bind:value={skyPw} autocomplete="off" disabled={form.busy} />
 						<p class="note">Used to sign in to Skyward for you, and stored encrypted.</p>
 					{:else if step === 1}
 						{#if editName}
@@ -149,11 +149,11 @@
 						{/if}
 
 						{#if reusable}
-							<Toggle label="Use my Skyward password" checked={samePw} disabled={form.busy} onchange={(v) => (samePw = v)}>
-								Changing your Skyward password later won't change this one.
+							<Toggle label="Use my PISD password" checked={samePw} disabled={form.busy} onchange={(v) => (samePw = v)}>
+								Changing your PISD password later won't change this one.
 							</Toggle>
 						{:else}
-							<p class="note">Your Skyward password is shorter than {MIN_PW} characters, so pick a separate one here.</p>
+							<p class="note">Your PISD password is shorter than {MIN_PW} characters, so pick a separate one here.</p>
 						{/if}
 
 						{#if !reuse}

@@ -23,7 +23,7 @@ const MESSAGES: Record<AuthErrorCode, string> = {
 	'bad-username': 'Use 3 to 64 letters, numbers, dots, dashes or underscores for your username.',
 	'username-unchanged': 'That is already your username.',
 	'weak-password': 'Use a password of at least 8 characters.',
-	'skyward-required': 'Enter your Skyward username and password.',
+	'skyward-required': 'Enter your PISD username and password.',
 	'skyward-rejected': 'Skyward rejected that username or password.',
 	'skyward-unreachable': "Couldn't reach Skyward to check that login. Please try again in a moment.",
 	'skyward-taken': 'An account already exists for that Skyward login. Sign in, or reset your password.',

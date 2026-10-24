@@ -59,8 +59,8 @@
 			<p class="auth-sub">See your grades without an account. Nothing is saved on the server.</p>
 		</div>
 
-		<Field label="Skyward username" bind:value={username} autocomplete="username" disabled={form.busy} />
-		<Field label="Skyward password" type="password" bind:value={password} autocomplete="current-password" disabled={form.busy} />
+		<Field label="PISD username" placeholder="first.last.1" bind:value={username} autocomplete="username" disabled={form.busy} />
+		<Field label="PISD password" type="password" bind:value={password} autocomplete="current-password" disabled={form.busy} />
 
 		{#if form.error}<p class="err" role="alert" transition:slide={{ duration: ms(240), easing: cubicOut }}>{form.error}</p>{/if}
 		{#if form.busy}<Progress value={form.progress} label={form.message || 'Connecting…'} />{/if}

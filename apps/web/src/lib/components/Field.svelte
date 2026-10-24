@@ -9,6 +9,7 @@
 		type = 'text',
 		autocomplete = 'off',
 		hint = '',
+		placeholder,
 		required = true,
 		disabled = false,
 		minlength,
@@ -20,6 +21,7 @@
 		type?: 'text' | 'password';
 		autocomplete?: HTMLInputAttributes['autocomplete'];
 		hint?: string;
+		placeholder?: string;
 		required?: boolean;
 		disabled?: boolean;
 		minlength?: number;
@@ -38,6 +40,7 @@
 			bind:value
 			type={type === 'password' && shown ? 'text' : type}
 			{autocomplete}
+			{placeholder}
 			{required}
 			{disabled}
 			{minlength}
@@ -57,6 +60,7 @@
 </label>
 
 <style>
+	input::placeholder { color: var(--text-3); }
 	.field { display: flex; flex-direction: column; gap: 6px; }
 	.l { font-size: 0.82rem; color: var(--text-2); transition: color 0.2s ease; }
 	.l em { font-style: normal; color: var(--text-3); margin-left: 6px; }

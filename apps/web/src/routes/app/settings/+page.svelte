@@ -662,7 +662,7 @@
 	{#if msg}<p class="banner" class:err={msg.kind === 'err'} role="status">{msg.text}</p>{/if}
 	{#if app.syncError && app.serverMode}
 		<p class="banner err" role="alert">
-			{sentence(app.syncError)} If your Skyward password changed, update it under Skyward login.
+			{sentence(app.syncError)} If your PISD password changed, update it under Skyward login.
 		</p>
 	{/if}
 
@@ -752,7 +752,7 @@
 
 	{#snippet skywardBody()}
 		<p class="muted fine">
-			Skylight signs in to Skyward with this. Update it when your Skyward password changes.
+			Skylight signs in to Skyward with this. Update it when your PISD password changes.
 		</p>
 		<form
 			class="form"
@@ -762,8 +762,8 @@
 			}}
 		>
 			<div class="pair">
-				<Field label="Skyward username" bind:value={skyUser} disabled={!!busy} />
-				<Field label="Skyward password" type="password" bind:value={skyPw} disabled={!!busy} />
+				<Field label="PISD username" placeholder="first.last.1" bind:value={skyUser} disabled={!!busy} />
+				<Field label="PISD password" type="password" bind:value={skyPw} disabled={!!busy} />
 			</div>
 			<button class="btn" type="submit" disabled={!!busy}
 				>{busy === 'sky' ? 'Checking…' : 'Save & refresh'}</button
@@ -772,7 +772,7 @@
 	{/snippet}
 
 	{#snippet usernameBody()}
-		<p class="muted fine">The name you sign in to Skylight with, not your Skyward username.</p>
+		<p class="muted fine">The name you sign in to Skylight with, not your PISD username.</p>
 		<form
 			class="form"
 			onsubmit={(e) => {
@@ -985,7 +985,7 @@
 	<!-- shared by the desktop pane and the phone drill-down, each branch is accordion settings closed by default -->
 	{#snippet categoryContent(id: MenuId)}
 		{#if id === 'skyward'}
-			{@render setting('skyward', 'Skyward login', 'Your Skyward username and password', skywardBody)}
+			{@render setting('skyward', 'Skyward login', 'Your PISD username and password', skywardBody)}
 		{:else if id === 'login'}
 			{#if app.account}
 				{@render setting('username', 'Skylight username', `Signed in as ${app.account.username}`, usernameBody)}
