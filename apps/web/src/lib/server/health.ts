@@ -20,10 +20,12 @@ const DAY_MS = 86_400_000;
 const PROBE_TTL_MS = 30_000;
 const PROBE_TIMEOUT_MS = 2000;
 const RECENT_MS = 60_000;
+// d1's enforcement has gaps, one pass doesn't end a block
+const QUOTA_HOLD_MS = 300_000;
 const MAX_NOTICE = 300;
-// a bare SELECT 1 reads no rows, it passes during a quota block
-const PROBE_SQL = 'SELECT 1 FROM sqlite_master LIMIT 1';
-const QUOTA = /daily|free tier|quota|\b7500\b|\b(rows?|reads?|writes?)\b.*\b(limit|exceeded)\b|\bexceeded\b.*\b(rows?|reads?|writes?)\b/i;
+// must read a row, a query that reads none passes during a block
+const PROBE_SQL = 'SELECT id FROM users LIMIT 1';
+const QUOTA = /daily|free tier|quota|\b(rows?|reads?|writes?)\b.*\b(limit|exceeded)\b|\bexceeded\b.*\b(rows?|reads?|writes?)\b/i;
 const DB = /\bD1(_\w+)?\b|\bD1's\b|SQLITE_|no such table|database/i;
 const EXPIRING = /^(\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d{2}:?\d{2}))\|(.*)$/s;
 
@@ -56,8 +58,9 @@ export function noteOutage(outage: Outage, now: number): void {
 const expired = (o: Outage | null, now: number): boolean => o?.retryAt != null && o.retryAt <= now;
 
 function recentOutage(now: number): Outage | null {
-	if (!recent || now - recent.at >= RECENT_MS || expired(recent.outage, now)) return null;
-	return recent.outage;
+	if (!recent || expired(recent.outage, now)) return null;
+	const hold = recent.outage.reason === 'db-quota' ? QUOTA_HOLD_MS : RECENT_MS;
+	return now - recent.at < hold ? recent.outage : null;
 }
 
 async function probe(db: ProbeDb, now: number): Promise<Outage | null> {
@@ -77,6 +80,7 @@ async function probe(db: ProbeDb, now: number): Promise<Outage | null> {
 export async function checkHealth(db: ProbeDb | null, now: number): Promise<Outage | null> {
 	if (db && (!probed || now - probed.at >= PROBE_TTL_MS || expired(probed.outage, now))) {
 		probed = { outage: await probe(db, now), at: now };
+		if (probed.outage?.reason === 'db-quota') noteOutage(probed.outage, now);
 	}
 	return (db && probed?.outage) || recentOutage(now);
 }

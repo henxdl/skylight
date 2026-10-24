@@ -190,10 +190,13 @@ Status is worked out from real failures, so there is nothing to switch on and no
   `Retry-After` header. Reasons are `db-quota`, `db` and `unknown`. D1's daily limits reset at 00:00 UTC, so
   `db-quota` computes its return time from that rule. The other reasons have no estimate.
 - **`GET /app/api/status`** returns `{ ok, reason?, retryAt?, notice? }` and doesn't need the app's services. It
-  reads one row, at most every 30 seconds per isolate. A bare `SELECT 1` reads no rows and still succeeds while
-  the read limit is in force, so it would not detect that block. The check can't see a block on writes alone, so
-  it also reports any failure a real request hit in the same isolate in the last 60 seconds. Isolates don't share
-  this, so treat a single `ok: true` as a hint. `/app/api/auth/me` remains the main signal for the app.
+  reads one row from `users`, at most every 30 seconds per isolate. D1 lets a query that reads no rows through
+  while the read limit is in force, so `SELECT 1` or a lookup that matches nothing would not detect that block.
+  Enforcement also has short gaps where reads succeed, so a `db-quota` failure holds for five minutes after the
+  last failed read or the reset time, whichever comes first, and a passing read doesn't end it. The check can't see
+  a block on writes alone, so it also reports any failure a real request hit in the same isolate, for 60 seconds
+  or for the `db-quota` hold. Isolates don't share this, and a new isolate that starts in a gap can report
+  `ok: true`, so treat a single `ok: true` as a hint. `/app/api/auth/me` remains the main signal for the app.
 - **The app** shows the outage on the sign-in pages and in place of the dashboard. Anyone with data already on
   screen keeps it, with a small banner, and syncing pauses. It retries by itself and clears the message on the
   next success. With a known return time, clients spread their retries over the three minutes after it.

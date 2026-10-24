@@ -6,21 +6,30 @@ const NOW = Date.UTC(2030, 2, 4, 18, 30);
 const MIDNIGHT = Date.UTC(2030, 2, 5);
 const REAL = "Your account has exceeded D1's free tier daily row read limit. Upgrade to a paid plan or wait until tomorrow (midnight UTC) to continue. [code: 7500]";
 
-const db = (fail?: unknown): ProbeDb & { calls: () => number } => {
+const db = (fail?: unknown): ProbeDb & { calls: () => number; sql: () => string } => {
 	let n = 0;
+	let last = '';
 	return {
 		calls: () => n,
-		prepare: () => ({
-			first: async () => {
-				n++;
-				if (fail) throw fail;
-				return { 1: 1 };
-			}
-		})
+		sql: () => last,
+		prepare: (sql) => {
+			last = sql;
+			return {
+				first: async () => {
+					n++;
+					if (fail) throw fail;
+					return { id: 'u' };
+				}
+			};
+		}
 	};
 };
 
 describe('classifyOutage', () => {
+	it('keeps a plain sql error out of quota (real case: code 7500 on a missing table)', () => {
+		expect(classifyOutage(new Error('no such table: x: SQLITE_ERROR [code: 7500]'), NOW).reason).toBe('db');
+	});
+
 	it('reads the real daily limit error and resets at the next utc midnight', () => {
 		expect(classifyOutage(new Error(REAL), NOW)).toEqual({ reason: 'db-quota', retryAt: MIDNIGHT });
 	});
@@ -74,7 +83,7 @@ describe('checkHealth', () => {
 
 	it('probes once per window', async () => {
 		const d = db();
-		const t = NOW + 200_000;
+		const t = NOW + 400_000;
 		expect(await checkHealth(d, t)).toBeNull();
 		expect(await checkHealth(d, t + 29_000)).toBeNull();
 		expect(d.calls()).toBe(1);
@@ -99,8 +108,38 @@ describe('checkHealth', () => {
 		expect(await checkHealth(d, t + 60_000)).toBeNull();
 	});
 
+	it('probes a real table so the read is metered', async () => {
+		const d = db();
+		await checkHealth(d, MIDNIGHT + 600_000);
+		expect(d.sql()).toBe('SELECT id FROM users LIMIT 1');
+	});
+
+	it('stays down when a passing read lands in a gap in a quota block', async () => {
+		const t = MIDNIGHT + 700_000;
+		const blocked = { reason: 'db-quota', retryAt: MIDNIGHT + 86_400_000 };
+		expect(await checkHealth(db(new Error(REAL)), t)).toEqual(blocked);
+		expect(await checkHealth(db(), t + 30_000)).toEqual(blocked);
+		expect(await checkHealth(db(), t + 60_000)).toEqual(blocked);
+		expect(await checkHealth(db(new Error(REAL)), t + 90_000)).toEqual(blocked);
+		expect(await checkHealth(db(), t + 389_000)).toEqual(blocked);
+	});
+
+	it('clears a quota block after a full hold of passing reads', async () => {
+		const t = MIDNIGHT + 700_000 + 90_000;
+		expect(await checkHealth(db(), t + 300_000)).toBeNull();
+	});
+
+	it('holds a quota failure seen by a real request the same way', async () => {
+		const t = MIDNIGHT + 2_000_000;
+		const d = db();
+		await checkHealth(d, t);
+		noteOutage({ reason: 'db-quota', retryAt: MIDNIGHT + 86_400_000 }, t);
+		expect((await checkHealth(d, t + 299_000))?.reason).toBe('db-quota');
+		expect(await checkHealth(d, t + 300_000)).toBeNull();
+	});
+
 	it('has nothing to report with no binding', async () => {
-		expect(await checkHealth(null, MIDNIGHT + 900_000)).toBeNull();
+		expect(await checkHealth(null, MIDNIGHT + 3_000_000)).toBeNull();
 	});
 });
 
