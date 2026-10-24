@@ -540,6 +540,63 @@ describe('background sync -> push', () => {
 		expect(await count('audit_log', "event LIKE 'bg-sync-failed%'")).toBe(1);
 	});
 
+	it('loads one user for a single sync, without listing everyone', async () => {
+		const s = await make();
+		const { user } = await s.signup({ username: 'a@b.co', password: PW, tier: 2, skyward: sky(1) });
+		await s.signup({ username: 'b@b.co', password: PW, tier: 2, skyward: sky(2) });
+		const listed: number[] = [];
+		const real = store.listUsersByTier.bind(store);
+		store.listUsersByTier = (tier) => (listed.push(tier), real(tier));
+		let syncs = 0;
+		const summary = await runBackgroundSync(s, {
+			only: [user.id],
+			limit: 1,
+			sync: async () => (syncs++, { snapshot: { version: 3 } as never, changes: null })
+		});
+		expect(summary).toMatchObject({ users: 1, synced: 1, failed: 0 });
+		expect(syncs).toBe(1);
+		expect(listed).toEqual([]);
+	});
+
+	it('skips a single sync for a user who downgraded or was deleted', async () => {
+		const s = await make();
+		const { user } = await s.signup({ username: 'a@b.co', password: PW, tier: 1, skyward: sky(1) });
+		let syncs = 0;
+		const sync = async () => (syncs++, { snapshot: { version: 3 } as never, changes: null });
+		for (const id of [user.id, 'nobody']) {
+			expect(await runBackgroundSync(s, { only: [id], limit: 1, sync })).toEqual({ users: 0, synced: 0, changed: 0, pushed: 0, failed: 0 });
+		}
+		expect(syncs).toBe(0);
+		expect(await count('audit_log', "event LIKE 'bg-sync-failed%'")).toBe(0);
+	});
+
+	it('still counts a tier-2 user with no server key as failed on a single sync', async () => {
+		const s = await make();
+		const { user } = await s.signup({ username: 'a@b.co', password: PW, tier: 2, skyward: sky(1) });
+		await db.run('UPDATE user_keys SET wrap_srv = NULL WHERE user_id = ?', [user.id]);
+		expect(await runBackgroundSync(s, { only: [user.id], limit: 1 })).toMatchObject({ users: 1, failed: 1 });
+	});
+
+	it('lists tier-2 users oldest account first without reading blobs', async () => {
+		const s = await make();
+		await s.signup({ username: 'a@b.co', password: PW, tier: 2, skyward: sky(1) });
+		clock += DAY;
+		await s.signup({ username: 'b@b.co', password: PW, tier: 2, skyward: sky(2) });
+		await s.signup({ username: 'c@b.co', password: PW, tier: 1, skyward: sky(3) });
+		let blobs = 0;
+		const real = store.getBlob.bind(store);
+		store.getBlob = (...args) => (blobs++, real(...args));
+		expect((await s.listBackgroundUsersUnsorted()).map((u) => u.email)).toEqual(['a@b.co', 'b@b.co']);
+		expect(blobs).toBe(0);
+	});
+
+	it('serves the tier list from the index, with no sort step', async () => {
+		await make();
+		const plan = await db.all<{ detail: string }>('EXPLAIN QUERY PLAN SELECT * FROM users WHERE tier = ? ORDER BY created_at', [2]);
+		expect(plan.map((p) => p.detail).join()).toContain('users_tier_created');
+		expect(plan.map((p) => p.detail).join()).not.toContain('TEMP B-TREE');
+	});
+
 	it('a push failure never fails the sync that found the change', async () => {
 		const s = await make({ vapid: await vapidOf(), fetch: (async () => { throw new Error('push service down'); }) as unknown as typeof fetch });
 		const t3 = await s.signup({ username: 'a@b.co', password: PW, tier: 2, skyward: SKYWARD });

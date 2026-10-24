@@ -1,6 +1,6 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import { json } from '@sveltejs/kit';
-import { listBackgroundUserIds, runBackgroundSync } from '@skylight/core';
+import { listBackgroundUserIds, rollupDue, runBackgroundSync } from '@skylight/core';
 import { HttpFail, api, record } from '$lib/server/api';
 
 // constant-time compare against the shared secret from the scheduler
@@ -26,9 +26,8 @@ export const POST = api(async (event) => {
 		if (!ok(of, 61) || of < 1 || !slots.length || slots.length > of || !slots.every((s) => ok(s, of))) {
 			throw new HttpFail(400, 'Bad slots.');
 		}
-		// rollup once per window, not on every tick
-		if (slots.includes(0)) record(event, (a) => a.rollup());
-		return json({ users: inSlots(await accounts.listBackgroundUsers(), of, new Set(slots)), of });
+		if (rollupDue(slots as number[], of, Date.now())) record(event, (a) => a.rollup());
+		return json({ users: inSlots(await accounts.listBackgroundUsersUnsorted(), of, new Set(slots)), of });
 	}
 	if (b.list === true) {
 		record(event, (a) => a.rollup());
@@ -50,7 +49,7 @@ function hash(s: string): number {
 }
 
 // slots by rank in hash order, not hash % of, so they stay even (ceil(n / of) each) even with a handful of users;
-// a user joining or leaving moves others by one slot at most. keeps the oldest-first order the list came in
+// a user joining or leaving moves others by one slot at most
 function inSlots(users: readonly { id: string }[], of: number, want: ReadonlySet<number>): string[] {
 	const rank = new Map<string, number>([...users].sort((x, y) => hash(x.id) - hash(y.id) || (x.id < y.id ? -1 : 1)).map((u, i) => [u.id, i] as const));
 	return users

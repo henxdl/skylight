@@ -64,7 +64,8 @@ export const MIGRATIONS: readonly string[] = [
 		user_id TEXT,
 		event TEXT NOT NULL,
 		at INTEGER NOT NULL
-	)`
+	)`,
+	`CREATE INDEX IF NOT EXISTS users_tier_created ON users(tier, created_at)`
 ];
 
 interface UserRow {

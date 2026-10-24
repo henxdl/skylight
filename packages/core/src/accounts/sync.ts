@@ -1,4 +1,5 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
+import type { UserRecord } from '@skylight/ports';
 import { dropSeen } from '../changes/dedupe.js';
 import { diffSnapshots, type ChangeSet } from '../changes/diff.js';
 import { CookieJar } from '../skyward/http/cookie-jar.js';
@@ -84,8 +85,8 @@ export async function runBackgroundSync(
 		sync?: (vault: Vault) => Promise<SyncResult>;
 	} = {}
 ): Promise<BackgroundSummary> {
-	const all = await accounts.listBackgroundUsers();
-	const users = (options.only ? all.filter((u) => options.only!.includes(u.id)) : all).slice(0, options.limit ?? 20);
+	const all = options.only ? await loadOnly(accounts, options.only) : await accounts.listBackgroundUsers();
+	const users = all.slice(0, options.limit ?? 20);
 	const summary: BackgroundSummary = { users: users.length, synced: 0, changed: 0, pushed: 0, failed: 0 };
 
 	for (const user of users) {
@@ -110,6 +111,20 @@ export async function runBackgroundSync(
 		}
 	}
 	return summary;
+}
+
+async function loadOnly(accounts: AccountService, only: readonly string[]): Promise<UserRecord[]> {
+	const users: UserRecord[] = [];
+	for (const id of new Set(only)) {
+		const user = await accounts.backgroundUser(id);
+		if (user) users.push(user);
+	}
+	return users;
+}
+
+// slot 0 recurs each window, only the first of the hour rolls up
+export function rollupDue(slots: readonly number[], of: number, now: number): boolean {
+	return slots.includes(0) && Math.floor(now / 60_000) % 60 < of;
 }
 
 export async function listBackgroundUserIds(accounts: AccountService, limit = 50): Promise<string[]> {

@@ -48,6 +48,7 @@ const USERNAME = /^[a-z0-9][a-z0-9._@-]{2,63}$/;
 const DEFAULT_TTL = 30 * 24 * 3600;
 // a session gets a fresh ttl once it's this old, so renewing costs one db write a day, not one per request
 const RENEW_AFTER = 24 * 3600;
+const BACKGROUND_TIER: Tier = 2;
 
 export class AccountService {
 	readonly #store: AccountStore;
@@ -273,8 +274,15 @@ export class AccountService {
 		return dek ? new Vault(this.#store, user.id, dek, this.#cfg.now) : null;
 	}
 
+	async backgroundUser(id: string): Promise<UserRecord | null> {
+		const user = await this.#store.getUser(id);
+		return user?.tier === BACKGROUND_TIER ? user : null;
+	}
+
+	listBackgroundUsersUnsorted = () => this.#store.listUsersByTier(BACKGROUND_TIER);
+
 	async listBackgroundUsers(): Promise<UserRecord[]> {
-		const users = await this.#store.listUsersByTier(2);
+		const users = await this.listBackgroundUsersUnsorted();
 		const age = new Map<string, number>();
 		for (const u of users) age.set(u.id, (await this.#store.getBlob(u.id, 'snapshot'))?.updatedAt ?? 0);
 		return users.sort((x, y) => age.get(x.id)! - age.get(y.id)!);
