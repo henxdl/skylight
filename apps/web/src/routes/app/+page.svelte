@@ -202,6 +202,29 @@
 		return () => mq.removeEventListener('change', on);
 	});
 	const recentPreview = $derived(recent.slice(0, scrolls ? SCROLL_NEWS : MAX_NEWS));
+	// height of the mask's fade on .preview
+	const PREVIEW_FADE = 36;
+	let previewEl = $state<HTMLUListElement | null>(null);
+	let tabbable = $state(Infinity);
+	// the list can't scroll, so a row under the fade could take focus out of sight
+	$effect(() => {
+		const el = previewEl;
+		void recentPreview;
+		if (!el || scrolls) {
+			tabbable = Infinity;
+			return;
+		}
+		const items = [...el.children] as HTMLElement[];
+		const top = items[0]?.offsetTop ?? 0;
+		const ro = new ResizeObserver(() => {
+			const end = el.clientHeight - PREVIEW_FADE;
+			const i = items.findIndex((it) => it.offsetTop - top + it.offsetHeight > end);
+			tabbable = i < 0 ? items.length : i;
+		});
+		ro.observe(el);
+		if (items[0]) ro.observe(items[0]);
+		return () => ro.disconnect();
+	});
 
 	const att = $derived(snap.attendance);
 	const lastAbsence = $derived(att?.days[0] ?? null);
@@ -743,7 +766,7 @@
 				{#if recent.length === 0}
 					<p class="muted empty">Nothing yet. New grades, missing work and attendance changes show up here.</p>
 				{:else}
-					<ul class="preview">
+					<ul class="preview" bind:this={previewEl}>
 						{#each recentPreview as n, i (n.at + n.title + i)}
 							{@const dr = decoyOf(n)}
 							<!-- svelte-ignore a11y_no_noninteractive_tabindex -- role/tabindex/keydown all toggle together with courseId -->
@@ -752,7 +775,7 @@
 								class:incog={app.incognito}
 								style:--i={i}
 								role={n.courseId ? 'link' : undefined}
-								tabindex={n.courseId ? 0 : undefined}
+								tabindex={n.courseId ? (i < tabbable ? 0 : -1) : undefined}
 								onclick={(ev) => onRowClick(ev, n)}
 								onkeydown={(ev) => onRowKeydown(ev, n)}
 							>
