@@ -11,6 +11,7 @@
 	import Sheet from '$lib/components/Sheet.svelte';
 	import Toggle from '$lib/components/Toggle.svelte';
 	import { gradeColor } from '$lib/color';
+	import { decoyPct } from '$lib/decoy';
 	import { ms } from '$lib/motion';
 	import { isPeek } from '$lib/peek';
 	import { scrollCues } from '$lib/scrollCues.svelte';
@@ -143,6 +144,7 @@
 		label: string;
 		current: boolean;
 		gpa: number | null;
+		dgpa: number | null;
 		courses: AccCourse[];
 	}
 	interface AccYear {
@@ -174,6 +176,12 @@
 		return vals.length ? vals.reduce((s, v) => s + v, 0) / vals.length : null;
 	}
 
+	// decoy figures come from the seeds alone, so a what-if edit can't move them
+	const decoyOn = $derived(app.decoys !== false);
+	const dseed = (yid: string, sid: string, name: string) => `gpa|${yid}|${sid}|${name}`;
+	const decoySem = (yid: string, sid: string, rows: readonly Entry[]) =>
+		semGpa(rows.map((e) => ({ ...e, percent: decoyPct(dseed(yid, sid, e.name)) })));
+
 	const currentSems = $derived.by(() => {
 		const sems: AccSem[] = [];
 		for (const [sem, label] of [['S1', 'Fall'], ['S2', 'Spring']] as const) {
@@ -184,6 +192,7 @@
 				label,
 				current: rows.some((r) => r.finished === false),
 				gpa: semGpa(rows),
+				dgpa: decoySem('cur', `cur-${sem}`, rows),
 				courses: rows.map(toAccCourse)
 			});
 		}
@@ -212,8 +221,8 @@
 			const s2 = of('S2');
 			const id = yearKey(t);
 			const sems: AccSem[] = [];
-			if (s1.length) sems.push({ id: `${id}-S1`, label: 'Fall', current: false, gpa: semGpa(s1), courses: s1.map(toAccCourse) });
-			if (s2.length) sems.push({ id: `${id}-S2`, label: 'Spring', current: false, gpa: semGpa(s2), courses: s2.map(toAccCourse) });
+			if (s1.length) sems.push({ id: `${id}-S1`, label: 'Fall', current: false, gpa: semGpa(s1), dgpa: decoySem(id, `${id}-S1`, s1), courses: s1.map(toAccCourse) });
+			if (s2.length) sems.push({ id: `${id}-S2`, label: 'Spring', current: false, gpa: semGpa(s2), dgpa: decoySem(id, `${id}-S2`, s2), courses: s2.map(toAccCourse) });
 			return { id, label: t.schoolYear, school: t.school, current: false, gpa: semGpa([...s1, ...s2]), semesters: sems };
 		})
 	);
@@ -586,6 +595,13 @@
 </div>
 </div>
 
+{#snippet fig(v: number | null, d: number | null, col?: string, dcol?: string)}
+	<span class="fig" class:has={decoyOn && d != null}>
+		<span class="rv" style:color={col}><CountUp value={v} decimals={2} /></span>
+		{#if decoyOn && d != null}<span class="dc" aria-hidden="true" style:color={dcol}>{d.toFixed(2)}</span>{/if}
+	</span>
+{/snippet}
+
 {#if historyYear}
 	<Sheet bind:panel={historyPanel} onclose={closeYear} labelledby="history-popup-title" width="920px" maxh="min(88vh, 820px)" pad="24px 28px" phonePad="4px 16px calc(18px + env(safe-area-inset-bottom, 0px))">
 		<div class="phead">
@@ -621,12 +637,14 @@
 				<section class="sem" aria-label="{s.label} {historyYear.label}">
 					<header class="shead">
 						<span>{s.label}{#if s.current}<em class="inprog">In progress</em>{/if}</span>
-						<span class="sgpa"><span class="num"><CountUp value={s.gpa} decimals={2} /></span> <span class="faint small">{gpaKindLabel}</span></span>
+						<span class="sgpa"><span class="num">{@render fig(s.gpa, s.dgpa)}</span> <span class="faint small">{gpaKindLabel}</span></span>
 					</header>
 					<div class="chead">
 						<span>Course</span><span class="c">Rk</span><span class="r">Grade</span><span class="r">Pts</span>
 					</div>
 					{#each s.courses as c (c.name)}
+						{@const ds = dseed(historyYear.id, s.id, c.name)}
+						{@const dpct = decoyPct(ds)}
 						<div class="crow" data-ig class:incog={app.incognito} class:off={!c.counted} class:edited={c.edited} title={c.counted ? undefined : 'Not counted in GPA'}>
 							<span class="cname">
 								{prettyCourse(c.name)}
@@ -635,17 +653,16 @@
 							<span class="c">{c.rank && c.counted ? '✓' : '–'}</span>
 								{#if c.key}
 									{@const k = c.key}
-									{@const on = !app.incognito && wiOn}
 									<span class="r gedit gcell">
-										<span class="pcw" class:on>
-											<Incog seed="gpa|{historyYear.id}|{s.id}|{c.name}" has={c.percent != null}><PctInput ghost={!on} label="{prettyCourse(c.name)} {s.label}" value={c.percent} onchange={(v) => setHwi(k, v, c.base)} /></Incog>
-											<button class="rs" type="button" tabindex={on && c.edited ? 0 : -1} aria-hidden={!on || !c.edited} aria-label="Reset {prettyCourse(c.name)}" title="Reset" onclick={() => setHwi(k, null, c.base)}><Icon name="x" size={12} /></button>
+										<span class="pcw" class:on={wiOn}>
+											<Incog seed={ds} has={c.percent != null} boxed={wiOn}><PctInput ghost={!wiOn} label="{prettyCourse(c.name)} {s.label}" value={c.percent} onchange={(v) => setHwi(k, v, c.base)} /></Incog>
+											<button class="rs" type="button" tabindex={wiOn && c.edited ? 0 : -1} aria-hidden={!wiOn || !c.edited} aria-label="Reset {prettyCourse(c.name)}" title="Reset" onclick={() => setHwi(k, null, c.base)}><Icon name="x" size={12} /></button>
 										</span>
 									</span>
 								{:else}
-									<span class="r num faint gcell"><Incog seed="gpa|{historyYear.id}|{s.id}|{c.name}" has={c.percent != null}>{fmtPct(c.percent)}</Incog></span>
+									<span class="r num faint gcell"><Incog seed={ds} has={c.percent != null}>{fmtPct(c.percent)}</Incog></span>
 								{/if}
-							<span class="r num" style:color={c.counted ? gradeColor(c.percent) : undefined}><CountUp value={c.counted ? c.weighted : null} decimals={2} /></span>
+							<span class="r num">{@render fig(c.counted ? c.weighted : null, c.counted ? weightedPoints(c.name, dpct, CFG) : null, c.counted ? gradeColor(c.percent) : undefined, gradeColor(dpct))}</span>
 						</div>
 					{/each}
 				</section>
@@ -1100,6 +1117,9 @@
 	.pcw.on { color: var(--text); transform: none; }
 	.pcw :global(input) { padding: 2px 8px; }
 	.rs:hover { color: var(--text); background: var(--surface); }
+	.fig { display: inline-grid; justify-items: end; }
+	.fig > * { grid-area: 1 / 1; transition: opacity 0.32s ease, color 0.4s ease; }
+	.fig .dc { opacity: 0; pointer-events: none; }
 	.delta {
 		font-size: 0.78rem;
 		color: var(--bad);
@@ -1123,17 +1143,25 @@
 	.tile .companion {
 		transition: filter 0.2s ease;
 	}
+	.tile .delta {
+		transition: filter 0.2s ease, color 0.2s ease;
+	}
 	.tile.incog .tyline,
 	.tile.incog strong,
 	.tile.incog .companion {
 		filter: blur(11px);
 	}
+	.tile.incog .delta {
+		filter: blur(11px) grayscale(1);
+	}
 	.tile.incog:hover .tyline,
 	.tile.incog:hover strong,
 	.tile.incog:hover .companion,
+	.tile.incog:hover .delta,
 	.tile.incog:focus-within .tyline,
 	.tile.incog:focus-within strong,
-	.tile.incog:focus-within .companion {
+	.tile.incog:focus-within .companion,
+	.tile.incog:focus-within .delta {
 		filter: none;
 	}
 	tr .num {
@@ -1160,7 +1188,7 @@
 		transition: filter 0.2s ease;
 	}
 	.scroll .crow .num {
-		transition: filter 0.2s ease, color 0.4s ease;
+		transition: filter 0.2s ease;
 	}
 	.scroll.incog .sgpa .num,
 	.scroll.incog .crow .num:not(.gcell) {
@@ -1172,10 +1200,24 @@
 	.scroll.incog .crow:focus-within .num:not(.gcell) {
 		filter: none;
 	}
+	.scroll.incog .sem:not(:hover):not(:focus-within) .sgpa .fig.has .rv,
+	.scroll.incog .crow:not(:hover):not(:focus-within) .fig.has .rv {
+		opacity: 0;
+	}
+	.scroll.incog .sem:not(:hover):not(:focus-within) .sgpa .fig.has .dc,
+	.scroll.incog .crow:not(:hover):not(:focus-within) .fig.has .dc {
+		opacity: 1;
+	}
+	/* no decoy to swap to, so the grade colour goes too */
+	.scroll.incog .crow:not(:hover):not(:focus-within) .fig:not(.has) .rv {
+		filter: grayscale(1);
+	}
 	@media (prefers-reduced-motion: reduce) {
 		.tile .tyline,
 		.tile strong,
 		.tile .companion,
+		.tile .delta,
+		.fig > *,
 		tr .num,
 		.acc .ygpa .num,
 		.scroll .sgpa .num,
