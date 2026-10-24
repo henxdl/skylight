@@ -34,6 +34,12 @@
 	});
 	onMount(() => void app.load());
 
+	async function tryDemo() {
+		app.startDemo();
+		await playSuccess();
+		await gotoApp(location.hostname, '/app');
+	}
+
 	const CURVE = 'M8 112 C 38 104, 58 92, 88 98 S 138 72, 168 64 S 228 42, 258 32 S 298 22, 312 16';
 </script>
 
@@ -76,7 +82,7 @@
 			<div class="formcard card">
 				<!-- hidden until we know you're not signed in, so the form doesn't flash before the redirect -->
 				{#if app.authFailed || app.outage}
-					<AuthRetry />
+					<AuthRetry ondemo={tryDemo} />
 				{:else if app.meChecked && !app.serverMode}
 					{@render children()}
 				{:else}

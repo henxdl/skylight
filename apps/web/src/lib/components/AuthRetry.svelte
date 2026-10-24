@@ -5,6 +5,8 @@
 	import { ms } from '$lib/motion';
 	import { app, backAround } from '$lib/state.svelte';
 
+	let { ondemo }: { ondemo?: () => void } = $props();
+
 	let busy = $state(false);
 	const back = $derived(app.outage ? backAround(app.outage.retryAt) : null);
 
@@ -37,6 +39,9 @@
 		{#if busy}<span class="spinner" aria-hidden="true"></span>{/if}
 		Try again
 	</button>
+	{#if app.outage && ondemo}
+		<button class="btn" type="button" disabled={busy} onclick={ondemo}>Try it with sample data</button>
+	{/if}
 </div>
 
 <style>
