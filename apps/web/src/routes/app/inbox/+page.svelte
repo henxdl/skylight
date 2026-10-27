@@ -571,7 +571,7 @@
 	@media (max-width: 760px) {
 		.inbox { height: max(calc(100dvh - 116px), 420px); margin-bottom: -40px; }
 		.pghead { top: 18px; box-shadow: 0 -18px 0 var(--bg); }
-		.mail { display: flex; flex-direction: column; }
+		.mail { display: flex; flex-direction: column; margin-inline: 6px; }
 		.mail .rows { flex: 1 1 auto; }
 	}
 </style>
