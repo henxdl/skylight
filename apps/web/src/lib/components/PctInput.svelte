@@ -41,4 +41,9 @@
 	.ghost input::-webkit-inner-spin-button, .ghost input::-webkit-outer-spin-button { -webkit-appearance: none; }
 	.pi:not(.ghost) input { transition: border-color 0.25s ease 0.3s, background-color 0.25s ease 0.3s; }
 	input:hover:not(:disabled):not([readonly]) { border-color: var(--text-3); }
+	@media (max-width: 760px) {
+		/* ios zooms the page into any focused field under 16px */
+		.pi:not(.ghost) input { font-size: 16px; appearance: textfield; -moz-appearance: textfield; }
+		input::-webkit-inner-spin-button, input::-webkit-outer-spin-button { -webkit-appearance: none; }
+	}
 </style>

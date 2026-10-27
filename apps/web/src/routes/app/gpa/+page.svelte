@@ -2,6 +2,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { fade, fly, slide } from 'svelte/transition';
 	import CountUp from '$lib/components/CountUp.svelte';
 	import Icon from '$lib/components/Icon.svelte';
@@ -248,6 +249,14 @@
 		if (e.key !== 'Escape') return;
 		if (historyYear) closeYear();
 	}
+
+	const phone = new MediaQuery('(max-width: 760px)', false);
+	let semOpen = $state<Record<string, boolean>>({});
+	const isSemOpen = (id: string, i: number) => !phone.current || (semOpen[id] ?? i === 0);
+	let histScroller = $state<HTMLDivElement | null>(null);
+	const histCues = scrollCues(() => histScroller);
+	// a slide ending is neither a resize nor a mutation, so scrollCues wouldn't recheck
+	const recue = () => histScroller?.dispatchEvent(new Event('scroll'));
 
 	// same popover pattern as AccountMenu
 	let infoOpen = $state(false);
@@ -602,8 +611,13 @@
 	</span>
 {/snippet}
 
+{#snippet semHead(s: AccSem)}
+	<span>{s.label}{#if s.current}<em class="inprog">In progress</em>{/if}</span>
+	<span class="sgpa"><span class="num">{@render fig(s.gpa, s.dgpa)}</span> <span class="faint small">{gpaKindLabel}</span></span>
+{/snippet}
+
 {#if historyYear}
-	<Sheet bind:panel={historyPanel} onclose={closeYear} labelledby="history-popup-title" width="920px" maxh="min(88vh, 820px)" pad="24px 28px" phonePad="4px 16px calc(18px + env(safe-area-inset-bottom, 0px))">
+	<Sheet bind:panel={historyPanel} onclose={closeYear} labelledby="history-popup-title" fill width="920px" maxh="min(88vh, 820px)" pad="24px 28px" phonePad="4px 16px calc(18px + env(safe-area-inset-bottom, 0px))">
 		<div class="phead">
 			<div>
 				<h2 id="history-popup-title">{historyYear.label}</h2>
@@ -632,16 +646,23 @@
 				</Toggle>
 			</div>
 		{/if}
-		<div class="scroll" class:incog={app.incognito}>
-			{#each historyYear.semesters as s (s.id)}
+		<div class="scroll" class:incog={app.incognito} class:fdt={histCues.past} class:fdb={histCues.more} bind:this={histScroller}>
+			{#each historyYear.semesters as s, si (s.id)}
+				{@const on = isSemOpen(s.id, si)}
 				<section class="sem" aria-label="{s.label} {historyYear.label}">
-					<header class="shead">
-						<span>{s.label}{#if s.current}<em class="inprog">In progress</em>{/if}</span>
-						<span class="sgpa"><span class="num">{@render fig(s.gpa, s.dgpa)}</span> <span class="faint small">{gpaKindLabel}</span></span>
-					</header>
-					<div class="chead">
-						<span>Course</span><span class="c">Rk</span><span class="r">Grade</span><span class="r">Pts</span>
-					</div>
+					{#if phone.current}
+						<button class="shead shbtn" type="button" aria-expanded={on} aria-controls="sem-body-{si}" onclick={() => (semOpen[s.id] = !on)}>
+							{@render semHead(s)}
+							<span class="schev" class:on><Icon name="back" size={15} /></span>
+						</button>
+					{:else}
+						<header class="shead">{@render semHead(s)}</header>
+					{/if}
+					{#if on}
+						<div class="sbody" id="sem-body-{si}" transition:slide={{ duration: ms(220), easing: cubicOut }} onintroend={recue} onoutroend={recue}>
+							<div class="chead">
+								<span>Course</span><span class="c">Rk</span><span class="r">Grade</span><span class="r">Pts</span>
+							</div>
 					{#each s.courses as c (c.name)}
 						{@const ds = dseed(historyYear.id, s.id, c.name)}
 						{@const dpct = decoyPct(ds)}
@@ -665,6 +686,8 @@
 							<span class="r num">{@render fig(c.counted ? c.weighted : null, c.counted ? weightedPoints(c.name, dpct, CFG) : null, c.counted ? gradeColor(c.percent) : undefined, gradeColor(dpct))}</span>
 						</div>
 					{/each}
+						</div>
+					{/if}
 				</section>
 			{/each}
 		</div>
@@ -1230,6 +1253,94 @@
 		}
 	}
 
+	/* .scroll takes the overflow, the sheet's body never scrolls so its own fades stay off */
+	@media (max-width: 760px) {
+		.scroll {
+			flex: 1 1 auto;
+			min-height: 120px;
+			overflow-x: hidden;
+			gap: 8px;
+			-webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--fd-t), #000 calc(100% - var(--fd-b)), transparent);
+			mask-image: linear-gradient(to bottom, transparent, #000 var(--fd-t), #000 calc(100% - var(--fd-b)), transparent);
+			transition: --fd-t 0.2s ease, --fd-b 0.2s ease;
+		}
+		.scroll.fdt { --fd-t: 28px; }
+		.scroll.fdb { --fd-b: 36px; }
+		.sem { padding: 0 12px; }
+		.shead { margin-bottom: 0; }
+		.shbtn {
+			justify-content: flex-start;
+			align-items: center;
+			gap: 8px;
+			width: calc(100% + 24px);
+			min-height: 48px;
+			margin: 0 -12px;
+			padding: 0 12px;
+			border: 0;
+			border-radius: 12px;
+			background: none;
+			text-align: left;
+			cursor: pointer;
+		}
+		.shbtn:focus-visible {
+			outline: 2px solid var(--text-3);
+			outline-offset: -2px;
+		}
+		.shbtn .sgpa { margin-left: auto; }
+		.schev {
+			flex: none;
+			display: flex;
+			color: var(--text-3);
+			transform: rotate(-90deg);
+			transition: transform 0.2s ease;
+		}
+		.schev.on { transform: rotate(90deg); }
+		.sbody { padding-bottom: 8px; }
+		.chead,
+		.crow {
+			grid-template-columns: minmax(0, 1fr) 16px 104px 34px;
+		}
+		.crow {
+			min-height: 44px;
+			padding-top: 2px;
+			padding-bottom: 2px;
+			font-size: 0.85rem;
+		}
+		.cname { white-space: normal; overflow-wrap: anywhere; }
+		.crow .gcell { font-size: 16px; }
+		.pcw {
+			gap: 3px;
+			transform: translateX(25px);
+		}
+		.pcw.on { transform: none; }
+		.pcw :global(.pi),
+		.pcw :global(.dc.boxed) { gap: 2px; }
+		.pcw :global(.bx) { width: 64px; padding: 0 6px; }
+		.pcw :global(input) {
+			width: 64px;
+			min-height: 40px;
+			padding: 2px 6px;
+			scroll-margin-block: 44px;
+		}
+		.rs {
+			position: relative;
+			width: 22px;
+			height: 40px;
+			border-radius: 8px;
+		}
+		.rs::after {
+			content: '';
+			position: absolute;
+			inset: 0 -6px;
+		}
+	}
+	@media (max-width: 760px) and (prefers-reduced-motion: reduce) {
+		.scroll,
+		.schev {
+			transition: none;
+		}
+	}
+
 	.bodywrap {
 		position: relative;
 		display: flex;
@@ -1297,6 +1408,10 @@
 	@media (max-width: 760px) {
 		.gpapage {
 			height: max(calc(100dvh - 132px), 420px);
+		}
+		.gpahead {
+			top: 18px;
+			box-shadow: 0 -18px 0 var(--bg);
 		}
 	}
 </style>
