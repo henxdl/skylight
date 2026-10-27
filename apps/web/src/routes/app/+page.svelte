@@ -229,6 +229,16 @@
 	const att = $derived(snap.attendance);
 	const lastAbsence = $derived(att?.days[0] ?? null);
 	const hasTotals = $derived(!!att && Object.values(att.totals).some((v) => v != null));
+	// skyward sometimes leaves out the totals strip, the day list still has the marks
+	const fromDays = $derived.by(() => {
+		const types = att?.legend.types ?? {};
+		const late = (code: string) => /tard|late/i.test(`${code} ${types[code] ?? ''}`);
+		const days = att?.days ?? [];
+		return {
+			absent: days.filter((d) => d.marks.some((m) => !late(m.type))).length,
+			tardies: days.reduce((n, d) => n + d.marks.filter((m) => late(m.type)).length, 0)
+		};
+	});
 
 	const gpa = $derived(
 		computeGpaReport(
@@ -749,7 +759,9 @@
 							<div><b class="num">{att.totals.daysUnexcused ?? '–'}</b><span>Unexcused</span></div>
 							<div><b class="num">{att.totals.tardies ?? '–'}</b><span>Tardies</span></div>
 						{:else}
-							<div><b class="num">{att.days.length}</b><span>Days with entries</span></div>
+							<div><b class="num">{fromDays.absent}</b><span>Absent</span></div>
+							<div><b class="num">{fromDays.tardies}</b><span>Tardies</span></div>
+							<div><b class="num">{att.days.length}</b><span>Days listed</span></div>
 						{/if}
 					</div>
 					{#if lastAbsence}<p class="muted small">Latest: {lastAbsence.weekday} {lastAbsence.date.slice(5)} · {lastAbsence.marks.map((m) => `P${m.period} ${m.code}`).join(', ') || 'recorded'}</p>{/if}
