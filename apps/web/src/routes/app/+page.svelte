@@ -1,4 +1,9 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
+<script module lang="ts">
+	// a swipe peek rolls its own greeting, the live page starts from it so the swap animates
+	let carried = '';
+</script>
+
 <script lang="ts">
 	import {
 		briefEvent,
@@ -11,7 +16,7 @@
 		type SnapshotCourse
 	} from '@skylight/core';
 	import { tick, untrack } from 'svelte';
-	import { cubicOut } from 'svelte/easing';
+	import { backOut, cubicOut } from 'svelte/easing';
 	import type { TransitionConfig } from 'svelte/transition';
 	import { gotoApp } from '$lib/navigate';
 	import AiOverview from '$lib/components/AiOverview.svelte';
@@ -28,6 +33,7 @@
 	import { greeting } from '$lib/greetings';
 	import { BURST_MS, isBurst, prevOpen, recentOpens, rotateStatus } from '$lib/messages';
 	import { ms } from '$lib/motion';
+	import { isPeek } from '$lib/peek';
 	import { app } from '$lib/state.svelte';
 	import {
 		SEMESTER_COLUMNS,
@@ -320,6 +326,7 @@
 			return { label, percent: i === n - 1 ? headDecoy : v };
 		});
 	});
+	const decoySpark = $derived(heroSparkPoints(decoyTrend));
 
 	// flips on for a moment after incognito changes, the css staggers the fade down the rows while it's set
 	let tog = $state(false);
@@ -376,6 +383,44 @@
 			{ passing: walking ? prettyCourse(walking.next) : null, opens, still, left: bell && bell.period === inClass?.period ? bell.left : null }
 		)
 	);
+
+	const peek = isPeek();
+	let said = $state(untrack(() => (peek ? hello : carried || hello)));
+	$effect(() => {
+		said = hello;
+	});
+	$effect(() => {
+		if (!peek) return;
+		carried = untrack(() => hello);
+		// deferred, the live page mounts in the same flush that removes the peek
+		return () => void setTimeout(() => (carried = ''));
+	});
+	const phone = (): boolean => matchMedia('(max-width: 760px)').matches;
+	function sayIn(node: Element): TransitionConfig {
+		const el = node as HTMLElement;
+		const to = el.offsetHeight;
+		const old = [...el.parentElement!.children].find((n) => n !== el) as HTMLElement | undefined;
+		const from = old?.offsetHeight ?? to;
+		return {
+			duration: phone() ? ms(340) : 0,
+			easing: cubicOut,
+			css: (t) => {
+				const k = Math.max(0, (t - 0.3) / 0.7);
+				return `height: ${(from + (to - from) * t).toFixed(1)}px; opacity: ${k.toFixed(3)}; transform: translateY(${((1 - k) * 8).toFixed(1)}px)`;
+			}
+		};
+	}
+	function sayOut(node: Element): TransitionConfig {
+		// keyframes can't animate position, out of flow so only the incoming line sets the height
+		if (phone()) (node as HTMLElement).style.cssText = 'position: absolute; top: 0; left: 0; right: 0';
+		return { duration: phone() ? ms(160) : 0, easing: cubicOut, css: (t, u) => `opacity: ${t}; transform: translateY(${(u * -6).toFixed(1)}px)` };
+	}
+	function barIn(_n: Element): TransitionConfig {
+		return { duration: phone() ? ms(420) : 0, easing: backOut, css: (t) => `opacity: ${Math.min(1, t)}; scale: ${t.toFixed(3)} 1` };
+	}
+	function barOut(_n: Element): TransitionConfig {
+		return { duration: phone() ? ms(260) : 0, easing: cubicOut, css: (t) => `opacity: ${t}; scale: 1 ${t.toFixed(3)}` };
+	}
 
 	const pass = $derived(passingNow(snap, new Date(clock)));
 	const tmr = $derived.by(() => {
@@ -592,11 +637,11 @@
 
 <svelte:head><title>Dashboard · Skylight</title></svelte:head>
 
-<div class="home" class:dcon={decoyOn} class:tog bind:this={homeEl}>
+<div class="home" class:dcon={decoyOn} class:tog class:syncing={app.syncing} bind:this={homeEl}>
 	<header class="rise">
 		<Avatar photo={profile?.photo ?? null} name={fname} size={56} />
 		<div class="who">
-			<h1>{hello}</h1>
+			<h1>{#key said}<span in:sayIn out:sayOut>{said}</span>{/key}</h1>
 			<p class="muted sub">
 				{cols.label} · synced {timeAgo(app.lastChecked || snap.fetchedAt)}{#if nextSync} · next sync {nextSync}{/if} ·
 				{#if app.canRefresh}
@@ -604,7 +649,7 @@
 				{:else if app.demo}<a class="link" href="/app/login">sign in</a>
 				{:else}<a class="link" href="/app/guest">refresh</a>{/if}
 			</p>
-			{#if app.syncing}<div class="bar"><Progress value={0.6} label={status} /></div>{/if}
+			{#if app.syncing}<div class="bar" in:barIn out:barOut><Progress value={0.6} label={status} /></div>{/if}
 		</div>
 		{#if tmr && !app.syncing}
 			<div class="tleft" role="timer" aria-label={tmr.aria}>
@@ -647,11 +692,16 @@
 				<div class="summary-ai" class:incog={app.incognito}><AiOverview {digest} /></div>
 				<!-- phone-only: replaces .mini and .trendfull, see heroDelta/heroSpark -->
 				<div class="herospark mobile-only grp">
-					<span class="num herodelta" style:color={heroDeltaColor}>{#if heroDelta != null}<span class="dc" style:--i="2" style:--dc={dcol('herodelta')} data-decoy={decoyOn ? `+${dnudge('herodelta').toFixed(1)}` : undefined}>{signed(heroDelta)}</span> this grading period{/if}</span>
+					<span class="num herodelta" class:dc={heroDelta != null} style:--i="2" style:--dc={dcol('herodelta')} data-decoy={decoyOn ? `+${dnudge('herodelta').toFixed(1)} this grading period` : undefined} style:color={heroDeltaColor}>{#if heroDelta != null}{signed(heroDelta)} this grading period{/if}</span>
 					{#if heroSpark}
-						<svg width="64" height="22" viewBox="0 0 64 22" fill="none" aria-hidden="true">
-							<polyline points={heroSpark} stroke={heroDeltaColor} stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-						</svg>
+						<span class="spark dc" style:--i="3">
+							<svg width="64" height="22" viewBox="0 0 64 22" fill="none" aria-hidden="true">
+								<polyline points={heroSpark} stroke={heroDeltaColor} stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+							</svg>
+							<svg class="dchart" width="64" height="22" viewBox="0 0 64 22" fill="none" aria-hidden="true">
+								<polyline points={decoySpark} stroke={decoyOn ? dcol('herodelta') : 'var(--text-3)'} stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+							</svg>
+						</span>
 					{/if}
 				</div>
 			</div>
@@ -815,7 +865,8 @@
 	/* the avatar's ring is a box-shadow 3px outside its box, .home's overflow (and the shell's clip on a phone) cut it at the top and left edges */
 	header > :global(.avatar) { margin: 3px; }
 	.who { flex: 1; min-width: 0; }
-	h1 { font-size: 1.4rem; }
+	h1 { position: relative; font-size: 1.4rem; }
+	h1 span { display: block; }
 	.sub { margin: 3px 0 0; font-size: 0.85rem; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 	/* out of flow so starting a refresh never pushes the cards down */
 	.bar { position: absolute; top: 50%; right: 44px; width: min(260px, 40%); transform: translateY(-50%); transition: translate 0.6s cubic-bezier(0.34, 1.7, 0.5, 1); }
@@ -1016,7 +1067,7 @@
 		transition: opacity 0.2s ease;
 	}
 	.r.dc::after, .mtrend.dc::after { justify-content: flex-end; }
-	.second .dc, .herodelta .dc { display: inline-block; }
+	.second .dc { display: inline-block; }
 	.alt { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end; gap: 10px; font-size: inherit; color: var(--dc); opacity: 0; pointer-events: none; }
 	.mgrade .alt { flex-direction: column; align-items: flex-end; justify-content: center; gap: 2px; }
 	.rchart { position: absolute; inset: 0; }
@@ -1039,6 +1090,11 @@
 	.dcon .stats.incog .grp:not(:is(:hover, :focus-within)) .dc > :not(.alt, .dchart) {
 		opacity: 0;
 	}
+	/* plain blur still shows a colour, and that colour is the direction of the change */
+	.home:not(.dcon) .stats.incog .grp:not(:is(:hover, :focus-within)) .herodelta.dc { color: var(--text-3) !important; }
+	.home:not(.dcon) .stats.incog .grp:not(:is(:hover, :focus-within)) .chart.dc { filter: blur(7px) grayscale(1); }
+	.stats.incog .grp:not(:is(:hover, :focus-within)) .spark .dchart { opacity: 1; }
+	.stats.incog .grp:not(:is(:hover, :focus-within)) .spark > :not(.dchart) { opacity: 0; }
 	/* turning incognito on or off: blur settles over half a second while the two layers cross-fade, rows start a beat apart (--i is the row or figure index) */
 	.home.tog .dc,
 	.home.tog .dc::after,
@@ -1117,7 +1173,8 @@
 
 	.herospark { align-items: center; gap: 10px; border-top: 1px solid var(--border); padding-top: 12px; }
 	.herodelta { font-size: 0.78rem; font-weight: 700; transition: filter 0.2s ease; }
-	.herospark svg { margin-left: auto; flex: none; }
+	.spark { display: block; width: 64px; height: 22px; margin-left: auto; flex: none; }
+	.spark svg { display: block; }
 
 	@media (max-width: 700px) {
 		.att-card { display: none; }
@@ -1136,10 +1193,27 @@
 		.table { display: none; }
 		header { flex-wrap: wrap; }
 		/* no empty side on a phone, so it hugs the header's bottom edge, label dropped */
-		.bar { top: auto; bottom: -8px; left: 0; right: 0; width: auto; transform: none; }
+		.bar { top: auto; bottom: -8px; left: 0; right: 0; width: auto; transform: none; transform-origin: left; }
 		.bar :global(.label) { display: none; }
+		.bar :global([role='progressbar'] > div) { animation: shimmer 1.6s linear infinite, sweep 1.5s cubic-bezier(0.32, 0.72, 0, 1) infinite alternate; }
+		.home.syncing .stats::after {
+			content: '';
+			position: absolute;
+			inset: 0;
+			border-radius: inherit;
+			background: linear-gradient(105deg, transparent 35%, color-mix(in srgb, var(--text) 7%, transparent) 50%, transparent 65%) 0 0 / 200% 100%;
+			pointer-events: none;
+			animation: shimmer 2.2s linear infinite;
+		}
+		.home.syncing .mgrade { animation: breathe 1.8s ease-in-out infinite; animation-delay: calc(var(--i, 0) * 90ms); }
+		@keyframes sweep { from { transform: translateX(-70%); } to { transform: translateX(70%); } }
+		@keyframes breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
 		.avg strong { font-size: 1.9rem; }
 		.news li { grid-template-columns: 10px minmax(0, 1fr) auto; }
 		.news .when { display: none; }
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.bar :global([role='progressbar'] > div), .home.syncing .mgrade { animation: none; }
+		.home.syncing .stats::after { display: none; }
 	}
 </style>

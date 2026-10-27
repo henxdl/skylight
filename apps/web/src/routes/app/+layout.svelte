@@ -111,13 +111,15 @@
 		leavingSettings = fromPath.startsWith('/app/settings') || fromPath.startsWith('/app/admin');
 		const toPath = n.to ? appPath(n.to.url) : '';
 		if (run && toPath !== run.href) endRun();
-		if (run || !n.to || n.willUnload || reducedMotion() || app.tutorialOpen) return;
+		if (run || !n.to || n.willUnload || reducedMotion() || app.tutorialOpen || handoff.on) return;
 		// ios animates its own edge swipe back, a second slide reads double
 		if (narrow && n.type === 'popstate') return;
 		const i = nav.findIndex((t) => t.href === fromPath);
 		const j = nav.findIndex((t) => t.href === toPath);
-		if (i < 0 || j < 0 || i === j) return;
-		const mine = beginSlide(toPath, j > i ? -1 : 1);
+		const openSet = narrow && toPath.startsWith('/app/settings') && !leavingSettings;
+		const closeSet = narrow && fromPath.startsWith('/app/settings') && j >= 0;
+		if (!openSet && !closeSet && (i < 0 || j < 0 || i === j)) return;
+		const mine = beginSlide(toPath, openSet ? 1 : closeSet || j > i ? -1 : 1);
 		if (!mine) return;
 		n.complete.then(
 			() => arrive(mine),
@@ -889,6 +891,7 @@
 		</nav>
 
 		<main class:flush={onAdmin || onActivity}>
+			{#if narrow && app.syncing && app.snapshot && !active('/app')}<i class="syncline" aria-hidden="true" transition:fade={{ duration: ms(200) }}></i>{/if}
 			{#if banner && mounted}
 				<div class="bannerlayer">
 				<div
@@ -1001,6 +1004,7 @@
 	.cantreach { display: grid; place-items: center; min-height: 100dvh; padding: 16px; }
 	@media (prefers-reduced-motion: reduce) {
 		.bootspin { animation-duration: 2.4s; }
+		.syncline::after { width: 100%; animation: none; opacity: 0.5; }
 	}
 	.shell {
 		display: grid;
@@ -1148,12 +1152,36 @@
 		pointer-events: none;
 	}
 	.pk { height: 100%; will-change: transform; }
+	/* .peek's overflow is their scrollport, sticky sat them low and they hopped at handoff */
+	.peek :global(:is(.pghead, .gpahead)) { position: relative; top: 0; }
 	/* above the held snapshot (z-index 1) so the incoming page covers it */
 	.page.sliding {
 		position: relative;
 		z-index: 2;
 		will-change: transform, opacity;
 	}
+	/* opaque fill would wipe over the outgoing page as a solid bar */
+	.page.sliding :global(:is(.pghead, .gpahead, .head)) { background: none; box-shadow: none; }
+	.syncline {
+		position: fixed;
+		top: env(safe-area-inset-top, 0px);
+		left: 0;
+		right: 0;
+		z-index: 30;
+		height: 2px;
+		overflow: hidden;
+		pointer-events: none;
+	}
+	.syncline::after {
+		content: '';
+		position: absolute;
+		inset: 0 auto 0 0;
+		width: 45%;
+		border-radius: 999px;
+		background: var(--accent);
+		animation: syncsweep 1.3s cubic-bezier(0.32, 0.72, 0, 1) infinite alternate;
+	}
+	@keyframes syncsweep { from { transform: translateX(-20%); } to { transform: translateX(142%); } }
 	/* opaque sheet over the page it uncovers, tall enough to hide it all */
 	.page.back {
 		position: relative;

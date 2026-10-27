@@ -435,7 +435,7 @@
 						</h2>
 						{#if set.gpaBefore != null && set.gpaAfter != null && Math.abs(set.gpaAfter - set.gpaBefore) >= 0.0005}
 							<span class="num small" style:color={tone(set.gpaBefore, set.gpaAfter)}
-								>GPA <span class="gv"
+								><span class="gv gw">GPA</span> <span class="gv"
 									>{set.gpaBefore.toFixed(2)} → {set.gpaAfter.toFixed(2)}</span
 								></span
 							>
@@ -1003,6 +1003,10 @@
 		opacity: 0;
 		/* gone while the blur is still heavy, so the two numbers never sit sharp on top of each other */
 		transition: opacity 0.16s ease 90ms;
+	}
+	/* the word's colour gives the direction away */
+	.card.incog .gv.gw::after {
+		content: 'GPA';
 	}
 	.card.incog:not(:hover):not(:focus-within):not(:active) .gv {
 		filter: blur(7px);
