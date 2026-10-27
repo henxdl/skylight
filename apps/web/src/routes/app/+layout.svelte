@@ -949,7 +949,7 @@
 						class:sliding={pose}
 						class:back={underlay}
 						bind:this={pageEl}
-						in:chosenIn={settingsEdge ? {} : { duration: tabTarget ? 0 : 340 }}
+						in:chosenIn={{ duration: tabTarget ? 0 : settingsEdge ? 260 : 340 }}
 						style:visibility={held === pageKey ? 'hidden' : undefined}
 						style:min-height={underlay ? `calc(100vh - ${peekBox.top}px)` : undefined}
 						style:transform={pose ? `translateX(${pose.x}px)` : swipeX && (!backFrom || locKey === backFrom) ? `translateX(${swipeX}px)` : undefined}
