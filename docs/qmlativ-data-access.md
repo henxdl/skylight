@@ -184,9 +184,9 @@ builds no tree.
 | `myMessageHeaderFrom`                     | `From: …`                                        |
 | `myMessageHeaderTo`                       | `To: …`                                          |
 | `myMessageHeaderNamesOfCarbonCopiedUsers` | `Cc: …`                                          |
-| `messageContent`                          | An iframe. The body is HTML in its `srcdoc`      |
+| `messageContent`                          | The body, see below                              |
 
-The body is staff-written HTML, and Skyward shows it in a sandboxed iframe. Skylight does not pass it on:
+A rich text body is an iframe with the HTML in its `srcdoc`. A plain text body is a `<p>` right on the page, with `<br/>` line breaks, and most messages in a real inbox are this kind. Either way the body is staff-written, and Skyward shows the HTML kind in a sandboxed iframe. Skylight does not pass it on:
 `parseMessageBody` reduces it to plain data (`BodyBlock`: paragraphs, headings, lists, quotes and text runs marked
 bold, italic, underline or link) and the page builds elements from that. Only `http`, `https` and `mailto` links
 survive. Scripts, styles, frames and event handlers are dropped, and images are counted but not shown.

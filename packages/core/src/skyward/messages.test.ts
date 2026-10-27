@@ -339,6 +339,18 @@ const details = (body: string, extra = ''): string => `<div class="messagesDispl
 const BUTTON = `<div><a class="button AttachmentDownloadButton" href="javascript:void(0)" onclick="if ($(this).hasClass('ui-disabled')) return false; skyward.window.loadContent('full','MessageCenter','MessageMaster','AttachmentDownloadMediaMyMessages',612345,undefined,null,this); return false;"><span class="anchorText">Permission slip.pdf (1 MB)</span></a></div>`;
 
 describe('parseMessageDetail', () => {
+	it('reads a plain text body from the inline paragraph (real case: most of a real inbox)', () => {
+		const html = details('x').replace(/<iframe[^>]*><\/iframe>/, '<p data-automation-id="messageContent">Hi all &amp; parents,<br/><br/>Bring a <b>form</b><br/>Thanks</p></div>');
+		const m = parseMessageDetail('9004', html);
+		expect(m.subject).toBe('Field trip & form');
+		expect(m.blocks).toEqual([{ t: 'p', runs: [{ text: 'Hi all & parents,\nBring a ' }, { text: 'form', b: true }, { text: '\nThanks' }] }]);
+	});
+
+	it('names the page shape but no message text when there is no body frame', () => {
+		const html = '<div data-automation-id="messageSubject">Secret subject</div><div data-automation-id="a b">x</div>';
+		expect(() => parseMessageDetail('1', html)).toThrowError(expect.objectContaining({ step: `parse:message len=${html.length} iframes=0 ids=messageSubject` }) as Error);
+	});
+
 	it('reads every header, the attachment and the srcdoc body', () => {
 		const m = parseMessageDetail('9003', details('<html><head><meta content="x"></head><body><p>Hello &amp; welcome</p></body></html>', BUTTON));
 		expect(m).toEqual({

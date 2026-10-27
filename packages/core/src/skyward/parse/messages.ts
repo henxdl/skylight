@@ -321,7 +321,13 @@ function parseAttachment(name: string, onclick: string): MessageAttachment | nul
 	return { id, name: m?.[1] || name, size: m?.[2] ?? null };
 }
 
-// the body sits in an iframe's srcdoc, a thread has one per message
+// reaches the log, so only sizes and skyward's own template names, never message text
+function detailShape(html: string, fields: ReadonlyMap<string, string>): string {
+	const ids = [...fields.keys()].filter((k) => /^\w{1,48}$/.test(k)).slice(0, 12).join(',');
+	return `parse:message len=${html.length} iframes=${html.match(/<iframe\b/gi)?.length ?? 0} ids=${ids}`;
+}
+
+// html bodies sit in an iframe's srcdoc, plain text in a <p>, a thread has one per message
 export function parseMessageDetail(id: string, html: string): MessageDetail {
 	const fields = new Map<string, string>();
 	const docs: string[] = [];
@@ -329,12 +335,14 @@ export function parseMessageDetail(id: string, html: string): MessageDetail {
 	let depth = 0;
 	let field = null as { id: string; at: number; txt: string } | null;
 	let link = null as { at: number; onclick: string; txt: string } | null;
+	let inline = null as { at: number; from: number } | null;
 
 	const parser = new Parser({
 		onopentag(name, a) {
 			depth++;
 			const auto = a['data-automation-id'];
 			if (name === 'iframe' && auto === 'messageContent') docs.push(a.srcdoc ?? '');
+			else if (auto === 'messageContent') inline = { at: depth, from: parser.endIndex + 1 };
 			else if (!field && auto && !fields.has(auto)) field = { id: auto, at: depth, txt: '' };
 			if (name === 'a' && a.class?.split(/\s+/).includes('AttachmentDownloadButton')) {
 				link = { at: depth, onclick: a.onclick ?? '', txt: '' };
@@ -345,6 +353,10 @@ export function parseMessageDetail(id: string, html: string): MessageDetail {
 			if (link) link.txt += txt;
 		},
 		onclosetag() {
+			if (inline?.at === depth) {
+				docs.push(html.slice(inline.from, parser.startIndex));
+				inline = null;
+			}
 			if (field?.at === depth) {
 				fields.set(field.id, field.txt);
 				field = null;
@@ -360,7 +372,7 @@ export function parseMessageDetail(id: string, html: string): MessageDetail {
 	parser.write(html);
 	parser.end();
 
-	if (!docs.length) throw new SkywardError('parse', 'Message details had no content.', { step: 'parse:message' });
+	if (!docs.length) throw new SkywardError('parse', 'Message details had no content.', { step: detailShape(html, fields) });
 
 	const bodies = docs.map(parseMessageBody);
 	const get = (k: string): string => unlabel(fields.get(k) ?? '');
