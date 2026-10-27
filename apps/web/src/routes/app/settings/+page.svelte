@@ -255,12 +255,18 @@
 	let stage = $state<HTMLDivElement | null>(null);
 	let backEl = $state<HTMLElement | null>(null);
 	let refocus: MenuId | 'menu' | null = null;
+	let y0 = 0;
+	// a short submenu clamps scrollY on layout, so read it before the dom updates
+	$effect.pre(() => {
+		if (peek) return;
+		void urlMenu;
+		y0 = window.scrollY;
+	});
 	$effect(() => {
 		if (peek) return;
 		const m = urlMenu;
 		untrack(() => {
 			const was = shown;
-			const y0 = window.scrollY;
 			shown = m;
 			window.scrollTo(0, was != null && m === null ? listScroll.y : 0);
 			const y1 = window.scrollY;
@@ -272,6 +278,8 @@
 			if (flip && !still() && list !== sub && fadeTop) {
 				wipe = { list };
 				fadeTop.style.transition = 'none';
+				// svelte only ticks intros up front, an outro would paint the fade unclipped first
+				wipeTo(m === null ? 0 : 1);
 			} else wipeEnd();
 			if (!stage) return;
 			const top = stage.getBoundingClientRect().top + y1 - y0 + MSTAGE_PAD;
