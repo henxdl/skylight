@@ -465,6 +465,8 @@
 	}
 	.swap {
 		position: relative;
+		/* hidden overflow would let it shrink in the flex body and clip the form */
+		flex: none;
 		overflow: hidden;
 		transition-property: height;
 		transition-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);

@@ -573,6 +573,8 @@
 		position: fixed;
 		z-index: 45;
 		width: min(340px, calc(100vw - 24px));
+		max-height: calc(100dvh - 24px);
+		overflow-y: auto;
 		padding: 16px 18px 14px;
 		transition:
 			top 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),

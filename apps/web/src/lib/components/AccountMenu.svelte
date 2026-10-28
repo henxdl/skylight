@@ -140,6 +140,7 @@
 	/* not .pop bc thats a global keyframe in motion.css and would flash alongside fly/fade */
 	.menu-panel {
 		position: absolute; z-index: 30; bottom: 0; left: calc(100% + 10px); width: 250px;
+		max-height: calc(100dvh - 24px); overflow-y: auto;
 		padding: 6px;
 	}
 
@@ -185,6 +186,6 @@
 	@media (max-width: 760px) {
 		.trigger { width: 44px; height: 44px; }
 		.row.inbox { display: flex; }
-		.menu-panel { position: fixed; left: 12px; right: 12px; bottom: 74px; width: auto; }
+		.menu-panel { position: fixed; left: 12px; right: 12px; bottom: 74px; width: auto; max-height: calc(100dvh - 86px); }
 	}
 </style>
