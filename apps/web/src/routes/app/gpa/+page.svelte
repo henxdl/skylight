@@ -571,7 +571,7 @@
 					{#if y.current}In progress{:else if y.school}{y.school}{/if}
 				</span>
 			</span>
-			<span class="ygpa"><span class="num"><CountUp value={y.gpa} decimals={2} /></span><span class="faint">GPA</span></span>
+			<span class="ygpa"><span class="num">{fmt(y.gpa)}</span><span class="faint">GPA</span></span>
 			<span class="chev"><Icon name="arrow" size={15} /></span>
 		</button>
 	{/each}
@@ -606,7 +606,7 @@
 
 {#snippet fig(v: number | null, d: number | null, col?: string, dcol?: string)}
 	<span class="fig" class:has={decoyOn && d != null}>
-		<span class="rv" style:color={col}><CountUp value={v} decimals={2} /></span>
+		<span class="rv" style:color={col}>{fmt(v)}</span>
 		{#if decoyOn && d != null}<span class="dc" aria-hidden="true" style:color={dcol}>{d.toFixed(2)}</span>{/if}
 	</span>
 {/snippet}
