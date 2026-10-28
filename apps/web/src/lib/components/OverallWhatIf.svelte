@@ -143,20 +143,23 @@
 					</thead>
 					<tbody>
 						{#each rows as r (r.c.id)}
-							<tr>
+							<tr data-ig class:incog={app.incognito}>
 								<td class="cname">{prettyCourse(r.c.name)}</td>
 								{#each WI_COLS as id (id)}
 									{#if id === 'S1' || id === 'S2'}
 										{@const v = courseGrade(r.c, id, app.whatIf[r.c.id], app.overall[r.c.id])}
 										{@const was = courseGrade(r.c, id, app.whatIf[r.c.id])}
-										<td class="r num sem" class:moved={v != null && was != null && Math.abs(v - was) >= 0.005} style:color={gradeColor(v)}><CountUp value={v} suffix="%" /></td>
+										<td class="r num sem" class:moved={v != null && was != null && Math.abs(v - was) >= 0.005} style:color={gradeColor(v)}><Incog seed="{r.c.id}|{id}" has={v != null}><CountUp value={v} suffix="%" /></Incog></td>
 									{:else}
+										{@const val = app.overall[r.c.id]?.[id] ?? r.base(id)}
 										<td class="r">
-											<PctInput
-												label="{prettyCourse(r.c.name)} {id}"
-												value={app.overall[r.c.id]?.[id] ?? r.base(id)}
-												onchange={(v) => app.setOverall(r.c.id, id, v)}
-											/>
+											<Incog seed="{r.c.id}|{id}" has={val != null} boxed>
+												<PctInput
+													label="{prettyCourse(r.c.name)} {id}"
+													value={val}
+													onchange={(v) => app.setOverall(r.c.id, id, v)}
+												/>
+											</Incog>
 										</td>
 									{/if}
 								{/each}

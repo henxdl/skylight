@@ -649,7 +649,7 @@
 		<div class="scroll" class:incog={app.incognito} class:fdt={histCues.past} class:fdb={histCues.more} bind:this={histScroller}>
 			{#each historyYear.semesters as s, si (s.id)}
 				{@const on = isSemOpen(s.id, si)}
-				<section class="sem" aria-label="{s.label} {historyYear.label}">
+				<section class="sem" class:dd={phone.current} aria-label="{s.label} {historyYear.label}">
 					{#if phone.current}
 						<button class="shead shbtn" type="button" aria-expanded={on} aria-controls="sem-body-{si}" onclick={() => (semOpen[s.id] = !on)}>
 							{@render semHead(s)}
@@ -1217,16 +1217,19 @@
 	.scroll.incog .crow .num:not(.gcell) {
 		filter: blur(6px);
 	}
-	.scroll.incog .sem:hover .sgpa .num,
-	.scroll.incog .sem:focus-within .sgpa .num,
+	/* on a phone a tap leaves the dropdown hovered and focused, that isn't a reveal */
+	.scroll.incog .sem:not(.dd):hover .sgpa .num,
+	.scroll.incog .sem:not(.dd):focus-within .sgpa .num,
 	.scroll.incog .crow:hover .num:not(.gcell),
 	.scroll.incog .crow:focus-within .num:not(.gcell) {
 		filter: none;
 	}
+	.scroll.incog .sem.dd .sgpa .fig.has .rv,
 	.scroll.incog .sem:not(:hover):not(:focus-within) .sgpa .fig.has .rv,
 	.scroll.incog .crow:not(:hover):not(:focus-within) .fig.has .rv {
 		opacity: 0;
 	}
+	.scroll.incog .sem.dd .sgpa .fig.has .dc,
 	.scroll.incog .sem:not(:hover):not(:focus-within) .sgpa .fig.has .dc,
 	.scroll.incog .crow:not(:hover):not(:focus-within) .fig.has .dc {
 		opacity: 1;
