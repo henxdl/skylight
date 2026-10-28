@@ -416,10 +416,12 @@
 		return { duration: phone() ? ms(160) : 0, easing: cubicOut, css: (t, u) => `opacity: ${t}; transform: translateY(${(u * -6).toFixed(1)}px)` };
 	}
 	function barIn(_n: Element): TransitionConfig {
-		return { duration: phone() ? ms(420) : 0, easing: backOut, css: (t) => `opacity: ${Math.min(1, t)}; scale: ${t.toFixed(3)} 1` };
+		if (!phone()) return { delay: tmr ? ms(140) : 0, duration: ms(260), easing: cubicOut, css: (t, u) => `opacity: ${t}; translate: 0 ${(u * 8).toFixed(1)}px` };
+		return { duration: ms(420), easing: backOut, css: (t) => `opacity: ${Math.min(1, t)}; scale: ${t.toFixed(3)} 1` };
 	}
 	function barOut(_n: Element): TransitionConfig {
-		return { duration: phone() ? ms(260) : 0, easing: cubicOut, css: (t) => `opacity: ${t}; scale: 1 ${t.toFixed(3)}` };
+		if (!phone()) return { duration: ms(180), easing: cubicOut, css: (t, u) => `opacity: ${t}; translate: 0 ${(u * 8).toFixed(1)}px` };
+		return { duration: ms(260), easing: cubicOut, css: (t) => `opacity: ${t}; scale: 1 ${t.toFixed(3)}` };
 	}
 
 	const pass = $derived(passingNow(snap, new Date(clock)));
@@ -651,8 +653,8 @@
 			</p>
 			{#if app.syncing}<div class="bar" in:barIn out:barOut><Progress value={0.6} label={status} /></div>{/if}
 		</div>
-		{#if tmr && !app.syncing}
-			<div class="tleft" role="timer" aria-label={tmr.aria}>
+		{#if tmr}
+			<div class="tleft" class:away={app.syncing} role="timer" aria-label={tmr.aria} aria-hidden={app.syncing}>
 				<span class="cap">{tmr.cap}</span>
 				<span class="num"><span class="mins">{#key tmr.left}<b in:rollMin={{ dir: -1 }} out:rollMin={{ dir: 1 }}>{tmr.left}</b>{/key}</span> {tmr.unit}</span>
 				<span class="ends faint">{tmr.foot}</span>
@@ -874,7 +876,9 @@
 	.small { font-size: 0.8rem; }
 	/* desktop only, hidden on a phone below */
 	/* clears the collapsed corner buttons, 37px wide at 14px inset */
-	.tleft { flex: none; margin-right: 44px; display: flex; flex-direction: column; gap: 3px; align-items: flex-end; min-width: 150px; max-width: 260px; transition: transform 0.6s cubic-bezier(0.34, 1.7, 0.5, 1); }
+	.tleft { flex: none; margin-right: 44px; display: flex; flex-direction: column; gap: 3px; align-items: flex-end; min-width: 150px; max-width: 260px; transition: transform 0.6s cubic-bezier(0.34, 1.7, 0.5, 1), opacity 0.26s ease 0.16s, translate 0.26s ease 0.16s; }
+	/* stays in flow so the header keeps its height through a sync */
+	.tleft.away { opacity: 0; translate: 0 -8px; transition-delay: 0s; }
 	:global(body:has([data-corner='incognito']:is(:hover, .hot, :focus-visible))) .tleft { transform: translateX(-59px); }
 	:global(body:has([data-corner='incognito']:is(:hover, .hot, :focus-visible))) .bar { translate: -59px 0; }
 	:global(body:has([data-corner='feedback']:is(:hover, .hot, :focus-visible))) .tleft { transform: translateX(-61px); }
