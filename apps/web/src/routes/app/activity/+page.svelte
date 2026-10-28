@@ -114,10 +114,6 @@
 	const END_NOTES = [
 		"That's everything. Go touch some grass.",
 		"That's the lot. Go do something that isn't refreshing grades.",
-		'End of the feed. Your grades will still be there later.',
-		"That's all of it. Drink some water.",
-		"You've reached the bottom. The grades will wait.",
-		"That's everything. Stretch, then back to it.",
 		"Nothing older than this. Go outside, it's still there."
 	];
 	let endNote = $state('');
