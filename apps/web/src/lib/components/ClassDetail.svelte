@@ -2,7 +2,7 @@
 <script lang="ts">
 	// courseId is a prop, not read from page.params, so the sheet can stay open over any page
 	import { backOut, cubicOut } from 'svelte/easing';
-	import { fly } from 'svelte/transition';
+	import { fly, slide } from 'svelte/transition';
 	import CountUp from '$lib/components/CountUp.svelte';
 	import GradeChart from '$lib/components/GradeChart.svelte';
 	import Icon from '$lib/components/Icon.svelte';
@@ -18,7 +18,7 @@
 	import { app } from '$lib/state.svelte';
 	import { trackFeature } from '$lib/analytics';
 	import { courseGrade, fmtDate, fmtPct, isNineWeeks, latestPeriod, periodLabel, periodView, prettyCourse, selectablePeriods } from '$lib/derive';
-	import { basePoints, countsInGpa, neededScore, round, weightedPoints, type SnapshotAssignment } from '@skylight/core';
+	import { basePoints, countsInGpa, improveTip, neededScore, round, weightedPoints, type SnapshotAssignment } from '@skylight/core';
 
 	let { courseId, highlightIds = null, highlightPeriod = null, embedded = false }: { courseId: string; highlightIds?: readonly string[] | null; highlightPeriod?: string | null; embedded?: boolean } = $props();
 	const highlightSet = $derived(highlightIds?.length ? new Set(highlightIds) : null);
@@ -295,6 +295,8 @@
 			: null
 	);
 
+	const tip = $derived(view && editable && !app.incognito ? improveTip(view.items, source?.weights ?? null) : null);
+
 	const empty = $derived(!!view && view.percent == null && view.items.length === 0);
 	const emptyMsg = $derived.by(() => {
 		const label = periodLabel(period);
@@ -321,6 +323,15 @@
 		</div>
 		<PeriodSelect value={period} onchange={pick} />
 	</header>
+
+	{#snippet improve()}
+		{#if tip}
+			<p class="tip small" transition:slide={{ duration: ms(200) }}>
+				<strong>{tip.category}</strong> is taking the most off this grade, about {round(tip.lost, 1)} points.
+				{#if tip.score != null}You'd need {tip.score} or better on your next {tip.category} assignment to reach {tip.target}.{/if}
+			</p>
+		{/if}
+	{/snippet}
 
 	{#snippet gpaCard()}
 			{#if gp}
@@ -421,6 +432,7 @@
 					{#if view.term.unweightedCategories.length}
 						<p class="faint small">Not in the weight table, ignored: {view.term.unweightedCategories.join(', ')}</p>
 					{/if}
+					{@render improve()}
 				{:else}
 					<p class="muted">{periodLabel(period)} is the average of its nine-weeks grades.</p>
 				{/if}
@@ -576,6 +588,7 @@
 							<span class="num mgrade" style:color={gradeColor(view.percent)}><Incog seed="{courseId}|{period}|total" has={view.percent != null}>{fmtPct(view.percent, 1)}</Incog></span>
 							<span class="num faint mcounts">100%</span>
 						</div>
+						{@render improve()}
 					{:else}
 						<p class="muted small">{periodLabel(period)} is the average of its nine-weeks grades.</p>
 					{/if}
@@ -676,6 +689,8 @@
 	.nochart { margin: 0; min-height: 120px; display: flex; align-items: center; }
 	.summary td, .summary th { padding: 7px 8px; }
 	.total td { font-weight: 600; }
+	.tip { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--border); color: var(--text-2); line-height: 1.45; }
+	.tip strong { color: var(--text); font-weight: 600; }
 	.blank { text-align: center; padding: 40px 20px; }
 	.blank h2 { margin: 0 0 6px; font-size: 1.05rem; }
 	.blank p { margin: 0; }
