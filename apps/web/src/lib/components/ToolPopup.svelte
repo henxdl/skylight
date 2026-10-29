@@ -21,7 +21,7 @@
 	const pop = (node: Element) => scale(node, { duration: ms(220), start: 0.94, easing: cubicOut });
 </script>
 
-<Sheet bind:panel {onclose} label={title} {onkeydown} z={61} pad="18px 20px 20px" enter={pop} leave={pop}>
+<Sheet bind:panel {onclose} label={title} {onkeydown} z={61} pad="18px 20px 16px" phonePad="4px 20px calc(12px + env(safe-area-inset-bottom, 0px))" enter={pop} leave={pop}>
 	<div class="head">
 		<h2>{title}</h2>
 		<button class="close" type="button" onclick={onclose} aria-label="Close"><Icon name="x" size={16} /></button>

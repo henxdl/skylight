@@ -10,7 +10,7 @@ export interface ImproveTip {
 	score: number | null;
 }
 
-const MIN_LOST = 1;
+const MIN_LOST = 0.25;
 const ASSUMED_POSSIBLE = 100;
 
 export function improveTip(items: readonly GradedItem[], weights: readonly CategoryWeightInput[] | null): ImproveTip | null {

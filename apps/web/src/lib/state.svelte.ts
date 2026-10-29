@@ -947,6 +947,11 @@ class AppState {
 		wi.added = wi.added.filter((a) => a.id !== id);
 	}
 
+	editHypothetical(courseId: string, period: string, id: string, earned: number | null) {
+		const wi = this.#wi(courseId, period);
+		wi.added = wi.added.map((a) => (a.id === id ? { ...a, earned } : a));
+	}
+
 	setOverall(courseId: string, period: string, percent: number | null) {
 		const c = (this.overall[courseId] ??= {});
 		if (percent == null) delete c[period];

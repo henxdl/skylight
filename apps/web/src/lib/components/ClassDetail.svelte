@@ -238,8 +238,12 @@
 	const pctOf = (a: SnapshotAssignment) => (a.earned != null && a.possible ? (a.earned / a.possible) * 100 : null);
 
 	// shown as percent but the math runs on points: only earned moves, possible stays
-	function setPct(it: SnapshotAssignment, p: number | null) {
+	function setPct(it: SnapshotAssignment, p: number | null, hypothetical = false) {
 		if (!course) return;
+		if (hypothetical) {
+			app.editHypothetical(course.id, period, it.id, p == null ? null : round((p / 100) * (it.possible || 100), 4));
+			return;
+		}
 		if (p == null) {
 			app.editScore(course.id, period, it.id, 'earned', null);
 			return;
@@ -470,13 +474,13 @@
 						</tr>
 						{#each g.items as r (r.item.id)}
 							{@const pct = pctOf(r.item)}
-							{@const on = editable && whatIfMode}
-							<tr in:rowIn out:rowOut use:settle data-assignment-id={r.original?.id} data-ig class:incog={app.incognito} class:deleted={r.deleted} class:edited={r.edited && editable} class:nocount={r.item.noCount} class:pulsing={pulsing(r.original?.id)} onanimationend={(e) => pulseEnd(e, r.original?.id)}>
+							{@const on = editable && (whatIfMode || !r.original)}
+							<tr in:rowIn out:rowOut use:settle data-assignment-id={r.original?.id} data-ig class:incog={app.incognito} class:deleted={r.deleted} class:edited={r.edited && editable} class:hyp={!r.original} class:nocount={r.item.noCount} class:pulsing={pulsing(r.original?.id)} onanimationend={(e) => pulseEnd(e, r.original?.id)}>
 								<td class="nm">{r.item.name}{#if !r.original}<em class="tag">added</em>{/if}{#if r.item.noCount}<em class="tag" title="Your teacher marked this No Count, so it is not part of your grade.">no count</em>{/if}</td>
 								<td class="muted num">{fmtDate(r.item.dueDate)}</td>
 								<td class="r pc">
 									<span class="pcw" class:on>
-										<Incog seed="{courseId}|{r.item.id}" has={pct != null} boxed={on && !!r.original} off={r.deleted || r.item.noCount}><PctInput ghost={!on || !r.original} value={pct} color={gradeColor(pct)} disabled={r.deleted || !r.original || r.item.noCount} onchange={(p) => { if (r.original) setPct(r.item, p); }} /></Incog>
+										<Incog seed="{courseId}|{r.item.id}" has={pct != null} boxed={on} off={r.deleted || r.item.noCount}><PctInput ghost={!on} value={pct} color={gradeColor(pct)} disabled={r.deleted || r.item.noCount} onchange={(p) => setPct(r.item, p, !r.original)} /></Incog>
 										<button class="xb" type="button" tabindex={on ? 0 : -1} aria-hidden={!on} title={r.original ? (r.deleted ? 'Restore' : 'Exclude from grade') : 'Remove'} aria-label={r.original ? (r.deleted ? 'Restore' : 'Exclude from grade') : 'Remove'} onclick={() => (r.original ? app.toggleDelete(course.id, period, r.item.id) : app.removeHypothetical(course.id, period, r.item.id))}>
 											<Icon name={r.deleted ? 'plus' : 'x'} size={14} />
 										</button>
@@ -545,6 +549,7 @@
 								data-ig
 								class:incog={app.incognito}
 								class:deleted={r.deleted}
+								class:hyp={!r.original}
 								class:pulsing={pulsing(r.original?.id)}
 								onanimationend={(e) => pulseEnd(e, r.original?.id)}
 							>
@@ -558,8 +563,9 @@
 									>
 									<span class="faint small">{fmtDate(r.item.dueDate)}</span>
 								</div>
-								{#if editable && whatIfMode && !r.deleted && r.original && !r.item.noCount}
-									<Incog seed="{courseId}|{r.item.id}" has={pct != null} boxed><PctInput value={pct} color={gradeColor(pct)} onchange={(p) => setPct(r.item, p)} /></Incog>
+								{#if editable && (whatIfMode || !r.original) && !r.deleted && !r.item.noCount}
+									<Incog seed="{courseId}|{r.item.id}" has={pct != null} boxed><PctInput value={pct} color={gradeColor(pct)} onchange={(p) => setPct(r.item, p, !r.original)} /></Incog>
+									{#if !r.original}<button class="xb mx" type="button" title="Remove" aria-label="Remove" onclick={() => app.removeHypothetical(course.id, period, r.item.id)}><Icon name="x" size={16} /></button>{/if}
 								{:else}
 									<div class="num mitemstatic" style:color={gradeColor(pct)}><Incog seed="{courseId}|{r.item.id}" has={pct != null}>{fmtPct(pct)}</Incog></div>
 								{/if}
@@ -757,6 +763,13 @@
 	.pcw.on .xb { opacity: 1; pointer-events: auto; transition: opacity 0.25s ease 0.3s, color 0.2s ease; }
 	.xb:hover { color: var(--text); background: var(--surface-2); }
 	tr.edited td:first-child { box-shadow: inset 2px 0 0 var(--text-3); }
+	/* not a real grade, so a dashed ring instead of the solid row hover */
+	tr.hyp { outline: 1px dashed transparent; outline-offset: -1px; border-radius: 8px; transition: outline-color 0.18s ease; }
+	.at tbody.group tr.hyp:not(.grp):not(.pulsing):hover { outline-color: var(--text-3); }
+	.at tbody.group tr.hyp:not(.grp):not(.pulsing):hover td { background: none; border-bottom-color: transparent; }
+	.at tbody.group tr.hyp:not(.grp):not(.pulsing):hover td:first-child::before { opacity: 0; }
+	tr.hyp:hover td:first-child { box-shadow: none; }
+	tr.hyp:hover .tag { color: var(--text); border-color: var(--text-3); }
 	tr.nocount td:not(:first-child) { opacity: 0.5; }
 	tr.deleted td { opacity: 0.45; text-decoration: line-through; }
 	tr.deleted td.acts { text-decoration: none; opacity: 1; }
@@ -802,6 +815,8 @@
 	.mitemname > span:first-child { font-size: 0.9rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 	.mitem { transition: border-color 0.2s ease; }
 	.mitem:not(.pulsing):hover { border-color: var(--text-3); }
+	.mitem.hyp:not(.pulsing):hover { border-style: dashed; }
+	.xb.mx { flex: none; width: 32px; height: 32px; opacity: 1; pointer-events: auto; }
 	.mitemstatic { font-size: 0.95rem; font-weight: 700; flex: none; }
 	.mitem.deleted { opacity: 0.45; text-decoration: line-through; }
 	.mitem.pulsing { animation: highlight-card 0.8s ease-in-out 0.55s; }

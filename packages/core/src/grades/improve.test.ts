@@ -30,6 +30,6 @@ describe('improveTip', () => {
 
 	it('stays quiet with nothing graded or almost nothing lost', () => {
 		expect(improveTip([], WEIGHTS)).toBeNull();
-		expect(improveTip([g('1', 'Major', 100), g('2', 'Minor', 98)], WEIGHTS)).toBeNull();
+		expect(improveTip([g('1', 'Major', 100), g('2', 'Minor', 99.5)], WEIGHTS)).toBeNull();
 	});
 });
