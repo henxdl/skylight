@@ -206,7 +206,7 @@
 			if (!bell) return restore();
 			// a page's own title lands here if it changed while the tab was in the background
 			if (document.title !== shown) real = document.title;
-			shown = `Skylight · ${bell.left} ${bell.left === 1 ? 'minute' : 'minutes'} left`;
+			shown = `${bell.left} min left · Skylight`;
 			document.title = shown;
 		};
 		const t = setInterval(update, 15_000);
