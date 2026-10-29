@@ -159,8 +159,7 @@ export class SheetGesture {
 			this.#pastClose = raw > DRAG_CLOSE;
 			haptic('tick');
 		}
-		// resists a little past the close point so it feels like it's about to let go
-		this.dragY = raw > DRAG_CLOSE ? DRAG_CLOSE + (raw - DRAG_CLOSE) * 0.6 : raw;
+		this.dragY = raw;
 	}
 
 	#release(at: number) {
@@ -284,7 +283,10 @@ export class SheetGesture {
 		this.#wheelAt = now;
 		// line-mode wheels (firefox) report 3 per notch instead of ~100 pixels
 		const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
-		const from = this.#body?.contains(e.target as Node) ? e.target : this.#body;
+		const inside = this.#body?.contains(e.target as Node);
+		// only the body scrolls natively, the bar and frame above it would swallow the wheel
+		if (!inside && this.#body) this.#body.scrollTop += dy;
+		const from = inside ? e.target : this.#body;
 		if (dy > 0 || !this.#atTop(from, WHEEL_TOP)) {
 			this.#wheelArmed = false;
 			if (this.#wheelAcc) this.#wheelRelease();

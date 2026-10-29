@@ -251,6 +251,9 @@
 			transform 0.2s ease;
 	}
 	.x:hover { color: var(--text); transform: scale(1.06); }
+	/* pulled over the frame so the strip above the bar grabs too */
+	.big .chrome { margin: -20px -22px 0; padding-top: 28px; }
+	.big .x { top: 28px; right: 30px; }
 
 	/* outside the scroller, a sticky ::after in .body got pushed up by its bottom padding */
 	.bodywrap { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
