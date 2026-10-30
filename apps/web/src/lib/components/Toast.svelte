@@ -3,7 +3,7 @@
 	import { backOut, cubicOut } from 'svelte/easing';
 	import Icon from '$lib/components/Icon.svelte';
 	import { ms } from '$lib/motion';
-	import { toast } from '$lib/toast.svelte';
+	import { closeToast, toast } from '$lib/toast.svelte';
 
 	function drop(_node: Element) {
 		return {
@@ -62,6 +62,7 @@
 					<div class="msg">
 						<Icon name={toast.current.kind === 'ok' ? 'check' : 'info'} size={16} />
 						<span>{toast.current.text}</span>
+						<button class="x" type="button" aria-label="Dismiss" onclick={closeToast}><Icon name="x" size={14} /></button>
 					</div>
 					<div class="track" aria-hidden="true">
 						<span style:transform="scaleX({remaining})"></span>
@@ -96,9 +97,13 @@
 		padding: 11px 18px 12px;
 		font-size: 0.92rem;
 	}
-	.toast.warn .msg :global(svg) { color: var(--warn); flex: none; }
+	.msg span { flex: 1; min-width: 0; }
+	.x { flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin: -4px -10px -4px 2px; padding: 0; background: none; border: 0; border-radius: 6px; color: var(--text-3); cursor: pointer; pointer-events: auto; transition: color 0.2s ease, background-color 0.2s ease; }
+	.x:hover { color: var(--text); background: var(--surface-2); }
+	.x:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+	.toast.warn .msg > :global(svg) { color: var(--warn); flex: none; }
 	.toast.warn .track span { background: var(--warn); }
-	.toast.error .msg :global(svg) { color: var(--bad); flex: none; }
+	.toast.error .msg > :global(svg) { color: var(--bad); flex: none; }
 	.toast.error .track span { background: var(--bad); }
 	.track { height: 3px; background: var(--surface-2); }
 	.track span {

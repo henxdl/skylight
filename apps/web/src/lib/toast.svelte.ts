@@ -16,6 +16,11 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 export const toast = $state<{ current: Toast | null }>({ current: null });
 
 // reuses the live id because Toast.svelte keys its entrance off it
+export function closeToast(): void {
+	clearTimeout(timer);
+	toast.current = null;
+}
+
 export function showToast(text: string, kind: Toast['kind'] = 'ok'): void {
 	clearTimeout(timer);
 	haptic(kind === 'ok' ? 'tap' : 'warn');
