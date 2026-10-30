@@ -83,7 +83,8 @@
 					deleted along with the key, so visits on different days can't be linked. No cookie is set.
 					If your browser sends Do Not Track or Global Privacy Control, nothing is counted. Tour
 					progress, such as which steps are viewed and skipped, is counted the same way,
-					anonymously.
+					anonymously. Turning on dopamine mode is also counted with a code, and one code is kept
+					so each person counts once ever.
 				</p>
 			</section>
 

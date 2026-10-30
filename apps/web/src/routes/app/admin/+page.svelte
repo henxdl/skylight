@@ -321,6 +321,11 @@
 						<strong class="value">{fig(sum('signups'))}</strong>
 					</div>
 					<div class="card tile">
+						<span class="label">Dopamine mode users</span>
+						<strong class="value">{fig(report.live.thisMonth.dopamine)}</strong>
+						<span class="faint note">this month, {fig(report.live.allTime.dopamine)} ever</span>
+					</div>
+					<div class="card tile">
 						<span class="label">Opened on mobile this month</span>
 						<strong class="value">{fig(report.live.thisMonth.mobile)}</strong>
 						{#if report.live.thisMonth.student > 0}
