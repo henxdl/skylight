@@ -292,8 +292,8 @@
 				<section class="kpis">
 					<div class="card hero">
 						<span class="label">Monthly active students</span>
-						<strong class="value">{fig(report.live.thisMonth.student)}</strong>
-						<span class="faint note">{monthLabel(report.live.month)}, so far</span>
+						<strong class="value">{fig(report.live.activeStudents)}</strong>
+						<span class="faint note">Last 30 days</span>
 					</div>
 					<div class="card tile">
 						<span class="label">Weekly active students</span>

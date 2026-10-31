@@ -113,6 +113,21 @@ describe('Analytics', () => {
 		expect((await a.report()).live.allTime).toEqual({ student: 3, visitor: 0, mobile: 0, dopamine: 0 });
 	});
 
+	it('counts active students over a rolling 30 days, not the calendar month', async () => {
+		await a.seen('student', 'alice');
+		now = at('2026-10-01T15:00:00Z');
+		await a.seen('student', 'alice');
+		await a.seen('student', 'bob');
+		expect((await a.report()).live.activeStudents).toBe(2);
+
+		now = at('2026-10-20T15:00:00Z');
+		await a.seen('student', 'carol');
+		expect((await a.report()).live.activeStudents).toBe(3);
+
+		now = at('2026-11-05T15:00:00Z');
+		expect((await a.report()).live.activeStudents).toBe(1);
+	});
+
 	it('counts a dopamine user once a month and once ever', async () => {
 		await a.seen('dopamine', 'alice');
 		await a.seen('dopamine', 'alice');

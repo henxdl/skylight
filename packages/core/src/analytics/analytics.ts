@@ -47,10 +47,14 @@ export interface AnalyticsReport {
 		thisWeek: Record<UniqueKind, number>;
 		thisMonth: Record<UniqueKind, number>;
 		allTime: Record<UniqueKind, number>;
+		// students active in the last ACTIVE_DAYS days, today included
+		activeStudents: number;
 	};
 	// current, not per period: the admin api fills it from the account store, analytics never reads accounts
 	background: BackgroundCounts | null;
 }
+
+const ACTIVE_DAYS = 30;
 
 const utf8 = new TextEncoder();
 
@@ -99,7 +103,10 @@ export class Analytics {
 	async student(who: string): Promise<void> {
 		if (!who) return;
 		const key = await this.store.salt('alltime', 'all', randomKey());
-		await this.store.addStudents([await codeFor(key, 'student', who)], periodsAt(this.now()).day);
+		const code = await codeFor(key, 'student', who);
+		const { day } = periodsAt(this.now());
+		await this.store.addStudents([code], day);
+		await this.store.touchActive(code, day);
 	}
 
 	count(event: string, detail = '', n = 1): Promise<void> {
@@ -124,8 +131,13 @@ export class Analytics {
 		}
 	}
 
+	#activeFrom(): string {
+		return periodsAt(this.now() - (ACTIVE_DAYS - 1) * 86_400_000).day;
+	}
+
 	async rollup(): Promise<void> {
 		const { day, month } = periodsAt(this.now());
+		await this.store.pruneActive(this.#activeFrom());
 		for (const { scope, period } of await this.store.openPeriods()) {
 			if (scope === 'alltime') continue;
 			const current = scope === 'day' ? day : scope === 'week' ? weekOf(day) : month;
@@ -159,7 +171,8 @@ export class Analytics {
 				today: await live('day', day),
 				thisWeek: await live('week', weekOf(day)),
 				thisMonth: await live('month', month),
-				allTime
+				allTime,
+				activeStudents: await this.store.countActive(this.#activeFrom())
 			},
 			background: null
 		};

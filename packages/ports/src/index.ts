@@ -130,6 +130,10 @@ export interface AnalyticsStore {
 	// every student ever, one salted code each; insert-or-ignore, so first_seen is the first day only
 	addStudents(codes: readonly string[], day: string): Promise<void>;
 	countStudents(): Promise<number>;
+	// one row per student with their last active day, older rows get pruned
+	touchActive(code: string, day: string): Promise<void>;
+	countActive(fromDay: string): Promise<number>;
+	pruneActive(fromDay: string): Promise<void>;
 	counts(
 		fromDay: string,
 		toDay: string

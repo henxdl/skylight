@@ -24,7 +24,12 @@ const MIGRATIONS = [
 	`CREATE TABLE IF NOT EXISTS analytics_students (
 		code TEXT PRIMARY KEY,
 		first_seen TEXT NOT NULL
-	)`
+	)`,
+	`CREATE TABLE IF NOT EXISTS analytics_active (
+		code TEXT PRIMARY KEY,
+		last_seen TEXT NOT NULL
+	)`,
+	'CREATE INDEX IF NOT EXISTS analytics_active_last_seen ON analytics_active (last_seen)'
 ];
 
 const saltKey = (scope: AnalyticsScope, period: string) => `${scope}:${period}`;
@@ -89,6 +94,22 @@ export class SqlAnalyticsStore implements AnalyticsStore {
 
 	async countStudents(): Promise<number> {
 		return (await this.db.first<{ n: number }>('SELECT COUNT(*) AS n FROM analytics_students'))?.n ?? 0;
+	}
+
+	touchActive(code: string, day: string): Promise<void> {
+		return this.db.run(
+			`INSERT INTO analytics_active (code, last_seen) VALUES (?, ?)
+			 ON CONFLICT (code) DO UPDATE SET last_seen = excluded.last_seen`,
+			[code, day]
+		);
+	}
+
+	async countActive(fromDay: string): Promise<number> {
+		return (await this.db.first<{ n: number }>('SELECT COUNT(*) AS n FROM analytics_active WHERE last_seen >= ?', [fromDay]))?.n ?? 0;
+	}
+
+	pruneActive(fromDay: string): Promise<void> {
+		return this.db.run('DELETE FROM analytics_active WHERE last_seen < ?', [fromDay]);
 	}
 
 	counts(fromDay: string, toDay: string): Promise<Array<{ day: string; event: string; detail: string; n: number }>> {

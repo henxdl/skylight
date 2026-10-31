@@ -84,7 +84,8 @@
 					If your browser sends Do Not Track or Global Privacy Control, nothing is counted. Tour
 					progress, such as which steps are viewed and skipped, is counted the same way,
 					anonymously. Turning on dopamine mode is also counted with a code, and one code is kept
-					so each person counts once ever.
+					so each person counts once ever. Students active in the last 30 days are counted with a
+					lasting code and the date they were last active, which is deleted after 30 days.
 				</p>
 			</section>
 
