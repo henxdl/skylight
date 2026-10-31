@@ -10,6 +10,8 @@ const WHEEL_GAP = 450;
 // outlasts gaps inside a steady scroll, inertia keeps restarting it
 const WHEEL_REST = 160;
 const WHEEL_TOP = 8;
+// touchpad and free-spin momentum trails off in deltas this small long after the page stops
+const WHEEL_STILL = 4;
 
 // the incognito view transition overlay can land a press on html
 export const incogWave = (): boolean => document.documentElement.classList.contains('incog-wave');
@@ -280,19 +282,20 @@ export class SheetGesture {
 		if (this.dragging || this.#wheelClosing || e.ctrlKey || this.#locked() || !this.#over(e)) return;
 		const now = performance.now();
 		const quiet = now - this.#wheelAt;
-		this.#wheelAt = now;
 		// line-mode wheels (firefox) report 3 per notch instead of ~100 pixels
 		const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+		const still = Math.abs(dy) < WHEEL_STILL;
+		if (!still) this.#wheelAt = now;
 		const inside = this.#body?.contains(e.target as Node);
 		// only the body scrolls natively, the bar and frame above it would swallow the wheel
 		if (!inside && this.#body) this.#body.scrollTop += dy;
 		const from = inside ? e.target : this.#body;
-		if (dy > 0 || !this.#atTop(from, WHEEL_TOP)) {
+		if ((dy > 0 && !still) || !this.#atTop(from, WHEEL_TOP)) {
 			this.#wheelArmed = false;
 			if (this.#wheelAcc) this.#wheelRelease();
 			return;
 		}
-		if (!this.#wheelArmed && dy < 0 && quiet >= WHEEL_REST) {
+		if (!this.#wheelArmed && dy < 0 && !still && quiet >= WHEEL_REST) {
 			this.#wheelArmed = true;
 			this.#wheelAcc = 0;
 		}
