@@ -58,8 +58,7 @@
 		{ href: '/app/grades', label: 'Grades', icon: 'list' },
 		{ href: '/app/gpa', label: 'GPA', icon: 'gpa' },
 		{ href: '/app/attendance', label: 'Attendance', icon: 'check' },
-		{ href: '/app/activity', label: 'Activity', icon: 'bell' },
-		{ href: '/app/inbox', label: 'Inbox', icon: 'message' }
+		{ href: '/app/activity', label: 'Activity', icon: 'bell' }
 	] as const;
 
 	const mobile = [
