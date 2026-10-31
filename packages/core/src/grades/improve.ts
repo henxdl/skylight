@@ -1,5 +1,6 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import { computeTermGrade, type CategoryWeightInput, type GradedItem } from './calc.js';
+import { PLANO_GPA_CONFIG } from './gpa.config.js';
 import { neededScore } from './whatif.js';
 
 export interface ImproveTip {
@@ -12,6 +13,9 @@ export interface ImproveTip {
 
 const MIN_LOST = 0.25;
 const ASSUMED_POSSIBLE = 100;
+// anything higher on one assignment is a promise most students won't keep
+const MAX_REALISTIC = 95;
+const TARGETS: readonly number[] = [100, ...PLANO_GPA_CONFIG.scale.map((b) => b.min).filter((m) => m > 0)];
 
 export function improveTip(items: readonly GradedItem[], weights: readonly CategoryWeightInput[] | null): ImproveTip | null {
 	const { percent, categories } = computeTermGrade(items, weights);
@@ -29,10 +33,12 @@ export function improveTip(items: readonly GradedItem[], weights: readonly Categ
 	}
 	if (lost < MIN_LOST) return null;
 
-	// letters round, so a 89.5 already shows an A
-	const shown = Math.round(percent);
-	const target = shown >= 90 ? null : Math.max(60, (Math.floor(shown / 10) + 1) * 10);
-	if (target === null) return { category, lost, target, score: null };
-	const need = neededScore(items, weights, { category, possible: ASSUMED_POSSIBLE, target });
-	return { category, lost, target, score: need.status === 'reachable' ? Math.ceil(need.earned) : null };
+	for (const target of TARGETS) {
+		if (target <= percent) break;
+		const need = neededScore(items, weights, { category, possible: ASSUMED_POSSIBLE, target });
+		if (need.status !== 'reachable') continue;
+		const score = Math.ceil(need.earned);
+		if (score <= MAX_REALISTIC) return { category, lost, target, score };
+	}
+	return { category, lost, target: null, score: null };
 }

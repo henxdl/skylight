@@ -15,8 +15,8 @@ describe('improveTip', () => {
 		expect(tip?.lost).toBeCloseTo(12);
 	});
 
-	it('gives no score when one assignment cannot reach the target', () => {
-		expect(improveTip([g('1', 'Major', 70), g('2', 'Major', 70), g('3', 'Minor', 100)], WEIGHTS)).toMatchObject({ category: 'Major', target: 90, score: null });
+	it('drops to the highest tier a realistic score can reach', () => {
+		expect(improveTip([g('1', 'Major', 70), g('2', 'Major', 70), g('3', 'Minor', 100)], WEIGHTS)).toMatchObject({ category: 'Major', target: 87, score: 95 });
 	});
 
 	it('weighs the gap, so a lower but lighter category can lose to a heavier one', () => {
@@ -24,8 +24,14 @@ describe('improveTip', () => {
 		expect(improveTip([g('1', 'Major', 85), g('2', 'Minor', 50)], heavy)?.category).toBe('Major');
 	});
 
-	it('has no target once the shown letter is already an A', () => {
-		expect(improveTip([g('1', 'Major', 90), g('2', 'Minor', 89)], WEIGHTS)).toMatchObject({ target: null, score: null });
+	it('keeps climbing the gpa tiers above a 90', () => {
+		expect(improveTip([g('1', 'Major', 90), g('2', 'Minor', 89)], WEIGHTS)).toMatchObject({ target: 90, score: 92 });
+		expect(improveTip([g('1', 'Major', 94), g('2', 'Minor', 94)], WEIGHTS)).toMatchObject({ target: null, score: null });
+	});
+
+	it('never asks for a score past the realistic cap', () => {
+		const tip = improveTip([g('1', 'Major', 50), g('2', 'Major', 50), g('3', 'Major', 50), g('4', 'Minor', 100)], WEIGHTS);
+		expect(tip?.score ?? 0).toBeLessThanOrEqual(95);
 	});
 
 	it('stays quiet with nothing graded or almost nothing lost', () => {
