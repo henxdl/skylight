@@ -157,7 +157,7 @@ export interface ClassCtx {
 }
 
 const IN_CLASS: readonly string[] = [
-	'Sneaking a look during {class}, {name}',
+	'Sneaking a look during {class}?',
 	'Mid-{class}, {name}',
 	'{class} is on, {name}',
 	'Eyes up soon, {name}'

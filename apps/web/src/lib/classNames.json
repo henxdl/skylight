@@ -15,6 +15,8 @@
 		{ "match": "contains", "text": "biology", "name": "bio" },
 		{ "match": "contains", "text": "physics", "name": "physics" },
 		{ "match": "contains", "text": "anatomy", "name": "anatomy" },
+		{ "match": "contains", "text": "engineering science", "name": "eng sci" },
+		{ "match": "contains", "text": "seminar", "name": "sem" },
 		{ "match": "contains", "text": "health science theory", "name": "HST" },
 		{ "match": "contains", "text": "computer science", "name": "CS" },
 
