@@ -18,6 +18,7 @@
 	import { tick, untrack } from 'svelte';
 	import { backOut, cubicOut } from 'svelte/easing';
 	import type { TransitionConfig } from 'svelte/transition';
+	import { aimAttendance } from '$lib/attendanceTarget';
 	import { gotoApp } from '$lib/navigate';
 	import AiOverview from '$lib/components/AiOverview.svelte';
 	import Avatar from '$lib/components/Avatar.svelte';
@@ -26,7 +27,7 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import OverallChart from '$lib/components/OverallChart.svelte';
 	import Progress from '$lib/components/Progress.svelte';
-	import { bellNow, passingNow } from '$lib/bell';
+	import { bellNow, passingNow, shortLeft } from '$lib/bell';
 	import { gradeColor, letter } from '$lib/color';
 	import { decoyPct, fmtDecoy } from '$lib/decoy';
 	import { decoyActivity } from '$lib/decoyRow';
@@ -131,7 +132,8 @@
 	);
 	const daysLeft = $derived(termEnd ? Math.max(0, daysBetween(today, termEnd)) : null);
 
-	type Row = Brief & { key: string; at: string; courseId: string | null; period: string | null; assignmentIds: string[] };
+	type Row = Brief & { key: string; at: string; courseId: string | null; period: string | null; assignmentIds: string[]; dayIds?: string[] };
+	const opensPage = (r: Row): boolean => !!r.courseId || !!r.dayIds;
 
 	const rowsOf = (set: ChangeSet): Row[] =>
 		set.events.map((e) => {
@@ -141,6 +143,7 @@
 				at: set.at,
 				...b,
 				courseId: e.type === 'grade' || e.type === 'missing' ? e.courseId : null,
+				...(e.type === 'attendance' ? { dayIds: e.days.map((d) => d.id) } : {}),
 				period: e.type === 'grade' ? e.period : null,
 				assignmentIds: e.type === 'grade' ? e.items.map((it) => it.id) : []
 			};
@@ -152,17 +155,22 @@
 
 	// row that points at a real course: open grades on the period it happened in, highlight the changed items
 	async function goToCourse(row: Row) {
+		if (row.dayIds) {
+			aimAttendance(row.dayIds);
+			await gotoApp(location.hostname, '/app/attendance');
+			return;
+		}
 		if (!row.courseId) return;
 		await gotoApp(location.hostname, '/app/grades');
 		openCourseSheet(row.courseId, row.period ? { period: row.period, assignmentIds: row.assignmentIds } : undefined);
 	}
 	function onRowClick(ev: MouseEvent, row: Row) {
-		if (!row.courseId || ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+		if (!opensPage(row) || ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
 		ev.preventDefault();
 		void goToCourse(row);
 	}
 	function onRowKeydown(ev: KeyboardEvent, row: Row) {
-		if (!row.courseId || (ev.key !== 'Enter' && ev.key !== ' ')) return;
+		if (!opensPage(row) || (ev.key !== 'Enter' && ev.key !== ' ')) return;
 		ev.preventDefault();
 		void goToCourse(row);
 	}
@@ -358,10 +366,10 @@
 
 	// rolled once per visit, not reactive, so the greeting doesn't change while you look at it
 	const now = new Date();
-	// ticks every 15s so the next-sync countdown and the minutes left in class stay current
+	// per second only near the end, minutes and the next-sync label are fine at 15s
 	let clock = $state(Date.now());
 	$effect(() => {
-		const t = setInterval(() => (clock = Date.now()), 15_000);
+		const t = setInterval(() => (clock = Date.now()), closing ? 1000 : 15_000);
 		return () => clearInterval(t);
 	});
 	const nextSync = $derived(app.autoCheck && app.nextCheckAt ? untilLabel(app.nextCheckAt, clock) : '');
@@ -425,14 +433,16 @@
 	}
 
 	const pass = $derived(passingNow(snap, new Date(clock)));
+	const closing = $derived((bell?.secs ?? pass?.secs ?? Infinity) <= 75);
 	const tmr = $derived.by(() => {
 		if (bell) {
 			const name = prettyCourse(bell.course);
+			const span = shortLeft(bell.secs);
 			return {
 				id: `class:${bell.period}`,
 				cap: `Period ${bell.period} · ${name}`,
-				left: bell.left,
-				unit: 'min left',
+				left: span.n,
+				unit: `${span.unit} left`,
 				foot: `Ends ${bell.approx ? 'around' : 'at'} ${bell.ends}`,
 				frac: bell.frac,
 				aria: `${bell.left} ${bell.left === 1 ? 'minute' : 'minutes'} left in ${name}`
@@ -440,11 +450,12 @@
 		}
 		if (!pass) return null;
 		const name = prettyCourse(pass.next);
+		const span = shortLeft(pass.secs);
 		return {
 			id: `pass:${pass.period}`,
 			cap: `Next: Period ${pass.period} · ${name}`,
-			left: pass.left,
-			unit: 'min to get there',
+			left: span.n,
+			unit: `${span.unit} to get there`,
 			foot: `Starts ${pass.approx ? 'around' : 'at'} ${pass.starts}`,
 			frac: pass.frac,
 			aria: `${pass.left} ${pass.left === 1 ? 'minute' : 'minutes'} until ${name}`
@@ -834,11 +845,11 @@
 							{@const dr = decoyOf(n)}
 							<!-- svelte-ignore a11y_no_noninteractive_tabindex -- role/tabindex/keydown all toggle together with courseId -->
 							<li
-								class:clickable={!!n.courseId}
+								class:clickable={opensPage(n)}
 								class:incog={app.incognito}
 								style:--i={i}
-								role={n.courseId ? 'link' : undefined}
-								tabindex={n.courseId ? (i < tabbable ? 0 : -1) : undefined}
+								role={opensPage(n) ? 'link' : undefined}
+								tabindex={opensPage(n) ? (i < tabbable ? 0 : -1) : undefined}
 								onclick={(ev) => onRowClick(ev, n)}
 								onkeydown={(ev) => onRowKeydown(ev, n)}
 							>

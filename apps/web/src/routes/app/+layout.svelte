@@ -20,10 +20,11 @@
 	import TutorialOverlay from '$lib/components/TutorialOverlay.svelte';
 	import WhatsNewPopup from '$lib/components/WhatsNewPopup.svelte';
 	import FeedbackReply from '$lib/components/FeedbackReply.svelte';
+	import InstallPrompt from '$lib/components/InstallPrompt.svelte';
 	import NotifyPrompt from '$lib/components/NotifyPrompt.svelte';
 	import ReleaseAlert from '$lib/components/ReleaseAlert.svelte';
 	import StatusBanner from '$lib/components/StatusBanner.svelte';
-	import { bellNow } from '$lib/bell';
+	import { bellNow, shortLeft } from '$lib/bell';
 	import { haptic } from '$lib/haptics';
 	import { ms, reducedMotion } from '$lib/motion';
 	import { handoff } from '$lib/peek';
@@ -197,16 +198,30 @@
 	onMount(() => {
 		let real: string | null = null;
 		let shown = '';
+		let pacer: Worker | null = null;
 		const restore = () => {
 			if (real !== null && document.title === shown) document.title = real;
 			real = null;
 		};
 		const update = () => {
-			const bell = !document.hasFocus() && app.snapshot ? bellNow(app.snapshot, new Date()) : null;
+			const away = !document.hasFocus();
+			if (!away) {
+				pacer?.terminate();
+				pacer = null;
+			} else if (!pacer) {
+				try {
+					pacer = new Worker('/app/tick.js');
+					pacer.onmessage = update;
+				} catch {
+					/* no workers here, the slower interval below still updates it */
+				}
+			}
+			const bell = away && app.snapshot ? bellNow(app.snapshot, new Date()) : null;
 			if (!bell) return restore();
 			// a page's own title lands here if it changed while the tab was in the background
 			if (document.title !== shown) real = document.title;
-			shown = `${bell.left} min left · Skylight`;
+			const { n, unit } = shortLeft(bell.secs);
+			shown = `${n} ${unit} left · Skylight`;
 			document.title = shown;
 		};
 		const t = setInterval(update, 15_000);
@@ -214,6 +229,7 @@
 		window.addEventListener('focus', update);
 		return () => {
 			clearInterval(t);
+			pacer?.terminate();
 			window.removeEventListener('blur', update);
 			window.removeEventListener('focus', update);
 			restore();
@@ -1005,6 +1021,7 @@
 	<FeedbackReply />
 	<ReleaseAlert />
 	<NotifyPrompt />
+	<InstallPrompt />
 {:else if app.authFailed || app.outage}
 	<div class="cantreach"><AuthRetry /></div>
 {:else if !app.ready}

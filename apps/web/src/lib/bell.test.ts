@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Snapshot } from '@skylight/core';
-import { bellNow, passingNow } from './bell';
+import { bellNow, passingNow, shortLeft } from './bell';
 
 const course = (period: number, name: string) => ({
 	id: `c${period}`,
@@ -47,5 +47,13 @@ describe('passingNow', () => {
 
 	it('is off on a weekend', () => {
 		expect(passingNow(snap([1, 2]), new Date('2026-10-31T09:55:00-05:00'))).toBeNull();
+	});
+});
+
+describe('shortLeft', () => {
+	it('counts minutes, rounded up, then seconds in the last minute', () => {
+		expect(shortLeft(754)).toEqual({ n: 13, unit: 'min' });
+		expect(shortLeft(60)).toEqual({ n: 1, unit: 'min' });
+		expect(shortLeft(59)).toEqual({ n: 59, unit: 'sec' });
 	});
 });

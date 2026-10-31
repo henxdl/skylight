@@ -30,6 +30,7 @@ export interface BellNow {
 	period: string;
 	course: string;
 	left: number; // whole minutes, rounded up so the last minute reads 1 not 0
+	secs: number;
 	frac: number; // 0..1 through the period
 	gone: number;
 	ends: string; // clock time the period ends, like 9:53 AM
@@ -42,6 +43,7 @@ export interface BellPassing {
 	period: string;
 	next: string;
 	left: number;
+	secs: number;
 	frac: number;
 	starts: string;
 	approx: boolean;
@@ -138,6 +140,10 @@ function myDay(snap: Snapshot, at: Date): { t: number; mine: (Window & { course:
 	return { t, mine, approx: bells.approx };
 }
 
+const secsTo = (end: number, t: number): number => Math.max(1, Math.round((end - t) * 60));
+export const shortLeft = (secs: number): { n: number; unit: string } =>
+	secs < 60 ? { n: secs, unit: 'sec' } : { n: Math.ceil(secs / 60), unit: 'min' };
+
 // null outside school hours, between periods, on weekends, or when no class is in that period
 export function bellNow(snap: Snapshot, at: Date): BellNow | null {
 	const day = myDay(snap, at);
@@ -150,6 +156,7 @@ export function bellNow(snap: Snapshot, at: Date): BellNow | null {
 		period: w.period,
 		course: w.course,
 		left: Math.max(1, Math.ceil(w.e - t)),
+		secs: secsTo(w.e, t),
 		frac: (t - w.s) / (w.e - w.s),
 		gone: t - w.s,
 		ends: fmtClock(w.e),
@@ -171,6 +178,7 @@ export function passingNow(snap: Snapshot, at: Date): BellPassing | null {
 		period: w.period,
 		next: w.course,
 		left: Math.max(1, Math.ceil(w.s - t)),
+		secs: secsTo(w.s, t),
 		frac: (t - prev.e) / (w.s - prev.e),
 		starts: fmtClock(w.s),
 		approx
