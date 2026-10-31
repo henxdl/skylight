@@ -23,6 +23,13 @@
 					document.querySelector('meta[name="theme-color"]').setAttribute('content', bars[t]);
 				}
 			} catch (e) {}
+			// can fire before hydration and won't refire, marketing pages keep the default
+			if (location.hostname.indexOf('app.') === 0 || /^\/app(\/|$)/.test(location.pathname)) {
+				addEventListener('beforeinstallprompt', function (e) {
+					e.preventDefault();
+					window.__skylightInstall = e;
+				});
+			}
 		</script>
 		%sveltekit.head%
 		<!-- no fallback title here, site pages would end up with two -->

@@ -24,6 +24,7 @@
 	import { handoff, handoffMs, isPeek, listScroll, peekList } from '$lib/peek';
 	import { PHONE_GRADES, type PhoneGrade } from '$lib/phoneGrade';
 	import { desktopSupported } from '$lib/notify';
+	import { isInstalled } from '$lib/install';
 	import { needsHomeScreen, pushSupported } from '$lib/push';
 	import { gotoApp } from '$lib/navigate';
 	import { app, apiCall, type Account } from '$lib/state.svelte';
@@ -119,6 +120,7 @@
 		decoys: 'privacy',
 		whatsnew: 'sync',
 		help: 'help',
+		install: 'help',
 		feedback: 'help'
 	};
 	// matches the shell's phone breakpoint, tracked in js so only one layout is in the dom (tour and hash links look up ids)
@@ -367,7 +369,7 @@
 		privacy: 'Fake numbers or blurred real ones',
 		push: 'Phone, browser and desktop alerts',
 		sync: "Remember your last sync, and what's new",
-		help: 'Replay the tour, or send feedback'
+		help: 'Install the app, replay the tour, or send feedback'
 	};
 	const GROUPS: ReadonlyArray<{ label: string; ids: readonly MenuId[] }> = [
 		{ label: 'Account', ids: ['skyward', 'login', 'storage'] },
@@ -906,6 +908,9 @@
 
 	{#snippet pushBody()}
 		<PushDevices onneedbg={() => (needBgOpen = true)} />
+		{#if !isInstalled()}
+			{@render installBody()}
+		{/if}
 	{/snippet}
 
 	{#snippet desktopBody()}
@@ -933,6 +938,11 @@
 		<Toggle label="Show what's new when I open Skylight" checked={app.whatsNew} onchange={toggleWhatsNew}>
 			A short popup of the changes since your last visit.
 		</Toggle>
+	{/snippet}
+
+	{#snippet installBody()}
+		<p class="muted fine">Skylight opens from your home screen or desktop like any other app.</p>
+		<button class="btn" type="button" onclick={() => (app.installAsked = true)}>Show me how</button>
 	{/snippet}
 
 	{#snippet helpBody()}
@@ -1011,6 +1021,9 @@
 			<!-- no remember toggle: guests always keep their last sync on the device, accounts keep it server-side -->
 			{@render setting('whatsnew', "What's new", "Show what's changed when you open Skylight", whatsNewBody)}
 		{:else}
+			{#if !isInstalled()}
+				{@render setting('install', 'Install Skylight', 'Add it to your home screen or desktop', installBody)}
+			{/if}
 			{@render setting('help', 'Replay the tour', 'Walk through the main screens again', helpBody)}
 			{@render setting('feedback', 'Send feedback', 'A bug, an idea, or anything else', feedbackBody)}
 		{/if}

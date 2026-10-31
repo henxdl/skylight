@@ -5,6 +5,7 @@ import { trackFeature } from './analytics';
 import { demoActivity, demoSnapshot } from './demo';
 import { isDefaultGpa, readDefaultGpa, writeDefaultGpa, type DefaultGpa } from './defaultGpa';
 import { isPhoneGrade, readPhoneGrade, writePhoneGrade, type PhoneGrade } from './phoneGrade';
+import { NO_MEMO, type InstallMemo } from './install';
 import { showDesktop } from './notify';
 import { describeProgress, progressFraction, runSync, type Credentials } from './sync';
 import { dropGuestToken } from './guestToken';
@@ -29,7 +30,8 @@ const K = {
 	incognito: 'skylight:incognito',
 	hideAvatar: 'skylight:hide-avatar',
 	decoys: 'skylight:decoys',
-	demo: 'skylight:demo'
+	demo: 'skylight:demo',
+	install: 'skylight:install'
 } as const;
 
 const AUTO_CHECK_MS = 5 * 60 * 1000;
@@ -170,6 +172,7 @@ class AppState {
 	// changes since the previous open, captured once so later syncs don't reshuffle the popup
 	arrivals = $state<ChangeSet[]>([]);
 	whatsNewOpen = $state(false);
+	installAsked = $state(false);
 
 	remember = $state(false);
 	desktopAlerts = $state(false);
@@ -232,6 +235,14 @@ class AppState {
 
 	get unread(): number {
 		return this.unseen.length;
+	}
+
+	installMemo(): InstallMemo {
+		return { ...NO_MEMO, ...read<Partial<InstallMemo>>('local', K.install) };
+	}
+
+	saveInstallMemo(m: InstallMemo): void {
+		write('local', K.install, m);
 	}
 
 	get serverMode(): boolean {
