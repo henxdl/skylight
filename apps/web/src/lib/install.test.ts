@@ -199,21 +199,33 @@ describe('installDue', () => {
 	const DAY = 86_400_000;
 
 	it('waits for the second open on mobile', () => {
-		expect(installDue({ ...NO_MEMO, opens: 1 }, 0, true)).toBe(false);
-		expect(installDue({ ...NO_MEMO, opens: 2 }, 0, true)).toBe(true);
+		expect(installDue({ ...NO_MEMO, opens: 1 }, 0, true, null)).toBe(false);
+		expect(installDue({ ...NO_MEMO, opens: 2 }, 0, true, null)).toBe(true);
 	});
 
 	it('does not wait on desktop', () => {
-		expect(installDue({ ...NO_MEMO, opens: 1 }, 0, false)).toBe(true);
+		expect(installDue({ ...NO_MEMO, opens: 1 }, 0, false, null)).toBe(true);
 	});
 
 	it('comes back a week after it was last shown', () => {
 		const m = { opens: 9, at: 1000, done: false };
-		expect(installDue(m, 1000 + 6 * DAY, true)).toBe(false);
-		expect(installDue(m, 1000 + 7 * DAY, true)).toBe(true);
+		expect(installDue(m, 1000 + 6 * DAY, true, null)).toBe(false);
+		expect(installDue(m, 1000 + 7 * DAY, true, null)).toBe(true);
 	});
 
 	it('never shows again once installed or turned off', () => {
-		expect(installDue({ opens: 9, at: 0, done: true }, 400 * DAY, false)).toBe(false);
+		expect(installDue({ opens: 9, at: 0, done: true }, 400 * DAY, false, null)).toBe(false);
+	});
+
+	it('shows on the first phone open after asking from a desktop, inside a week of the last show', () => {
+		const m = { opens: 0, at: 1000, done: false };
+		const until = 1000 + 30 * 60_000;
+		expect(installDue(m, 2000, true, until)).toBe(true);
+		expect(installDue(m, until, true, until)).toBe(false);
+	});
+
+	it('ignores the phone request on a desktop and once turned off', () => {
+		expect(installDue({ opens: 9, at: 1000, done: false }, 2000, false, 9e9)).toBe(false);
+		expect(installDue({ opens: 9, at: 0, done: true }, 2000, true, 9e9)).toBe(false);
 	});
 });

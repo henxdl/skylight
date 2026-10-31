@@ -21,6 +21,7 @@
 		type StepIcon
 	} from '$lib/install';
 	import { ms } from '$lib/motion';
+	import { appHref } from '$lib/site';
 	import { app } from '$lib/state.svelte';
 	import { showToast } from '$lib/toast.svelte';
 
@@ -45,6 +46,9 @@
 	let open = $state(false);
 	let manual = $state(false);
 	let panel = $state<HTMLDivElement | null>(null);
+	let sent = $state<'flag' | 'addr' | null>(null);
+	let sending = $state(false);
+	let sentEl = $state<HTMLParagraphElement | null>(null);
 	let opener: HTMLElement | null = null;
 
 	const alerts = $derived(!app.demo && app.serverMode && app.features.backgroundSync && !!app.features.pushPublicKey);
@@ -59,7 +63,12 @@
 
 	const busy = (): boolean =>
 		app.tutorialOpen || app.whatsNewOpen || !!document.querySelector('[role="dialog"][aria-modal="true"]');
-	const due = (): boolean => installAuto(plat) && installDue(app.installMemo(), Date.now(), mobile);
+	const due = (): boolean => installAuto(plat) && installDue(app.installMemo(), Date.now(), mobile, app.phoneInstallUntil);
+
+	function phoneAddr(): string {
+		const h = appHref(location.host, '/app');
+		return (h.startsWith('/') ? location.host + h : h).replace(/^https?:\/\//, '').replace(/\/$/, '');
+	}
 
 	onMount(() => {
 		const onPrompt = (e: Event) => {
@@ -85,6 +94,7 @@
 
 	function show(asked = false) {
 		manual = asked;
+		sent = null;
 		opener = document.activeElement as HTMLElement | null;
 		open = true;
 		void tick().then(() => panel?.focus());
@@ -113,6 +123,7 @@
 				return;
 			}
 			app.saveInstallMemo({ ...app.installMemo(), at: Date.now() });
+			if (mobile && app.phoneInstallUntil != null) app.setPhoneInstall(false).catch(() => {});
 			show();
 		}, DELAY_MS);
 		return () => clearTimeout(t);
@@ -154,6 +165,24 @@
 		native = null;
 	}
 
+	async function onPhone() {
+		haptic('tap');
+		if (app.serverMode) {
+			sending = true;
+			try {
+				await app.setPhoneInstall(true);
+				sent = 'flag';
+			} catch {
+				showToast("Couldn't save that. Try again in a moment.", 'error');
+			} finally {
+				sending = false;
+			}
+		} else {
+			sent = 'addr';
+		}
+		if (sent) void tick().then(() => sentEl?.focus());
+	}
+
 	async function copyLink() {
 		try {
 			await navigator.clipboard.writeText(location.href);
@@ -185,10 +214,17 @@
 	<Sheet bind:panel onclose={close} labelledby="inst-title" describedby="inst-lede" z={41} backMs={240} gap="14px" enter={pop} leave={away} {phonePad}>
 		<div class="head">
 			<img class="logo" src="/app/icons/icon-192.png" alt="" width="40" height="40" />
-			<h2 id="inst-title">{guide.title}</h2>
+			<h2 id="inst-title">Did you know Skylight has a desktop and a mobile app?</h2>
 			<button class="close" type="button" onclick={close} aria-label="Close"><Icon name="x" size={18} /></button>
 		</div>
-		<p class="lede" id="inst-lede">{guide.lede}</p>
+		<ul class="perks" id="inst-lede">
+			{#if alerts}
+				<li><Icon name="bell" size={17} /><span>You get notifications for new grades, missing work, attendance and inbox messages.</span></li>
+			{/if}
+			<li><Icon name="spark" size={17} /><span>It's built for phones first and opens like any other app.</span></li>
+		</ul>
+		<h3>{guide.title}</h3>
+		<p class="lede">{guide.lede}</p>
 		{#if guide.steps.length}
 			<ol class="steps">
 				{#each guide.steps as s, i (i)}
@@ -202,13 +238,25 @@
 			</ol>
 		{/if}
 		{#if guide.note}<p class="muted note">{guide.note}</p>{/if}
+		{#if sent}
+			<p class="sent" tabindex="-1" bind:this={sentEl}>
+				{#if sent === 'flag'}
+					Open Skylight on your phone in the next 30 minutes and it will offer to install.
+				{:else}
+					Open <strong>{phoneAddr()}</strong> on your phone and install it from there.
+				{/if}
+			</p>
+		{/if}
 		<div class="actions">
 			{#if guide.kind === 'native'}
 				<button class="btn primary" type="button" onclick={install}>Install</button>
 			{:else if guide.kind === 'browser'}
 				<button class="btn primary" type="button" onclick={copyLink}>Copy link</button>
 			{/if}
-			<button class={['btn', !actionable && 'primary']} type="button" onclick={close}>{manual ? 'Close' : 'Remind me later'}</button>
+			{#if !mobile && !sent}
+				<button class={['btn', !actionable && 'primary']} type="button" onclick={onPhone} disabled={sending}>Get it on my phone</button>
+			{/if}
+			<button class={['btn', !actionable && (mobile || sent) && 'primary']} type="button" onclick={close}>{manual ? 'Close' : 'Remind me later'}</button>
 		</div>
 		{#if !manual}
 			<details class="more">
@@ -240,7 +288,13 @@
 		transition: color 0.2s ease;
 	}
 	.close:hover { color: var(--text); }
+	.perks { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+	.perks li { display: flex; align-items: flex-start; gap: 10px; line-height: 1.5; }
+	.perks :global(svg) { flex: none; margin-top: 3px; color: var(--text-2); }
+	h3 { margin: 4px 0 -6px; font-size: 0.95rem; font-weight: 600; }
 	.lede { margin: 0; line-height: 1.55; }
+	.sent { margin: 0; padding: 10px 12px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius); line-height: 1.5; }
+	.sent:focus { outline: none; }
 	.steps { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
 	.steps li { display: flex; align-items: flex-start; gap: 10px; }
 	.n {

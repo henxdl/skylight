@@ -341,8 +341,10 @@ export function installGuide(p: InstallPlatform, native: boolean, alerts: boolea
 export const installAuto = (p: InstallPlatform): boolean =>
 	p.os !== 'chromeos' && !(p.os === 'mac' && p.browser === 'chrome');
 
-export function installDue(m: InstallMemo, now: number, mobile: boolean): boolean {
-	if (m.done || (m.at && now - m.at < WAIT_MS)) return false;
+export function installDue(m: InstallMemo, now: number, mobile: boolean, phoneUntil: number | null): boolean {
+	if (m.done) return false;
+	if (mobile && phoneUntil != null && now < phoneUntil) return true;
+	if (m.at && now - m.at < WAIT_MS) return false;
 	return !mobile || m.opens >= MOBILE_OPENS;
 }
 
