@@ -3,6 +3,7 @@
 	import { onMount } from 'svelte';
 	import { fade } from 'svelte/transition';
 	import { briefEvent, buildHistory, type ChangeEvent, type ReplyView } from '@skylight/core';
+	import { aimAttendance } from '$lib/attendanceTarget';
 	import { gotoApp } from '$lib/navigate';
 	import { openCourseSheet } from '$lib/components/ClassDetailSheet.svelte';
 	import Icon from '$lib/components/Icon.svelte';
@@ -203,7 +204,14 @@
 	const opensCourse = (e: ChangeEvent): e is Extract<ChangeEvent, { type: 'grade' | 'missing' }> =>
 		e.type === 'grade' || e.type === 'missing';
 
-	async function goToCourse(e: ChangeEvent) {
+	const opensPage = (e: ChangeEvent): boolean => opensCourse(e) || e.type === 'attendance';
+
+	async function goToEvent(e: ChangeEvent) {
+		if (e.type === 'attendance') {
+			aimAttendance(e.days.map((d) => d.id));
+			await gotoApp(location.hostname, '/app/attendance');
+			return;
+		}
 		if (!opensCourse(e)) return;
 		await gotoApp(location.hostname, '/app/grades');
 		openCourseSheet(
@@ -215,7 +223,7 @@
 	}
 	function onEventClick(ev: MouseEvent, e: ChangeEvent) {
 		if (
-			!opensCourse(e) ||
+			!opensPage(e) ||
 			ev.defaultPrevented ||
 			ev.button !== 0 ||
 			ev.metaKey ||
@@ -225,12 +233,12 @@
 		)
 			return;
 		ev.preventDefault();
-		void goToCourse(e);
+		void goToEvent(e);
 	}
 	function onEventKeydown(ev: KeyboardEvent, e: ChangeEvent) {
-		if (!opensCourse(e) || (ev.key !== 'Enter' && ev.key !== ' ')) return;
+		if (!opensPage(e) || (ev.key !== 'Enter' && ev.key !== ' ')) return;
 		ev.preventDefault();
-		void goToCourse(e);
+		void goToEvent(e);
 	}
 
 	// damped spring from rest, overshoots the target a little and settles back (about 5% of the distance)
@@ -442,7 +450,7 @@
 						{#each set.events as e, i (i)}
 							{@const b = briefEvent(e)}
 								{@const multi = row.hist && e.type === 'grade' && e.items.length > 1}
-							{@const clickable = opensCourse(e)}
+							{@const clickable = opensPage(e)}
 							<!-- svelte-ignore a11y_no_noninteractive_tabindex -- role/tabindex/keydown all toggle together, the linter just can't see that from a dynamic role -->
 							<li
 								class:clickable

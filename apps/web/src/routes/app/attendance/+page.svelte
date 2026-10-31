@@ -1,9 +1,12 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { onDestroy, tick } from 'svelte';
 	import { classAttendanceSummaries, excusalOf, schoolYearOf } from '@skylight/core';
 	import Icon from '$lib/components/Icon.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
+	import { takeAttendanceAim } from '$lib/attendanceTarget';
+	import { ms, reducedMotion } from '$lib/motion';
+	import { isPeek } from '$lib/peek';
 	import { app } from '$lib/state.svelte';
 	import { classIn, fmtDate, isoToday, prettyCourse } from '$lib/derive';
 
@@ -83,6 +86,7 @@
 	}
 	function closeAll() {
 		allOpen = false;
+		clearPulse();
 		opener?.focus();
 		opener = null;
 	}
@@ -99,6 +103,75 @@
 			.filter((d) => d.marks.length > 0);
 	});
 	const shownCount = $derived(shownDays.reduce((n, d) => n + d.marks.length, 0));
+
+	// height of .cutwrap.cut::after
+	const FADE_PX = 110;
+	const PULSE_MS = 1400;
+	const SETTLE_MS = 350;
+	let pageEl = $state<HTMLDivElement | null>(null);
+	let pulse = $state<ReadonlySet<string> | null>(null);
+	let scrollT: ReturnType<typeof setTimeout> | undefined;
+	let pulseT: ReturnType<typeof setTimeout> | undefined;
+	let aim = isPeek() ? null : takeAttendanceAim();
+	const isPulsing = (id: string): boolean => !!pulse?.has(id);
+	function clearPulse() {
+		clearTimeout(pulseT);
+		pulse = null;
+	}
+	const rowsIn = (root: HTMLElement | null, ids: ReadonlySet<string>): HTMLElement[] =>
+		[...(root?.querySelectorAll<HTMLElement>('[data-day-id]') ?? [])].filter(
+			(el) => el.offsetParent && ids.has(el.dataset.dayId!)
+		);
+	function readable(el: HTMLElement): boolean {
+		const wrap = el.closest<HTMLElement>('.cutwrap');
+		if (!wrap) return true;
+		const fade = wrap.classList.contains('cut') ? FADE_PX : 0;
+		return el.getBoundingClientRect().bottom <= wrap.getBoundingClientRect().bottom - fade;
+	}
+	function center(el: HTMLElement, inPopup: boolean) {
+		const behavior = reducedMotion() ? 'auto' : 'smooth';
+		if (inPopup) return el.scrollIntoView({ behavior, block: 'center' });
+		// the cut wraps clip, scrollIntoView would slide their rows out from under the page
+		const r = el.getBoundingClientRect();
+		window.scrollTo({ top: scrollY + r.top - (innerHeight - r.height) / 2, behavior });
+	}
+	async function arrive(ids: readonly string[]) {
+		// phone lists only render marks, so a bare day has no row there
+		const phone = matchMedia('(max-width: 700px)').matches;
+		const days = att?.days.filter((d) => ids.includes(d.id) && (d.marks.length > 0 || !phone));
+		if (!days?.length) return;
+		const want = new Set(days.map((d) => d.id));
+		await tick();
+		measure();
+		await tick();
+		const rows = rowsIn(pageEl, want);
+		const inPopup = new Set(rows.map((el) => el.dataset.dayId)).size < want.size || !rows.every(readable);
+		if (inPopup) {
+			const btn = [...document.querySelectorAll<HTMLElement>('button.all')].find((el) => el.offsetParent);
+			show(btn ?? null, null);
+			await tick();
+		}
+		// td animations set on the mount frame never start, so wait for a painted one
+		await new Promise(requestAnimationFrame);
+		await new Promise(requestAnimationFrame);
+		pulse = want;
+		scrollT = setTimeout(() => {
+			const el = rowsIn(inPopup ? panel : pageEl, want)[0];
+			if (el) center(el, inPopup);
+		}, ms(SETTLE_MS));
+		const dur = ms(PULSE_MS);
+		if (dur) pulseT = setTimeout(clearPulse, dur);
+	}
+	$effect(() => {
+		if (!aim || !att) return;
+		const ids = aim;
+		aim = null;
+		void arrive(ids);
+	});
+	onDestroy(() => {
+		clearTimeout(scrollT);
+		clearTimeout(pulseT);
+	});
 
 	// phone-only: glance tiles and card lists instead of the tables
 	const mTiles = $derived(
@@ -124,7 +197,7 @@
 			{#each days as d (d.id)}
 				{#each d.marks as m, i (m.period)}
 					{@const cn = classFor(d.date, m.period)}
-					<tr class:first={i === 0}>
+					<tr class:first={i === 0} class:pulsing={isPulsing(d.id)} data-day-id={d.id}>
 						<td data-label="Date"
 							>{#if i === 0}{fmtDate(d.date)} <span class="faint">{d.weekday}</span>{/if}</td
 						>
@@ -146,7 +219,7 @@
 						</td>
 					</tr>
 				{:else}
-					<tr class="first"
+						<tr class="first" class:pulsing={isPulsing(d.id)} data-day-id={d.id}
 						><td data-label="Date">{fmtDate(d.date)} <span class="faint">{d.weekday}</span></td
 						><td colspan="3" class="muted" data-label="Status">Recorded</td></tr
 					>
@@ -161,13 +234,13 @@
 	{@const kind = excusalOf(m, att!.legend)}
 	{@const cn = classFor(d.date, m.period)}
 	{#if link && cn}
-		<button class="mrow" type="button" onclick={(e) => openClass(e, cn)}>
+		<button class="mrow" class:pulsing={isPulsing(d.id)} data-day-id={d.id} type="button" onclick={(e) => openClass(e, cn)}>
 			<span class="mdate faint">{d.date.slice(5).replace('-', '/')}</span>
 			<span class="mname mtitle">{meaning(m.type) ?? m.type} · {cn}</span>
 			<span class="mtag" class:bad={kind === 'unexcused'}>{kind === 'unexcused' ? 'Unexcused' : kind === 'excused' ? 'Excused' : m.reason ? reason(m.reason) : m.type}</span>
 		</button>
 	{:else}
-		<div class="mrow">
+		<div class="mrow" class:pulsing={isPulsing(d.id)} data-day-id={d.id}>
 			<span class="mdate faint">{d.date.slice(5).replace('-', '/')}</span>
 			<span class="mname mtitle">{meaning(m.type) ?? m.type} · {cn ?? '–'}</span>
 			<span class="mtag" class:bad={kind === 'unexcused'}>{kind === 'unexcused' ? 'Unexcused' : kind === 'excused' ? 'Excused' : m.reason ? reason(m.reason) : m.type}</span>
@@ -175,7 +248,7 @@
 	{/if}
 {/snippet}
 
-<div class="page">
+<div class="page" bind:this={pageEl}>
 <div class="htitle">
 	<!-- phone-only: attendance isn't on the bottom nav, so it needs its own way back -->
 	<a href="/app" class="back" aria-label="Back to home"><Icon name="back" size={18} /></a>
@@ -497,12 +570,12 @@
 			transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1);
 	}
 	.class-card tbody tr:hover,
-	.entries tbody tr:hover {
+	.entries tbody tr:not(.pulsing):hover {
 		background: var(--surface-2);
 		box-shadow: var(--shadow);
 	}
 	.class-card tbody tr:hover td:first-child::before,
-	.entries tbody tr:hover td:first-child::before {
+	.entries tbody tr:not(.pulsing):hover td:first-child::before {
 		opacity: 1;
 		transform: scaleY(1);
 	}
@@ -510,6 +583,28 @@
 	.entries tbody tr:hover .muted,
 	.entries tbody tr:hover .faint {
 		color: var(--text);
+	}
+	tr.pulsing td,
+	.mlist .mrow.pulsing {
+		animation: highlight-pulse 0.8s ease-in-out 0.55s;
+	}
+	tr.pulsing td:first-child {
+		animation-name: highlight-pulse, highlight-edge;
+	}
+	@keyframes highlight-pulse {
+		0%, 100% { background: transparent; }
+		40% { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+	}
+	@keyframes highlight-edge {
+		0%, 100% { box-shadow: inset 0 0 0 var(--accent); }
+		40% { box-shadow: inset 2px 0 0 var(--accent); }
+	}
+	@media (prefers-reduced-motion: reduce) {
+		tr.pulsing td,
+		.mlist .mrow.pulsing {
+			animation: none;
+			background: color-mix(in srgb, var(--accent) 22%, transparent);
+		}
 	}
 	.mobile-only {
 		display: none;
@@ -613,7 +708,7 @@
 		cursor: pointer;
 		transition: background-color 0.2s ease;
 	}
-	.mlist button.mrow:hover {
+	.mlist button.mrow:not(.pulsing):hover {
 		background: var(--surface-2);
 	}
 	.mlist button.mrow:focus-visible {
