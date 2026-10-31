@@ -132,8 +132,8 @@
 	);
 	const daysLeft = $derived(termEnd ? Math.max(0, daysBetween(today, termEnd)) : null);
 
-	type Row = Brief & { key: string; at: string; courseId: string | null; period: string | null; assignmentIds: string[]; dayIds?: string[] };
-	const opensPage = (r: Row): boolean => !!r.courseId || !!r.dayIds;
+	type Row = Brief & { key: string; at: string; courseId: string | null; period: string | null; assignmentIds: string[]; dayIds?: string[]; inbox?: boolean };
+	const opensPage = (r: Row): boolean => !!r.courseId || !!r.dayIds || !!r.inbox;
 
 	const rowsOf = (set: ChangeSet): Row[] =>
 		set.events.map((e) => {
@@ -144,6 +144,7 @@
 				...b,
 				courseId: e.type === 'grade' || e.type === 'missing' ? e.courseId : null,
 				...(e.type === 'attendance' ? { dayIds: e.days.map((d) => d.id) } : {}),
+				...(e.type === 'message' ? { inbox: true } : {}),
 				period: e.type === 'grade' ? e.period : null,
 				assignmentIds: e.type === 'grade' ? e.items.map((it) => it.id) : []
 			};
@@ -155,6 +156,10 @@
 
 	// row that points at a real course: open grades on the period it happened in, highlight the changed items
 	async function goToCourse(row: Row) {
+		if (row.inbox) {
+			await gotoApp(location.hostname, '/app/inbox');
+			return;
+		}
 		if (row.dayIds) {
 			aimAttendance(row.dayIds);
 			await gotoApp(location.hostname, '/app/attendance');

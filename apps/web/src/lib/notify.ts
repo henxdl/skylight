@@ -10,10 +10,11 @@ export function showDesktop(set: ChangeSet): void {
 	if (!desktopSupported() || Notification.permission !== 'granted') return;
 	try {
 		const { title, body } = summarize(set);
+		const to = set.events.every((e) => e.type === 'message') ? '/app/inbox' : '/app/activity';
 		const n = new Notification(title, { body, tag: 'skylight-changes', icon: '/app/icons/icon-192.png' });
 		n.onclick = () => {
 			window.focus();
-			location.assign(appHref(location.hostname, '/app/activity'));
+			location.assign(appHref(location.hostname, to));
 		};
 	} catch {
 		// some browsers only allow notifications from a service worker

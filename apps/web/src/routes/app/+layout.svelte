@@ -144,15 +144,17 @@
 		const first = set?.events[0];
 		if (!set || !first) return null;
 		const b = briefEvent(first);
+		const href = set.events.every((e) => e.type === 'message') ? '/app/inbox' : '/app/activity';
 		return set.events.length > 1
 			? {
 					title: `${set.events.length} updates`,
 					line: set.events
 						.map((e) => briefEvent(e).title)
 						.slice(0, 3)
-						.join(' · ')
+						.join(' · '),
+					href
 				}
-			: { title: b.title, line: b.line };
+			: { title: b.title, line: b.line, href };
 	});
 
 	// same drop as the toast, it overshoots a little on the way in
@@ -946,7 +948,7 @@
 					<div class="text">
 						<strong>{banner.title}</strong><span class="muted">{banner.line}</span>
 					</div>
-					<a class="btn" href="/app/activity" onclick={() => app.dismissToast()}>View</a>
+					<a class="btn" href={banner.href} onclick={() => app.dismissToast()}>View</a>
 					<button class="x" aria-label="Dismiss" onclick={() => app.dismissToast()}
 						><Icon name="x" size={16} /></button
 					>

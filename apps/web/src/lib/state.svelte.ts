@@ -1,5 +1,5 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
-import { classYearOf, diffSnapshots, gpaConfigFor, schoolYearOf, type ChangeSet, type Snapshot, type SnapshotAssignment, type SyncProgress, type WhatIf } from '@skylight/core';
+import { classYearOf, DEFAULT_NOTIFY, diffSnapshots, gpaConfigFor, notifyFilter, readNotifyPrefs, schoolYearOf, type ChangeSet, type NotifyKind, type NotifyPrefs, type Snapshot, type SnapshotAssignment, type SyncProgress, type WhatIf } from '@skylight/core';
 import { latestPeriod, selectablePeriods, type CourseWhatIf, type PeriodOverrides } from './derive';
 import { trackFeature } from './analytics';
 import { demoActivity, demoSnapshot } from './demo';
@@ -31,7 +31,8 @@ const K = {
 	hideAvatar: 'skylight:hide-avatar',
 	decoys: 'skylight:decoys',
 	demo: 'skylight:demo',
-	install: 'skylight:install'
+	install: 'skylight:install',
+	notify: 'skylight:notify'
 } as const;
 
 const AUTO_CHECK_MS = 5 * 60 * 1000;
@@ -186,6 +187,7 @@ class AppState {
 	whatsNew = $state(true);
 	defaultGpa = $state<DefaultGpa>('cumulative');
 	phoneGrade = $state<PhoneGrade>('nineweeks');
+	notify = $state<NotifyPrefs>({ ...DEFAULT_NOTIFY });
 	hasCredentials = $state(false);
 	syncing = $state(false);
 	syncError = $state('');
@@ -249,6 +251,18 @@ class AppState {
 		return !!this.account;
 	}
 
+	get phoneInstallUntil(): number | null {
+		const v = this.#serverSettings?.phoneInstall;
+		return this.serverMode && typeof v === 'number' ? v : null;
+	}
+
+	async setPhoneInstall(on: boolean): Promise<void> {
+		if (!this.serverMode) return;
+		if (!on) this.#serverSettings = { ...(this.#serverSettings ?? {}), phoneInstall: null };
+		const r = await apiCall<{ settings: Record<string, unknown> }>('POST', '/app/api/account/settings', { phoneInstall: on });
+		this.#serverSettings = r.settings;
+	}
+
 	get canRefresh(): boolean {
 		return this.serverMode || this.hasCredentials;
 	}
@@ -283,6 +297,7 @@ class AppState {
 		this.meChecked = true;
 		this.#applyWhatsNew();
 		this.#applyDefaultGpa();
+		this.#applyNotify();
 
 		if (this.serverMode) {
 			this.#applyAccountTheme();
@@ -349,6 +364,7 @@ class AppState {
 		if (this.ready) return;
 		this.#applyWhatsNew();
 		this.#applyDefaultGpa();
+		this.#applyNotify();
 		this.#settle();
 	}
 
@@ -492,6 +508,10 @@ class AppState {
 		this.phoneGrade = this.serverMode && isPhoneGrade(grade) ? grade : readPhoneGrade();
 	}
 
+	#applyNotify() {
+		this.notify = readNotifyPrefs(this.serverMode ? this.#serverSettings?.notify : read('local', K.notify));
+	}
+
 	async pull(announce = true): Promise<void> {
 		const d = await apiCall<{ snapshot: Snapshot | null; activity: ChangeSet[] }>('GET', '/app/api/data');
 		const known = this.activity[0]?.at ?? '';
@@ -505,8 +525,10 @@ class AppState {
 	}
 
 	private announce(set: ChangeSet) {
-		this.toast = set;
-		if (this.desktopAlerts && document.hidden) showDesktop(set);
+		const shown = notifyFilter(set, this.notify);
+		if (!shown) return;
+		this.toast = shown;
+		if (this.desktopAlerts && document.hidden) showDesktop(shown);
 	}
 
 	apply(next: Snapshot, serverChanges?: ChangeSet | null) {
@@ -659,6 +681,17 @@ class AppState {
 		if (this.serverMode) {
 			this.#serverSettings = { ...(this.#serverSettings ?? {}), phoneGrade: id };
 			apiCall('POST', '/app/api/account/settings', { phoneGrade: id }).catch(() => {});
+		}
+	}
+
+	setNotify(kind: NotifyKind, on: boolean) {
+		const next = { ...this.notify, [kind]: on };
+		this.notify = next;
+		if (this.serverMode) {
+			this.#serverSettings = { ...(this.#serverSettings ?? {}), notify: next };
+			apiCall('POST', '/app/api/account/settings', { notify: next }).catch(() => {});
+		} else {
+			write('local', K.notify, next);
 		}
 	}
 
@@ -852,6 +885,7 @@ class AppState {
 		await this.refreshMe().catch(() => {});
 		this.#applyWhatsNew();
 		this.#applyDefaultGpa();
+		this.#applyNotify();
 		await this.#refreshTutorialOpen();
 		try {
 			if (this.serverMode) {

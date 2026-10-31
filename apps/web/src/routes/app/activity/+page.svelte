@@ -204,9 +204,13 @@
 	const opensCourse = (e: ChangeEvent): e is Extract<ChangeEvent, { type: 'grade' | 'missing' }> =>
 		e.type === 'grade' || e.type === 'missing';
 
-	const opensPage = (e: ChangeEvent): boolean => opensCourse(e) || e.type === 'attendance';
+	const opensPage = (e: ChangeEvent): boolean => opensCourse(e) || e.type === 'attendance' || e.type === 'message';
 
 	async function goToEvent(e: ChangeEvent) {
+		if (e.type === 'message') {
+			await gotoApp(location.hostname, '/app/inbox');
+			return;
+		}
 		if (e.type === 'attendance') {
 			aimAttendance(e.days.map((d) => d.id));
 			await gotoApp(location.hostname, '/app/attendance');
@@ -397,7 +401,7 @@
 	<div class="pghead" class:stuck={scrolledPastTop}>
 		<h1>Activity</h1>
 		<p class="muted sub">
-			Grade, attendance and schedule changes Skylight has seen, plus graded work and absences already in Skyward's records, marked From Skyward.
+			Grade, attendance and inbox changes Skylight has seen, plus graded work and absences already in Skyward's records, marked From Skyward.
 		</p>
 	</div>
 
@@ -461,12 +465,14 @@
 							>
 								<div class="head">
 									<div class="t">
-										<strong>{b.title}</strong>
+										<strong
+											>{#if e.type === 'message'}<span class="ico"><Icon name="message" size={14} /></span>{/if}{b.title}</strong
+										>
 										{#if e.type === 'grade'}<span class="line"
 												>{#each lineParts(multi ? `${e.items.length} grades` : b.line, e.items.length === 1 ? e.items[0]?.name : undefined) as p, k (k)}{#if p.n}<span
 															class="gv">{p.t}</span
 														>{:else}{p.t}{/if}{/each}</span
-											>{:else if e.type === 'missing'}<span class="line">{b.line}</span>{/if}
+											>{:else if e.type === 'missing' || e.type === 'message'}<span class="line">{b.line}</span>{/if}
 									</div>
 									{#if moved(b)}
 										<span class="move num">
@@ -513,6 +519,12 @@
 													>{d.marks.map((mk) => `P${mk.period} ${mk.code}`).join(', ') ||
 														'recorded'}</span
 												>
+											</li>{/each}
+									</ul>
+								{:else if e.type === 'message' && e.messages.length > 1}
+									<ul class="items">
+										{#each e.messages as m (m.id)}<li>
+												<span class="nm">{m.subject} <span class="faint">· {m.from}</span></span>
 											</li>{/each}
 									</ul>
 								{:else if e.type === 'schedule'}
@@ -930,6 +942,7 @@
 		color: var(--text-2);
 		font-size: 0.9rem;
 	}
+	.ico { display: inline-flex; vertical-align: -2px; margin-right: 6px; color: var(--text-2); }
 	.move {
 		display: inline-flex;
 		align-items: center;

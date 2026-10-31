@@ -283,5 +283,10 @@ export function demoActivity(snap: Snapshot): ChangeSet[] {
 		const set = diffSnapshots(trimmed, snap);
 		if (set) out.push({ ...set, at: new Date(now - ago * DAY - ci * 3_600_000).toISOString() });
 	}
+	const m = snap.messages?.[0];
+	if (m) {
+		const msg = { id: m.id, from: m.from, subject: m.subject, at: m.at, highPriority: m.highPriority };
+		out.unshift({ at: new Date(now - DEMO_MESSAGES[0]!.ago * DAY).toISOString(), events: [{ type: 'message', messages: [msg] }], gpaBefore: null, gpaAfter: null });
+	}
 	return out;
 }

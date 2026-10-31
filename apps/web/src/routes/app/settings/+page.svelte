@@ -7,7 +7,7 @@
 	import { fade, fly } from 'svelte/transition';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { FEEDBACK_CATEGORIES, FEEDBACK_MAX_LENGTH, loginName } from '@skylight/core';
+	import { FEEDBACK_CATEGORIES, FEEDBACK_MAX_LENGTH, loginName, type NotifyKind } from '@skylight/core';
 	import Avatar from '$lib/components/Avatar.svelte';
 	import Field from '$lib/components/Field.svelte';
 	import Icon from '$lib/components/Icon.svelte';
@@ -422,6 +422,16 @@
 	};
 	const toggleWhatsNew = (on: boolean) => {
 		app.setWhatsNew(on);
+		showToast('Saved.');
+	};
+	const notifyKinds: ReadonlyArray<{ id: NotifyKind; label: string }> = [
+		{ id: 'grade', label: 'New grades' },
+		{ id: 'missing', label: 'Missing assignments' },
+		{ id: 'attendance', label: 'Attendance' },
+		{ id: 'message', label: 'Inbox messages' }
+	];
+	const toggleNotify = (id: NotifyKind, on: boolean) => {
+		app.setNotify(id, on);
 		showToast('Saved.');
 	};
 
@@ -911,6 +921,15 @@
 		{#if !isInstalled()}
 			{@render installBody()}
 		{/if}
+		<div class="kinds" role="group" aria-labelledby="notify-kinds">
+			<span class="slabel" id="notify-kinds">Notify me about</span>
+			<p class="muted fine">
+				Applies to push, desktop and in-app alerts. Activity still lists everything.
+			</p>
+			{#each notifyKinds as k (k.id)}
+				<Toggle label={k.label} checked={app.notify[k.id]} onchange={(on) => toggleNotify(k.id, on)} />
+			{/each}
+		</div>
 	{/snippet}
 
 	{#snippet desktopBody()}
@@ -1656,6 +1675,7 @@
 		outline-offset: 3px;
 		border-radius: 4px;
 	}
+	.kinds { display: flex; flex-direction: column; gap: 10px; }
 	.avprev { display: flex; align-items: center; gap: 12px; }
 	.avbox { display: flex; flex: none; }
 	.avtxt { display: grid; font-size: 0.85rem; }
