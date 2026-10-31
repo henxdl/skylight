@@ -19,6 +19,14 @@ export interface ItemChange {
 	kind: 'new' | 'updated';
 }
 
+export interface MessageChange {
+	id: string;
+	from: string;
+	subject: string;
+	at: string | null;
+	highPriority: boolean;
+}
+
 export type ChangeEvent =
 	| {
 			type: 'grade';
@@ -35,6 +43,7 @@ export type ChangeEvent =
 	  }
 	| { type: 'attendance'; days: AttendanceDay[] }
 	| { type: 'missing'; courseId: string; course: string; before: number; after: number }
+	| { type: 'message'; messages: MessageChange[] }
 	// no longer generated since the schedule screen was dropped, kept so stored history still renders
 	| { type: 'schedule'; added: string[]; removed: string[] };
 
@@ -44,6 +53,8 @@ export interface ChangeSet {
 	gpaBefore: number | null;
 	gpaAfter: number | null;
 }
+
+const MAX_NEW_MESSAGES = 10;
 
 // "no count" items don't affect the grade, so scoring one isn't a grade event
 const isGraded = (a: SnapshotAssignment): a is SnapshotAssignment & { earned: number; possible: number } =>
@@ -132,6 +143,16 @@ export function diffSnapshots(prev: Snapshot, next: Snapshot): ChangeSet | null 
 		const seen = new Set(prev.attendance.days.map((d) => d.id));
 		const days = next.attendance.days.filter((d) => !seen.has(d.id));
 		if (days.length) events.push({ type: 'attendance', days });
+	}
+
+	// no earlier inbox read means a first fetch, which would announce the whole inbox
+	if (prev.messages && next.messages) {
+		const seen = new Set(prev.messages.map((m) => m.id));
+		const messages = next.messages
+			.filter((m) => !seen.has(m.id) && !m.read)
+			.slice(0, MAX_NEW_MESSAGES)
+			.map(({ id, from, subject, at, highPriority }): MessageChange => ({ id, from, subject, at, highPriority }));
+		if (messages.length) events.push({ type: 'message', messages });
 	}
 
 	if (!events.length) return null;

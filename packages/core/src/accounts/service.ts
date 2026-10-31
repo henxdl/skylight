@@ -7,6 +7,7 @@ import { PBKDF2_ITERATIONS, deriveAccountKeys, deriveSecretKey } from '../crypto
 import { openCookie, sealCookie } from '../crypto/sealed-cookie.js';
 import type { ChangeSet } from '../changes/diff.js';
 import { summarize } from '../changes/describe.js';
+import { notifyFilter, readNotifyPrefs } from '../changes/notify.js';
 import { pushDeviceStatus, sendWebPush, type PushDeviceStatus, type VapidConfig } from '../push/index.js';
 import type { SkywardCredentials } from '../skyward/session.js';
 import { openCheckpoint, sealCheckpoint, type Checkpoint, type CheckpointOwner } from './checkpoint.js';
@@ -312,8 +313,12 @@ export class AccountService {
 	}
 
 	async pushChanges(userId: string, set: ChangeSet): Promise<number> {
-		const { title, body } = summarize(set);
-		return this.#push(userId, { title, body, url: '/app/activity', tag: 'skylight-changes' });
+		const settings = await this.#store.getSettings(userId);
+		const shown = notifyFilter(set, readNotifyPrefs(settings.notify));
+		if (!shown) return 0;
+		const { title, body } = summarize(shown);
+		const url = shown.events.every((e) => e.type === 'message') ? '/app/inbox' : '/app/activity';
+		return this.#push(userId, { title, body, url, tag: 'skylight-changes' });
 	}
 
 	async pushTest(ctx: SessionContext): Promise<number> {

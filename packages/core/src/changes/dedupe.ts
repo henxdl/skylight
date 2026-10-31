@@ -8,6 +8,7 @@ export function eventKeys(e: ChangeEvent): string[] {
 		case 'grade': return e.items.map((i) => `${e.courseId}|${e.period}|${i.name}|${i.dueDate ?? ''}|${i.earned}/${i.possible}`);
 		case 'attendance': return e.days.map((d) => `att|${d.id}`);
 		case 'missing': return [`missing|${e.courseId}|${e.after}`];
+		case 'message': return e.messages.map((m) => `msg|${m.id}`);
 		case 'schedule': return [...e.added.map((a) => `add|${a}`), ...e.removed.map((r) => `drop|${r}`)];
 	}
 }

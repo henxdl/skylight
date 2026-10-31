@@ -1,7 +1,7 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import { describe, expect, it } from 'vitest';
 import type { ChangeEvent, ChangeSet, ItemChange } from './diff.js';
-import { dropSeen } from './dedupe.js';
+import { dropSeen, eventKeys } from './dedupe.js';
 
 const item = (
 	name: string,
@@ -42,5 +42,15 @@ describe('dropSeen', () => {
 		const last = set(grade(item('Unit 2 Exam', 85, { earned: 70, possible: 100 })));
 		const again = set(grade(item('Unit 2 Exam', 95, { earned: 85, possible: 100 })));
 		expect(dropSeen(again, last)).toEqual(again);
+	});
+
+	it('keys messages by id, so only an unseen one survives', () => {
+		const msg = (...ids: string[]): ChangeEvent => ({
+			type: 'message',
+			messages: ids.map((id) => ({ id, from: 'Ms. Lane', subject: 'Hi', at: null, highPriority: false }))
+		});
+		expect(eventKeys(msg('7', '8'))).toEqual(['msg|7', 'msg|8']);
+		expect(dropSeen(set(msg('7')), set(msg('7')))).toBeNull();
+		expect(dropSeen(set(msg('7', '8')), set(msg('7')))).not.toBeNull();
 	});
 });

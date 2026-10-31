@@ -1,5 +1,6 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import { describe, expect, it } from 'vitest';
+import type { SkywardMessage } from '../skyward/parse/messages.js';
 import type { Snapshot, SnapshotAssignment, SnapshotCourse } from '../snapshot/types.js';
 import { diffSnapshots } from './diff.js';
 
@@ -48,6 +49,11 @@ function course(
 const snap = (courses: SnapshotCourse[], extra: Partial<Snapshot> = {}): Snapshot => ({
 	version: 3, fetchedAt: '2026-09-18T12:00:00.000Z', districtId: 'x', gridPeriods: ['NW1'], courses,
 	attendance: null, academicHistory: null, ...extra
+});
+
+const msg = (id: string, extra: Partial<SkywardMessage> = {}): SkywardMessage => ({
+	id, from: 'Ms. Lane', subject: `Subject ${id}`, preview: 'secret preview text', at: '2026-09-18T08:00:00',
+	read: false, highPriority: false, hasAttachments: false, ...extra
 });
 
 describe('diffSnapshots', () => {
@@ -176,6 +182,31 @@ describe('diffSnapshots', () => {
 		const prev = snap([course('1', [a('a', 90), { ...a('b', null), noCount: true }])]);
 		const next = snap([course('1', [a('a', 90), { ...a('b', 0), noCount: true }])]);
 		expect(diffSnapshots(prev, next)).toBeNull();
+	});
+
+	it('reports only unread inbox messages it has not seen before, without the preview', () => {
+		const prev = snap([course('1', [a('a', 90)])], { messages: [msg('1'), msg('2')] });
+		const next = snap([course('1', [a('a', 90)])], { messages: [msg('4'), msg('3', { read: true }), msg('1'), msg('2')] });
+		const ev = diffSnapshots(prev, next)!.events[0]!;
+		expect(ev).toEqual({
+			type: 'message',
+			messages: [{ id: '4', from: 'Ms. Lane', subject: 'Subject 4', at: '2026-09-18T08:00:00', highPriority: false }]
+		});
+		expect(JSON.stringify(ev)).not.toContain('secret preview');
+	});
+
+	it('announces nothing on the first inbox read', () => {
+		const prev = snap([course('1', [a('a', 90)])]);
+		const next = snap([course('1', [a('a', 90)])], { messages: [msg('1'), msg('2')] });
+		expect(diffSnapshots(prev, next)).toBeNull();
+	});
+
+	it('caps new messages at ten', () => {
+		const prev = snap([course('1', [a('a', 90)])], { messages: [] });
+		const next = snap([course('1', [a('a', 90)])], { messages: Array.from({ length: 14 }, (_, i) => msg(String(i))) });
+		const ev = diffSnapshots(prev, next)!.events[0]!;
+		if (ev.type !== 'message') throw new Error('unreachable');
+		expect(ev.messages.map((m) => m.id)).toEqual(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']);
 	});
 
 	it('does not fold a "No Count" re-score into another course change happening at the same time', () => {

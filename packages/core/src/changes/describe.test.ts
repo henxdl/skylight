@@ -22,6 +22,12 @@ const grade = (over: Partial<Extract<ChangeEvent, { type: 'grade' }>> = {}): Cha
 });
 
 const missing: ChangeEvent = { type: 'missing', courseId: '2', course: 'ART', before: 0, after: 1 };
+const message = (...pairs: [string, string][]): ChangeEvent => ({
+	type: 'message',
+	messages: pairs.map(([from, subject], i) => ({ id: String(i), from, subject, at: null, highPriority: false }))
+});
+const one = message(['Ms. Lane', 'Field trip forms']);
+const several = message(['Ms. Lane', 'Field trip forms'], ['Mr. Ortiz', 'Lab safety'], ['Ms. Lane', 'Reminder'], ['Counselor', 'Schedules']);
 const set = (events: ChangeEvent[]): ChangeSet => ({ at: '2026-09-17T15:00:00Z', events, gpaBefore: null, gpaAfter: null });
 
 describe('briefEvent', () => {
@@ -76,6 +82,18 @@ describe('briefEvent', () => {
 			line: 'Added Period 8: X, Dropped Period 3: Y'
 		});
 	});
+
+	it('gives one message its subject and several their distinct senders', () => {
+		expect(briefEvent(one)).toEqual({
+			title: 'Message from Ms. Lane',
+			line: 'Field trip forms',
+			before: null,
+			after: null,
+			delta: null,
+			kind: 'message'
+		});
+		expect(briefEvent(several)).toMatchObject({ title: '4 new messages', line: 'Ms. Lane, Mr. Ortiz, Counselor' });
+	});
 });
 
 describe('describeEvent', () => {
@@ -107,6 +125,14 @@ describe('describeEvent', () => {
 		expect(describeEvent({ type: 'schedule', added: [], removed: ['Period 3: Y'] })).toEqual({
 			title: 'Schedule changed',
 			body: 'Dropped Period 3: Y'
+		});
+	});
+
+	it('names the sender of one message and lists the first three of several', () => {
+		expect(describeEvent(one)).toEqual({ title: 'Message from Ms. Lane', body: 'Field trip forms' });
+		expect(describeEvent(several)).toEqual({
+			title: '4 new messages',
+			body: 'Ms. Lane: Field trip forms · Mr. Ortiz: Lab safety · Ms. Lane: Reminder · +1 more'
 		});
 	});
 });

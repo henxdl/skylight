@@ -456,6 +456,25 @@ describe('web push (service level)', () => {
 		expect(await s.pushSubscriptionCount(ctx)).toBe(1);
 	});
 
+	it('pushes nothing for a kind the user switched off in settings', async () => {
+		let posts = 0;
+		const s = await withPush((async () => {
+			posts++;
+			return new Response(null, { status: 201 });
+		}) as unknown as typeof fetch);
+		const ctx = (await s.resolve((await s.signup({ username: 'a@b.co', password: PW, tier: 2, skyward: SKYWARD })).cookie))!;
+		await s.addPush(ctx, await browserSub('https://push.example.net/phone'));
+		await s.putSettings(ctx, { notify: { message: false } });
+		const msg: ChangeSet = {
+			...changeSet(),
+			events: [{ type: 'message', messages: [{ id: '1', from: 'Ms. Lane', subject: 'Hi', at: null, highPriority: false }] }]
+		};
+		expect(await s.pushChanges(ctx.user.id, msg)).toBe(0);
+		expect(posts).toBe(0);
+		expect(await s.pushChanges(ctx.user.id, { ...msg, events: [...msg.events, ...changeSet().events] })).toBe(1);
+		expect(posts).toBe(1);
+	});
+
 	it("a failing push service never throws into the caller, and nobody can unsubscribe someone else's device", async () => {
 		const s = await withPush((async () => {
 			throw new Error('network down');

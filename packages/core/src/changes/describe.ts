@@ -47,6 +47,23 @@ function scheduleLine(added: string[], removed: string[]): string {
 
 const markLine = (period: string, code: string) => `Period ${period}: ${code}`;
 
+type MessageEvent = Extract<ChangeEvent, { type: 'message' }>;
+
+const messageTitle = (e: MessageEvent) =>
+	e.messages.length === 1 ? `Message from ${e.messages[0]!.from}` : `${e.messages.length} new messages`;
+
+function messageBody(e: MessageEvent): string {
+	if (e.messages.length === 1) return e.messages[0]!.subject;
+	const lines = e.messages.slice(0, 3).map((m) => `${m.from}: ${m.subject}`);
+	const more = e.messages.length - lines.length;
+	return [...lines, ...(more > 0 ? [`+${more} more`] : [])].join(' · ');
+}
+
+function messageLine(e: MessageEvent): string {
+	if (e.messages.length === 1) return e.messages[0]!.subject;
+	return [...new Set(e.messages.map((m) => m.from))].slice(0, 3).join(', ');
+}
+
 export function describeEvent(e: ChangeEvent): { title: string; body: string } {
 	switch (e.type) {
 		case 'grade': {
@@ -74,6 +91,8 @@ export function describeEvent(e: ChangeEvent): { title: string; body: string } {
 			};
 		case 'missing':
 			return { title: prettyCourse(e.course), body: missingLine(e.before, e.after) };
+		case 'message':
+			return { title: messageTitle(e), body: messageBody(e) };
 		case 'schedule':
 			return { title: 'Schedule changed', body: scheduleLine(e.added, e.removed) };
 	}
@@ -134,6 +153,15 @@ export function briefEvent(e: ChangeEvent): Brief {
 				after: null,
 				delta: null,
 				kind: 'missing'
+			};
+		case 'message':
+			return {
+				title: messageTitle(e),
+				line: messageLine(e),
+				before: null,
+				after: null,
+				delta: null,
+				kind: 'message'
 			};
 		case 'schedule':
 			return {

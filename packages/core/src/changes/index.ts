@@ -2,6 +2,7 @@
 export * from './diff.js';
 export * from './describe.js';
 export * from './dedupe.js';
+export * from './notify.js';
 export * from './grounded.js';
 export * from './overview.js';
 export * from './history.js';
