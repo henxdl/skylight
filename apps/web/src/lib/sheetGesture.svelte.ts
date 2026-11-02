@@ -8,10 +8,13 @@ const FLICK_STALE = 80;
 const WHEEL_CLOSE = 440; // summed upward delta, about four mouse-wheel notches, desktop wants a deliberate scroll
 const WHEEL_GAP = 450;
 // outlasts gaps inside a steady scroll, inertia keeps restarting it
-const WHEEL_REST = 160;
+const WHEEL_REST = 60;
 const WHEEL_TOP = 8;
 // touchpad and free-spin momentum trails off in deltas this small long after the page stops
 const WHEEL_STILL = 4;
+// a stop has to clearly outlast the gaps between steps of the scroll that came before it
+const WHEEL_RHYTHM = 2.5;
+const WHEEL_STREAM = 400;
 
 // the incognito view transition overlay can land a press on html
 export const incogWave = (): boolean => document.documentElement.classList.contains('incog-wave');
@@ -51,6 +54,7 @@ export class SheetGesture {
 	#wheelAcc = 0;
 	#wheelAt = 0;
 	#wheelArmed = false;
+	#wheelBeat = 0;
 	#wheelClosing = false;
 	#wheelTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -77,6 +81,7 @@ export class SheetGesture {
 		this.#pullY = null;
 		this.#wheelAcc = 0;
 		this.#wheelArmed = false;
+		this.#wheelBeat = 0;
 		this.#wheelClosing = false;
 		this.#wheeling = false;
 		this.#wheelAt = performance.now();
@@ -285,7 +290,11 @@ export class SheetGesture {
 		// line-mode wheels (firefox) report 3 per notch instead of ~100 pixels
 		const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
 		const still = Math.abs(dy) < WHEEL_STILL;
-		if (!still) this.#wheelAt = now;
+		const rest = Math.max(WHEEL_REST, this.#wheelBeat * WHEEL_RHYTHM);
+		if (!still) {
+			this.#wheelAt = now;
+			this.#wheelBeat = quiet >= WHEEL_STREAM ? 0 : this.#wheelBeat ? this.#wheelBeat * 0.6 + quiet * 0.4 : quiet;
+		}
 		const inside = this.#body?.contains(e.target as Node);
 		// only the body scrolls natively, the bar and frame above it would swallow the wheel
 		if (!inside && this.#body) this.#body.scrollTop += dy;
@@ -295,7 +304,7 @@ export class SheetGesture {
 			if (this.#wheelAcc) this.#wheelRelease();
 			return;
 		}
-		if (!this.#wheelArmed && dy < 0 && !still && quiet >= WHEEL_REST) {
+		if (!this.#wheelArmed && dy < 0 && !still && quiet >= rest) {
 			this.#wheelArmed = true;
 			this.#wheelAcc = 0;
 		}
