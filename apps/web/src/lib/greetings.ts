@@ -188,7 +188,7 @@ const progressOf = (c: ClassCtx): readonly string[] =>
 const BY_SUBJECT: ReadonlyArray<{ re: RegExp; lines: readonly string[] }> = [
 	{ re: /MATH|ALG|GEOM|CALC|STAT|TRIG/, lines: ['Numbers in {class}, {name}', 'Checking grades during math, {name}', 'Show your work, {name}'] },
 	{ re: /\bENG\b|ENGLISH|\bELA\b|LITER|JOURN|WRITING|READING/, lines: ['Between paragraphs in {class}, {name}', 'Plot twist, {name}', 'Reading between the lines, {name}'] },
-	{ re: /HIST|GOV|ECON|GEOG|PSYCH|SOCIO/, lines: ['History is being made in {class}, {name}', 'Taking notes in {class}, {name}', 'Primary source: you, {name}'] },
+	{ re: /HIST|GOV|ECON|GEOG|PSYCH|SOCIO/, lines: ['History is being made in {class}, {name}', 'Taking notes in {class}?', 'Primary source: you, {name}'] },
 	{ re: /\bSCI\b|SCIENCE|BIO|CHEM|PHYS|ANAT|ENVIRON|AQUA/, lines: ['Lab mode, {name}', 'Hypothesis: grades are fine, {name}', 'Science time, {name}'] },
 	{ re: /\bPE\b|ATHLET|HEALTH|FITNESS|DANCE|COACH/, lines: ['Catching your breath in {class}, {name}', 'Suited up for {class}, {name}', 'Warm-up lap, {name}'] },
 	{ re: /BAND|CHOIR|ORCH|MUSIC|THEAT/, lines: ['Rehearsal break, {name}', 'Between measures, {name}', 'In tune with {class}, {name}'] },
