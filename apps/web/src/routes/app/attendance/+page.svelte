@@ -7,6 +7,7 @@
 	import { takeAttendanceAim } from '$lib/attendanceTarget';
 	import { ms, reducedMotion } from '$lib/motion';
 	import { isPeek } from '$lib/peek';
+	import { scrollCues } from '$lib/scrollCues.svelte';
 	import { app } from '$lib/state.svelte';
 	import { classIn, fmtDate, isoToday, prettyCourse } from '$lib/derive';
 
@@ -68,6 +69,8 @@
 	let cls = $state<string | null>(null);
 	let panel = $state<HTMLDivElement | null>(null);
 	let opener: HTMLElement | null = null;
+	let scroller = $state<HTMLDivElement | null>(null);
+	const cues = scrollCues(() => scroller);
 	function show(from: HTMLElement | null, name: string | null) {
 		opener = from;
 		cls = name;
@@ -416,7 +419,7 @@
 				><Icon name="x" size={18} /></button
 			>
 		</div>
-		<div class="scroll entries">
+		<div class="scroll entries" class:fdt={cues.past} class:fdb={cues.more} bind:this={scroller}>
 			{#if shownDays.length === 0}
 				<p class="muted mempty">No attendance entries for this class.</p>
 			{:else}
@@ -847,9 +850,18 @@
 	.scroll {
 		min-height: 0;
 		overflow-y: auto;
+		overscroll-behavior: contain;
 		display: flex;
 		flex-direction: column;
 		gap: 4px;
+		-webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--fd-t), #000 calc(100% - var(--fd-b)), transparent);
+		mask-image: linear-gradient(to bottom, transparent, #000 var(--fd-t), #000 calc(100% - var(--fd-b)), transparent);
+		transition: --fd-t 0.2s ease, --fd-b 0.2s ease;
+	}
+	.scroll.fdt { --fd-t: 28px; }
+	.scroll.fdb { --fd-b: 36px; }
+	@media (prefers-reduced-motion: reduce) {
+		.scroll { transition: none; }
 	}
 	@media (min-width: 701px) {
 		/* 78px = shell + page padding from +layout.svelte */
@@ -877,7 +889,7 @@
 			flex: 1;
 			min-height: 0;
 		}
-		.entries,
+		.cols .entries,
 		.class-card {
 			display: flex;
 			flex-direction: column;
