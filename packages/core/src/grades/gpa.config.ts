@@ -33,7 +33,8 @@ const SCALE: GpaConfig['scale'] = [
 export const RANK_INCLUDE: readonly string[] = [
 	'ENGINEERING SCIENCE',
 	'DIGITAL ELECTRONICS',
-	'AP COMPUTER SCIENCE A'
+	'AP COMPUTER SCIENCE A',
+	'COMPUTER SCIENCE A AP'
 ];
 export const RANK_EXCLUDE: readonly string[] = ['EUROPEAN HIST'];
 
