@@ -1,6 +1,6 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import { classYearOf, DEFAULT_NOTIFY, diffSnapshots, gpaConfigFor, notifyFilter, readNotifyPrefs, schoolYearOf, type ChangeSet, type NotifyKind, type NotifyPrefs, type Snapshot, type SnapshotAssignment, type SyncProgress, type WhatIf } from '@skylight/core';
-import { latestPeriod, selectablePeriods, type CourseWhatIf, type PeriodOverrides } from './derive';
+import { latestPeriod, selectablePeriods, type CourseWhatIf, type ExtraCourse, type PeriodOverrides } from './derive';
 import { trackFeature } from './analytics';
 import { demoActivity, demoSnapshot } from './demo';
 import { isDefaultGpa, readDefaultGpa, writeDefaultGpa, type DefaultGpa } from './defaultGpa';
@@ -154,6 +154,10 @@ class AppState {
 	whatIf = $state<Record<string, CourseWhatIf>>({});
 	// typed-in nine-weeks and exam percents from the gpa what-if, by course id then period id
 	overall = $state<Record<string, PeriodOverrides>>({});
+	// made-up classes added in that what-if, their grades live in overall like any other class
+	extra = $state<ExtraCourse[]>([]);
+	wiOrder = $state<string[]>([]);
+	#extraSeq = 0;
 	ready = $state(false);
 	// "try it" mode: a made-up student in memory, no login and no server
 	demo = $state(false);
@@ -552,6 +556,8 @@ class AppState {
 		this.snapshot = next;
 		this.whatIf = {};
 		this.overall = {};
+		this.extra = [];
+		this.wiOrder = [];
 		this.period = selectablePeriods(next).includes(this.period) ? this.period : latestPeriod(next);
 	}
 
@@ -935,6 +941,8 @@ class AppState {
 		this.snapshot = null;
 		this.whatIf = {};
 		this.overall = {};
+		this.extra = [];
+		this.wiOrder = [];
 		this.toast = null;
 		this.syncError = '';
 		drop('session', K.snap);
@@ -1005,10 +1013,34 @@ class AppState {
 
 	resetOverall() {
 		this.overall = {};
+		this.extra = [];
+		this.wiOrder = [];
 	}
 
 	hasOverall(): boolean {
-		return Object.values(this.overall).some((c) => Object.keys(c).length > 0);
+		return this.extra.length > 0 || Object.values(this.overall).some((c) => Object.keys(c).length > 0);
+	}
+
+	addExtra(ids: readonly string[]): string {
+		const id = `extra-${++this.#extraSeq}`;
+		this.extra.push({ id, label: '', level: 'regular' });
+		this.wiOrder = [id, ...ids];
+		return id;
+	}
+
+	editExtra(id: string, patch: Partial<Pick<ExtraCourse, 'label' | 'level'>>) {
+		const x = this.extra.find((e) => e.id === id);
+		if (x) Object.assign(x, patch);
+	}
+
+	reorderWi(ids: string[]) {
+		this.wiOrder = ids;
+	}
+
+	removeExtra(id: string) {
+		this.extra = this.extra.filter((e) => e.id !== id);
+		this.wiOrder = this.wiOrder.filter((x) => x !== id);
+		delete this.overall[id];
 	}
 
 	resetWhatIf(courseId: string) {

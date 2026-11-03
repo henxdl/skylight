@@ -226,7 +226,7 @@ export class SheetGesture {
 		const t = e.touches[0];
 		if (!t) return;
 		this.#pulling = false;
-		this.#pullOff = this.#locked() || this.#nested(e.target) || !!(e.target as Element).closest('textarea');
+		this.#pullOff = this.#locked() || this.#nested(e.target) || !!(e.target as Element).closest('textarea, [data-nopull]');
 		this.#pullX = t.clientX;
 		this.#pullY = this.#atTop(e.target) ? t.clientY : null;
 	};

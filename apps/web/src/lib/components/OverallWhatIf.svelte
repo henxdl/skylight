@@ -3,6 +3,7 @@
 	// overall what-if button + popup, type a percent per class and the semester grades follow
 	import { tick } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
+	import { flip } from 'svelte/animate';
 	import { scale, slide } from 'svelte/transition';
 	import { countsInGpa, type SnapshotCourse } from '@skylight/core';
 	import CountUp from '$lib/components/CountUp.svelte';
@@ -11,7 +12,7 @@
 	import PctInput from '$lib/components/PctInput.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
 	import { gradeColor } from '$lib/color';
-	import { courseGrade, fmtPct, prettyCourse } from '$lib/derive';
+	import { courseGrade, extraCourse, fmtPct, inOrder, moveId, prettyCourse, type ExtraCourse, type ExtraLevel } from '$lib/derive';
 	import { ms } from '$lib/motion';
 	import { scrollCues } from '$lib/scrollCues.svelte';
 	import { app } from '$lib/state.svelte';
@@ -46,13 +47,66 @@
 		{ label: 'Spring', sem: 'S2', ids: ['NW3', 'NW4', 'SE2'] }
 	] as const;
 	const colLabel = (id: string): string => (id.startsWith('SE') ? 'Exam' : id);
+	const real = $derived(
+		(app.snapshot?.courses ?? []).filter((c) => countsInGpa(c, app.gpaCfg)).map((c) => ({ id: c.id, c, x: null as ExtraCourse | null }))
+	);
 	const rows = $derived(
-		(app.snapshot?.courses ?? []).filter((c) => countsInGpa(c, app.gpaCfg)).map((c) => {
+		inOrder([...app.extra.map((x) => ({ id: x.id, c: extraCourse(x), x })), ...real], app.wiOrder).map(({ c, x }) => {
 			const base = (id: string): number | null =>
 				id.startsWith('SE') ? (c.grid[id]?.percent ?? null) : courseGrade(c, id, app.whatIf[c.id]);
-			return { c, base, edited: Object.keys(app.overall[c.id] ?? {}).length > 0 };
+			return { c, x, base, edited: !x && Object.keys(app.overall[c.id] ?? {}).length > 0 };
 		})
 	);
+	const LEVELS: ReadonlyArray<{ id: ExtraLevel; label: string }> = [
+		{ id: 'regular', label: 'Regular' },
+		{ id: 'honors', label: 'Honors' },
+		{ id: 'ap', label: 'AP' }
+	];
+	// the table and the phone cards both render, so focus the name field that's visible
+	const ids = () => rows.map((r) => r.c.id);
+	const visible = (sel: string) => [...document.querySelectorAll<HTMLElement>(sel)].find((e) => e.offsetParent);
+	async function add() {
+		const id = app.addExtra(ids());
+		await tick();
+		visible(`[data-xname="${id}"]`)?.focus();
+		scroller?.scrollTo({ top: 0 });
+	}
+
+	let dragId = $state<string | null>(null);
+	// on window, not pointer capture: the row moving in the dom releases the capture mid-drag
+	function grab(e: PointerEvent, id: string) {
+		if (e.button !== 0) return;
+		e.preventDefault();
+		dragId = id;
+		const end = () => {
+			drop();
+			removeEventListener('pointermove', drag);
+			removeEventListener('pointerup', end);
+			removeEventListener('pointercancel', end);
+		};
+		addEventListener('pointermove', drag);
+		addEventListener('pointerup', end);
+		addEventListener('pointercancel', end);
+	}
+	function drag(e: PointerEvent) {
+		if (!dragId) return;
+		const over = [...document.querySelectorAll<HTMLElement>('[data-row]')].find((el) => {
+			const b = el.getBoundingClientRect();
+			return b.height > 0 && e.clientY >= b.top && e.clientY < b.bottom;
+		})?.dataset.row;
+		if (!over || over === dragId) return;
+		app.reorderWi(moveId(ids(), dragId, ids().indexOf(over)));
+	}
+	const drop = () => (dragId = null);
+	// keyed rows move in the dom, which can drop focus, so put it back on the handle
+	async function nudge(e: KeyboardEvent, id: string) {
+		const d = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
+		if (!d) return;
+		e.preventDefault();
+		app.reorderWi(moveId(ids(), id, ids().indexOf(id) + d));
+		await tick();
+		visible(`[data-grip="${id}"]`)?.focus();
+	}
 	const semOf = (c: SnapshotCourse, id: 'S1' | 'S2') => courseGrade(c, id, app.whatIf[c.id], app.overall[c.id]);
 
 	let expanded = $state<Record<string, boolean>>({});
@@ -62,6 +116,30 @@
 	const recue = () => scroller?.dispatchEvent(new Event('scroll'));
 </script>
 
+{#snippet grip(id: string, name: string)}
+	<button
+		class="grip"
+		class:held={dragId === id}
+		type="button"
+		data-grip={id}
+		data-nopull
+		aria-label="Move {name}, use the up and down arrow keys"
+		title="Drag to reorder"
+		onpointerdown={(e) => grab(e, id)}
+		onkeydown={(e) => nudge(e, id)}><Icon name="grip" size={16} /></button
+	>
+{/snippet}
+
+{#snippet xhead(x: ExtraCourse)}
+	<span class="xhead">
+		<input class="xname" type="text" maxlength="60" placeholder="New course" aria-label="Course name" data-xname={x.id} value={x.label} oninput={(e) => app.editExtra(x.id, { label: e.currentTarget.value })} />
+		<select class="xlvl" aria-label="Level" value={x.level} onchange={(e) => app.editExtra(x.id, { level: e.currentTarget.value as ExtraLevel })}>
+			{#each LEVELS as l (l.id)}<option value={l.id}>{l.label}</option>{/each}
+		</select>
+		<button class="xrm" type="button" aria-label="Remove {x.label || 'new course'}" title="Remove" onclick={() => app.removeExtra(x.id)}><Icon name="x" size={13} /></button>
+	</span>
+{/snippet}
+
 <svelte:window onkeydown={onKeydown} />
 
 <button class="btn wibtn" type="button" onclick={show}>
@@ -70,21 +148,27 @@
 
 {#if open}
 	<div use:portal>
-		<Sheet bind:panel onclose={close} labelledby="wi-popup-title" fill width="1040px" maxh="min(85vh, 760px)" pad="18px 20px" phonePad="4px 14px calc(14px + env(safe-area-inset-bottom, 0px))">
+		<Sheet bind:panel onclose={close} labelledby="wi-popup-title" fill width="1100px" maxh="min(85vh, 760px)" pad="18px 20px" phonePad="4px 14px calc(14px + env(safe-area-inset-bottom, 0px))">
 			<div class="phead">
 				<div>
 					<h2 id="wi-popup-title">What-if</h2>
 					<p class="faint small sub">
-						Type a nine-weeks or exam grade and the semester grades and GPA update. Nothing is saved.
+						Type a nine-weeks or exam grade and the semester grades and GPA update. Add course tries out a class you don't have. Nothing is saved.
 					</p>
 				</div>
 				<button class="close" type="button" onclick={close} aria-label="Close"><Icon name="x" size={18} /></button>
 			</div>
 			<div class="wiscroll" class:fdt={cues.past} class:fdb={cues.more} bind:this={scroller}>
+				<button class="btn wiaddtop" type="button" onclick={add}><Icon name="plus" size={15} />Add course</button>
 				<div class="wilist">
 					{#each rows as r (r.c.id)}
-						{@const on = !!expanded[r.c.id]}
-						<section class="wicard" aria-label={prettyCourse(r.c.name)}>
+						{@const on = !!r.x || !!expanded[r.c.id]}
+						<section class="wicard" class:held={dragId === r.c.id} data-row={r.c.id} aria-label={r.x ? 'New course' : prettyCourse(r.c.name)} animate:flip={{ duration: ms(180) }}>
+							<div class="wirow">
+							{@render grip(r.c.id, r.x ? r.x.label || 'new course' : prettyCourse(r.c.name))}
+							{#if r.x}
+								<div class="wixh">{@render xhead(r.x)}</div>
+							{:else}
 							<h3 class="winame">
 								<button class="wihd" type="button" aria-expanded={on} aria-controls="wi-{r.c.id}" onclick={() => (expanded[r.c.id] = !on)}>
 									<span class="wint">{prettyCourse(r.c.name)}{#if r.edited}<em class="witag">what-if</em>{/if}</span>
@@ -100,8 +184,10 @@
 									<span class="wichev" class:on><Icon name="back" size={15} /></span>
 								</button>
 							</h3>
+							{/if}
+							</div>
 							{#if on}
-								<div class="wibody" id="wi-{r.c.id}" transition:slide={{ duration: ms(220), easing: cubicOut }} onintroend={recue} onoutroend={recue}>
+								<div class="wibody" id="wi-{r.c.id}" transition:slide={{ duration: r.x ? 0 : ms(220), easing: cubicOut }} onintroend={recue} onoutroend={recue}>
 									{#each HALVES as half (half.sem)}
 										{@const v = semOf(r.c, half.sem)}
 										{@const was = courseGrade(r.c, half.sem, app.whatIf[r.c.id])}
@@ -143,8 +229,11 @@
 					</thead>
 					<tbody>
 						{#each rows as r (r.c.id)}
-							<tr data-ig class:incog={app.incognito}>
-								<td class="cname">{prettyCourse(r.c.name)}</td>
+							<tr data-ig class:incog={app.incognito} class:xrow={r.x} class:held={dragId === r.c.id} data-row={r.c.id} animate:flip={{ duration: ms(180) }}>
+								<td class="cname">
+									{@render grip(r.c.id, r.x ? r.x.label || 'new course' : prettyCourse(r.c.name))}
+									{#if r.x}{@render xhead(r.x)}{:else}{prettyCourse(r.c.name)}{/if}
+								</td>
 								{#each WI_COLS as id (id)}
 									{#if id === 'S1' || id === 'S2'}
 										{@const v = courseGrade(r.c, id, app.whatIf[r.c.id], app.overall[r.c.id])}
@@ -169,7 +258,7 @@
 				</table>
 			</div>
 			<div class="wifoot">
-				<button class="btn" type="button" disabled={!app.hasOverall()} onclick={() => app.resetOverall()}><Icon name="reset" size={15} />Reset</button>
+				<button class="btn" type="button" disabled={!app.hasOverall() && !app.wiOrder.length} onclick={() => app.resetOverall()}><Icon name="reset" size={15} />Reset</button>
 			</div>
 		</Sheet>
 	</div>
@@ -268,7 +357,77 @@
 		padding-left: 10px;
 		padding-right: 12px;
 	}
-	.witbl { min-width: 820px; }
+	.witbl { min-width: 900px; margin-bottom: 12px; }
+	.witbl th:first-child { padding-left: 32px; }
+	.witbl td.cname { padding-left: 2px; }
+	.wiaddtop {
+		gap: 6px;
+		margin-bottom: 10px;
+		padding: 5px 12px;
+		font-size: 0.85rem;
+	}
+	.grip {
+		display: inline-grid;
+		place-items: center;
+		flex: none;
+		width: 24px;
+		height: 30px;
+		margin-right: 6px;
+		padding: 0;
+		vertical-align: middle;
+		background: none;
+		border: 0;
+		border-radius: 6px;
+		color: var(--text-3);
+		cursor: grab;
+		/* the browser's own pan would take the drag otherwise */
+		touch-action: none;
+	}
+	.grip:hover { color: var(--text); }
+	.grip:focus-visible { outline: 2px solid var(--text-3); outline-offset: -2px; }
+	.grip.held { cursor: grabbing; color: var(--text); }
+	.witbl tr.held td,
+	.wicard.held {
+		background: var(--surface-2);
+	}
+	.xhead {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		vertical-align: middle;
+	}
+	.xname,
+	.xlvl {
+		height: 30px;
+		padding: 0 8px;
+		background: var(--surface-2);
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		color: var(--text);
+		font: inherit;
+		font-size: 0.85rem;
+	}
+	.xname { width: 80px; min-width: 0; }
+	.xlvl { width: 78px; padding: 0 4px; }
+	.xname:focus-visible,
+	.xlvl:focus-visible {
+		outline: 2px solid var(--text-3);
+		outline-offset: 1px;
+	}
+	.xrm {
+		display: grid;
+		place-items: center;
+		flex: none;
+		width: 22px;
+		height: 22px;
+		padding: 0;
+		background: none;
+		border: 0;
+		border-radius: 999px;
+		color: var(--text-3);
+		cursor: pointer;
+	}
+	.xrm:hover { color: var(--text); background: var(--surface-2); }
 	.witbl td.moved {
 		text-decoration: underline;
 		text-underline-offset: 3px;
@@ -311,6 +470,16 @@
 			flex-direction: column;
 			gap: 8px;
 		}
+		.wiaddtop { justify-content: center; width: 100%; min-height: 44px; margin-bottom: 8px; font-size: 0.95rem; }
+		.wirow { display: flex; align-items: center; padding-left: 4px; }
+		.wirow .winame { flex: 1 1 auto; min-width: 0; }
+		.wirow .wihd { padding-left: 2px; }
+		.wirow .grip { width: 32px; height: 44px; margin-right: 0; }
+		.wixh { flex: 1 1 auto; min-width: 0; padding: 10px 10px 10px 0; }
+		.wixh .xhead { display: flex; }
+		.wixh .xname { flex: 1 1 auto; width: auto; height: 40px; font-size: 16px; }
+		.wixh .xlvl { width: auto; height: 40px; font-size: 16px; }
+		.wixh .xrm { width: 32px; height: 32px; }
 		.wicard {
 			background: var(--surface-2);
 			border: 1px solid var(--border);

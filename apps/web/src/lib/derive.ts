@@ -50,6 +50,35 @@ export function latestPeriod(snap: Snapshot): string {
 // whole-grade what-ifs from the gpa page, keyed by period id (NW1, SE1)
 export type PeriodOverrides = Record<string, number>;
 
+export type ExtraLevel = 'regular' | 'honors' | 'ap';
+
+export interface ExtraCourse {
+	id: string;
+	label: string;
+	level: ExtraLevel;
+}
+
+const LEVEL_TAG: Record<ExtraLevel, string> = { regular: '', honors: ' Honors', ap: ' AP' };
+
+// the gpa config reads weighting from the name, so the level goes into it
+export function extraCourse(x: ExtraCourse): SnapshotCourse {
+	const name = `${x.label.trim() || 'New course'}${LEVEL_TAG[x.level]}`;
+	return { id: x.id, code: '', name, teacher: '', schedule: '', missingAssignments: null, grid: {}, periods: {} };
+}
+
+// a class that showed up after reordering isn't in the order yet, it goes last
+export function inOrder<T extends { id: string }>(rows: readonly T[], order: readonly string[]): T[] {
+	const at = new Map(order.map((id, i) => [id, i]));
+	const rank = (r: T, i: number) => at.get(r.id) ?? order.length + i;
+	return rows.map((r, i) => ({ r, k: rank(r, i) })).sort((a, b) => a.k - b.k).map((e) => e.r);
+}
+
+export function moveId(ids: readonly string[], id: string, to: number): string[] {
+	const out = ids.filter((x) => x !== id);
+	out.splice(Math.max(0, Math.min(to, out.length)), 0, id);
+	return out;
+}
+
 export function periodView(course: SnapshotCourse, period: string, wi: CourseWhatIf = {}, ov: PeriodOverrides = {}): PeriodView {
 	if (isNineWeeks(period)) {
 		const p = course.periods[period];

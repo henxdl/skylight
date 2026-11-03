@@ -17,7 +17,7 @@
 	import { isPeek } from '$lib/peek';
 	import { scrollCues } from '$lib/scrollCues.svelte';
 	import { app } from '$lib/state.svelte';
-	import { courseGrade, fmtPct, isoToday, prettyCourse } from '$lib/derive';
+	import { courseGrade, extraCourse, fmtPct, isoToday, prettyCourse } from '$lib/derive';
 	import { DEFAULT_GPAS } from '$lib/defaultGpa';
 	import {
 		basePoints,
@@ -42,7 +42,7 @@
 	type Row = GpaCourse & { sem: 'S1' | 'S2' };
 
 	const rowsOf = (wi: boolean): Row[] =>
-		(snap?.courses ?? []).flatMap((c) =>
+		[...(snap?.courses ?? []), ...(wi ? app.extra.map(extraCourse) : [])].flatMap((c) =>
 			(['S1', 'S2'] as const)
 				.map((sem) => ({
 					name: c.name,
