@@ -90,12 +90,12 @@ describe('which courses count', () => {
 		const core = ['CALCULUS BC AP', 'PRECALCULUS AP', 'ALG 2 ELEC INIT CRED', 'MR 8 H GEOM', 'GT MATH 7 H ALG 1',
 			'HUMANITIES ENG 1 GT', 'ENG L/A8H', 'ENVIRONMENTAL SCIENCE AP', 'BIO 1 H', 'SCI 8 H', 'CHEM ELEC INIT CRED',
 			'HUM W HISTORY APGT', 'HUMAN GEO AP', 'US HIST 8 PC',
-			'ENGINEERING SCIENCE', 'PLTW DIGITAL ELECTRONICS', 'AP COMPUTER SCIENCE A', 'COMPUTER SCIENCE A AP'];
+			'ENGINEERING SCIENCE', 'PLTW DIGITAL ELECTRONICS', 'AP COMPUTER SCIENCE A', 'COMPUTER SCIENCE A AP', 'COMP SCI A AP', 'AP Computer Science A', 'APCSA', 'AP CS A'];
 		for (const n of core) expect(CFG.countsForRank(n), n).toBe(true);
 	});
 
 	it('leaves electives out of rank, including ones with a core word in the name', () => {
-		const other = ['SPANISH 4 AP', 'CHOIR CONCERT 2', 'ENGINEERING PRINCIPLES', 'COMPUTER SCIENCE PRINCIPLES AP', 'SOCCER 1 B', 'AP CAPSTONE AP SEMINAR'];
+		const other = ['SPANISH 4 AP', 'CHOIR CONCERT 2', 'ENGINEERING PRINCIPLES', 'COMPUTER SCIENCE PRINCIPLES AP', 'COMPUTER SCIENCE 2 H', 'ROBOTICS A', 'SOCCER 1 B', 'AP CAPSTONE AP SEMINAR'];
 		for (const n of other) expect(CFG.countsForRank(n), n).toBe(false);
 	});
 

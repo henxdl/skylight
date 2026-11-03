@@ -32,10 +32,10 @@ const SCALE: GpaConfig['scale'] = [
 // hand-picked rank exceptions the name-based rule misses, matched as a substring
 export const RANK_INCLUDE: readonly string[] = [
 	'ENGINEERING SCIENCE',
-	'DIGITAL ELECTRONICS',
-	'AP COMPUTER SCIENCE A',
-	'COMPUTER SCIENCE A AP'
+	'DIGITAL ELECTRONICS'
 ];
+// ap csa is spelled several ways across schedule and history (comp sci a ap, apcsa, cs a)
+const CSA = /\bAP ?CSA\b|\b(?:COMP(?:UTER)?\.? ?SCI(?:ENCE)?\.?|CS) ?A\b/;
 export const RANK_EXCLUDE: readonly string[] = ['EUROPEAN HIST'];
 
 // forced by hand since the name alone can't tell you the level (both ap-weighted, 5.0 at 100)
@@ -100,7 +100,7 @@ export const PLANO_GPA_CONFIG: GpaConfig = {
 		if (forced) return forced;
 		// pre-ap is honors, check first since the hyphen makes "ap" look like a separate word
 		if (/PRE[- ]?AP|\bPAP\b/.test(n)) return 'honors';
-		if (/\bAP\b|\bAPGT\b|CAPSTONE|\bDC\b|DUAL CREDIT|\bIB\b|ONRAMPS/.test(n)) return 'ap';
+		if (CSA.test(n) || /\bAP\b|\bAPGT\b|CAPSTONE|\bDC\b|DUAL CREDIT|\bIB\b|ONRAMPS/.test(n)) return 'ap';
 		if (/\bH\b|\bIH\b|\bHON(?:ORS)?\b|\bGT\b|\bPAP\b|PRE-?AP/.test(n)) return 'honors';
 		return 'regular';
 	},
@@ -113,7 +113,7 @@ export const PLANO_GPA_CONFIG: GpaConfig = {
 	countsForRank(name) {
 		const n = norm(name);
 		if (RANK_EXCLUDE.some((x) => n.includes(norm(x)))) return false;
-		if (RANK_INCLUDE.some((x) => n.includes(norm(x)))) return true;
+		if (CSA.test(n) || RANK_INCLUDE.some((x) => n.includes(norm(x)))) return true;
 		return !NOT_CORE.test(n) && CORE_SUBJECTS.some((re) => re.test(n));
 	},
 	unweightedScope: 'all',
