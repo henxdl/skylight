@@ -22,7 +22,6 @@ export const STATUS_MESSAGES: readonly string[] = [
 
 const OPENS_KEY = 'skylight:opens';
 export const RECENT_MS = 3_600_000;
-const MAX_STAMPS = 100;
 // a normal day is a few spread-out checks, this is hammering refresh
 export const BURST_MS = 60_000;
 const BURST_N = 3;
@@ -37,7 +36,7 @@ function countOpen(): number {
 	try {
 		const v = JSON.parse(localStorage.getItem(OPENS_KEY) ?? 'null') as { day?: string; n?: number; at?: number[] } | null;
 		if (v?.day === day) n = v.n ?? 0;
-		stamps = [...(v?.at ?? []).filter((x) => t - x < RECENT_MS), t].slice(-MAX_STAMPS);
+		stamps = [...(v?.at ?? []).filter((x) => t - x < RECENT_MS), t];
 		localStorage.setItem(OPENS_KEY, JSON.stringify({ day, n: n + 1, at: stamps }));
 	} catch {
 		/* blocked storage, the line just doesn't show */
