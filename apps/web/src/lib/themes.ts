@@ -107,6 +107,14 @@ export const THEMES = [
 		group: 'dark'
 	},
 	{
+		id: 'flamingo',
+		label: 'Flamingo',
+		scheme: 'dark',
+		bar: '#1c0c14',
+		swatch: ['#1c0c14', '#ff8fbf'],
+		group: 'dark'
+	},
+	{
 		id: 'contrast',
 		label: 'High contrast',
 		scheme: 'dark',
@@ -152,6 +160,14 @@ export const THEMES = [
 		scheme: 'light',
 		bar: '#f7e9ef',
 		swatch: ['#f7e9ef', '#9c2d78'],
+		group: 'light'
+	},
+	{
+		id: 'peony',
+		label: 'Peony',
+		scheme: 'light',
+		bar: '#fde7f1',
+		swatch: ['#fde7f1', '#c72a74'],
 		group: 'light'
 	}
 ] as const;

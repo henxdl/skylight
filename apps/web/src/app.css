@@ -326,6 +326,40 @@
 	--scrim: rgb(60 10 35 / 0.3);
 	color-scheme: light;
 }
+:root[data-theme='flamingo'] {
+	--bg: #1c0c14;
+	--surface: #28111d;
+	--surface-2: #3a1a2b;
+	--border: #5a2c44;
+	--text: #fbe9f1;
+	--text-2: #d6a3ba;
+	--text-3: #a87890;
+	--accent: #ff8fbf;
+	--accent-text: #1c0c14;
+	--good: #5ed48d;
+	--warn: #e8bd5c;
+	--bad: #ff9466;
+	--scrim: rgb(0 0 0 / 0.55);
+	color-scheme: dark;
+}
+:root[data-theme='peony'] {
+	--bg: #fde7f1;
+	--surface: #fff5f9;
+	--surface-2: #f8d2e3;
+	--border: #eeb1cc;
+	--text: #3a1229;
+	--text-2: #7d3a5c;
+	--text-3: #9a5c7a;
+	--accent: #c72a74;
+	--accent-text: #fff5f9;
+	--good: #2f8f4e;
+	--warn: #ad7a1f;
+	--bad: #b8321f;
+	--shadow: 0 1px 2px rgb(140 20 80 / 0.06);
+	--shadow-popup: 0 16px 40px rgb(140 20 80 / 0.16), 0 2px 8px rgb(140 20 80 / 0.08);
+	--scrim: rgb(70 10 40 / 0.3);
+	color-scheme: light;
+}
 :root[data-theme='snow'] {
 	--bg: #ffffff;
 	--surface: #f7f7f8;
@@ -446,7 +480,7 @@ th.r, td.r { text-align: right; }
 :root { --grade-s: 62%; --grade-l: 58%; }
 :root[data-theme='light'], :root[data-theme='paper'], :root[data-theme='rose'],
 :root[data-theme='mist'], :root[data-theme='sky'], :root[data-theme='lilac'],
-:root[data-theme='berry'], :root[data-theme='snow'] { --grade-l: 38%; }
+:root[data-theme='berry'], :root[data-theme='peony'], :root[data-theme='snow'] { --grade-l: 38%; }
 
 .auth-form { display: flex; flex-direction: column; gap: 16px; }
 .auth-title { font-size: var(--fs-2xl); line-height: 1.15; letter-spacing: var(--ls-2xl); margin: 0; }
