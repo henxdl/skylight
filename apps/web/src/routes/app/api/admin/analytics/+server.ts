@@ -8,5 +8,9 @@ export const GET = api(async (event) => {
 	const { accounts, analytics, isAdmin } = event.locals.services;
 	if (!isAdmin(ctx.user.email)) throw new HttpFail(404, 'Not found.');
 	const days = Math.min(90, Math.max(7, Number(event.url.searchParams.get('days')) || 30));
-	return json({ ...(await analytics.report(days)), background: await accounts.backgroundCounts() });
+	return json({
+		...(await analytics.report(days)),
+		background: await accounts.backgroundCounts(),
+		themes: await accounts.themeCounts()
+	});
 });

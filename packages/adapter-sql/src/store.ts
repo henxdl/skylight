@@ -11,6 +11,7 @@ import {
 	type SessionRecord,
 	type SqlDriver,
 	type SqlStatement,
+	type ThemeCount,
 	type Tier,
 	type UserRecord
 } from '@skylight/ports';
@@ -222,6 +223,18 @@ export class SqlAccountStore implements AccountStore {
 			        (SELECT COUNT(DISTINCT p.user_id) FROM push_subscriptions p JOIN users u ON u.id = p.user_id WHERE u.tier = 2) AS with_push`
 		);
 		return { users: r?.users ?? 0, withPush: r?.with_push ?? 0 };
+	}
+
+	// two single-table scans, no join; accounts with no settings row are on the default
+	async countThemes(): Promise<ThemeCount[]> {
+		const rows = await this.db.all<{ theme: string | null; n: number }>(
+			`SELECT json_extract(json, '$.theme') AS theme, COUNT(*) AS n FROM settings GROUP BY theme`
+		);
+		const users = (await this.db.first<{ n: number }>('SELECT COUNT(*) AS n FROM users'))?.n ?? 0;
+		const out = rows.filter((r) => typeof r.theme === 'string' && r.theme).map((r) => ({ theme: r.theme!, n: r.n }));
+		const unset = users - out.reduce((a, r) => a + r.n, 0);
+		if (unset > 0) out.push({ theme: '', n: unset });
+		return out.sort((a, b) => b.n - a.n);
 	}
 
 	async putBlob(userId: string, kind: BlobKind, ciphertext: string, now: number): Promise<void> {

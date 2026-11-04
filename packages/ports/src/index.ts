@@ -53,6 +53,12 @@ export interface BackgroundCounts {
 	withPush: number;
 }
 
+// '' is an account that never picked one, which is the default theme
+export interface ThemeCount {
+	theme: string;
+	n: number;
+}
+
 export class EmailTakenError extends Error {
 	constructor() {
 		super('That email is already registered.');
@@ -83,6 +89,7 @@ export interface AccountStore {
 	setTier(userId: string, tier: Tier, keys: KeyRecord): Promise<void>;
 	listUsersByTier(tier: Tier): Promise<UserRecord[]>;
 	countBackground(): Promise<BackgroundCounts>;
+	countThemes(): Promise<ThemeCount[]>;
 
 	putBlob(userId: string, kind: BlobKind, ciphertext: string, now: number): Promise<void>;
 	getBlob(userId: string, kind: BlobKind): Promise<BlobRecord | null>;

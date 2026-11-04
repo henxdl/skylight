@@ -8,6 +8,7 @@
 	import Sheet from '$lib/components/Sheet.svelte';
 	import { scrollCues } from '$lib/scrollCues.svelte';
 	import { apiCall, ApiError } from '$lib/state.svelte';
+	import { isTheme, themeInfo } from '$lib/themes';
 
 	let scroller = $state<HTMLDivElement | null>(null);
 	const cues = scrollCues(() => scroller);
@@ -212,13 +213,19 @@
 	const tipDay = $derived(chartDays[Math.min(lastHover, chartDays.length - 1)]);
 
 	// cards preview a few rows, "View all" opens the table in a popup so the page stays one screen
-	type Full = 'days' | 'months' | 'pages' | 'features';
+	type Full = 'days' | 'months' | 'pages' | 'features' | 'themes';
 	const FULL_TITLES: Record<Full, string> = {
 		days: 'Day by day',
 		months: 'By month',
 		pages: 'Pages',
-		features: 'Features'
+		features: 'Features',
+		themes: 'Themes now'
 	};
+	const themes = $derived(report?.themes ?? []);
+	const themeTotal = $derived(themes.reduce((a, t) => a + t.n, 0));
+	// '' is an account that never changed it, so it's still on the default
+	const themeName = (id: string) =>
+		id === '' ? `${themeInfo('dark').label} (never changed)` : isTheme(id) ? themeInfo(id).label : id;
 	const PREVIEW = 5;
 	let full = $state<Full | null>(null);
 	let panel = $state<HTMLDivElement | null>(null);
@@ -238,6 +245,17 @@
 		if (full && e.key === 'Escape') closeFull();
 	}
 </script>
+
+{#snippet themeTable(rows: typeof themes)}
+	<table>
+		<thead><tr><th>Theme</th><th class="r">Accounts</th><th class="r">Share</th></tr></thead>
+		<tbody>
+			{#each rows as t (t.theme)}
+				<tr><td>{themeName(t.theme)}</td><td class="r">{t.n}</td><td class="r">{pctOf(t.n, themeTotal)}</td></tr>
+			{/each}
+		</tbody>
+	</table>
+{/snippet}
 
 <svelte:head>
 	<title>Usage · Skylight</title>
@@ -496,6 +514,22 @@
 							<p class="muted">No feature use yet.</p>
 						{/if}
 					</section>
+
+					<section class="card peek">
+						<div class="row">
+							<h2>Themes now</h2>
+							{#if themes.length > PREVIEW}
+								<button class="all" type="button" onclick={(e) => openFull('themes', e)}
+									>View all</button
+								>
+							{/if}
+						</div>
+						{#if themes.length}
+							{@render themeTable(themes.slice(0, PREVIEW))}
+						{:else}
+							<p class="muted">No accounts yet.</p>
+						{/if}
+					</section>
 				</div>
 
 				{#if tour}
@@ -644,6 +678,8 @@
 								{/each}
 							</tbody>
 						</table>
+					{:else if full === 'themes'}
+						{@render themeTable(themes)}
 					{:else}
 						<table>
 							<thead><tr><th>Feature</th><th class="r">Uses</th></tr></thead>

@@ -68,6 +68,14 @@ describe('SqlAccountStore on sqlite', () => {
 		expect(await store.countBackground()).toEqual({ users: 2, withPush: 1 });
 	});
 
+	it('counts accounts per saved theme, with never-set ones under the empty id', async () => {
+		for (const n of [1, 2, 3, 4]) await store.createUser(user(n), keys(n));
+		await store.putSettings('u1', { theme: 'rose' });
+		await store.putSettings('u2', { theme: 'rose', notify: {} });
+		await store.putSettings('u3', { notify: {} });
+		expect(await store.countThemes()).toEqual([{ theme: 'rose', n: 2 }, { theme: '', n: 2 }]);
+	});
+
 	it('revokes sessions one at a time or all at once', async () => {
 		await store.createUser(user(1), keys(1));
 		for (const id of ['a', 'b']) await store.createSession({ id, userId: 'u1', expiresAt: 5000, revoked: false });

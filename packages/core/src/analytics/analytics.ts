@@ -1,5 +1,5 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
-import type { AnalyticsScope, AnalyticsStore, BackgroundCounts } from '@skylight/ports';
+import type { AnalyticsScope, AnalyticsStore, BackgroundCounts, ThemeCount } from '@skylight/ports';
 import { toB64Url } from '../crypto/bytes.js';
 
 // unique counts: hmac identity under a random per-period key so same person = same code within a period, then the key and codes get deleted on rollup
@@ -52,6 +52,8 @@ export interface AnalyticsReport {
 	};
 	// current, not per period: the admin api fills it from the account store, analytics never reads accounts
 	background: BackgroundCounts | null;
+	// accounts only, a guest's theme never leaves their device
+	themes: ThemeCount[] | null;
 }
 
 const ACTIVE_DAYS = 30;
@@ -174,7 +176,8 @@ export class Analytics {
 				allTime,
 				activeStudents: await this.store.countActive(this.#activeFrom())
 			},
-			background: null
+			background: null,
+			themes: null
 		};
 	}
 }
