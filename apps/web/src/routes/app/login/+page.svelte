@@ -63,7 +63,6 @@
 
 		<div class="divider">or</div>
 		<div class="alt-links">
-			<a class="btn" href="/app/guest">Continue as guest</a>
 			<a class="btn" href="/app/signup">Create an account</a>
 		</div>
 		<button bind:this={demoBtn} class="btn block" type="button" disabled={form.busy || form.done} onclick={tryIt}>Try it with sample data</button>

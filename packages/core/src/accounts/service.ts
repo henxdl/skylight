@@ -365,6 +365,10 @@ export class AccountService {
 		return this.#skywardHash(skywardUsername);
 	}
 
+	async hasStudent(skywardUsername: string): Promise<boolean> {
+		return (await this.#store.findUserBySkywardHash(await this.#skywardHash(skywardUsername))) !== null;
+	}
+
 	// HMAC of the lowercased username so the db never stores it directly
 	#skywardHash(username: string): Promise<string> {
 		return this.#hmac('skyward-id', username.trim().toLowerCase(), this.#cfg.identitySecret ?? this.#cfg.sessionSecret);

@@ -78,6 +78,7 @@ export const POST = api(async (event) => {
 				const key = await accounts.studentKey(username);
 				await a.seen('student', key);
 				if (isMobile(event)) await a.seen('mobile', key);
+				if (!(await accounts.hasStudent(username))) await a.seen('guest', key);
 			});
 		};
 	}

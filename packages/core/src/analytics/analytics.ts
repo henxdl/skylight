@@ -5,8 +5,8 @@ import { toB64Url } from '../crypto/bytes.js';
 // unique counts: hmac identity under a random per-period key so same person = same code within a period, then the key and codes get deleted on rollup
 
 // mobile is a subset of student: the same people, counted again when they open the app on a phone
-export type UniqueKind = 'student' | 'visitor' | 'mobile' | 'dopamine';
-const KINDS = new Set<string>(['student', 'visitor', 'mobile', 'dopamine']);
+export type UniqueKind = 'student' | 'visitor' | 'mobile' | 'dopamine' | 'guest';
+const KINDS = new Set<string>(['student', 'visitor', 'mobile', 'dopamine', 'guest']);
 
 // plano's timezone, so a school day doesn't split at 7pm the way UTC midnight would
 const TIME_ZONE = 'America/Chicago';
@@ -155,7 +155,7 @@ export class Analytics {
 		const { day, month } = periodsAt(now);
 		const from = periodsAt(now - (days - 1) * 86_400_000).day;
 		const live = async (scope: AnalyticsScope, period: string) => {
-			const out: Record<UniqueKind, number> = { student: 0, visitor: 0, mobile: 0, dopamine: 0 };
+			const out: Record<UniqueKind, number> = { student: 0, visitor: 0, mobile: 0, dopamine: 0, guest: 0 };
 			for (const { kind, n } of await this.store.countSeen(scope, period))
 				if (KINDS.has(kind)) out[kind as UniqueKind] = n;
 			return out;

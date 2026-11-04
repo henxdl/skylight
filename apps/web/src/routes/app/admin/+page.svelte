@@ -344,6 +344,11 @@
 						<span class="faint note">this month, {fig(report.live.allTime.dopamine)} ever</span>
 					</div>
 					<div class="card tile">
+						<span class="label">Guests without an account</span>
+						<strong class="value">{fig(report.live.thisMonth.guest)}</strong>
+						<span class="faint note">this month, {fig(report.live.allTime.guest)} ever</span>
+					</div>
+					<div class="card tile">
 						<span class="label">Opened on mobile this month</span>
 						<strong class="value">{fig(report.live.thisMonth.mobile)}</strong>
 						{#if report.live.thisMonth.student > 0}
@@ -931,9 +936,7 @@
 	@keyframes barin {
 		from { transform: scaleY(0); }
 	}
-	@media (prefers-reduced-motion: reduce) {
-		.slot i, .tip { transition: none; animation: none; }
-	}
+	:global(:root[data-motion='reduce']) .slot i, :global(:root[data-motion='reduce']) .tip { transition: none; animation: none; }
 
 	.grid {
 		display: grid;
