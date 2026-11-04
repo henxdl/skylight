@@ -205,6 +205,7 @@ export class AccountService {
 
 	async changePassword(ctx: SessionContext, oldPassword: string, newPassword: string): Promise<Issued> {
 		if (newPassword.length < 8 || newPassword.length > 256) throw new AuthError('weak-password');
+		if (await this.localLogin(ctx.user.id)) throw new AuthError('local-login');
 		const oldKeys = await this.#verify(ctx.user, oldPassword);
 
 		const salt = randomBytes(16);
@@ -242,6 +243,7 @@ export class AccountService {
 		const { kek } = await this.#verify(user, password);
 		if (tier === 2 && !this.#cfg.masterKek) throw new AuthError('tier-unavailable');
 		if (tier === user.tier) return user;
+		if (tier === 2 && (await this.localLogin(user.id))) throw new AuthError('local-login');
 
 		const dek = await this.#userDek(user, kek);
 		await this.#store.setTier(user.id, tier, await this.#wrapKeys(user.id, dek, kek, tier === 2));
@@ -254,7 +256,28 @@ export class AccountService {
 		return { ...user, tier };
 	}
 
+	// local mode is just the absence of the credential blob, the browser keeps the login
+	async localLogin(userId: string): Promise<boolean> {
+		return (await this.#store.getBlob(userId, 'credential')) === null;
+	}
+
+	async setLocalLogin(ctx: SessionContext, password: string, skyward: SkywardCredentials, on: boolean): Promise<void> {
+		const { user } = ctx;
+		await this.#verify(user, password);
+		if (user.tier !== 1) throw new AuthError('tier-unavailable');
+		if (skyward?.password !== password) throw new AuthError('password-mismatch');
+		await this.#requireSameStudent(user, skyward);
+		if (on) await this.#store.deleteBlob(user.id, 'credential');
+		else await (await this.vault(ctx)).saveCredentials(skyward);
+		await this.#store.audit(user.id, on ? 'local-login-on' : 'local-login-off', this.#cfg.now());
+	}
+
+	async matchesStudent(user: UserRecord, skywardUsername: string): Promise<boolean> {
+		return (await this.#skywardHash(skywardUsername)) === user.skywardHash;
+	}
+
 	async updateSkyward(ctx: SessionContext, creds: SkywardCredentials): Promise<void> {
+		if (await this.localLogin(ctx.user.id)) throw new AuthError('local-login');
 		const vault = await this.vault(ctx);
 		await this.#requireSameStudent(ctx.user, creds);
 		await vault.saveCredentials(creds);

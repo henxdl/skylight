@@ -6,7 +6,7 @@ export const GET = api(async (event) => {
 	const s = event.locals.session;
 	const { accounts } = event.locals.services;
 	return json({
-		user: s ? publicUser(s.user) : null,
+		user: s ? publicUser(s.user, await accounts.localLogin(s.user.id)) : null,
 		features: {
 			backgroundSync: accounts.backgroundSyncAvailable,
 			pushPublicKey: accounts.pushPublicKey,

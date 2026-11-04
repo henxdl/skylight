@@ -7,7 +7,7 @@ import { HttpClient } from '../skyward/http/client.js';
 import { DEFAULT_DISTRICT } from '../skyward/districts/plano.js';
 import type { DistrictConfig } from '../skyward/districts/types.js';
 import { SkywardError } from '../skyward/errors.js';
-import { isSessionLost } from '../skyward/session.js';
+import { isSessionLost, type SkywardCredentials } from '../skyward/session.js';
 import type { Snapshot, SyncProgress } from '../snapshot/types.js';
 import { buildFromCheckpoint, type Checkpoint, type CheckpointResult } from './checkpoint.js';
 import { AuthError, type AccountService } from './service.js';
@@ -23,6 +23,8 @@ export interface VaultSyncOptions {
 	budget?: number;
 	// 'stored' keeps it in the vault (tier 2, shared with the cron run), otherwise the caller carries it
 	checkpoint?: Checkpoint | null | 'stored';
+	// browser-only login, used instead of the stored credentials
+	credentials?: SkywardCredentials;
 }
 
 export async function syncIntoVault(
@@ -31,7 +33,7 @@ export async function syncIntoVault(
 	district: DistrictConfig = DEFAULT_DISTRICT,
 	options: VaultSyncOptions = {}
 ): Promise<SyncResult> {
-	const creds = await vault.loadCredentials();
+	const creds = options.credentials ?? (await vault.loadCredentials());
 	if (!creds) throw new AuthError('skyward-required');
 	const prev = await vault.loadSnapshot().catch(() => null);
 	const given = options.checkpoint;

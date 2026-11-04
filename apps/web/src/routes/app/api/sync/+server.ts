@@ -10,7 +10,7 @@ import {
 	type Snapshot,
 	type SkywardErrorKind
 } from '@skylight/core';
-import { HttpFail, api, clientIp, enforce, isMobile, readJson, record, requireSession, str } from '$lib/server/api';
+import { HttpFail, api, clientIp, enforce, enforceSyncLimits, isMobile, localCreds, readJson, record, requireSession, str } from '$lib/server/api';
 import { guestToken } from '$lib/server/guest';
 
 // guest mode: password only lives for this one request, never stored
@@ -35,13 +35,19 @@ export const POST = api(async (event) => {
 	if (b.useStored === true) {
 		const ctx = requireSession(event);
 		await enforce(event, `sync:user:${ctx.user.id}`, 20, 3600);
+		const local = await localCreds(event, ctx, b);
+		if (local) await enforceSyncLimits(event, local.username);
 		const vault = await accounts.vault(ctx);
 		// tier 2 shares the stored checkpoint with the cron run; tier 1 gets it back sealed, the browser can't read it
 		const owner = { user: ctx.user.id };
 		const stored = ctx.user.tier === 2;
 		const checkpoint = stored ? 'stored' : await accounts.openCheckpoint(owner, str(b.resume, 16_000));
 		run = async (send) => {
-			const r = await syncIntoVault(vault, (p) => send({ type: 'progress', ...p }), DEFAULT_DISTRICT, { ...budget, checkpoint });
+			const r = await syncIntoVault(vault, (p) => send({ type: 'progress', ...p }), DEFAULT_DISTRICT, {
+				...budget,
+				checkpoint,
+				...(local ? { credentials: local } : {})
+			});
 			const resume = !stored && r.checkpoint ? await accounts.sealCheckpoint(owner, r.checkpoint) : null;
 			send({ type: 'done', snapshot: r.snapshot, changes: r.changes, resume });
 			record(event, async (a) => {

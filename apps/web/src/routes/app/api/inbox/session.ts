@@ -1,7 +1,7 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import type { RequestEvent } from '@sveltejs/kit';
 import { AuthError, SkywardError, type Checkpoint, type SessionRun, type SkywardCredentials, type SkywardErrorKind } from '@skylight/core';
-import { HttpFail, clientIp, enforce, requireSession, str } from '$lib/server/api';
+import { HttpFail, clientIp, enforce, enforceSyncLimits, localCreds, requireSession, str } from '$lib/server/api';
 
 export interface InboxAuthBody extends Record<string, unknown> {
 	useStored: boolean;
@@ -43,12 +43,14 @@ export async function inboxRun<T>(
 	if (b.useStored === true) {
 		const ctx = requireSession(event);
 		await enforce(event, `inbox:user:${ctx.user.id}`, 60, 600);
+		const local = await localCreds(event, ctx, b);
 		const vault = await accounts.vault(ctx);
-		const creds = await vault.loadCredentials();
+		const creds = local ?? (await vault.loadCredentials());
 		if (!creds) throw new AuthError('skyward-required');
 		const owner = { user: ctx.user.id };
 		const stored = ctx.user.tier === 2;
 		const cp = stored ? await vault.loadCheckpoint().catch(() => null) : await accounts.openCheckpoint(owner, str(b.resume, 16_000));
+		if (local && !cp) await enforceSyncLimits(event, local.username);
 		const r = await run(creds, cp).catch((e: unknown) => {
 			throw inboxFail(e);
 		});

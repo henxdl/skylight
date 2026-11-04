@@ -8,5 +8,5 @@ export const POST = api(async (event) => {
 	const b = await readJson<{ oldPassword: string; newPassword: string }>(event);
 	const issued = await event.locals.services.accounts.changePassword(ctx, str(b.oldPassword), str(b.newPassword));
 	setSessionCookie(event, issued.cookie, issued.maxAge); // every old session was just revoked
-	return json({ user: publicUser(issued.user) });
+	return json({ user: publicUser(issued.user, false) });
 });

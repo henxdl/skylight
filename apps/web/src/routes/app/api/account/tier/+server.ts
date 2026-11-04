@@ -11,5 +11,5 @@ export const POST = api(async (event) => {
 	if (!tier) return json({ error: 'Choose a storage option.' }, { status: 400 });
 
 	const user = await event.locals.services.accounts.setTier(ctx, str(b.password), tier);
-	return json({ user: publicUser(user) });
+	return json({ user: publicUser(user, await event.locals.services.accounts.localLogin(user.id)) });
 });

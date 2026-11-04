@@ -7,5 +7,5 @@ export const POST = api(async (event) => {
 	await enforce(event, `acct:${ctx.user.id}`, 10, 900);
 	const b = await readJson<{ username: string; password: string }>(event);
 	const user = await event.locals.services.accounts.changeUsername(ctx, str(b.password), str(b.username, 64));
-	return json({ user: publicUser(user) });
+	return json({ user: publicUser(user, await event.locals.services.accounts.localLogin(user.id)) });
 });

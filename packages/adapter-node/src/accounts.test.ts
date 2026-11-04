@@ -1,10 +1,11 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
-import { describe, expect, it, beforeEach } from 'vitest';
+import { describe, expect, it, beforeEach, vi } from 'vitest';
 import {
 	AccountService,
 	AuthError,
 	generateVapidKeys,
 	runBackgroundSync,
+	syncIntoVault,
 	toB64Url,
 	type AccountConfig,
 	type ChangeSet,
@@ -398,6 +399,80 @@ describe('changing things', () => {
 		}
 		expect(await svc.resolve(cookie)).toBeNull();
 		await svc.signup({ username: 'a@b.co', password: PW, tier: 1, skyward: SKYWARD });
+	});
+});
+
+describe('browser-only login', () => {
+	// skylight password equals the skyward one, the precondition for the setting
+	const SAME = sky(1, PW);
+
+	async function local(tier: 1 | 2 = 1) {
+		const { cookie } = await svc.signup({ username: 'a@b.co', password: PW, tier, skyward: SAME });
+		return (await svc.resolve(cookie))!;
+	}
+
+	it('removes the stored credential on enable, and puts it back on disable', async () => {
+		const ctx = await local();
+		expect(await svc.localLogin(ctx.user.id)).toBe(false);
+		await svc.setLocalLogin(ctx, PW, SAME, true);
+		expect(await svc.localLogin(ctx.user.id)).toBe(true);
+		expect(await store.getBlob(ctx.user.id, 'credential')).toBeNull();
+		expect(await count('audit_log', "event = 'local-login-on'")).toBe(1);
+
+		await svc.setLocalLogin(ctx, PW, SAME, false);
+		expect(await svc.localLogin(ctx.user.id)).toBe(false);
+		expect(await (await svc.vault(ctx)).loadCredentials()).toEqual(SAME);
+	});
+
+	it('needs the right password, equal skyward and skylight passwords, and the same student', async () => {
+		const ctx = await local();
+		await rejects(svc.setLocalLogin(ctx, 'wrong wrong wrong', SAME, true), 'wrong-password');
+		await rejects(svc.setLocalLogin(ctx, PW, sky(1, 'other-password'), true), 'password-mismatch');
+		await rejects(svc.setLocalLogin(ctx, PW, sky(2, PW), true), 'skyward-mismatch');
+		expect(await store.getBlob(ctx.user.id, 'credential')).not.toBeNull();
+	});
+
+	it('is tier 1 only', async () => {
+		const ctx = await local(2);
+		await rejects(svc.setLocalLogin(ctx, PW, SAME, true), 'tier-unavailable');
+		expect(await store.getBlob(ctx.user.id, 'credential')).not.toBeNull();
+	});
+
+	it('refuses a password change, tier 2 and a stored login update until it is turned off', async () => {
+		const ctx = await local();
+		await svc.setLocalLogin(ctx, PW, SAME, true);
+		await rejects(svc.changePassword(ctx, PW, 'another long password'), 'local-login');
+		await rejects(svc.setTier(ctx, PW, 2), 'local-login');
+		await rejects(svc.updateSkyward(ctx, SAME), 'local-login');
+
+		await svc.setLocalLogin(ctx, PW, SAME, false);
+		await svc.setTier(ctx, PW, 2);
+	});
+
+	it('matches only the student the account was made for', async () => {
+		const ctx = await local();
+		expect(await svc.matchesStudent(ctx.user, ' STUDENT1 ')).toBe(true);
+		expect(await svc.matchesStudent(ctx.user, 'student2')).toBe(false);
+	});
+
+	it('syncs with supplied credentials when nothing is stored', async () => {
+		const ctx = await local();
+		await svc.setLocalLogin(ctx, PW, SAME, true);
+		const vault = await svc.vault(ctx);
+		await rejects(syncIntoVault(vault), 'skyward-required');
+
+		// the sign-in starts, so the supplied login got past the stored-credential check
+		const f = vi.fn(async () => {
+			throw new TypeError('offline');
+		});
+		vi.stubGlobal('fetch', f);
+		try {
+			await expect(syncIntoVault(vault, undefined, undefined, { credentials: SAME })).rejects.toMatchObject({ name: 'SkywardError' });
+			expect(f).toHaveBeenCalled();
+		} finally {
+			vi.unstubAllGlobals();
+		}
+		expect(await store.getBlob(ctx.user.id, 'credential')).toBeNull();
 	});
 });
 

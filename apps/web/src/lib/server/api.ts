@@ -9,6 +9,7 @@ import {
 	SkywardError,
 	type AuthErrorCode,
 	type SessionContext,
+	type SkywardCredentials,
 	type Analytics
 } from '@skylight/core';
 import { classifyOutage, noteOutage, outageLine, parseNotice, retryAfterSeconds, type Outage } from './health';
@@ -38,7 +39,9 @@ const AUTH_STATUS: Record<AuthErrorCode, number> = {
 	'skyward-mismatch': 403,
 	'no-account': 404,
 	'tier-unavailable': 400,
-	'no-vault': 403
+	'no-vault': 403,
+	'password-mismatch': 400,
+	'local-login': 409
 };
 
 type Handler = (event: RequestEvent) => Promise<Response>;
@@ -156,4 +159,24 @@ export function clearSessionCookie(event: RequestEvent): void {
 	event.cookies.delete(name, { path: '/', httpOnly: true, secure, sameSite: 'lax' });
 }
 
-export const publicUser = (u: { email: string; tier: number }) => ({ username: u.email, tier: u.tier });
+export const publicUser = (u: { email: string; tier: number }, local: boolean) => ({ username: u.email, tier: u.tier, localLogin: local });
+
+// browser-only login: the skyward login rides along with each request and is never stored
+export async function localCreds(event: RequestEvent, ctx: SessionContext, b: { username?: unknown; password?: unknown }): Promise<SkywardCredentials | null> {
+	const { accounts } = event.locals.services;
+	if (!(await accounts.localLogin(ctx.user.id))) return null;
+	const username = str(b.username).trim();
+	const password = str(b.password);
+	if (!username || !password) throw new HttpFail(400, 'Your Skyward login lives in this browser. Sign in again or turn the setting off.');
+	if (!(await accounts.matchesStudent(ctx.user, username))) throw new AuthError('skyward-mismatch');
+	return { username, password };
+}
+
+// same counters as the guest path, or this is a second password-guessing proxy
+export async function enforceSyncLimits(event: RequestEvent, username: string): Promise<void> {
+	const ip = clientIp(event);
+	const key = username.toLowerCase();
+	await enforce(event, `sync:ip:${ip}`, 24, 600);
+	await enforce(event, `sync:skyward:${key}:${ip}`, 12, 600);
+	await enforce(event, `sync:skyward-all:${key}`, 30, 600);
+}

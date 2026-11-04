@@ -14,5 +14,5 @@ export const POST = api(async (event) => {
 
 	const issued = await event.locals.services.accounts.resetPassword({ skyward, newPassword: str(b.newPassword) });
 	setSessionCookie(event, issued.cookie, issued.maxAge);
-	return json({ user: publicUser(issued.user) });
+	return json({ user: publicUser(issued.user, false) });
 });

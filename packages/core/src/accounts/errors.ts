@@ -13,7 +13,9 @@ export type AuthErrorCode =
 	| 'skyward-mismatch'
 	| 'no-account'
 	| 'tier-unavailable'
-	| 'no-vault';
+	| 'no-vault'
+	| 'password-mismatch'
+	| 'local-login';
 
 const MESSAGES: Record<AuthErrorCode, string> = {
 	'invalid-credentials': 'Incorrect username or password.',
@@ -30,7 +32,9 @@ const MESSAGES: Record<AuthErrorCode, string> = {
 	'skyward-mismatch': 'That Skyward login belongs to a different student than this account.',
 	'no-account': 'No Skylight account is linked to that Skyward login.',
 	'tier-unavailable': 'That storage option is not enabled on this server.',
-	'no-vault': 'This account has no stored Skyward data.'
+	'no-vault': 'This account has no stored Skyward data.',
+	'password-mismatch': 'Your Skylight password has to match your Skyward password for this.',
+	'local-login': 'Turn off browser-only login in Settings first.'
 };
 
 export class AuthError extends Error {
