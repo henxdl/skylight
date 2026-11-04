@@ -702,10 +702,8 @@
 			transform: scaleY(1);
 		}
 	}
-	@media (prefers-reduced-motion: reduce) {
-		.rowhi {
-			transition: opacity 0.12s ease;
-		}
+	:global(:root[data-motion='reduce']) .rowhi {
+		transition: opacity 0.12s ease;
 	}
 	.vals {
 		display: contents;
@@ -883,12 +881,10 @@
 	.swapping .dc {
 		transition-delay: calc(var(--ri, 0) * 24ms);
 	}
-	@media (prefers-reduced-motion: reduce) {
-		.chip,
-		.rv,
-		.dc {
-			transition: none;
-		}
+	:global(:root[data-motion='reduce']) .chip,
+	:global(:root[data-motion='reduce']) .rv,
+	:global(:root[data-motion='reduce']) .dc {
+		transition: none;
 	}
 
 	/* shell/main padding shrink with the viewport (see +layout.svelte, bottom nav adds 84px) */

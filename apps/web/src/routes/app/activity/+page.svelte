@@ -1047,11 +1047,9 @@
 	:global(html.incog-wave) .gv::after {
 		transition: none !important;
 	}
-	@media (prefers-reduced-motion: reduce) {
-		.gv,
-		.gv::after {
-			transition: none !important;
-		}
+	:global(:root[data-motion='reduce']) .gv,
+	:global(:root[data-motion='reduce']) .gv::after {
+		transition: none !important;
 	}
 	.tlin { animation: rise 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 	.endnote { margin: 22px 0 0; text-align: center; font-size: var(--fs-sm); }

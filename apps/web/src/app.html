@@ -22,6 +22,8 @@
 					document.documentElement.dataset.theme = t;
 					document.querySelector('meta[name="theme-color"]').setAttribute('content', bars[t]);
 				}
+				var m = localStorage.getItem('skylight:motion');
+				if (m === 'reduce' || (m === 'system' && matchMedia('(prefers-reduced-motion: reduce)').matches)) document.documentElement.dataset.motion = 'reduce';
 			} catch (e) {}
 			// can fire before hydration and won't refire, marketing pages keep the default
 			if (location.hostname.indexOf('app.') === 0 || /^\/app(\/|$)/.test(location.pathname)) {

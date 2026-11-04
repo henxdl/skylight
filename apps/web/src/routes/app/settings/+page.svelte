@@ -20,7 +20,7 @@
 	import { cursorPref, setCursorPref } from '$lib/cursorPref.svelte';
 	import { dopamine } from '$lib/dopamine.svelte';
 	import { bezier } from '$lib/marketing/phonePose';
-	import { ms, reducedMotion } from '$lib/motion';
+	import { MOTION_PREFS, motionPref, ms, reducedMotion, setMotionPref, type MotionPref } from '$lib/motion';
 	import { handoff, handoffMs, isPeek, listScroll, peekList } from '$lib/peek';
 	import { PHONE_GRADES, type PhoneGrade } from '$lib/phoneGrade';
 	import { desktopSupported } from '$lib/notify';
@@ -112,6 +112,7 @@
 		tier: 'storage',
 		delete: 'delete',
 		appearance: 'theme',
+		motion: 'theme',
 		hideavatar: 'avatar',
 		cursor: 'cursor',
 		defaultgpa: 'defaultgpa',
@@ -362,7 +363,7 @@
 		login: 'Change your username or password',
 		storage: 'What Skylight stores, and for how long',
 		delete: 'Permanently delete your account',
-		theme: 'Pick a color theme',
+		theme: 'Color theme and animations',
 		defaultgpa: 'Which GPA and which grade lead on the phone home screen',
 		avatar: 'Show your initial instead of your photo',
 		cursor: 'Use a custom mouse cursor',
@@ -573,6 +574,7 @@
 	};
 	const fbCategoryOptions = FEEDBACK_CATEGORIES.map((c) => ({ value: c, label: feedbackLabels[c] }));
 	const gpaOptions = DEFAULT_GPAS.map((g) => ({ value: g.id, label: g.label }));
+	let motion = $state<MotionPref>(motionPref());
 	const phoneGradeOptions = PHONE_GRADES.map((g) => ({ value: g.id, label: g.label }));
 	let fbCategory = $state<FeedbackCategory>('idea');
 	let fbText = $state('');
@@ -710,6 +712,22 @@
 		>
 			Show your initial instead of your Skyward photo everywhere in the app.
 		</Toggle>
+	{/snippet}
+
+	{#snippet motionBody()}
+		<label class="fb-field pick-field">
+			<span class="fb-l">Animations on this device</span>
+			<Select
+				value={motion}
+				options={MOTION_PREFS}
+				label="Animations"
+				onchange={(v) => {
+					motion = v as MotionPref;
+					setMotionPref(motion);
+					showToast('Saved.');
+				}}
+			/>
+		</label>
 	{/snippet}
 
 	{#snippet cursorBody()}
@@ -1020,6 +1038,7 @@
 			{@render setting('delete', 'Delete everything', 'Permanently delete your account and its data', deleteBody, true)}
 		{:else if id === 'theme'}
 			{@render setting('appearance', 'Theme', 'Pick a color theme', themeBody)}
+			{@render setting('motion', 'Animations', 'Match device turns them off when the device asks for less motion', motionBody)}
 		{:else if id === 'avatar'}
 			{@render setting('hideavatar', 'Hide profile picture', 'Show your initial instead of your photo, everywhere in the app', hideAvatarBody)}
 		{:else if id === 'cursor'}
@@ -1526,15 +1545,13 @@
 		outline-offset: 2px;
 	}
 	/* underline still shows, it just doesn't move */
-	@media (prefers-reduced-motion: reduce) {
-		.mpin,
-		.mpt::after {
-			transition: none;
-		}
-		.mpout:hover:not(:disabled) .mpin,
-		.mpout:focus-visible .mpin {
-			transform: none;
-		}
+	:global(:root[data-motion='reduce']) .mpin,
+	:global(:root[data-motion='reduce']) .mpt::after {
+		transition: none;
+	}
+	:global(:root[data-motion='reduce']) .mpout:hover:not(:disabled) .mpin,
+	:global(:root[data-motion='reduce']) .mpout:focus-visible .mpin {
+		transform: none;
 	}
 	.mcatrow.danger .mcatlabel,
 	.mcatrow.danger .mcaticon {

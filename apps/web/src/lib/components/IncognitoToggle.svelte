@@ -222,9 +222,7 @@
 		100% { scale: 1 1; }
 	}
 	.trigger.bump { animation: trigger-bump 0.34s cubic-bezier(0.3, 1.3, 0.5, 1); }
-	@media (prefers-reduced-motion: reduce) {
-		.trigger.bump, .iconpop { animation: none; }
-	}
+	:global(:root[data-motion='reduce']) .trigger.bump, :global(:root[data-motion='reduce']) .iconpop { animation: none; }
 	/* collapsed to the icon by default, same expand-on-hover language as the feedback trigger */
 	.trigger span {
 		max-width: 0;

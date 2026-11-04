@@ -287,7 +287,5 @@
 	@keyframes optin {
 		from { opacity: 0; transform: translateY(-4px); }
 	}
-	@media (prefers-reduced-motion: reduce) {
-		.opt, .dd, .chev { animation: none; transition: none; }
-	}
+	:global(:root[data-motion='reduce']) .opt, :global(:root[data-motion='reduce']) .dd, :global(:root[data-motion='reduce']) .chev { animation: none; transition: none; }
 </style>

@@ -9,11 +9,13 @@
 	import FeedbackPopup from '$lib/components/FeedbackPopup.svelte';
 	import { cursorPref, loadCursorPref } from '$lib/cursorPref.svelte';
 	import { dopamineKey, loadDopamine } from '$lib/dopamine.svelte';
+	import { applyMotion } from '$lib/motion';
 	let { children } = $props();
 
 	onMount(() => {
 		loadCursorPref();
 		loadDopamine();
+		applyMotion();
 	});
 </script>
 

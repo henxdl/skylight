@@ -683,9 +683,7 @@
 	:global([data-ig].incog:not(:hover):not(:focus-within)) .cig.has .rv { opacity: 0; }
 	:global([data-ig].incog:not(:hover):not(:focus-within)) .cig.has .dc { opacity: 1; }
 	:global([data-ig].incog:not(:hover):not(:focus-within)) .cig.lt.has { filter: blur(var(--ig-blur, 7px)); }
-	@media (prefers-reduced-motion: reduce) {
-		.cig, .cig .rv, .cig .dc { transition: none; }
-	}
+	:global(:root[data-motion='reduce']) .cig, :global(:root[data-motion='reduce']) .cig .rv, :global(:root[data-motion='reduce']) .cig .dc { transition: none; }
 	.ohead { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 	.ohead strong { font-size: 2.6rem; line-height: 1; }
 	.ohead .grade { font-size: 1.4rem; font-weight: 600; }

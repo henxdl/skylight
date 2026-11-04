@@ -2,6 +2,7 @@
 <script lang="ts">
 	// a tap is what marks a message read on skyward, nothing else may
 	import { onMount, tick } from 'svelte';
+	import { afterNavigate } from '$app/navigation';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { fade, type TransitionConfig } from 'svelte/transition';
 	import type { MessageDetail, SkywardMessage } from '@skylight/core';
@@ -12,6 +13,7 @@
 	import { InboxSignedOut, cachedList, cachedMessage, isFresh, loadRows, openMessage } from '$lib/inbox';
 	import { bezier } from '$lib/marketing/phonePose';
 	import { ms } from '$lib/motion';
+	import { gotoApp } from '$lib/navigate';
 	import { isPeek } from '$lib/peek';
 	import { scrollCues } from '$lib/scrollCues.svelte';
 	import { ApiError, app } from '$lib/state.svelte';
@@ -78,6 +80,16 @@
 	const paneW = $derived(mailW - shownW - GUTTER);
 
 	const cues = scrollCues(() => scroller);
+
+	// a cold open (push tap, bookmark) has no app page behind it to go back to
+	let cameFrom = false;
+	afterNavigate(({ from }) => {
+		if (from) cameFrom = true;
+	});
+	function back() {
+		if (cameFrom) history.back();
+		else void gotoApp(location.hostname, '/app');
+	}
 	const rows = $derived(live ?? app.snapshot?.messages ?? null);
 	const unread = $derived(rows?.filter((m) => !m.read).length ?? 0);
 	const selected = $derived(pick?.id ?? null);
@@ -351,6 +363,7 @@
 
 <div class="inbox">
 	<div class="pghead">
+		{#if phone.current}<button class="back" type="button" onclick={back} aria-label="Back"><Icon name="back" size={22} /></button>{/if}
 		<h1>Inbox</h1>
 		{#if unread > 0}<span class="muted count">{unread} unread</span>{/if}
 		{#if loading && rows}<span class="spinner" role="status" aria-label="Checking for new messages"></span>{/if}
@@ -485,6 +498,9 @@
 	.inbox { display: flex; flex-direction: column; height: max(calc(100dvh - 78px), 420px); min-height: 0; overflow: clip; }
 	.pghead { position: sticky; top: 22px; z-index: 5; flex: none; display: flex; align-items: center; gap: 12px; padding-bottom: 16px; min-height: 2.2rem; background: var(--bg); box-shadow: 0 -22px 0 var(--bg); }
 	h1 { margin: 0; font-size: 1.75rem; font-weight: 700; letter-spacing: -0.02em; }
+	.back { display: grid; place-items: center; width: 36px; height: 36px; margin: 0 -6px 0 -8px; padding: 0; border: 0; border-radius: 999px; background: none; color: var(--text); cursor: pointer; transition: background-color 0.2s ease; }
+	.back:active { background: var(--surface-2); }
+	.back:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 	.count { font-size: var(--fs-sm); }
 
 	.state { flex: none; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; color: var(--text-2); }

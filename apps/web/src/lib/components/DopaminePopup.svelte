@@ -104,8 +104,6 @@
 	@media (max-width: 760px) {
 		.close { display: none; }
 	}
-	@media (prefers-reduced-motion: reduce) {
-		.opt { transition: none; }
-		.opt:active { transform: none; }
-	}
+	:global(:root[data-motion='reduce']) .opt { transition: none; }
+	:global(:root[data-motion='reduce']) .opt:active { transform: none; }
 </style>

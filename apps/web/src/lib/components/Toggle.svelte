@@ -151,10 +151,8 @@
 	}
 	.knob.bump { animation: knob-bump 0.3s ease-out; }
 
-	@media (prefers-reduced-motion: reduce) {
-		.sw, .sw.bump, .knob.bump { animation: none; }
-		.knob { transition: background-color 0.001ms; }
-		.sw:active:not(:disabled) .knob { width: 21px; }
-		.sw.on:active:not(:disabled) .knob { transform: translateX(19px); }
-	}
+	:global(:root[data-motion='reduce']) .sw, :global(:root[data-motion='reduce']) .sw.bump, :global(:root[data-motion='reduce']) .knob.bump { animation: none; }
+	:global(:root[data-motion='reduce']) .knob { transition: background-color 0.001ms; }
+	:global(:root[data-motion='reduce']) .sw:active:not(:disabled) .knob { width: 21px; }
+	:global(:root[data-motion='reduce']) .sw.on:active:not(:disabled) .knob { transform: translateX(19px); }
 </style>

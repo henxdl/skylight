@@ -41,7 +41,5 @@
 		20% { transform: translateX(10px); }
 		32% { transform: translateX(-2px); }
 	}
-	@media (prefers-reduced-motion: reduce) {
-		.top .dot, .bottom .dot { animation: none; }
-	}
+	:global(:root[data-motion='reduce']) .top .dot, :global(:root[data-motion='reduce']) .bottom .dot { animation: none; }
 </style>

@@ -652,9 +652,7 @@
 		0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--warn) 55%, transparent); }
 		100% { box-shadow: 0 0 0 12px color-mix(in srgb, var(--warn) 0%, transparent); }
 	}
-	@media (prefers-reduced-motion: reduce) {
-		.notice { animation: none; }
-	}
+	:global(:root[data-motion='reduce']) .notice { animation: none; }
 	.actions {
 		display: flex;
 		justify-content: space-between;

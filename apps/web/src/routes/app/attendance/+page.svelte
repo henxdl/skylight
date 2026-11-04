@@ -602,12 +602,10 @@
 		0%, 100% { box-shadow: inset 0 0 0 var(--accent); }
 		40% { box-shadow: inset 2px 0 0 var(--accent); }
 	}
-	@media (prefers-reduced-motion: reduce) {
-		tr.pulsing td,
-		.mlist .mrow.pulsing {
-			animation: none;
-			background: color-mix(in srgb, var(--accent) 22%, transparent);
-		}
+	:global(:root[data-motion='reduce']) tr.pulsing td,
+	:global(:root[data-motion='reduce']) .mlist .mrow.pulsing {
+		animation: none;
+		background: color-mix(in srgb, var(--accent) 22%, transparent);
 	}
 	.mobile-only {
 		display: none;
@@ -860,9 +858,7 @@
 	}
 	.scroll.fdt { --fd-t: 28px; }
 	.scroll.fdb { --fd-b: 36px; }
-	@media (prefers-reduced-motion: reduce) {
-		.scroll { transition: none; }
-	}
+	:global(:root[data-motion='reduce']) .scroll { transition: none; }
 	@media (min-width: 701px) {
 		/* 78px = shell + page padding from +layout.svelte */
 		.page {

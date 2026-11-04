@@ -597,10 +597,10 @@
 			text-underline-offset: 3px;
 		}
 	}
-	@media (max-width: 760px) and (prefers-reduced-motion: reduce) {
-		.wiscroll,
-		.wisum,
-		.wichev {
+	@media (max-width: 760px) {
+		:global(:root[data-motion='reduce']) .wiscroll,
+		:global(:root[data-motion='reduce']) .wisum,
+		:global(:root[data-motion='reduce']) .wichev {
 			transition: none;
 		}
 	}

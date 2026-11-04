@@ -1047,10 +1047,8 @@
 	}
 	.bootspin { width: 22px; height: 22px; border-width: 2.5px; }
 	.cantreach { display: grid; place-items: center; min-height: 100dvh; padding: 16px; }
-	@media (prefers-reduced-motion: reduce) {
-		.bootspin { animation-duration: 2.4s; }
-		.syncline::after { width: 100%; animation: none; opacity: 0.5; }
-	}
+	:global(:root[data-motion='reduce']) .bootspin { animation-duration: 2.4s; }
+	:global(:root[data-motion='reduce']) .syncline::after { width: 100%; animation: none; opacity: 0.5; }
 	.shell {
 		display: grid;
 		grid-template-columns: 76px 1fr;

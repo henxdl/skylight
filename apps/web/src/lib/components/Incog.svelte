@@ -67,7 +67,5 @@
 	:global([data-ig].incog:not(:hover):not(:focus-within)) .rv, :global([data-ig].incog:not(:hover):not(:focus-within)) .dc:not(.boxed), :global([data-ig].incog:not(:hover):not(:focus-within)) .tx { filter: blur(var(--ig-blur, 7px)); }
 	:global([data-ig].incog:not(:hover):not(:focus-within)) .ig.has .rv { opacity: 0; }
 	:global([data-ig].incog:not(:hover):not(:focus-within)) .ig.has .dc { opacity: 1; }
-	@media (prefers-reduced-motion: reduce) {
-		.rv, .dc, .tx { transition: none; }
-	}
+	:global(:root[data-motion='reduce']) .rv, :global(:root[data-motion='reduce']) .dc, :global(:root[data-motion='reduce']) .tx { transition: none; }
 </style>

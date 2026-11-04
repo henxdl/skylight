@@ -178,9 +178,7 @@
 	.out:hover:not(:disabled) .slide, .out:focus-visible .slide { transform: translateX(4px); }
 	.out:hover:not(:disabled) .ul::after, .out:focus-visible .ul::after { transform: scaleX(1); }
 
-	@media (prefers-reduced-motion: reduce) {
-		.row, .who, .slide, .ul::after { transition: none; }
-	}
+	:global(:root[data-motion='reduce']) .row, :global(:root[data-motion='reduce']) .who, :global(:root[data-motion='reduce']) .slide, :global(:root[data-motion='reduce']) .ul::after { transition: none; }
 
 	@media (max-width: 760px) {
 		.trigger { width: 44px; height: 44px; }

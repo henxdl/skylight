@@ -79,7 +79,5 @@
 	/* line-height 1 kills half-leading, translateY nudges the cap back to optical center */
 	b { font-weight: 700; line-height: 1; transform: translateY(0.04em); user-select: none; transition: opacity 0.34s cubic-bezier(0.2, 0.7, 0.2, 1), transform 0.34s cubic-bezier(0.2, 0.7, 0.2, 1); }
 	b.under { opacity: 0; transform: translateY(0.04em) scale(0.9); transition-delay: 0.12s; }
-	@media (prefers-reduced-motion: reduce) {
-		b { transition: none; }
-	}
+	:global(:root[data-motion='reduce']) b { transition: none; }
 </style>

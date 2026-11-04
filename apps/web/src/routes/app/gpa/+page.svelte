@@ -1238,22 +1238,20 @@
 	.scroll.incog .crow:not(:hover):not(:focus-within) .fig:not(.has) .rv {
 		filter: grayscale(1);
 	}
-	@media (prefers-reduced-motion: reduce) {
-		.tile .tyline,
-		.tile strong,
-		.tile .companion,
-		.tile .delta,
-		.fig > *,
-		tr .num,
-		.acc .ygpa .num,
-		.scroll .sgpa .num,
-		.scroll .crow .num,
-		.crow,
-		.rs,
-		.pcw,
-		.scroll .pcw :global(.pi input) {
-			transition: none;
-		}
+	:global(:root[data-motion='reduce']) .tile .tyline,
+	:global(:root[data-motion='reduce']) .tile strong,
+	:global(:root[data-motion='reduce']) .tile .companion,
+	:global(:root[data-motion='reduce']) .tile .delta,
+	:global(:root[data-motion='reduce']) .fig > *,
+	:global(:root[data-motion='reduce']) tr .num,
+	:global(:root[data-motion='reduce']) .acc .ygpa .num,
+	:global(:root[data-motion='reduce']) .scroll .sgpa .num,
+	:global(:root[data-motion='reduce']) .scroll .crow .num,
+	:global(:root[data-motion='reduce']) .crow,
+	:global(:root[data-motion='reduce']) .rs,
+	:global(:root[data-motion='reduce']) .pcw,
+	:global(:root[data-motion='reduce']) .scroll .pcw :global(.pi input) {
+		transition: none;
 	}
 
 	/* .scroll takes the overflow, the sheet's body never scrolls so its own fades stay off */
@@ -1337,9 +1335,9 @@
 			inset: 0 -6px;
 		}
 	}
-	@media (max-width: 760px) and (prefers-reduced-motion: reduce) {
-		.scroll,
-		.schev {
+	@media (max-width: 760px) {
+		:global(:root[data-motion='reduce']) .scroll,
+		:global(:root[data-motion='reduce']) .schev {
 			transition: none;
 		}
 	}

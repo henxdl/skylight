@@ -522,9 +522,7 @@ th.r, td.r { text-align: right; }
 }
 :root[data-dopamine] .edges.fdt { --fd-t: var(--fd-th, 28px); }
 :root[data-dopamine] .edges.fdb { --fd-b: var(--fd-bh, 28px); }
-@media (prefers-reduced-motion: reduce) {
-	:root[data-dopamine] .edges { transition: none; }
-}
+:root[data-motion='reduce'][data-dopamine] .edges { transition: none; }
 
 /* firefox takes the standard properties, webkit needs the pseudo-elements */
 * { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }

@@ -899,7 +899,7 @@
 	:global(body:has([data-corner='incognito']:is(:hover, .hot, :focus-visible))) .bar { translate: -59px 0; }
 	:global(body:has([data-corner='feedback']:is(:hover, .hot, :focus-visible))) .tleft { transform: translateX(-61px); }
 	:global(body:has([data-corner='feedback']:is(:hover, .hot, :focus-visible))) .bar { translate: -61px 0; }
-	@media (prefers-reduced-motion: reduce) { .tleft, .bar { transition: none; } }
+	:global(:root[data-motion='reduce']) .tleft, :global(:root[data-motion='reduce']) .bar { transition: none; }
 	.tleft .cap { font-size: 0.78rem; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 	.tleft .num { font-size: 0.85rem; color: var(--text-2); }
 	.tleft .ends { font-size: 0.78rem; margin-top: -2px; }
@@ -941,27 +941,25 @@
 		right: -1px;
 		padding-right: 2.5px;
 	}
-	@media (prefers-reduced-motion: reduce) {
-		.card {
-			transform: none;
-			transition: none;
-		}
-		.card:global(.spotlit)::before {
-			transition: none;
-		}
-		.r,
-		.mgrade,
-		.mtrend,
-		.avg strong,
-		.second,
-		.mini,
-		.herodelta,
-		.trendfull .row .num,
-		.trendfull .chart,
-		.gpas b,
-		.glancecard .big {
-			transition: none;
-		}
+	:global(:root[data-motion='reduce']) .card {
+		transform: none;
+		transition: none;
+	}
+	:global(:root[data-motion='reduce']) .card:global(.spotlit)::before {
+		transition: none;
+	}
+	:global(:root[data-motion='reduce']) .r,
+	:global(:root[data-motion='reduce']) .mgrade,
+	:global(:root[data-motion='reduce']) .mtrend,
+	:global(:root[data-motion='reduce']) .avg strong,
+	:global(:root[data-motion='reduce']) .second,
+	:global(:root[data-motion='reduce']) .mini,
+	:global(:root[data-motion='reduce']) .herodelta,
+	:global(:root[data-motion='reduce']) .trendfull .row .num,
+	:global(:root[data-motion='reduce']) .trendfull .chart,
+	:global(:root[data-motion='reduce']) .gpas b,
+	:global(:root[data-motion='reduce']) .glancecard .big {
+		transition: none;
 	}
 
 	.news li.clickable { margin: 0 -10px; padding-left: 10px; padding-right: 10px; border-radius: 10px; cursor: pointer; transition: background-color 0.2s ease; }
@@ -1061,7 +1059,7 @@
 	.rowhi .bar { position: absolute; left: 1px; top: 6px; bottom: 6px; width: 3px; border-radius: 3px; background: var(--accent); animation: baropen 0.25s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
 	@keyframes baropen { from { opacity: 0; transform: scaleY(0.35); } to { opacity: 1; transform: scaleY(1); } }
 	.trow:focus-visible { outline: 2px solid var(--text-3); outline-offset: -2px; }
-	@media (prefers-reduced-motion: reduce) { .rowhi { transition: opacity 0.12s ease; } }
+	:global(:root[data-motion='reduce']) .rowhi { transition: opacity 0.12s ease; }
 	.per { grid-column: 1; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--surface-2); color: var(--text-2); font-size: 0.82rem; font-weight: 650; font-variant-numeric: tabular-nums; }
 	.name { grid-column: 2; min-width: 0; font-size: 1rem; font-weight: 500; }
 	.examcell { grid-column: 5; }
@@ -1124,9 +1122,7 @@
 		transition-delay: calc(var(--i, 0) * 40ms);
 	}
 	.home.tog .dc::after { transition-delay: calc(var(--i, 0) * 40ms + 90ms); }
-	@media (prefers-reduced-motion: reduce) {
-		.home .dc, .home .dc > *, .dc::after { transition: none; }
-	}
+	:global(:root[data-motion='reduce']) .home .dc, :global(:root[data-motion='reduce']) .home .dc > *, :global(:root[data-motion='reduce']) .dc::after { transition: none; }
 	/* the gpa figures are the real numbers, plainly blurred, no decoy */
 	.compact.incog:not(:is(:hover, :focus-within)) .gpas b { filter: blur(6px); }
 	.glancecard.incog:not(:is(:hover, :focus-visible, :active)) .big { filter: blur(6px); }
@@ -1232,8 +1228,6 @@
 		.news li { grid-template-columns: 10px minmax(0, 1fr) auto; }
 		.news .when { display: none; }
 	}
-	@media (prefers-reduced-motion: reduce) {
-		.bar :global([role='progressbar'] > div), .home.syncing .mgrade { animation: none; }
-		.home.syncing .stats::after { display: none; }
-	}
+	:global(:root[data-motion='reduce']) .bar :global([role='progressbar'] > div), :global(:root[data-motion='reduce']) .home.syncing .mgrade { animation: none; }
+	:global(:root[data-motion='reduce']) .home.syncing .stats::after { display: none; }
 </style>

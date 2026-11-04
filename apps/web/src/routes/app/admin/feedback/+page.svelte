@@ -554,12 +554,10 @@
 			transform: rotate(360deg);
 		}
 	}
-	@media (prefers-reduced-motion: reduce) {
-		.acts .btn,
-		.chev,
-		.btn.working::before {
-			transition: none;
-			animation: none;
-		}
+	:global(:root[data-motion='reduce']) .acts .btn,
+	:global(:root[data-motion='reduce']) .chev,
+	:global(:root[data-motion='reduce']) .btn.working::before {
+		transition: none;
+		animation: none;
 	}
 </style>

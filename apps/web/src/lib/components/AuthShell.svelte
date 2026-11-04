@@ -28,9 +28,12 @@
 		reveal = null;
 	}
 
+	// a submit navigates itself after playSuccess, redirecting here unmounts the shell mid-call
+	let submitted = $state(false);
+
 	// redirect once the quick "who am I" call resolves, the destination has its own skeleton
 	$effect(() => {
-		if (app.serverMode) void gotoApp(location.hostname, '/app', { replaceState: true });
+		if (app.serverMode && !submitted) void gotoApp(location.hostname, '/app', { replaceState: true });
 	});
 	onMount(() => void app.load());
 
@@ -43,7 +46,7 @@
 	const CURVE = 'M8 112 C 38 104, 58 92, 88 98 S 138 72, 168 64 S 228 42, 258 32 S 298 22, 312 16';
 </script>
 
-<div class="auth">
+<div class="auth" onsubmitcapture={() => (submitted = true)}>
 	<a class="home" href={siteHref(page.url.host, '/')}><Icon name="back" size={16} /> Home</a>
 	<div class="bg" aria-hidden="true">
 		<i class="blob b1"></i><i class="blob b2"></i><i class="blob b3"></i>
