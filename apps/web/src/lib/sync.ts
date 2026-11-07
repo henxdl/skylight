@@ -15,7 +15,7 @@ export interface SyncResult {
 }
 
 export async function runSync(
-	source: Credentials | { useStored: true },
+	source: Credentials | ({ useStored: true } & Partial<Credentials>),
 	onProgress: (p: SyncProgress) => void = () => {},
 	prev: Snapshot | null = null,
 	resume: string | null = null

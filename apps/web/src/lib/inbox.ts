@@ -54,7 +54,7 @@ function checkOwner(): void {
 function source(): Record<string, unknown> {
 	const { creds, resume } = app.inboxAuth();
 	if (!app.serverMode && !creds) throw new InboxSignedOut();
-	return { ...(app.serverMode ? { useStored: true } : creds), ...(resume ? { resume } : {}) };
+	return { ...(app.serverMode ? { useStored: true, ...(creds ?? {}) } : creds), ...(resume ? { resume } : {}) };
 }
 
 // another screen mid-sync can void the sync's page id

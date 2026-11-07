@@ -32,9 +32,11 @@ const K = {
 	decoys: 'skylight:decoys',
 	demo: 'skylight:demo',
 	install: 'skylight:install',
-	notify: 'skylight:notify'
+	notify: 'skylight:notify',
+	localLogin: 'skylight:local-login'
 } as const;
 
+const LOCAL_MISSING = 'Your Skyward login lives in this browser. Sign in again or turn the setting off.';
 const AUTO_CHECK_MS = 5 * 60 * 1000;
 const ME_RETRY_MS: readonly number[] = [1500, 3500];
 const ME_TIMEOUT_MS = 8000;
@@ -87,6 +89,7 @@ function drop(where: Store, ...keys: string[]): void {
 export interface Account {
 	username: string;
 	tier: 1 | 2;
+	localLogin: boolean;
 }
 
 interface TutorialLocalState {
@@ -495,6 +498,7 @@ class AppState {
 		// apiCall turns a 200 that isn't json into {}, not a "no user"
 		if (me.user === undefined || !me.features) throw new Error('Unexpected reply from /auth/me.');
 		this.account = me.user;
+		if (me.user && !me.user.localLogin) drop('local', K.localLogin);
 		this.features = me.features;
 		this.pushDevices = me.pushDevices;
 		// not applied here, would race a settings write still in flight, callers reapply it themselves
@@ -570,6 +574,8 @@ class AppState {
 		const c = creds ?? this.#creds;
 		const useStored = !c && this.serverMode;
 		if (!c && !useStored) throw new Error('Sign in again to refresh.');
+		const local = useStored ? this.#localCreds() : null;
+		if (useStored && this.account?.localLogin && !local) throw new Error(LOCAL_MISSING);
 		this.syncing = true;
 		try {
 			const owner = c && !this.serverMode ? await hashUsername(c.username) : null;
@@ -580,7 +586,7 @@ class AppState {
 			// what we've got until it's whole or we hit MAX_SYNC_RUNS
 			let prev: Snapshot | null = this.snapshot ?? this.#remembered;
 			for (let run = 1; run <= MAX_SYNC_RUNS; run++) {
-				const r = await runSync(useStored ? { useStored: true } : c!, onProgress, prev, this.#resume);
+				const r = await runSync(useStored ? { useStored: true, ...(local ?? {}) } : c!, onProgress, prev, this.#resume);
 				this.#resume = r.resume;
 				this.apply(r.snapshot, r.changes);
 				prev = r.snapshot;
@@ -593,6 +599,7 @@ class AppState {
 			this.#scheduleNext();
 			this.syncError = '';
 		} catch (e) {
+			if (local && e instanceof Error && /username or password/i.test(e.message)) drop('local', K.localLogin);
 			void this.#checkStatus();
 			throw e;
 		} finally {
@@ -773,7 +780,28 @@ class AppState {
 
 	// sent only to the inbox routes, never kept past the tab
 	inboxAuth(): { creds: Credentials | null; resume: string | null } {
-		return { creds: this.#creds, resume: this.#resume };
+		return { creds: this.#creds ?? this.#localCreds(), resume: this.#resume };
+	}
+
+	// the server never stores this login, so every sync and inbox call carries it
+	#localCreds(): Credentials | null {
+		if (!this.account?.localLogin) return null;
+		const c = read<Partial<Credentials>>('local', K.localLogin);
+		return c?.username && c.password ? { username: c.username, password: c.password } : null;
+	}
+
+	get hasLocalLogin(): boolean {
+		return !!read('local', K.localLogin);
+	}
+
+	keepLocalLogin(creds: Credentials) {
+		write('local', K.localLogin, creds);
+	}
+
+	setLocalLogin(user: Account, creds: Credentials | null) {
+		this.account = user;
+		if (creds) write('local', K.localLogin, creds);
+		else drop('local', K.localLogin);
 	}
 
 	setResume(resume: string | null) {
@@ -782,6 +810,7 @@ class AppState {
 
 	forgetCredentials() {
 		this.#creds = null;
+		drop('local', K.localLogin);
 		this.#resume = null;
 		this.hasCredentials = false;
 		this.#schedule();
@@ -885,6 +914,7 @@ class AppState {
 
 	async adoptAccount(account: Account) {
 		this.account = account;
+		if (!account.localLogin) drop('local', K.localLogin);
 		this.snapshot = null;
 		this.activity = [];
 		drop('session', K.snap);

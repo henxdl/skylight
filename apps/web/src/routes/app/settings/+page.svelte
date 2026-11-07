@@ -110,6 +110,7 @@
 		username: 'login',
 		password: 'login',
 		tier: 'storage',
+		locallogin: 'storage',
 		delete: 'delete',
 		appearance: 'theme',
 		motion: 'theme',
@@ -518,6 +519,46 @@
 		}
 	}
 
+	let localOpen = $state(false);
+	let localEl = $state<HTMLDivElement | null>(null);
+	let localTo = $state(true);
+	let localUser = $state('');
+	let localPw = $state('');
+
+	function openLocal(on: boolean) {
+		localTo = on;
+		localUser = on ? '' : (app.inboxAuth().creds?.username ?? '');
+		localPw = '';
+		localOpen = true;
+	}
+
+	function closeLocal() {
+		if (busy === 'local') return;
+		localOpen = false;
+		localPw = '';
+	}
+
+	async function confirmLocal() {
+		if (busy) return;
+		busy = 'local';
+		try {
+			const username = loginName(localUser);
+			const r = await apiCall<{ user: Account }>('POST', '/app/api/account/local-login', {
+				on: localTo,
+				username,
+				password: localPw
+			});
+			app.setLocalLogin(r.user, localTo ? { username, password: localPw } : null);
+			localOpen = false;
+			showToast(localTo ? 'Your Skyward login now stays in this browser.' : 'Browser-only login is off.');
+		} catch (e) {
+			showToast(e instanceof Error ? e.message : 'Something went wrong.', 'error');
+		} finally {
+			busy = '';
+			localPw = '';
+		}
+	}
+
 	const deleteAccount = () =>
 		act('del', async () => {
 			await apiCall('POST', '/app/api/account/delete', { password: delPw });
@@ -619,6 +660,7 @@
 		if (e.key !== 'Escape') return;
 		if (needBgOpen) needBgOpen = false;
 		else if (tierModalOpen) closeTierModal();
+		else if (localOpen) closeLocal();
 	}}
 />
 
@@ -910,6 +952,37 @@
 		{/if}
 	{/snippet}
 
+	{#snippet localBody()}
+		{#if currentTier === 2}
+			<p class="muted fine">
+				This needs the Saved &amp; encrypted level. Switch to it under What Skylight stores first.
+			</p>
+		{:else}
+			<Toggle
+				label="Keep my Skyward login in this browser only"
+				checked={!!app.account?.localLogin}
+				disabled={!!busy}
+				onchange={openLocal}
+			>
+				The server stops keeping your Skyward login and your browser sends it with each refresh. It
+				only works if your Skylight password and your Skyward password are the same.
+			</Toggle>
+			<div class="trust-note">
+				<p>
+					<strong>Less secure for your browser.</strong> Anything that can read this browser's storage
+					can read your Skyward password: a malicious extension, a script injected into the page, or
+					someone using your device.
+				</p>
+				<p>
+					<strong>Nothing for the server to leak.</strong> The server keeps only a hash and no copy of
+					your login, even encrypted. This changes the threat model, and suits you if you trust your
+					device more than the server.
+				</p>
+				<p>The server still sees your password while you sign in and during each refresh.</p>
+			</div>
+		{/if}
+	{/snippet}
+
 	{#snippet deleteBody()}
 		<p class="muted fine">
 			This permanently deletes your account and everything stored for it. It can't be undone.
@@ -1034,6 +1107,7 @@
 				'Choose how your login is kept for background checks',
 				storageBody
 			)}
+			{@render setting('locallogin', 'Browser-only login', 'Keep your Skyward login in this browser, not on the server', localBody)}
 		{:else if id === 'delete'}
 			{@render setting('delete', 'Delete everything', 'Permanently delete your account and its data', deleteBody, true)}
 		{:else if id === 'theme'}
@@ -1172,6 +1246,45 @@
 						>
 						<button class="btn primary" type="submit" disabled={busy === 'tier' || !tierPw}
 							>{busy === 'tier' ? 'Updating…' : 'Update'}</button
+						>
+					</div>
+				</form>
+			</div>
+		</Sheet>
+	{/if}
+
+	{#if localOpen}
+		<Sheet bind:panel={localEl} onclose={closeLocal} locked={busy === 'local'} labelledby="local-modal-title" outside={false} width="420px" enter={noAnim} leave={noAnim} backMs={0}>
+			<div class="tier-modal">
+				<h3 id="local-modal-title">{localTo ? 'Keep your login in this browser' : 'Turn off browser-only login'}</h3>
+				<p class="muted fine">
+					{#if localTo}
+						Use the one password that signs in to both Skylight and Skyward. It is checked against
+						both before anything changes.
+					{:else}
+						Enter your Skyward username and the password for both. Skylight will store the login
+						again, encrypted.
+					{/if}
+				</p>
+				<form
+					class="form"
+					onsubmit={(e) => {
+						e.preventDefault();
+						confirmLocal();
+					}}
+				>
+					<Field label="PISD username" placeholder="first.last.1" bind:value={localUser} disabled={busy === 'local'} />
+					<Field
+						label="Skylight and Skyward password"
+						type="password"
+						bind:value={localPw}
+						autocomplete="current-password"
+						disabled={busy === 'local'}
+					/>
+					<div class="acts">
+						<button class="btn" type="button" onclick={closeLocal} disabled={busy === 'local'}>Cancel</button>
+						<button class="btn primary" type="submit" disabled={busy === 'local' || !localPw || !localUser.trim()}
+							>{busy === 'local' ? 'Checking…' : localTo ? 'Turn on' : 'Turn off'}</button
 						>
 					</div>
 				</form>
@@ -1370,6 +1483,12 @@
 	}
 	.trust-note strong {
 		color: var(--text);
+	}
+	.trust-note p {
+		margin: 0;
+	}
+	.trust-note p + p {
+		margin-top: 6px;
 	}
 
 	/* one accordion row per setting, the body only mounts while open so a subpage never shows every control */

@@ -28,6 +28,7 @@
 				r = await login(typed);
 				username = typed;
 			}
+			if (r.user.localLogin && !app.hasLocalLogin) app.keepLocalLogin({ username, password });
 			password = '';
 			await app.adoptAccount(r.user);
 			form.done = true;

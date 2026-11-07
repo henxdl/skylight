@@ -91,6 +91,11 @@
 					a: "The server keeps its own copy of your key so it can check without you. That's less private than leaving them off. They're on by default for new accounts, and you can turn them off any time."
 				},
 				{
+					q: 'Can the server avoid storing my Skyward login at all?',
+					a: "Yes, with browser-only login in Settings, if your Skylight and Skyward passwords are the same. Your browser keeps the login and sends it with each refresh. That's less secure for your browser, and the server still sees your password while you sign in and during each refresh.",
+					more: { href: '/security', label: 'How your login is protected' }
+				},
+				{
 					q: 'Does Incognito mode hide my grades from the server?',
 					a: 'No. It only blurs them on your screen, and the setting is stored in your browser.',
 					more: { href: '/features#incognito', label: 'What Incognito mode does' }
