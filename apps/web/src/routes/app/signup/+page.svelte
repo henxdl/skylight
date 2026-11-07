@@ -24,16 +24,11 @@
 	let samePw = $state(true);
 	let password = $state('');
 	let confirm = $state('');
-	let tier = $state<1 | 2>(2);
-	// background alerts are the default, a server without them falls back to the plain tier once it has said so
-	$effect(() => {
-		if (app.meChecked && !app.features.backgroundSync) tier = 1;
-	});
 	let skyUser = $state('');
 	let skyPw = $state('');
 	const form = new AuthForm();
 
-	const STEPS = ['Your Skyward login', 'Your Skylight sign-in', 'How it stores your data'];
+	const STEPS = ['Your Skyward login', 'Your Skylight sign-in'];
 	// matches the server's weak-password rule, a shorter skyward password can't be reused
 	const MIN_PW = 8;
 
@@ -48,19 +43,6 @@
 		'weak-password': 1
 	};
 
-	const tiers = [
-		{
-			id: 2 as const,
-			name: 'Background alerts',
-			body: 'The default. Checks every 15 minutes and can notify your phone, at some cost to privacy.'
-		},
-		{
-			id: 1 as const,
-			name: 'Saved & encrypted',
-			body: 'Only your password can unlock your data. Checks for new grades while the app is open.'
-		}
-	];
-
 	const reusable = $derived(skyPw.length >= MIN_PW);
 	const reuse = $derived(samePw && reusable);
 
@@ -68,7 +50,7 @@
 		dir = to > step ? 1 : -1;
 		step = to;
 		await tick();
-		stepEl?.querySelector<HTMLElement>('input:not([type="radio"]), input:checked')?.focus();
+		stepEl?.querySelector<HTMLElement>('input')?.focus();
 	}
 
 	function next() {
@@ -90,7 +72,7 @@
 			form.message = 'Checking your Skyward login…';
 			form.progress = 0.1;
 			const pw = reuse ? skyPw : password;
-			const body = { username: username.trim() || skyUser.trim(), password: pw, tier, skyward: { username: skyUser, password: skyPw } };
+			const body = { username: username.trim() || skyUser.trim(), password: pw, tier: 1, skyward: { username: skyUser, password: skyPw } };
 			let r: { user: Account };
 			try {
 				r = await apiCall<{ user: Account }>('POST', '/app/api/auth/signup', body);
@@ -163,27 +145,6 @@
 								</div>
 							</div>
 						{/if}
-					{:else}
-						<div class="tiers" role="radiogroup" aria-label="How Skylight stores your data">
-							{#each tiers as t (t.id)}
-								{@const off = t.id === 2 && !app.features.backgroundSync}
-								<label class="tier" class:on={tier === t.id} class:off>
-									<input type="radio" name="tier" value={t.id} checked={tier === t.id} onchange={() => (tier = t.id)} disabled={form.busy || off} />
-									<span>
-										<strong>{t.name}{#if off} <em>(not enabled on this server)</em>{/if}</strong>
-										<small>{t.body}</small>
-									</span>
-								</label>
-							{/each}
-						</div>
-						{#if tier === 2}
-							<p class="trust-note" transition:slide={{ duration: ms(260) }}>
-								<span in:fly={{ y: -6, duration: ms(260), delay: ms(80) }}>
-									This lets the server unlock your data on its own, which is a little less private. You can switch
-									back in Settings.
-								</span>
-							</p>
-						{/if}
 					{/if}
 				</fieldset>
 			{/key}
@@ -204,7 +165,7 @@
 </AuthShell>
 
 <style>
-	.track { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+	.track { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
 	.track i { height: 4px; border-radius: 999px; background: var(--border); transition: background-color 0.3s ease; }
 	.track i.on { background: var(--text-2); }
 	/* clips the sideways slide so it doesn't poke past the card edge */
@@ -219,27 +180,6 @@
 	.row { margin: 0; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 0.88rem; color: var(--text-2); }
 	.row strong { color: var(--text); font-weight: 600; margin-left: 4px; overflow-wrap: anywhere; }
 
-	.tiers { display: flex; flex-direction: column; gap: 8px; }
-	.tier { display: flex; align-items: flex-start; gap: 12px; border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; cursor: pointer; transition: border-color 0.2s ease, background-color 0.2s ease; }
-	.tier:hover:not(.off) { border-color: var(--text-3); }
-	.tier.on { border-color: var(--text-2); background: var(--surface-2); }
-	.tier.off { opacity: 0.5; cursor: default; }
-	.tier input { margin-top: 4px; accent-color: var(--accent); }
-	.tier strong { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 0.95rem; }
-	.tier em { font-style: normal; color: var(--text-3); font-weight: 400; }
-	.tier small { display: block; color: var(--text-3); font-size: 0.8rem; line-height: 1.45; margin-top: 3px; }
-	.trust-note {
-		margin: 0;
-		overflow: hidden;
-		border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--border));
-		background: color-mix(in srgb, var(--warn) 9%, transparent);
-		border-radius: 12px;
-		padding: 10px 14px;
-		font-size: 0.8rem;
-		line-height: 1.5;
-		color: var(--text-2);
-	}
-	.trust-note span { display: block; }
 
 	.nav { display: flex; gap: 10px; }
 	.nav .btn:not(.block) { padding: 13px 18px; border-radius: 12px; }

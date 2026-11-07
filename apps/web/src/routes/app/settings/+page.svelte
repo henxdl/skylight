@@ -25,7 +25,7 @@
 	import { PHONE_GRADES, type PhoneGrade } from '$lib/phoneGrade';
 	import { desktopSupported } from '$lib/notify';
 	import { isInstalled } from '$lib/install';
-	import { needsHomeScreen, pushSupported } from '$lib/push';
+	import { currentSubscription, needsHomeScreen, pushSupported } from '$lib/push';
 	import { gotoApp } from '$lib/navigate';
 	import { app, apiCall, type Account } from '$lib/state.svelte';
 	import { readGuestToken } from '$lib/guestToken';
@@ -70,6 +70,7 @@
 		| 'skyward'
 		| 'login'
 		| 'storage'
+		| 'stopbg'
 		| 'delete'
 		| 'theme'
 		| 'defaultgpa'
@@ -85,6 +86,7 @@
 					{ id: 'skyward', label: 'Skyward login' },
 					{ id: 'login', label: 'Skylight login' },
 					{ id: 'storage', label: 'Storage' },
+					...(app.account.tier === 2 ? [{ id: 'stopbg' as const, label: 'Stop background alerts' }] : []),
 					{ id: 'delete', label: 'Delete account' },
 					{ id: 'theme', label: 'Theme' },
 					{ id: 'defaultgpa', label: 'Home screen' },
@@ -109,8 +111,8 @@
 		skyward: 'skyward',
 		username: 'login',
 		password: 'login',
-		tier: 'storage',
 		locallogin: 'storage',
+		stopbg: 'stopbg',
 		delete: 'delete',
 		appearance: 'theme',
 		motion: 'theme',
@@ -209,7 +211,7 @@
 		if (still()) return off;
 		return { duration: ms(SLIDE), easing: PUSH, css: (_t: number, u: number) => `opacity: ${1 - u * 0.45}; transform: translateX(${u * -25}%); clip-path: inset(0 ${u * 75}% 0 0)` };
 	}
-	// tier buttons and the trust note open their own height (and the parent's flex gap) instead of popping in, slide() skips the gap
+	// the stop panel opens its own height, slide() would skip the parent flex gap
 	function grow(node: Element, { delay = 0, duration = 300 }: { delay?: number; duration?: number } = {}) {
 		if (reducedMotion()) return off;
 		const el = node as HTMLElement;
@@ -349,6 +351,7 @@
 		skyward: 'user',
 		login: 'lock',
 		storage: 'shield',
+		stopbg: 'bell',
 		delete: 'x',
 		theme: 'sun',
 		defaultgpa: 'gpa',
@@ -362,7 +365,8 @@
 	const CATEGORY_DESC: Record<MenuId, string> = {
 		skyward: 'Username and password',
 		login: 'Change your username or password',
-		storage: 'What Skylight stores, and for how long',
+		storage: 'Keep your Skyward login in this browser only',
+		stopbg: 'Turn off alerts for Skylight on every device',
 		delete: 'Permanently delete your account',
 		theme: 'Color theme and animations',
 		defaultgpa: 'Which GPA and which grade lead on the phone home screen',
@@ -378,7 +382,7 @@
 		{ label: 'Appearance', ids: ['theme', 'defaultgpa', 'avatar', 'cursor', 'privacy'] },
 		{ label: 'Alerts', ids: ['push', 'sync'] },
 		{ label: 'Support', ids: ['help'] },
-		{ label: 'Delete account', ids: ['delete'] }
+		{ label: 'Danger zone', ids: ['stopbg', 'delete'] }
 	];
 	const mgroups = $derived(
 		GROUPS.map((g) => ({ label: g.label, items: menus.filter((m) => g.ids.includes(m.id)) })).filter(
@@ -462,62 +466,7 @@
 			return 'Password changed. Other devices were signed out.';
 		});
 
-	// pendingTier is a staged choice, null = nothing staged; committing always goes through the confirm popup
-	const currentTier = $derived(app.account?.tier ?? 1);
-	let pendingTier = $state<1 | 2 | null>(null);
 	const noAnim = () => ({ duration: 0 });
-	let tierModalOpen = $state(false);
-	let tierModalEl = $state<HTMLDivElement | null>(null);
-	let tierPw = $state('');
-
-	function pickTier(t: 1 | 2) {
-		pendingTier = t === currentTier ? null : t;
-	}
-
-	$effect(() => {
-		if (!tierModalOpen) return;
-		const away = (e: PointerEvent) => {
-			if (!incogWave() && !tierModalEl?.contains(e.target as Node)) closeTierModal();
-		};
-		document.addEventListener('pointerdown', away, true);
-		return () => document.removeEventListener('pointerdown', away, true);
-	});
-
-	let tierOpener: HTMLElement | null = null;
-
-	function openTierModal() {
-		if (!pendingTier) return;
-		tierOpener = document.activeElement as HTMLElement | null;
-		tierPw = '';
-		tierModalOpen = true;
-	}
-
-	function closeTierModal() {
-		if (busy === 'tier') return;
-		tierModalOpen = false;
-		tierPw = '';
-		tierOpener?.focus();
-	}
-
-	async function confirmTierChange() {
-		if (busy || !pendingTier) return;
-		busy = 'tier';
-		try {
-			const r = await apiCall<{ user: Account }>('POST', '/app/api/account/tier', {
-				password: tierPw,
-				tier: pendingTier
-			});
-			await app.adoptAccount(r.user);
-			pendingTier = null;
-			tierModalOpen = false;
-			showToast('Storage option updated.');
-		} catch (e) {
-			showToast(e instanceof Error ? e.message : 'Something went wrong.', 'error');
-		} finally {
-			busy = '';
-			tierPw = '';
-		}
-	}
 
 	let localOpen = $state(false);
 	let localEl = $state<HTMLDivElement | null>(null);
@@ -577,21 +526,134 @@
 	const bgReady = $derived(app.account?.tier === 2 && app.features.backgroundSync);
 	let needBgOpen = $state(false);
 	let needBgEl = $state<HTMLDivElement | null>(null);
+	let bgPw = $state('');
+	let bgOpener: HTMLElement | null = null;
+	let pushDev = $state<{ enable: () => Promise<void> } | null>(null);
 
 	$effect(() => {
 		if (!needBgOpen) return;
 		const away = (e: PointerEvent) => {
-			if (!incogWave() && !needBgEl?.contains(e.target as Node)) needBgOpen = false;
+			if (!incogWave() && !needBgEl?.contains(e.target as Node)) closeBg();
 		};
 		document.addEventListener('pointerdown', away, true);
 		return () => document.removeEventListener('pointerdown', away, true);
 	});
 
-	// hands off to the same password-confirm popup as the storage section
-	function startBg() {
+	function askBg() {
+		bgOpener = document.activeElement as HTMLElement | null;
+		bgPw = '';
+		needBgOpen = true;
+	}
+
+	function closeBg() {
+		if (busy === 'tier') return;
 		needBgOpen = false;
-		pendingTier = 2;
-		openTierModal();
+		bgPw = '';
+		bgOpener?.focus();
+	}
+
+	async function confirmBg() {
+		if (busy) return;
+		busy = 'tier';
+		let ok = false;
+		try {
+			const r = await apiCall<{ user: Account }>('POST', '/app/api/account/tier', {
+				password: bgPw,
+				tier: 2
+			});
+			await app.adoptAccount(r.user);
+			ok = true;
+		} catch (e) {
+			showToast(e instanceof Error ? e.message : 'Something went wrong.', 'error');
+		} finally {
+			busy = '';
+			bgPw = '';
+		}
+		if (!ok) return;
+		needBgOpen = false;
+		bgOpener?.focus();
+		await pushDev?.enable();
+	}
+
+	const STOP_PHRASE = 'stop background alerts';
+	const STOP_WAIT = 3;
+	let stopOpen = $state(false);
+	let stopC1 = $state(false);
+	let stopC2 = $state(false);
+	let stopPhrase = $state('');
+	let stopPw = $state('');
+	let stopSure = $state(false);
+	let stopLeft = $state(STOP_WAIT);
+	let stopEl = $state<HTMLDivElement | null>(null);
+	let stopOpener: HTMLElement | null = null;
+	const stopReady = $derived(
+		stopC1 && stopC2 && stopPhrase.trim().toLowerCase() === STOP_PHRASE && !!stopPw
+	);
+
+	function resetStop() {
+		stopC1 = stopC2 = false;
+		stopPhrase = stopPw = '';
+	}
+
+	function toggleStop() {
+		stopOpen = !stopOpen;
+		if (!stopOpen) resetStop();
+	}
+
+	function askStop() {
+		if (!stopReady || busy) return;
+		stopOpener = document.activeElement as HTMLElement | null;
+		stopSure = true;
+	}
+
+	function closeStop() {
+		if (busy === 'stop') return;
+		stopSure = false;
+		stopOpener?.focus();
+	}
+
+	$effect(() => {
+		if (!stopSure) return;
+		stopLeft = STOP_WAIT;
+		const t = setInterval(() => {
+			stopLeft -= 1;
+			if (stopLeft <= 0) clearInterval(t);
+		}, 1000);
+		return () => clearInterval(t);
+	});
+
+	$effect(() => {
+		if (!stopSure) return;
+		const away = (e: PointerEvent) => {
+			if (!incogWave() && !stopEl?.contains(e.target as Node)) closeStop();
+		};
+		document.addEventListener('pointerdown', away, true);
+		return () => document.removeEventListener('pointerdown', away, true);
+	});
+
+	async function confirmStop() {
+		if (busy || stopLeft > 0) return;
+		busy = 'stop';
+		try {
+			const r = await apiCall<{ user: Account }>('POST', '/app/api/account/tier', {
+				password: stopPw,
+				tier: 1
+			});
+			// the server already dropped every subscription, this clears the one the browser holds
+			await (await currentSubscription().catch(() => null))?.unsubscribe().catch(() => false);
+			await app.adoptAccount(r.user);
+			stopSure = false;
+			stopOpen = false;
+			resetStop();
+			showToast('Background alerts are off on every device.');
+		} catch (e) {
+			stopSure = false;
+			stopPw = '';
+			showToast(e instanceof Error ? e.message : 'Something went wrong.', 'error');
+			stopOpener?.focus();
+		} finally {
+			busy = '';
+		}
 	}
 
 	// one-line description for the collapsed push row
@@ -604,7 +666,7 @@
 					: "This browser can't receive push"
 				: bgReady
 					? 'Sent when a background check finds a new grade'
-					: 'Needs background alerts to turn on'
+					: 'Turning on lets the server check for you'
 	);
 
 	type FeedbackCategory = (typeof FEEDBACK_CATEGORIES)[number];
@@ -647,10 +709,6 @@
 	}
 
 	const tierNames = { 1: 'Saved & encrypted', 2: 'Background alerts' } as const;
-	const tierBlurbs = {
-		1: 'Your Skyward login and grades stay on the server, encrypted with a key made only from your Skylight password. Nobody, including us, can open that without it, but Skylight can only check for changes while you have it open.',
-		2: "Also checks Skyward on a schedule and can alert your phone with Skylight closed. To do that without you signed in, the server keeps a second key of its own that can open your data. That's a real trade-off. See below."
-	} as const;
 </script>
 
 <svelte:head><title>Settings · Skylight</title></svelte:head>
@@ -658,8 +716,8 @@
 <svelte:window
 	onkeydown={(e) => {
 		if (e.key !== 'Escape') return;
-		if (needBgOpen) needBgOpen = false;
-		else if (tierModalOpen) closeTierModal();
+		if (stopSure) closeStop();
+		else if (needBgOpen) closeBg();
 		else if (localOpen) closeLocal();
 	}}
 />
@@ -893,69 +951,11 @@
 		</form>
 	{/snippet}
 
-	{#snippet storageBody()}
-		<p class="muted fine">
-			Either way your Skyward login is encrypted. They differ in who can unlock it, and when. You
-			can only be on one at a time.
-		</p>
-		<div class="opts" role="radiogroup" aria-label="What Skylight stores">
-			{#each [1, 2] as const as t (t)}
-				{@const off = t === 2 && !app.features.backgroundSync}
-				{@const selected = (pendingTier ?? currentTier) === t}
-				<button
-					type="button"
-					class="opt"
-					class:sel={selected}
-					class:dim={off}
-					role="radio"
-					aria-checked={selected}
-					disabled={off}
-					onclick={() => pickTier(t)}
-				>
-					<span class="opt-t">
-						<strong>
-							{tierNames[t]}
-							{#if t === currentTier}<em class="badge">Current</em>{/if}
-							{#if off}<em class="faint">(not enabled on this server)</em>{/if}
-						</strong>
-						<small>{tierBlurbs[t]}</small>
-					</span>
-				</button>
-			{/each}
-		</div>
-		{#if pendingTier === 2}
-			<div class="trust-note" in:grow={{ duration: 340 }} out:grow={{ duration: 220 }}>
-				<strong>Before you switch:</strong> checking Skyward while you're away means the server has
-				to be able to open your login without you present, so it holds a second key that can do that
-				on its own. If our database and that server key were ever both exposed, a Skyward login could
-				be read from them; with Saved &amp; encrypted alone, your password is the only way in, so that
-				risk doesn't exist. You can switch back here any time, which deletes the extra key.
-			</div>
-		{/if}
-		{#if pendingTier}
-			<div class="acts" in:grow={{ duration: 340 }} out:grow={{ delay: 40, duration: 220 }}>
-				<button
-					class="btn"
-					type="button"
-					onclick={() => (pendingTier = null)}
-					in:btnIn={{ i: 0 }}
-					out:btnOut={{ i: 0 }}>Cancel</button
-				>
-				<button
-					class="btn primary"
-					type="button"
-					onclick={openTierModal}
-					in:btnIn={{ i: 1 }}
-					out:btnOut={{ i: 1 }}>Update</button
-				>
-			</div>
-		{/if}
-	{/snippet}
-
 	{#snippet localBody()}
-		{#if currentTier === 2}
+		{#if app.account?.tier === 2}
 			<p class="muted fine">
-				This needs the Saved &amp; encrypted level. Switch to it under What Skylight stores first.
+				This can't be used while background alerts are on. Stop them first, under Stop background
+				alerts.
 			</p>
 		{:else}
 			<Toggle
@@ -1007,8 +1007,59 @@
 		</form>
 	{/snippet}
 
+	{#snippet stopBody()}
+		<button
+			class="stoprow"
+			type="button"
+			aria-expanded={stopOpen}
+			aria-controls="stop-panel"
+			onclick={toggleStop}
+		>
+			<span>Stop background alerts on all devices</span>
+			<span class="stopchev" class:open={stopOpen}><Icon name="back" size={16} /></span>
+		</button>
+		{#if stopOpen}
+			<div id="stop-panel" class="stop" in:grow={{ duration: 340 }} out:grow={{ duration: 220 }}>
+				<div class="trust-note bad">
+					<p><strong>What happens:</strong></p>
+					<ul>
+						<li>Every device you use stops getting alerts.</li>
+						<li>The server key that can open your data is deleted.</li>
+						<li>Background checks stop, so Skylight only checks while you have it open.</li>
+						<li>You turn it back on by enabling push again.</li>
+					</ul>
+				</div>
+				<form
+					class="form"
+					onsubmit={(e) => {
+						e.preventDefault();
+						askStop();
+					}}
+				>
+					<label class="chk">
+						<input type="checkbox" bind:checked={stopC1} disabled={!!busy} />
+						<span>I understand every device will stop getting alerts.</span>
+					</label>
+					<label class="chk">
+						<input type="checkbox" bind:checked={stopC2} disabled={!!busy} />
+						<span>I understand the server key is deleted and background checks stop.</span>
+					</label>
+					<Field label="Type {STOP_PHRASE} to continue" bind:value={stopPhrase} disabled={!!busy} />
+					<Field
+						label="Skylight password"
+						type="password"
+						bind:value={stopPw}
+						autocomplete="current-password"
+						disabled={!!busy}
+					/>
+					<button class="btn del" type="submit" disabled={!stopReady || !!busy} in:btnIn={{ i: 0 }} out:btnOut={{ i: 0, n: 1 }}>Continue</button>
+				</form>
+			</div>
+		{/if}
+	{/snippet}
+
 	{#snippet pushBody()}
-		<PushDevices onneedbg={() => (needBgOpen = true)} />
+		<PushDevices bind:this={pushDev} onneedbg={askBg} />
 		{#if !isInstalled()}
 			{@render installBody()}
 		{/if}
@@ -1101,13 +1152,9 @@
 			{/if}
 			{@render setting('password', 'Skylight password', 'Change the password you sign in with', passwordBody)}
 		{:else if id === 'storage'}
-			{@render setting(
-				'tier',
-				'What Skylight stores',
-				'Choose how your login is kept for background checks',
-				storageBody
-			)}
 			{@render setting('locallogin', 'Browser-only login', 'Keep your Skyward login in this browser, not on the server', localBody)}
+		{:else if id === 'stopbg'}
+			{@render setting('stopbg', 'Stop background alerts', 'Turn off alerts on every device and delete the server key', stopBody, true)}
 		{:else if id === 'delete'}
 			{@render setting('delete', 'Delete everything', 'Permanently delete your account and its data', deleteBody, true)}
 		{:else if id === 'theme'}
@@ -1163,7 +1210,7 @@
 						<p class="mglabel">{g.label}</p>
 						<div class="mrows">
 							{#each g.items as m (m.id)}
-								<button type="button" class="mcatrow" class:danger={m.id === 'delete'} data-menu={m.id} onclick={() => openMenu(m.id)}>
+								<button type="button" class="mcatrow" class:danger={m.id === 'delete' || m.id === 'stopbg'} data-menu={m.id} onclick={() => openMenu(m.id)}>
 									<span class="mcaticon"><Icon name={CATEGORY_ICON[m.id]} size={18} /></span>
 									<span class="mcattext">
 										<span class="mcatlabel">{m.label}</span>
@@ -1195,60 +1242,75 @@
 	</div>
 
 	{#if needBgOpen}
-		<Sheet bind:panel={needBgEl} onclose={() => (needBgOpen = false)} labelledby="bg-modal-title" outside={false} width="420px" enter={noAnim} leave={noAnim} backMs={0}>
+		<Sheet bind:panel={needBgEl} onclose={closeBg} locked={busy === 'tier'} labelledby="bg-modal-title" describedby="bg-modal-body" outside={false} width="420px" enter={noAnim} leave={noAnim} backMs={0}>
 			<div class="tier-modal">
-				<h3 id="bg-modal-title">You need background alerts to continue</h3>
-				<p class="muted fine">
-					Push notifications are sent by the background check, which runs while Skylight is closed.
-					{#if !app.account}That needs an account.
-					{:else if !app.features.backgroundSync}This server doesn't have background alerts
-						enabled.
-					{:else}Switching storage to Background alerts gives the server a second key to do that.{/if}
-				</p>
-				<div class="acts">
-					<button class="btn" type="button" onclick={() => (needBgOpen = false)}>Not now</button>
-					{#if !app.account}
-						<a class="btn primary" href="/app/signup">Create an account</a>
-					{:else if app.features.backgroundSync}
-						<button class="btn primary" type="button" onclick={startBg}
-							>Turn on background alerts</button
-						>
-					{/if}
-				</div>
+				{#if !app.account || !app.features.backgroundSync}
+					<h3 id="bg-modal-title">Alerts aren't available here</h3>
+					<p class="muted fine" id="bg-modal-body">
+						{#if !app.account}Push notifications need an account.{:else}This server doesn't have
+							background alerts enabled.{/if}
+					</p>
+					<div class="acts">
+						<button class="btn" type="button" onclick={closeBg}>Not now</button>
+						{#if !app.account}
+							<a class="btn primary" href="/app/signup">Create an account</a>
+						{/if}
+					</div>
+				{:else}
+					<h3 id="bg-modal-title">Turn on background alerts</h3>
+					<div id="bg-modal-body" class="bgtext">
+						<p class="muted fine">
+							To alert you with Skylight closed, the server keeps a second key that can open your
+							data. If someone stole the database and that server key, they could read your Skyward
+							login.
+						</p>
+						<p class="muted fine">You can undo this any time at the bottom of Settings.</p>
+					</div>
+					<form
+						class="form"
+						onsubmit={(e) => {
+							e.preventDefault();
+							confirmBg();
+						}}
+					>
+						<Field
+							label="Skylight password"
+							type="password"
+							bind:value={bgPw}
+							autocomplete="current-password"
+							disabled={busy === 'tier'}
+						/>
+						<div class="acts">
+							<button class="btn" type="button" onclick={closeBg} disabled={busy === 'tier'}>Cancel</button>
+							<button class="btn primary" type="submit" disabled={busy === 'tier' || !bgPw}
+								>{busy === 'tier' ? 'Turning on…' : 'Turn on alerts'}</button
+							>
+						</div>
+					</form>
+				{/if}
 			</div>
 		</Sheet>
 	{/if}
 
-	{#if tierModalOpen && pendingTier}
-		<Sheet bind:panel={tierModalEl} onclose={closeTierModal} locked={busy === 'tier'} labelledby="tier-modal-title" outside={false} width="420px" enter={noAnim} leave={noAnim} backMs={0}>
+	{#if stopSure}
+		<Sheet bind:panel={stopEl} onclose={closeStop} locked={busy === 'stop'} labelledby="stop-modal-title" describedby="stop-modal-body" outside={false} width="420px" enter={noAnim} leave={noAnim} backMs={0}>
 			<div class="tier-modal">
-				<h3 id="tier-modal-title">Confirm the switch</h3>
-				<p class="muted fine">
-					Switching to <strong>{tierNames[pendingTier]}</strong> needs your Skylight password.
-				</p>
-				<form
-					class="form"
-					onsubmit={(e) => {
-						e.preventDefault();
-						confirmTierChange();
-					}}
-				>
-					<Field
-						label="Skylight password"
-						type="password"
-						bind:value={tierPw}
-						autocomplete="current-password"
-						disabled={busy === 'tier'}
-					/>
-					<div class="acts">
-						<button class="btn" type="button" onclick={closeTierModal} disabled={busy === 'tier'}
-							>Cancel</button
-						>
-						<button class="btn primary" type="submit" disabled={busy === 'tier' || !tierPw}
-							>{busy === 'tier' ? 'Updating…' : 'Update'}</button
-						>
-					</div>
-				</form>
+				<h3 id="stop-modal-title">Are you sure?</h3>
+				<div id="stop-modal-body" class="bgtext">
+					<p class="muted fine">
+						Alerts stop on every device and the server key is deleted. You can turn alerts back on
+						later by enabling push.
+					</p>
+					<p class="muted fine" aria-live="polite">
+						{stopLeft > 0 ? `You can confirm in ${stopLeft} ${stopLeft === 1 ? 'second' : 'seconds'}.` : 'You can confirm now.'}
+					</p>
+				</div>
+				<div class="acts">
+					<button class="btn" type="button" onclick={closeStop} disabled={busy === 'stop'}>Cancel</button>
+					<button class="btn fire" type="button" onclick={confirmStop} disabled={busy === 'stop' || stopLeft > 0}
+						>{busy === 'stop' ? 'Stopping…' : stopLeft > 0 ? `Stop background alerts (${stopLeft})` : 'Stop background alerts'}</button
+					>
+				</div>
 			</div>
 		</Sheet>
 	{/if}
@@ -1362,15 +1424,6 @@
 		font-size: 0.9rem;
 	}
 
-	@media (min-width: 540px) {
-		.opts {
-			flex-direction: row;
-		}
-		.opt {
-			flex: 1 1 0;
-		}
-	}
-
 	.fine {
 		font-size: 0.82rem;
 		line-height: 1.5;
@@ -1402,76 +1455,6 @@
 		}
 	}
 
-	.opts {
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-	}
-	.opt {
-		display: flex;
-		align-items: flex-start;
-		gap: 11px;
-		width: 100%;
-		padding: 12px 14px;
-		border: 1px solid var(--border);
-		border-radius: 12px;
-		background: var(--surface);
-		font: inherit;
-		color: inherit;
-		text-align: left;
-		cursor: pointer;
-		transition:
-			border-color 0.2s ease,
-			background-color 0.2s ease,
-			box-shadow 0.2s ease;
-	}
-	.opt:hover:not(:disabled) {
-		border-color: var(--text-3);
-	}
-	.opt.sel {
-		border-color: var(--accent);
-		background: color-mix(in srgb, var(--accent) 8%, var(--surface-2));
-		box-shadow: inset 0 0 0 1px var(--accent);
-	}
-	.opt.dim,
-	.opt:disabled {
-		opacity: 0.6;
-		cursor: default;
-	}
-	.opt-t {
-		display: flex;
-		flex-direction: column;
-		gap: 3px;
-		min-width: 0;
-	}
-	.opt-t strong {
-		display: flex;
-		align-items: center;
-		font-weight: 500;
-		font-size: 0.92rem;
-	}
-	.badge {
-		font-style: normal;
-		font-size: 0.66rem;
-		font-weight: 600;
-		letter-spacing: 0.03em;
-		text-transform: uppercase;
-		margin-left: 8px;
-		padding: 2px 7px;
-		border-radius: 999px;
-		background: color-mix(in srgb, var(--accent) 18%, transparent);
-		color: var(--accent);
-	}
-	.opt-t em {
-		font-style: normal;
-		font-size: 0.78rem;
-		margin-left: 6px;
-	}
-	.opt-t small {
-		color: var(--text-3);
-		font-size: 0.8rem;
-		line-height: 1.45;
-	}
 	.trust-note {
 		border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--border));
 		background: color-mix(in srgb, var(--warn) 9%, transparent);
@@ -1489,6 +1472,46 @@
 	}
 	.trust-note p + p {
 		margin-top: 6px;
+	}
+	.trust-note.bad {
+		border-color: color-mix(in srgb, var(--bad) 45%, var(--border));
+		background: color-mix(in srgb, var(--bad) 9%, transparent);
+	}
+	.trust-note ul {
+		margin: 4px 0 0;
+		padding-left: 1.2em;
+	}
+	.stop { display: flex; flex-direction: column; gap: 12px; }
+	.stoprow {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		width: 100%;
+		padding: 10px 14px;
+		border: 1px solid color-mix(in srgb, var(--bad) 40%, var(--border));
+		border-radius: 12px;
+		background: color-mix(in srgb, var(--bad) 8%, transparent);
+		color: var(--bad);
+		font: inherit;
+		font-size: 0.9rem;
+		font-weight: 600;
+		text-align: left;
+		cursor: pointer;
+		transition: background-color 0.2s ease;
+	}
+	.stoprow:hover { background: color-mix(in srgb, var(--bad) 14%, transparent); }
+	.stoprow:focus-visible { outline: 2px solid var(--bad); outline-offset: 2px; }
+	.stopchev { display: flex; transform: rotate(270deg); transition: transform 0.25s cubic-bezier(0.25, 1, 0.5, 1); }
+	.stopchev.open { transform: rotate(90deg); }
+	:global(:root[data-motion='reduce']) .stopchev { transition: none; }
+	.chk { display: flex; align-items: flex-start; gap: 10px; font-size: 0.88rem; line-height: 1.45; color: var(--text-2); cursor: pointer; }
+	.chk input { margin-top: 3px; accent-color: var(--bad); }
+	.bgtext { display: flex; flex-direction: column; gap: 8px; }
+	.btn.fire {
+		background: var(--bad);
+		color: var(--accent-text);
+		border-color: var(--bad);
 	}
 
 	/* one accordion row per setting, the body only mounts while open so a subpage never shows every control */

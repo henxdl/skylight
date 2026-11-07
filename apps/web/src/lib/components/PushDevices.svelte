@@ -21,7 +21,7 @@
 	let {
 		onneedbg
 	}: {
-		// asked to turn on without background alerts, the page owns the storage upgrade flow
+		// asked to turn on without background alerts, the page owns the upgrade warning
 		onneedbg?: () => void;
 	} = $props();
 
@@ -30,7 +30,7 @@
 	const isAndroid = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
 	const isIos = typeof navigator !== 'undefined' && /iPad|iPhone|iPod/.test(navigator.userAgent);
 
-	// push is only delivered by the background job, so it needs the second storage tier
+	// push is only delivered by the background job, so it needs the second key (tier 2)
 	const bgReady = $derived(app.account?.tier === 2 && app.features.backgroundSync);
 
 	let st = $state<PushDevices | null>(null);
@@ -70,7 +70,7 @@
 		if (busy) return;
 		if (want && !bgReady) {
 			if (onneedbg) onneedbg();
-			else showToast('Turn on background alerts in Storage first.', 'warn');
+			else showToast('Background alerts are not available.', 'warn');
 			return;
 		}
 		busy = 'push';
@@ -95,6 +95,10 @@
 		} finally {
 			busy = '';
 		}
+	}
+
+	export function enable(): Promise<void> {
+		return setPush(true);
 	}
 
 	async function testPush() {
@@ -143,7 +147,7 @@
 				? 'This device is getting notifications.'
 				: "This device isn't getting notifications."} Sent when a background check finds a new grade,
 			even with Skylight closed. Encrypted so the push service can't read it.{:else}Alerts you even
-			when Skylight is closed. Needs background alerts.{/if}
+			when Skylight is closed. Turning it on asks you to enable background alerts first.{/if}
 	</Toggle>
 {:else}
 	<div class="multi">
