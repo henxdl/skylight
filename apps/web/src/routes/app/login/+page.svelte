@@ -63,9 +63,7 @@
 		<div class="right"><a class="linkbtn" href="/app/reset">Forgot your password?</a></div>
 
 		<div class="divider">or</div>
-		<div class="alt-links">
-			<a class="btn" href="/app/signup">Create an account</a>
-		</div>
+		<a class="btn block" href="/app/signup">Create an account</a>
 		<button bind:this={demoBtn} class="btn block" type="button" disabled={form.busy || form.done} onclick={tryIt}>Try it with sample data</button>
 	</form>
 </AuthShell>
