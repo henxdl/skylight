@@ -13,5 +13,5 @@ export const POST = api(async (event) => {
 	const { accounts } = event.locals.services;
 	const on = b.on === true;
 	await accounts.setLocalLogin(ctx, password, { username, password }, on);
-	return json({ user: publicUser(ctx.user, on) });
+	return json({ user: publicUser(ctx.user, { localLogin: on, noStore: await accounts.noStore(ctx.user.id) }) });
 });

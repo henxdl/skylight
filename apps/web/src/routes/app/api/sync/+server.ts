@@ -23,6 +23,11 @@ const MESSAGES: Record<SkywardErrorKind, string> = {
 	'rate-limited': 'Skyward asked us to slow down. Wait a minute and try again.'
 };
 
+function readPrevious(v: unknown): Snapshot | null {
+	const prev = v as { version?: unknown; districtId?: unknown } | null | undefined;
+	return prev && typeof prev === 'object' && prev.version === 3 && prev.districtId === DEFAULT_DISTRICT.id ? (v as Snapshot) : null;
+}
+
 export const POST = api(async (event) => {
 	// guest sends back its existing snapshot so unchanged grades don't get re-read
 	if (Number(event.request.headers.get('content-length') ?? 0) > 2_000_000) throw new HttpFail(413, 'Request too large.');
@@ -42,10 +47,12 @@ export const POST = api(async (event) => {
 		const owner = { user: ctx.user.id };
 		const stored = ctx.user.tier === 2;
 		const checkpoint = stored ? 'stored' : await accounts.openCheckpoint(owner, str(b.resume, 16_000));
+		const device = !stored && (await accounts.noStore(ctx.user.id)) ? { store: false as const, previous: readPrevious(b.previous) } : {};
 		run = async (send) => {
 			const r = await syncIntoVault(vault, (p) => send({ type: 'progress', ...p }), DEFAULT_DISTRICT, {
 				...budget,
 				checkpoint,
+				...device,
 				...(local ? { credentials: local } : {})
 			});
 			const resume = !stored && r.checkpoint ? await accounts.sealCheckpoint(owner, r.checkpoint) : null;
@@ -64,8 +71,7 @@ export const POST = api(async (event) => {
 		await enforce(event, `sync:ip:${clientIp(event)}`, 24, 600);
 		await enforce(event, `sync:skyward:${username.toLowerCase()}:${clientIp(event)}`, 12, 600);
 		await enforce(event, `sync:skyward-all:${username.toLowerCase()}`, 30, 600);
-		const prev = b.previous as { version?: unknown; districtId?: unknown } | undefined;
-		const previous = prev && typeof prev === 'object' && prev.version === 3 && prev.districtId === DEFAULT_DISTRICT.id ? (b.previous as Snapshot) : null;
+		const previous = readPrevious(b.previous);
 		// continuation runs come seconds apart, so they resume the sign-in the browser hands back sealed
 		const owner = { guest: { username, password } };
 		const checkpoint = await accounts.openCheckpoint(owner, str(b.resume, 16_000));

@@ -41,7 +41,8 @@ const AUTH_STATUS: Record<AuthErrorCode, number> = {
 	'tier-unavailable': 400,
 	'no-vault': 403,
 	'password-mismatch': 400,
-	'local-login': 409
+	'local-login': 409,
+	'no-store': 409
 };
 
 type Handler = (event: RequestEvent) => Promise<Response>;
@@ -159,7 +160,18 @@ export function clearSessionCookie(event: RequestEvent): void {
 	event.cookies.delete(name, { path: '/', httpOnly: true, secure, sameSite: 'lax' });
 }
 
-export const publicUser = (u: { email: string; tier: number }, local: boolean) => ({ username: u.email, tier: u.tier, localLogin: local });
+export interface UserFlags {
+	localLogin: boolean;
+	noStore: boolean;
+}
+
+export const publicUser = (u: { email: string; tier: number }, f: UserFlags) => ({ username: u.email, tier: u.tier, localLogin: f.localLogin, noStore: f.noStore });
+
+export async function userFlags(event: RequestEvent, userId: string): Promise<UserFlags> {
+	const { accounts } = event.locals.services;
+	const [localLogin, noStore] = await Promise.all([accounts.localLogin(userId), accounts.noStore(userId)]);
+	return { localLogin, noStore };
+}
 
 // browser-only login: the skyward login rides along with each request and is never stored
 export async function localCreds(event: RequestEvent, ctx: SessionContext, b: { username?: unknown; password?: unknown }): Promise<SkywardCredentials | null> {

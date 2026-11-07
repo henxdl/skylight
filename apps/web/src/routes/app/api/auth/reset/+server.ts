@@ -1,6 +1,6 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import { json } from '@sveltejs/kit';
-import { api, clientIp, enforce, publicUser, readJson, setSessionCookie, str } from '$lib/server/api';
+import { api, clientIp, enforce, publicUser, readJson, setSessionCookie, str, userFlags } from '$lib/server/api';
 
 // a working skyward login is the identity proof, no email involved
 export const POST = api(async (event) => {
@@ -14,5 +14,5 @@ export const POST = api(async (event) => {
 
 	const issued = await event.locals.services.accounts.resetPassword({ skyward, newPassword: str(b.newPassword) });
 	setSessionCookie(event, issued.cookie, issued.maxAge);
-	return json({ user: publicUser(issued.user, false) });
+	return json({ user: publicUser(issued.user, await userFlags(event, issued.user.id)) });
 });

@@ -1,12 +1,12 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import { json } from '@sveltejs/kit';
-import { api, publicUser } from '$lib/server/api';
+import { api, publicUser, userFlags } from '$lib/server/api';
 
 export const GET = api(async (event) => {
 	const s = event.locals.session;
 	const { accounts } = event.locals.services;
 	return json({
-		user: s ? publicUser(s.user, await accounts.localLogin(s.user.id)) : null,
+		user: s ? publicUser(s.user, await userFlags(event, s.user.id)) : null,
 		features: {
 			backgroundSync: accounts.backgroundSyncAvailable,
 			pushPublicKey: accounts.pushPublicKey,

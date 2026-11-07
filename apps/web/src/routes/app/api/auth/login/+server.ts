@@ -1,6 +1,6 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import { json } from '@sveltejs/kit';
-import { api, clientIp, enforce, publicUser, readJson, record, setSessionCookie, str } from '$lib/server/api';
+import { api, clientIp, enforce, publicUser, readJson, record, setSessionCookie, str, userFlags } from '$lib/server/api';
 
 async function sha256Hex(s: string): Promise<string> {
 	const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
@@ -22,5 +22,5 @@ export const POST = api(async (event) => {
 		await a.count('signin', 'account');
 		await a.seen('student', issued.user.skywardHash);
 	});
-	return json({ user: publicUser(issued.user, await event.locals.services.accounts.localLogin(issued.user.id)) });
+	return json({ user: publicUser(issued.user, await userFlags(event, issued.user.id)) });
 });

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import { json } from '@sveltejs/kit';
 import type { Tier } from '@skylight/ports';
-import { api, enforce, publicUser, readJson, requireSession, str } from '$lib/server/api';
+import { api, enforce, publicUser, readJson, requireSession, str, userFlags } from '$lib/server/api';
 
 export const POST = api(async (event) => {
 	const ctx = requireSession(event);
@@ -11,5 +11,5 @@ export const POST = api(async (event) => {
 	if (!tier) return json({ error: 'Choose a storage option.' }, { status: 400 });
 
 	const user = await event.locals.services.accounts.setTier(ctx, str(b.password), tier);
-	return json({ user: publicUser(user, await event.locals.services.accounts.localLogin(user.id)) });
+	return json({ user: publicUser(user, await userFlags(event, user.id)) });
 });

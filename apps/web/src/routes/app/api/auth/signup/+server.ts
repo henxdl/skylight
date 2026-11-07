@@ -24,5 +24,5 @@ export const POST = api(async (event) => {
 		await a.count('signup');
 		await a.seen('student', issued.user.skywardHash);
 	});
-	return json({ user: publicUser(issued.user, false) });
+	return json({ user: publicUser(issued.user, { localLogin: false, noStore: false }) });
 });
