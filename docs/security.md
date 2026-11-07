@@ -98,6 +98,16 @@ What it removes: a Skyward login at rest on the server, in any form.
 
 What it does not remove: the server still sees the password in transit at sign-in and on every sync, so a compromised live server can still capture it. The browser copy is plain text in `localStorage`, readable by anything that can run in the page (XSS), by browser extensions, and by anyone with the device. Tier 2 can't use it, because background sync needs a stored login.
 
+## Device-only grades
+
+A tier 1 account can turn on device-only grades in Settings. The server sets `noStore: true` in the account's settings row (server-only: the settings route never takes it from the client) and deletes the `snapshot`, `activity` and `checkpoint` blobs. Turning it on verifies the Skylight password and requires tier 1. Turning it off verifies the password and clears the flag. Both are audited as `no-store-on` and `no-store-off`. Switching to tier 2 is refused (`no-store`) while it is on.
+
+While it is on, `/app/api/sync` takes the browser's last snapshot as `previous` (validated like the guest path), diffs against it, and passes `store: false` to `syncIntoVault`, which then never reads or writes the snapshot, activity or checkpoint blobs. The browser keeps the snapshot and activity in `localStorage` (`skylight:acct-snapshot`, `skylight:acct-activity`). `/app/api/data` returns nothing because nothing is stored.
+
+What the server still keeps: the account row (username, `skyward_hash`, salt, password verifier, tier), the user-wrapped DEK, the settings row, sessions, the audit log, and the encrypted `credential` blob unless browser-only login is also on.
+
+What it changes in practice: very little. The stored copy was already sealed under a key only the password unwraps, so a database leak alone could not read it. The costs are that a new device or a cleared browser starts empty, activity history no longer follows the account, and background alerts can't be used. The browser copy is plain JSON in `localStorage`.
+
 ## Web Push
 
 Notifications with the browser closed use Web Push (RFC 8030), VAPID (RFC 8292) and payload encryption

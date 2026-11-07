@@ -83,6 +83,12 @@ This trades one risk for another. A leaked database can no longer contain your l
 
 It does not hide your password from my server. The server still receives it when you sign in and on every sync, uses it for that request and doesn't keep it. A server compromised badly enough to watch live requests could capture it. Tier 2 can't use this setting, because background checks need a stored login.
 
+## Device-only grades
+
+Tier 1 accounts can also stop my server from keeping your grades and activity. Once it's on, the server deletes the encrypted copies and your browser keeps them instead. The server still keeps your account (username, a hash of your Skyward username, the password verifier and your wrapped key), your settings, and your encrypted Skyward login unless browser-only login is on too.
+
+This adds almost no protection. The stored copy was already encrypted with a key only your password unlocks. In exchange, a new device or a cleared browser starts empty, your activity history stays on one device, and background alerts are off.
+
 ## Side by side
 
 |                                                | Guest | Tier 1         | Tier 2                    |

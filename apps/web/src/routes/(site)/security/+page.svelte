@@ -103,6 +103,12 @@
 				Skyward password. The server still sees your password while you sign in and during each
 				refresh.
 			</p>
+			<p>
+				They can also keep their grades and activity only in the browser. This adds almost no
+				protection, because the stored copy is already encrypted with a key only your password
+				makes. A new device or a cleared browser starts empty, activity no longer follows you
+				between devices, and background alerts can't be used.
+			</p>
 		</div>
 	</div>
 </section>
