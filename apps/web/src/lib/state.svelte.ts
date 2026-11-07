@@ -33,7 +33,9 @@ const K = {
 	demo: 'skylight:demo',
 	install: 'skylight:install',
 	notify: 'skylight:notify',
-	localLogin: 'skylight:local-login'
+	localLogin: 'skylight:local-login',
+	acctSnap: 'skylight:acct-snapshot',
+	acctActivity: 'skylight:acct-activity'
 } as const;
 
 const LOCAL_MISSING = 'Your Skyward login lives in this browser. Sign in again or turn the setting off.';
@@ -90,6 +92,12 @@ export interface Account {
 	username: string;
 	tier: 1 | 2;
 	localLogin: boolean;
+	noStore: boolean;
+}
+
+interface DeviceCopy<T> {
+	owner: string; // username hash, so a sibling signing in on this browser never loads it
+	data: T;
 }
 
 interface TutorialLocalState {
@@ -228,6 +236,8 @@ class AppState {
 	#outageTimer: ReturnType<typeof setTimeout> | null = null;
 	#outageTries = 0;
 	#outageChecked = 0;
+	// device-only grades: the server keeps no copy, so this browser holds the account's
+	#owner: string | null = null;
 
 	get unseen(): ChangeSet[] {
 		return this.activity.filter((c) => c.at > this.seenAt);
@@ -311,7 +321,8 @@ class AppState {
 			// pull() doesn't touch signingIn, so set it here to keep the skeleton up while it runs
 			this.signingIn = true;
 			try {
-				await this.pull(false);
+				if (this.account?.noStore) await this.#loadDevice();
+				else await this.pull(false);
 			} catch (e) {
 				this.syncError = e instanceof Error ? e.message : 'Load failed.';
 			} finally {
@@ -499,6 +510,7 @@ class AppState {
 		if (me.user === undefined || !me.features) throw new Error('Unexpected reply from /auth/me.');
 		this.account = me.user;
 		if (me.user && !me.user.localLogin) drop('local', K.localLogin);
+		if (me.user && !me.user.noStore) this.#dropDevice();
 		this.features = me.features;
 		this.pushDevices = me.pushDevices;
 		// not applied here, would race a settings write still in flight, callers reapply it themselves
@@ -558,6 +570,7 @@ class AppState {
 			if (this.remember) this.persistRemembered(next);
 		}
 		this.snapshot = next;
+		if (this.serverMode) this.#saveDevice();
 		this.whatIf = {};
 		this.overall = {};
 		this.extra = [];
@@ -586,7 +599,7 @@ class AppState {
 			// what we've got until it's whole or we hit MAX_SYNC_RUNS
 			let prev: Snapshot | null = this.snapshot ?? this.#remembered;
 			for (let run = 1; run <= MAX_SYNC_RUNS; run++) {
-				const r = await runSync(useStored ? { useStored: true, ...(local ?? {}) } : c!, onProgress, prev, this.#resume);
+				const r = await runSync(useStored ? { useStored: true, ...(local ?? {}) } : c!, onProgress, useStored && !this.account?.noStore ? null : prev, this.#resume);
 				this.#resume = r.resume;
 				this.apply(r.snapshot, r.changes);
 				prev = r.snapshot;
@@ -804,6 +817,45 @@ class AppState {
 		else drop('local', K.localLogin);
 	}
 
+	async #loadDevice(): Promise<void> {
+		this.#owner = await hashUsername(this.account!.username);
+		const s = read<DeviceCopy<Snapshot>>('local', K.acctSnap);
+		const a = read<DeviceCopy<ChangeSet[]>>('local', K.acctActivity);
+		if ((s && s.owner !== this.#owner) || (a && a.owner !== this.#owner)) {
+			drop('local', K.acctSnap, K.acctActivity);
+			return;
+		}
+		if (Array.isArray(a?.data)) this.activity = a.data;
+		if (s?.data?.version === 3) {
+			this.snapshot = s.data;
+			this.period = latestPeriod(s.data);
+		}
+	}
+
+	#saveDevice() {
+		if (!this.account?.noStore || !this.#owner) return;
+		if (this.snapshot) write('local', K.acctSnap, { owner: this.#owner, data: this.snapshot });
+		write('local', K.acctActivity, { owner: this.#owner, data: this.activity });
+	}
+
+	#dropDevice() {
+		this.#owner = null;
+		drop('local', K.acctSnap, K.acctActivity);
+	}
+
+	async setNoStore(on: boolean, password: string): Promise<void> {
+		const r = await apiCall<{ user: Account }>('POST', '/app/api/account/no-store', { on, password });
+		this.account = r.user;
+		if (r.user.noStore) {
+			this.#owner = await hashUsername(r.user.username);
+			this.#saveDevice();
+		} else {
+			this.#dropDevice();
+			this.activity = [];
+			this.arrivals = [];
+		}
+	}
+
 	setResume(resume: string | null) {
 		this.#resume = resume;
 	}
@@ -915,6 +967,7 @@ class AppState {
 	async adoptAccount(account: Account) {
 		this.account = account;
 		if (!account.localLogin) drop('local', K.localLogin);
+		if (!account.noStore) this.#dropDevice();
 		this.snapshot = null;
 		this.activity = [];
 		drop('session', K.snap);
@@ -924,7 +977,11 @@ class AppState {
 		this.#applyNotify();
 		await this.#refreshTutorialOpen();
 		try {
-			if (this.serverMode) {
+			if (this.serverMode && this.account?.noStore) {
+				this.#applyAccountTheme();
+				await this.#loadDevice();
+				this.#schedule();
+			} else if (this.serverMode) {
 				this.#schedule();
 				this.#applyAccountTheme();
 				await this.pull(false);
@@ -938,6 +995,10 @@ class AppState {
 	async changeUsername(username: string, password: string): Promise<void> {
 		const r = await apiCall<{ user: Account }>('POST', '/app/api/account/username', { username, password });
 		this.account = r.user;
+		if (r.user.noStore) {
+			this.#owner = await hashUsername(r.user.username);
+			this.#saveDevice();
+		}
 		// only overwrite the cached login name if one was cached
 		if (this.lastUsername) this.lastUsername = r.user.username;
 	}
@@ -980,6 +1041,7 @@ class AppState {
 			this.activity = [];
 			this.remember = false;
 			drop('local', K.remember, K.last, K.lastOwner, K.activity, K.seen, K.session);
+			this.#dropDevice();
 			dropGuestToken();
 		}
 	}

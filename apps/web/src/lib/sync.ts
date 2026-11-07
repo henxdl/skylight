@@ -23,7 +23,7 @@ export async function runSync(
 	const res = await fetch('/app/api/sync', {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
-		body: JSON.stringify({ ...source, ...('useStored' in source || !prev ? {} : { previous: prev }), ...(resume ? { resume } : {}) })
+		body: JSON.stringify({ ...source, ...(prev ? { previous: prev } : {}), ...(resume ? { resume } : {}) })
 	});
 	if (!res.ok || !res.body) {
 		// a 429 from the sync limits carries a readable reason, show that instead of the bare status

@@ -112,6 +112,7 @@
 		username: 'login',
 		password: 'login',
 		locallogin: 'storage',
+		nostore: 'storage',
 		stopbg: 'stopbg',
 		delete: 'delete',
 		appearance: 'theme',
@@ -365,7 +366,7 @@
 	const CATEGORY_DESC: Record<MenuId, string> = {
 		skyward: 'Username and password',
 		login: 'Change your username or password',
-		storage: 'Keep your Skyward login in this browser only',
+		storage: 'Where your Skyward login and grades are kept',
 		stopbg: 'Turn off alerts for Skylight on every device',
 		delete: 'Permanently delete your account',
 		theme: 'Color theme and animations',
@@ -656,6 +657,92 @@
 		}
 	}
 
+	const NS_PHRASE = 'keep my grades on this device';
+	let nsOpen = $state(false);
+	let nsC1 = $state(false);
+	let nsC2 = $state(false);
+	let nsPhrase = $state('');
+	let nsPw = $state('');
+	let nsSure = $state(false);
+	let nsLeft = $state(STOP_WAIT);
+	let nsEl = $state<HTMLDivElement | null>(null);
+	let nsOpener: HTMLElement | null = null;
+	const nsReady = $derived(nsC1 && nsC2 && nsPhrase.trim().toLowerCase() === NS_PHRASE && !!nsPw);
+
+	function resetNs() {
+		nsC1 = nsC2 = false;
+		nsPhrase = nsPw = '';
+	}
+
+	function toggleNs() {
+		nsOpen = !nsOpen;
+		if (!nsOpen) resetNs();
+	}
+
+	function askNs() {
+		if (!nsReady || busy) return;
+		nsOpener = document.activeElement as HTMLElement | null;
+		nsSure = true;
+	}
+
+	function closeNs() {
+		if (busy === 'nostore') return;
+		nsSure = false;
+		nsOpener?.focus();
+	}
+
+	$effect(() => {
+		if (!nsSure) return;
+		nsLeft = STOP_WAIT;
+		const t = setInterval(() => {
+			nsLeft -= 1;
+			if (nsLeft <= 0) clearInterval(t);
+		}, 1000);
+		return () => clearInterval(t);
+	});
+
+	$effect(() => {
+		if (!nsSure) return;
+		const away = (e: PointerEvent) => {
+			if (!incogWave() && !nsEl?.contains(e.target as Node)) closeNs();
+		};
+		document.addEventListener('pointerdown', away, true);
+		return () => document.removeEventListener('pointerdown', away, true);
+	});
+
+	async function confirmNs() {
+		if (busy || nsLeft > 0) return;
+		busy = 'nostore';
+		try {
+			await app.setNoStore(true, nsPw);
+			nsSure = false;
+			nsOpen = false;
+			resetNs();
+			showToast('Your grades now stay in this browser only.');
+		} catch (e) {
+			nsSure = false;
+			nsPw = '';
+			showToast(e instanceof Error ? e.message : 'Something went wrong.', 'error');
+			nsOpener?.focus();
+		} finally {
+			busy = '';
+		}
+	}
+
+	async function turnOffNs() {
+		if (busy || !nsPw) return;
+		busy = 'nostore';
+		try {
+			await app.setNoStore(false, nsPw);
+			showToast('Device-only grades are off.');
+		} catch (e) {
+			showToast(e instanceof Error ? e.message : 'Something went wrong.', 'error');
+		} finally {
+			busy = '';
+			nsPw = '';
+		}
+	}
+
 	// one-line description for the collapsed push row
 	const pushDesc = $derived(
 		!app.features.pushPublicKey
@@ -717,6 +804,7 @@
 	onkeydown={(e) => {
 		if (e.key !== 'Escape') return;
 		if (stopSure) closeStop();
+		else if (nsSure) closeNs();
 		else if (needBgOpen) closeBg();
 		else if (localOpen) closeLocal();
 	}}
@@ -983,6 +1071,93 @@
 		{/if}
 	{/snippet}
 
+	{#snippet noStoreBody()}
+		{#if app.account?.tier === 2}
+			<p class="muted fine">
+				This can't be used while background alerts are on. It needs Saved &amp; encrypted, so stop
+				background alerts first.
+			</p>
+		{:else if app.account?.noStore}
+			<p class="muted fine">
+				Your grades and activity are kept only in this browser. Turning this off drops the history
+				kept on this device, and the server starts keeping a fresh encrypted copy at your next
+				refresh.
+			</p>
+			<form
+				class="dform"
+				onsubmit={(e) => {
+					e.preventDefault();
+					turnOffNs();
+				}}
+			>
+				<Field
+					label="Skylight password"
+					type="password"
+					bind:value={nsPw}
+					autocomplete="current-password"
+					disabled={!!busy}
+				/>
+				<button class="btn" type="submit" disabled={!nsPw || !!busy}
+					>{busy === 'nostore' ? 'Turning off…' : 'Turn off'}</button
+				>
+			</form>
+		{:else}
+			<button
+				class="stoprow"
+				type="button"
+				aria-expanded={nsOpen}
+				aria-controls="nostore-panel"
+				onclick={toggleNs}
+			>
+				<span>Keep my grades on this device only</span>
+				<span class="stopchev" class:open={nsOpen}><Icon name="back" size={16} /></span>
+			</button>
+			{#if nsOpen}
+				<div id="nostore-panel" class="stop" in:grow={{ duration: 340 }} out:grow={{ duration: 220 }}>
+					<div class="trust-note">
+						<p><strong>What happens:</strong></p>
+						<ul>
+							<li>The server deletes its encrypted copy of your grades and activity.</li>
+							<li>This browser keeps your last sync and your activity instead.</li>
+							<li>A new device or a cleared browser starts empty.</li>
+							<li>Activity no longer follows you between devices.</li>
+							<li>Background alerts can't be used.</li>
+						</ul>
+						<p>
+							<strong>This adds almost no protection.</strong> The stored copy is already encrypted
+							with a key only your password makes, so the server can't read it either way.
+						</p>
+					</div>
+					<form
+						class="form"
+						onsubmit={(e) => {
+							e.preventDefault();
+							askNs();
+						}}
+					>
+						<label class="chk">
+							<input type="checkbox" bind:checked={nsC1} disabled={!!busy} />
+							<span>I understand a new device or a cleared browser starts empty.</span>
+						</label>
+						<label class="chk">
+							<input type="checkbox" bind:checked={nsC2} disabled={!!busy} />
+							<span>I understand this adds almost no protection and background alerts can't be used.</span>
+						</label>
+						<Field label="Type {NS_PHRASE} to continue" bind:value={nsPhrase} disabled={!!busy} />
+						<Field
+							label="Skylight password"
+							type="password"
+							bind:value={nsPw}
+							autocomplete="current-password"
+							disabled={!!busy}
+						/>
+						<button class="btn del" type="submit" disabled={!nsReady || !!busy} in:btnIn={{ i: 0 }} out:btnOut={{ i: 0, n: 1 }}>Continue</button>
+					</form>
+				</div>
+			{/if}
+		{/if}
+	{/snippet}
+
 	{#snippet deleteBody()}
 		<p class="muted fine">
 			This permanently deletes your account and everything stored for it. It can't be undone.
@@ -1153,6 +1328,7 @@
 			{@render setting('password', 'Skylight password', 'Change the password you sign in with', passwordBody)}
 		{:else if id === 'storage'}
 			{@render setting('locallogin', 'Browser-only login', 'Keep your Skyward login in this browser, not on the server', localBody)}
+			{@render setting('nostore', 'Device-only grades', 'Keep your grades and activity in this browser, not on the server', noStoreBody)}
 		{:else if id === 'stopbg'}
 			{@render setting('stopbg', 'Stop background alerts', 'Turn off alerts on every device and delete the server key', stopBody, true)}
 		{:else if id === 'delete'}
@@ -1309,6 +1485,29 @@
 					<button class="btn" type="button" onclick={closeStop} disabled={busy === 'stop'}>Cancel</button>
 					<button class="btn fire" type="button" onclick={confirmStop} disabled={busy === 'stop' || stopLeft > 0}
 						>{busy === 'stop' ? 'Stopping…' : stopLeft > 0 ? `Stop background alerts (${stopLeft})` : 'Stop background alerts'}</button
+					>
+				</div>
+			</div>
+		</Sheet>
+	{/if}
+
+	{#if nsSure}
+		<Sheet bind:panel={nsEl} onclose={closeNs} locked={busy === 'nostore'} labelledby="ns-modal-title" describedby="ns-modal-body" outside={false} width="420px" enter={noAnim} leave={noAnim} backMs={0}>
+			<div class="tier-modal">
+				<h3 id="ns-modal-title">Are you sure?</h3>
+				<div id="ns-modal-body" class="bgtext">
+					<p class="muted fine">
+						The server deletes its copy of your grades and activity, and only this browser keeps
+						them from now on. You can turn this off any time in Settings.
+					</p>
+					<p class="muted fine" aria-live="polite">
+						{nsLeft > 0 ? `You can confirm in ${nsLeft} ${nsLeft === 1 ? 'second' : 'seconds'}.` : 'You can confirm now.'}
+					</p>
+				</div>
+				<div class="acts">
+					<button class="btn" type="button" onclick={closeNs} disabled={busy === 'nostore'}>Cancel</button>
+					<button class="btn fire" type="button" onclick={confirmNs} disabled={busy === 'nostore' || nsLeft > 0}
+						>{busy === 'nostore' ? 'Turning on…' : nsLeft > 0 ? `Keep grades on this device (${nsLeft})` : 'Keep grades on this device'}</button
 					>
 				</div>
 			</div>
