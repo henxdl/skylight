@@ -21,7 +21,7 @@
 	let {
 		onneedbg
 	}: {
-		// asked to turn on without background alerts, the page owns the upgrade warning
+		// asked to turn on without the server key, the page owns the upgrade warning
 		onneedbg?: () => void;
 	} = $props();
 
@@ -70,7 +70,7 @@
 		if (busy) return;
 		if (want && !bgReady) {
 			if (onneedbg) onneedbg();
-			else showToast('Background alerts are not available.', 'warn');
+			else showToast('Push notifications are not available.', 'warn');
 			return;
 		}
 		busy = 'push';
@@ -147,7 +147,7 @@
 				? 'This device is getting notifications.'
 				: "This device isn't getting notifications."} Sent when a background check finds a new grade,
 			even with Skylight closed. Encrypted so the push service can't read it.{:else}Alerts you even
-			when Skylight is closed. Turning it on asks you to enable background alerts first.{/if}
+			when Skylight is closed. Turning it on adds a server key so the server can check for you.{/if}
 	</Toggle>
 {:else}
 	<div class="multi">

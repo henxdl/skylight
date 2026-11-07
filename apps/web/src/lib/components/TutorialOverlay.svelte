@@ -487,7 +487,7 @@
 						</p>
 					{:else}
 						<Toggle
-							label="Enable background alerts"
+							label="Enable push notifications"
 							checked={app.pushDevices > 0}
 							busy={busy}
 							onchange={toggleNotifications}

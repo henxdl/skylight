@@ -122,7 +122,7 @@
 		<div class="body" id="ntf-body">
 			<p>Skylight can notify your phone when a new grade comes in.</p>
 			{#if guest}
-				<p class="muted">Phone notifications need an account with background alerts. Guest mode keeps nothing on the server to check with.</p>
+				<p class="muted">Phone notifications need an account. Guest mode keeps nothing on the server to check with.</p>
 			{:else}
 				<p class="muted">On your phone, add Skylight to your home screen so it installs as an app, then turn on notifications there.</p>
 			{/if}

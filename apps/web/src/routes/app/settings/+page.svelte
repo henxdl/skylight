@@ -86,7 +86,7 @@
 					{ id: 'skyward', label: 'Skyward login' },
 					{ id: 'login', label: 'Skylight login' },
 					{ id: 'storage', label: 'Storage' },
-					...(app.account.tier === 2 ? [{ id: 'stopbg' as const, label: 'Stop background alerts' }] : []),
+					...(app.account.tier === 2 ? [{ id: 'stopbg' as const, label: 'Turn off push everywhere' }] : []),
 					{ id: 'delete', label: 'Delete account' },
 					{ id: 'theme', label: 'Theme' },
 					{ id: 'defaultgpa', label: 'Home screen' },
@@ -576,7 +576,7 @@
 		await pushDev?.enable();
 	}
 
-	const STOP_PHRASE = 'stop background alerts';
+	const STOP_PHRASE = 'turn off push everywhere';
 	const STOP_WAIT = 3;
 	let stopOpen = $state(false);
 	let stopC1 = $state(false);
@@ -646,7 +646,7 @@
 			stopSure = false;
 			stopOpen = false;
 			resetStop();
-			showToast('Background alerts are off on every device.');
+			showToast('Push is off on every device.');
 		} catch (e) {
 			stopSure = false;
 			stopPw = '';
@@ -795,7 +795,6 @@
 		}
 	}
 
-	const tierNames = { 1: 'Saved & encrypted', 2: 'Background alerts' } as const;
 </script>
 
 <svelte:head><title>Settings · Skylight</title></svelte:head>
@@ -838,7 +837,7 @@
 		<!-- the phone header is just the back arrow and the title, the profile row in the list has the account line -->
 		{#if !narrow}
 			{#if app.account}
-				<p class="muted">{app.account.username} · {tierNames[app.account.tier]}</p>
+				<p class="muted">{app.account.username}</p>
 			{:else}
 				<p class="muted">Guest mode. Your grades stay in this browser.</p>
 			{/if}
@@ -1042,8 +1041,8 @@
 	{#snippet localBody()}
 		{#if app.account?.tier === 2}
 			<p class="muted fine">
-				This can't be used while background alerts are on. Stop them first, under Stop background
-				alerts.
+				This can't be used while push notifications are on. Turn off push everywhere first, near the
+				bottom of Settings.
 			</p>
 		{:else}
 			<Toggle
@@ -1074,8 +1073,8 @@
 	{#snippet noStoreBody()}
 		{#if app.account?.tier === 2}
 			<p class="muted fine">
-				This can't be used while background alerts are on. It needs Saved &amp; encrypted, so stop
-				background alerts first.
+				This can't be used while push notifications are on. Turn off push everywhere first, near the
+				bottom of Settings.
 			</p>
 		{:else if app.account?.noStore}
 			<p class="muted fine">
@@ -1121,7 +1120,7 @@
 							<li>This browser keeps your last sync and your activity instead.</li>
 							<li>A new device or a cleared browser starts empty.</li>
 							<li>Activity no longer follows you between devices.</li>
-							<li>Background alerts can't be used.</li>
+							<li>Push notifications can't be used.</li>
 						</ul>
 						<p>
 							<strong>This adds almost no protection.</strong> The stored copy is already encrypted
@@ -1141,7 +1140,7 @@
 						</label>
 						<label class="chk">
 							<input type="checkbox" bind:checked={nsC2} disabled={!!busy} />
-							<span>I understand this adds almost no protection and background alerts can't be used.</span>
+							<span>I understand this adds almost no protection and push notifications can't be used.</span>
 						</label>
 						<Field label="Type {NS_PHRASE} to continue" bind:value={nsPhrase} disabled={!!busy} />
 						<Field
@@ -1190,7 +1189,7 @@
 			aria-controls="stop-panel"
 			onclick={toggleStop}
 		>
-			<span>Stop background alerts on all devices</span>
+			<span>Turn off push on all devices</span>
 			<span class="stopchev" class:open={stopOpen}><Icon name="back" size={16} /></span>
 		</button>
 		{#if stopOpen}
@@ -1198,9 +1197,9 @@
 				<div class="trust-note bad">
 					<p><strong>What happens:</strong></p>
 					<ul>
-						<li>Every device you use stops getting alerts.</li>
+						<li>Every device you use stops getting push notifications.</li>
 						<li>The server key that can open your data is deleted.</li>
-						<li>Background checks stop, so Skylight only checks while you have it open.</li>
+						<li>The server stops checking for you, so Skylight only checks while you have it open.</li>
 						<li>You turn it back on by enabling push again.</li>
 					</ul>
 				</div>
@@ -1213,11 +1212,11 @@
 				>
 					<label class="chk">
 						<input type="checkbox" bind:checked={stopC1} disabled={!!busy} />
-						<span>I understand every device will stop getting alerts.</span>
+						<span>I understand every device will stop getting push notifications.</span>
 					</label>
 					<label class="chk">
 						<input type="checkbox" bind:checked={stopC2} disabled={!!busy} />
-						<span>I understand the server key is deleted and background checks stop.</span>
+						<span>I understand the server key is deleted and the server stops checking for me.</span>
 					</label>
 					<Field label="Type {STOP_PHRASE} to continue" bind:value={stopPhrase} disabled={!!busy} />
 					<Field
@@ -1330,7 +1329,7 @@
 			{@render setting('locallogin', 'Browser-only login', 'Keep your Skyward login in this browser, not on the server', localBody)}
 			{@render setting('nostore', 'Device-only grades', 'Keep your grades and activity in this browser, not on the server', noStoreBody)}
 		{:else if id === 'stopbg'}
-			{@render setting('stopbg', 'Stop background alerts', 'Turn off alerts on every device and delete the server key', stopBody, true)}
+			{@render setting('stopbg', 'Turn off push everywhere', 'Stop push on every device and delete the server key', stopBody, true)}
 		{:else if id === 'delete'}
 			{@render setting('delete', 'Delete everything', 'Permanently delete your account and its data', deleteBody, true)}
 		{:else if id === 'theme'}
@@ -1374,7 +1373,7 @@
 					<div class="mpwho">
 						<div class="mpname">{fname || 'You'}</div>
 						<div class="muted mpline">
-							{#if app.account}{app.account.username} · {tierNames[app.account.tier]}{:else}Guest mode{/if}
+							{#if app.account}{app.account.username}{:else}Guest mode{/if}
 						</div>
 					</div>
 					<button type="button" class="btn mpout" onclick={signOut}
@@ -1424,7 +1423,7 @@
 					<h3 id="bg-modal-title">Alerts aren't available here</h3>
 					<p class="muted fine" id="bg-modal-body">
 						{#if !app.account}Push notifications need an account.{:else}This server doesn't have
-							background alerts enabled.{/if}
+							push notifications enabled.{/if}
 					</p>
 					<div class="acts">
 						<button class="btn" type="button" onclick={closeBg}>Not now</button>
@@ -1433,7 +1432,7 @@
 						{/if}
 					</div>
 				{:else}
-					<h3 id="bg-modal-title">Turn on background alerts</h3>
+					<h3 id="bg-modal-title">Turn on push notifications</h3>
 					<div id="bg-modal-body" class="bgtext">
 						<p class="muted fine">
 							To alert you with Skylight closed, the server keeps a second key that can open your
@@ -1474,8 +1473,8 @@
 				<h3 id="stop-modal-title">Are you sure?</h3>
 				<div id="stop-modal-body" class="bgtext">
 					<p class="muted fine">
-						Alerts stop on every device and the server key is deleted. You can turn alerts back on
-						later by enabling push.
+						Push stops on every device and the server key is deleted. You can turn it back on later
+						by enabling push.
 					</p>
 					<p class="muted fine" aria-live="polite">
 						{stopLeft > 0 ? `You can confirm in ${stopLeft} ${stopLeft === 1 ? 'second' : 'seconds'}.` : 'You can confirm now.'}
@@ -1484,7 +1483,7 @@
 				<div class="acts">
 					<button class="btn" type="button" onclick={closeStop} disabled={busy === 'stop'}>Cancel</button>
 					<button class="btn fire" type="button" onclick={confirmStop} disabled={busy === 'stop' || stopLeft > 0}
-						>{busy === 'stop' ? 'Stopping…' : stopLeft > 0 ? `Stop background alerts (${stopLeft})` : 'Stop background alerts'}</button
+						>{busy === 'stop' ? 'Turning off…' : stopLeft > 0 ? `Turn off push everywhere (${stopLeft})` : 'Turn off push everywhere'}</button
 					>
 				</div>
 			</div>

@@ -359,7 +359,7 @@
 					</div>
 					{#if report.background}
 						<div class="card tile">
-							<span class="label">Background alerts</span>
+							<span class="label">Push accounts</span>
 							<strong class="value">{fig(report.background.users)}</strong>
 							<span class="faint note">{fig(report.background.withPush)} with phone alerts on</span>
 						</div>

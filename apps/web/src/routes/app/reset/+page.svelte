@@ -51,8 +51,8 @@
 		<Field label="Confirm new password" type="password" bind:value={confirm} autocomplete="new-password" disabled={form.busy} />
 
 		<p class="fine">
-			If you use Saved &amp; encrypted, your saved grades and activity get reloaded from Skyward, since they were
-			locked with your old password.
+			Your saved grades were locked with your old password, so they get reloaded from Skyward and your activity
+			history starts over. If push notifications are on, the server key still opens them and nothing is lost.
 		</p>
 		{#if form.busy}<Progress value={form.progress} label={form.message} />{/if}
 
