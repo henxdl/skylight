@@ -86,6 +86,18 @@ already see everything Skylight shows by signing into Skyward, so this inherits 
 opening a new one. Tier 1 data is wiped on a reset rather than exposed, but Skylight's ceiling is always
 Skyward's own security.
 
+## Browser-only login
+
+A tier 1 account whose Skylight password is the same as its Skyward password can turn on browser-only login in Settings. The server then deletes the stored `credential` blob, and the browser keeps the Skyward login in `localStorage` (`skylight:local-login`) instead. There is no new column or flag: an account is in this mode exactly when it has no credential blob (`AccountService.localLogin`).
+
+Turning it on or off verifies the Skylight password, requires tier 1, requires the Skyward password to equal the Skylight one, and runs a real Skyward login that has to hash to the account's `skyward_hash`. Turning it off stores the login again. Both are audited as `local-login-on` and `local-login-off`.
+
+While it is on, `/app/api/sync` and the inbox routes expect `username` and `password` in the body next to `useStored`. The server checks the username against `skyward_hash`, uses the login in memory for that one request, and applies the same per-IP and per-username sync limits as a guest. It is never stored or logged. Changing the password, switching to tier 2 and updating a stored login are refused (`local-login`) until the setting is off. A password reset stores the login again, which turns the mode off.
+
+What it removes: a Skyward login at rest on the server, in any form.
+
+What it does not remove: the server still sees the password in transit at sign-in and on every sync, so a compromised live server can still capture it. The browser copy is plain text in `localStorage`, readable by anything that can run in the page (XSS), by browser extensions, and by anyone with the device. Tier 2 can't use it, because background sync needs a stored login.
+
 ## Web Push
 
 Notifications with the browser closed use Web Push (RFC 8030), VAPID (RFC 8292) and payload encryption

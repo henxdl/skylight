@@ -75,6 +75,14 @@ your password, and the sync carries on.
 Someone who could open these would get a Skyward or ClassLink session, which shows what your login shows,
 but not your password. For tier 2, anyone able to open them could already open your stored login.
 
+## Browser-only login
+
+If your Skylight password is the same as your Skyward password, tier 1 accounts can turn on browser-only login in Settings. My server then deletes your stored Skyward login, and your browser keeps it instead and sends it with each sync.
+
+This trades one risk for another. A leaked database can no longer contain your login in any form, but the copy in your browser is plain text. Anything that can read your browser's storage can read it: an extension, a script injected into the page, or anyone using your device.
+
+It does not hide your password from my server. The server still receives it when you sign in and on every sync, uses it for that request and doesn't keep it. A server compromised badly enough to watch live requests could capture it. Tier 2 can't use this setting, because background checks need a stored login.
+
 ## Side by side
 
 |                                                | Guest | Tier 1         | Tier 2                    |
