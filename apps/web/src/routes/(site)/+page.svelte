@@ -41,7 +41,7 @@
 		},
 		{
 			name: 'Background alerts',
-			body: "On by default for new accounts. Lets Skylight check while you're away, at some cost to privacy."
+			body: "Turned on when you enable push. Lets Skylight check while you're away, at some cost to privacy."
 		}
 	];
 </script>

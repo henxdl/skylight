@@ -55,7 +55,7 @@
 	<div class="wrap">
 		<div class="head" use:rise>
 			<h2>The three levels</h2>
-			<p class="lede">You pick one, and can change it in Settings. Moving down deletes what was stored.</p>
+			<p class="lede">Saved &amp; encrypted is the default. Turning on push adds background alerts, and you can undo it at the bottom of Settings.</p>
 		</div>
 		<div use:rise={{ y: 22 }}><SecTiers bind:sel /></div>
 		<p class="hint" use:rise={{ y: 10 }}>Select a level to see how it's locked.</p>

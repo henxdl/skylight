@@ -70,7 +70,7 @@
 			items: [
 				{
 					q: 'How do I get notifications on my phone?',
-					a: 'Add Skylight to your home screen, then turn on notifications in Settings. For them to arrive while the app is closed, background alerts need to be on.'
+					a: 'Add Skylight to your home screen, then turn on notifications in Settings. Turning them on also turns on background alerts, which is what lets them arrive while the app is closed.'
 				},
 				{
 					q: 'How often does it check?',
@@ -88,7 +88,7 @@
 				},
 				{
 					q: "What's the downside of background alerts?",
-					a: "The server keeps its own copy of your key so it can check without you. That's less private than leaving them off. They're on by default for new accounts, and you can turn them off any time."
+					a: "The server keeps its own copy of your key so it can check without you. That's less private than leaving them off. They turn on when you enable push, and you can turn them off at the bottom of Settings."
 				},
 				{
 					q: 'Can the server avoid storing my Skyward login at all?',

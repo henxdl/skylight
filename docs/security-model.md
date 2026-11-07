@@ -54,8 +54,8 @@ secret, not in the database or the code. It also means my server can open your l
 since that's the whole point of the feature.
 
 Turning alerts off deletes the server-held copy right away and puts you back on tier 1. Nothing else about
-your account changes. New accounts start with alerts on, and the signup and settings pages explain this before
-you choose.
+your account changes. New accounts start on tier 1. Alerts turn on when you enable push, after a warning
+that explains this, and you can turn them off at the bottom of Settings.
 
 ## Staying signed in to Skyward between checks
 

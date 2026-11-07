@@ -14,7 +14,7 @@ hold as few secrets as possible, and make the ones you hold useless to anyone wi
 | **1: Saved & encrypted** | yes, encrypted       | yes, encrypted   | while a tab is open | The server can read the data only while the user is signed in.                                                |
 | **2: Background alerts** | yes, encrypted       | yes, encrypted   | yes, on a schedule  | Adds a server-held copy of the data key so background checks can run unattended. Strictly weaker than tier 1. |
 
-Tiers are switched in Settings. The data key is rewrapped; nothing is lost or regenerated.
+New accounts start on tier 1. Enabling push moves an account to tier 2 after a warning and a password check, and Stop background alerts at the bottom of Settings moves it back. The data key is rewrapped; nothing is lost or regenerated.
 
 ## Envelope encryption
 
@@ -50,7 +50,7 @@ same session id, so an idle session lapses after 30 days and revoking the row st
 For tier 1, a stolen database alone is useless without the user's password. A stolen database plus the
 server's own secrets is _still_ useless, since neither contains the KEK. For tier 2, the server can open the
 DEK with `MASTER_KEK`, so someone with both the database and that secret could recover those users' Skyward
-logins. That's why tier 2 is shown with a plain-language warning before you choose it. It protects against a
+logins. That's why tier 2 is shown with a plain-language warning before it is turned on. It protects against a
 database dump, not a full server compromise.
 
 Every ciphertext is bound to its owner and kind through AAD, so rows can't be swapped between users (a test
