@@ -476,6 +476,78 @@ describe('browser-only login', () => {
 	});
 });
 
+describe('device-only grades', () => {
+	async function acct(tier: 1 | 2 = 1) {
+		const { cookie } = await svc.signup({ username: 'a@b.co', password: PW, tier, skyward: SKYWARD });
+		return (await svc.resolve(cookie))!;
+	}
+	const blobs = (id: string) => Promise.all((['snapshot', 'activity', 'checkpoint'] as const).map((k) => store.getBlob(id, k)));
+
+	it('deletes the stored grades, activity and checkpoint on enable, and keeps other settings', async () => {
+		const ctx = await acct();
+		const vault = await svc.vault(ctx);
+		await vault.saveSnapshot({ version: 3 } as never);
+		await vault.appendActivity({ at: '2026-09-19T12:00:00Z', gpaBefore: null, gpaAfter: null, events: [] });
+		await vault.saveCheckpoint({ skyward: null, usedAt: clock, classlink: null });
+		await svc.putSettings(ctx, { theme: 'dark', notify: { message: false } });
+
+		await svc.setNoStore(ctx, PW, true);
+		expect(await svc.noStore(ctx.user.id)).toBe(true);
+		expect(await blobs(ctx.user.id)).toEqual([null, null, null]);
+		expect(await svc.getSettings(ctx)).toEqual({ theme: 'dark', notify: { message: false }, noStore: true });
+		expect(await store.getBlob(ctx.user.id, 'credential')).not.toBeNull();
+		expect(await count('audit_log', "event = 'no-store-on'")).toBe(1);
+	});
+
+	it('needs the right password and a tier 1 account', async () => {
+		const ctx = await acct();
+		await rejects(svc.setNoStore(ctx, 'wrong wrong wrong', true), 'wrong-password');
+		expect(await svc.noStore(ctx.user.id)).toBe(false);
+
+		const t2 = (await svc.resolve((await svc.signup({ username: 'b@b.co', password: PW, tier: 2, skyward: sky(2) })).cookie))!;
+		await rejects(svc.setNoStore(t2, PW, true), 'tier-unavailable');
+		expect(await svc.noStore(t2.user.id)).toBe(false);
+	});
+
+	it('refuses tier 2 while on, and turning it off clears the flag', async () => {
+		const ctx = await acct();
+		await svc.putSettings(ctx, { theme: 'dark' });
+		await svc.setNoStore(ctx, PW, true);
+		await rejects(svc.setTier(ctx, PW, 2), 'no-store');
+
+		await svc.setNoStore(ctx, PW, false);
+		expect(await svc.noStore(ctx.user.id)).toBe(false);
+		expect(await svc.getSettings(ctx)).toEqual({ theme: 'dark' });
+		expect(await count('audit_log', "event = 'no-store-off'")).toBe(1);
+		await svc.setTier(ctx, PW, 2);
+	});
+
+	it('syncs without reading or writing any grade blob', async () => {
+		const ctx = await acct();
+		await svc.setNoStore(ctx, PW, true);
+		const vault = await svc.vault(ctx);
+		const touched: string[] = [];
+		const get = store.getBlob.bind(store);
+		const put = store.putBlob.bind(store);
+		store.getBlob = (id, k) => (touched.push(`get:${k}`), get(id, k));
+		store.putBlob = (id, k, ct, at) => (touched.push(`put:${k}`), put(id, k, ct, at));
+
+		const f = vi.fn(async () => {
+			throw new TypeError('offline');
+		});
+		vi.stubGlobal('fetch', f);
+		try {
+			const opts = { store: false as const, previous: null, checkpoint: 'stored' as const };
+			await expect(syncIntoVault(vault, undefined, undefined, opts)).rejects.toMatchObject({ name: 'SkywardError' });
+			expect(f).toHaveBeenCalled();
+		} finally {
+			vi.unstubAllGlobals();
+		}
+		expect(touched).toEqual(['get:credential']);
+		expect(await blobs(ctx.user.id)).toEqual([null, null, null]);
+	});
+});
+
 describe('web push (service level)', () => {
 	async function withPush(fetchImpl: typeof fetch) {
 		const keys = await generateVapidKeys();

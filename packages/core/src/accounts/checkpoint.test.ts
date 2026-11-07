@@ -389,4 +389,22 @@ describe('stored checkpoints', () => {
 		expect(w.sky.size).toBe(1);
 		expect((await v.loadCheckpoint())?.skyward?.cookies.map((c) => c.value)).toEqual([...w.sky]);
 	});
+
+	it('leaves the vault untouched when the browser keeps the grades', async () => {
+		const { rows, store } = memStore();
+		const v = new Vault(store, 'a', generateDek(), Date.now);
+		const w = world();
+		vi.stubGlobal('fetch', fakeSkyward(w));
+		try {
+			const opts = { store: false as const, credentials: CREDS };
+			const first = await syncIntoVault(v, undefined, PLANO_ISD, { ...opts, previous: null });
+			expect(first.snapshot.courses).toHaveLength(1);
+			expect(first.changes).toBeNull();
+			const next = await syncIntoVault(v, undefined, PLANO_ISD, { ...opts, previous: first.snapshot, checkpoint: first.checkpoint ?? null });
+			expect(next.snapshot.courses).toHaveLength(1);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+		expect([...rows.keys()]).toEqual([]);
+	});
 });

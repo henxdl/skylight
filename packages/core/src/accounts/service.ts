@@ -244,6 +244,7 @@ export class AccountService {
 		if (tier === 2 && !this.#cfg.masterKek) throw new AuthError('tier-unavailable');
 		if (tier === user.tier) return user;
 		if (tier === 2 && (await this.localLogin(user.id))) throw new AuthError('local-login');
+		if (tier === 2 && (await this.noStore(user.id))) throw new AuthError('no-store');
 
 		const dek = await this.#userDek(user, kek);
 		await this.#store.setTier(user.id, tier, await this.#wrapKeys(user.id, dek, kek, tier === 2));
@@ -270,6 +271,23 @@ export class AccountService {
 		if (on) await this.#store.deleteBlob(user.id, 'credential');
 		else await (await this.vault(ctx)).saveCredentials(skyward);
 		await this.#store.audit(user.id, on ? 'local-login-on' : 'local-login-off', this.#cfg.now());
+	}
+
+	// server-only settings key, the settings route never takes it from the client
+	async noStore(userId: string): Promise<boolean> {
+		return (await this.#store.getSettings(userId)).noStore === true;
+	}
+
+	async setNoStore(ctx: SessionContext, password: string, on: boolean): Promise<void> {
+		const { user } = ctx;
+		await this.#verify(user, password);
+		if (on && user.tier !== 1) throw new AuthError('tier-unavailable');
+		const next = { ...(await this.#store.getSettings(user.id)) };
+		if (on) next.noStore = true;
+		else delete next.noStore;
+		await this.#store.putSettings(user.id, next);
+		if (on) for (const k of ['snapshot', 'activity', 'checkpoint'] as const) await this.#store.deleteBlob(user.id, k);
+		await this.#store.audit(user.id, on ? 'no-store-on' : 'no-store-off', this.#cfg.now());
 	}
 
 	async matchesStudent(user: UserRecord, skywardUsername: string): Promise<boolean> {

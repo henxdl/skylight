@@ -25,6 +25,9 @@ export interface VaultSyncOptions {
 	checkpoint?: Checkpoint | null | 'stored';
 	// browser-only login, used instead of the stored credentials
 	credentials?: SkywardCredentials;
+	// device-only grades: the browser keeps snapshot and activity, the vault holds neither
+	store?: false;
+	previous?: Snapshot | null;
 }
 
 export async function syncIntoVault(
@@ -35,11 +38,12 @@ export async function syncIntoVault(
 ): Promise<SyncResult> {
 	const creds = options.credentials ?? (await vault.loadCredentials());
 	if (!creds) throw new AuthError('skyward-required');
-	const prev = await vault.loadSnapshot().catch(() => null);
+	const keep = options.store !== false;
+	const prev = keep ? await vault.loadSnapshot().catch(() => null) : (options.previous ?? null);
 	const given = options.checkpoint;
-	const stored = given === 'stored';
+	const stored = keep && given === 'stored';
 	// an unreadable checkpoint only costs a full sign-in
-	const cp = given === 'stored' ? await vault.loadCheckpoint().catch(() => null) : (given ?? null);
+	const cp = stored ? await vault.loadCheckpoint().catch(() => null) : given === 'stored' ? null : (given ?? null);
 
 	let r: CheckpointResult;
 	try {
@@ -58,6 +62,7 @@ export async function syncIntoVault(
 		prev && prev.version === snapshot.version && prev.districtId === snapshot.districtId
 			? diffSnapshots(prev, snapshot)
 			: null;
+	if (!keep) return { snapshot, changes: found, checkpoint };
 	// a retried run can rediscover what's already in the feed
 	const changes = found && dropSeen(found, (await vault.loadActivity().catch(() => []))[0]);
 
