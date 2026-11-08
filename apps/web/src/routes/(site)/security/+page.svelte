@@ -54,8 +54,8 @@
 <section class="band tint">
 	<div class="wrap">
 		<div class="head" use:rise>
-			<h2>The three levels</h2>
-			<p class="lede">Saved &amp; encrypted is the default. Turning on push adds background alerts, and you can undo it at the bottom of Settings.</p>
+			<h2>What gets stored</h2>
+			<p class="lede">An account encrypts your saved grades with a key only your password makes. Turning on push notifications adds a server key, and Turn off push everywhere near the bottom of Settings removes it.</p>
 		</div>
 		<div use:rise={{ y: 22 }}><SecTiers bind:sel /></div>
 		<p class="hint" use:rise={{ y: 10 }}>Select a level to see how it's locked.</p>
@@ -64,8 +64,8 @@
 		<div class="note warn" use:rise={{ y: 16 }}>
 			<span class="mark"><Icon name="bell" size={18} /></span>
 			<p>
-				Background alerts let the server open your data without you, so it keeps a second copy of
-				your key locked with a server secret. If someone got both the database and that secret,
+				With push on, the server can open your data without you, so it keeps a second copy of your
+				key locked with a server secret. If someone got both the database and that secret,
 				they could read your Skyward login.
 			</p>
 		</div>
@@ -96,8 +96,8 @@
 			</p>
 			<p>If you don't want your login stored anywhere, use guest mode.</p>
 			<p>
-				Saved &amp; encrypted accounts can also keep the Skyward login in your browser instead of on
-				the server, if your Skylight and Skyward passwords are the same. The server then keeps only a
+				Without push, an account can also keep the Skyward login in your browser instead of on the
+				server, if your Skylight and Skyward passwords are the same. The server then keeps only a
 				hash, with no copy of your login, even encrypted. In exchange, anything that can read your
 				browser's storage, like a malicious extension or someone using your device, can read your
 				Skyward password. The server still sees your password while you sign in and during each
@@ -107,7 +107,7 @@
 				They can also keep their grades and activity only in the browser. This adds almost no
 				protection, because the stored copy is already encrypted with a key only your password
 				makes. A new device or a cleared browser starts empty, activity no longer follows you
-				between devices, and background alerts can't be used.
+				between devices, and push notifications can't be used.
 			</p>
 		</div>
 	</div>

@@ -31,7 +31,7 @@
 		'A feed of every grade change, with your average before and after.',
 		'Notifications on your phone, even with the app closed.',
 		'Works from your home screen, no app store.',
-		'Checks every 5 minutes while the app is open, and every 15 minutes in the background with background alerts on.'
+		'Checks every 5 minutes while the app is open, and every 15 minutes with the app closed if push notifications are on.'
 	];
 
 	// made-up classes, only here to show what the blur looks like

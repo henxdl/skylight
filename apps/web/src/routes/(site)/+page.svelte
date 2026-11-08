@@ -40,8 +40,8 @@
 			body: 'Your Skyward login and grades are encrypted with your Skylight password.'
 		},
 		{
-			name: 'Background alerts',
-			body: "Turned on when you enable push. Lets Skylight check while you're away, at some cost to privacy."
+			name: 'With push on',
+			body: "Adds a server key so Skylight can check for new grades while it's closed, at some cost to privacy."
 		}
 	];
 </script>

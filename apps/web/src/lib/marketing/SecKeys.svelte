@@ -11,7 +11,7 @@
 			srv: false
 		},
 		{
-			tier: 'Saved & encrypted',
+			tier: 'Your account',
 			login: 'Encrypted',
 			grades: 'Encrypted',
 			note: "Readable only while you're signed in.",
@@ -19,10 +19,10 @@
 			srv: false
 		},
 		{
-			tier: 'Background alerts',
+			tier: 'With push on',
 			login: 'Encrypted, plus a server-key copy',
 			grades: 'Encrypted, plus a server-key copy',
-			note: 'The default for new accounts. The server can open it without you.',
+			note: 'The server can open it without you to check for new grades.',
 			main: true,
 			srv: true
 		}

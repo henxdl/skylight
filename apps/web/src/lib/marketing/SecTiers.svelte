@@ -11,7 +11,7 @@
 			note: 'Nothing is saved on the server.'
 		},
 		{
-			tier: 'Saved & encrypted',
+			tier: 'Your account',
 			account: 'Yes',
 			login: 'Encrypted',
 			grades: 'Encrypted',
@@ -19,12 +19,12 @@
 			note: "Readable only while you're signed in."
 		},
 		{
-			tier: 'Background alerts',
+			tier: 'With push on',
 			account: 'Yes',
 			login: 'Encrypted, plus a server-key copy',
 			grades: 'Encrypted, plus a server-key copy',
 			background: 'Every 15 min',
-			note: 'The default for new accounts. The server can open it without you.'
+			note: 'The server can open it without you to check for new grades.'
 		}
 	];
 

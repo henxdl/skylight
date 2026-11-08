@@ -34,7 +34,7 @@
 				},
 				{
 					q: 'I forgot my password.',
-					a: 'Reset it by signing in to Skyward on the reset page. Unless background alerts are on, your saved grades get reloaded from Skyward, since they were locked with the old password.',
+					a: 'Reset it by signing in to Skyward on the reset page. Unless push notifications are on, your saved grades get reloaded from Skyward, since they were locked with the old password.',
 					more: { href: '/app/reset', label: 'Reset your password' }
 				},
 				{
@@ -70,11 +70,11 @@
 			items: [
 				{
 					q: 'How do I get notifications on my phone?',
-					a: 'Add Skylight to your home screen, then turn on notifications in Settings. Turning them on also turns on background alerts, which is what lets them arrive while the app is closed.'
+					a: 'Add Skylight to your home screen, then turn on notifications in Settings. Turning them on adds a server key, which is what lets Skylight check for new grades while the app is closed.'
 				},
 				{
 					q: 'How often does it check?',
-					a: "Every 5 minutes while you have it open. With background alerts on, it also checks every 15 minutes while it's closed."
+					a: "Every 5 minutes while you have it open. With push notifications on, it also checks every 15 minutes while it's closed."
 				}
 			]
 		},
@@ -87,8 +87,8 @@
 					more: { href: '/security', label: 'How your login is protected' }
 				},
 				{
-					q: "What's the downside of background alerts?",
-					a: "The server keeps its own copy of your key so it can check without you. That's less private than leaving them off. They turn on when you enable push, and you can turn them off at the bottom of Settings."
+					q: "What's the downside of push notifications?",
+					a: "The server keeps its own copy of your key so it can check without you. That's less private than leaving push off. Turn off push everywhere near the bottom of Settings deletes that copy."
 				},
 				{
 					q: 'Can the server avoid storing my Skyward login at all?',
