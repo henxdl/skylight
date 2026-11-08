@@ -68,7 +68,7 @@ check. Push notification services use it to contact you if something goes wrong.
 
 **Copy the whole file into your password manager now.** The keys can't be recovered if you lose them:
 
-- Losing `MASTER_KEK` makes background alerts stop working for every user until they sign in again.
+- Losing `MASTER_KEK` makes push notifications stop working for every user until they sign in again.
 - Losing `IDENTITY_SECRET` breaks password reset for every existing account.
 
 Upload them to Cloudflare, then delete the local file:
@@ -91,11 +91,11 @@ pnpm deploy:web
 Open `https://<name>.pages.dev/app`. You should see the Skylight sign-in page. The first request after a
 deploy can fail for a few seconds while Cloudflare rolls out the new version, so refresh if it does.
 
-At this point guest mode and accounts work. The next step is only needed for background alerts.
+At this point guest mode and accounts work. The next step is only needed for push notifications.
 
-## Step 7 (optional): background alerts
+## Step 7 (optional): push notifications
 
-Background alerts need a second small program that runs every 15 minutes and asks your site to check each
+Push notifications need a second small program that runs every 15 minutes and asks your site to check each
 user for new grades.
 
 Open `apps/cron/wrangler.jsonc` and set `TARGET_URL` to your site's address, with no trailing slash

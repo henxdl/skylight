@@ -24,7 +24,7 @@ browser's local storage so the page loads faster, and the server doesn't see tha
 the page holds your password in memory and checks for new grades every 5 minutes, each check going through
 the server like the first fetch. Closing the tab forgets the password.
 
-## Tier 1: "Saved & encrypted"
+## Tier 1: the default
 
 You create a Skylight username and password. Your Skyward login is encrypted and stored, but the key that
 decrypts it is never stored. It's rebuilt from your Skylight password each time you sign in and exists only
@@ -39,13 +39,13 @@ the server shows you your grades. A server compromised badly enough to watch liv
 you see during that time, as with any site you're logged into. It also means there's no key around for a
 background job to check Skyward while you're away.
 
-## Tier 2: "Background alerts"
+## Tier 2: with push notifications on
 
 Everything in tier 1, plus checks for new grades every 15 minutes and push notifications with Skylight
 closed.
 
 To check Skyward while you're signed out, the server needs a way to open your login on its own. So turning
-alerts on makes a second copy of your encryption key, locked with a secret that only the server holds. Your
+push on makes a second copy of your encryption key, locked with a secret that only the server holds. Your
 password-derived key still works exactly as in tier 1.
 
 What changes is that a database leak alone is still not enough, but a leak of the database together with
@@ -53,9 +53,9 @@ that server secret would be. The secret is stored separately from the database a
 secret, not in the database or the code. It also means my server can open your login when it runs a check,
 since that's the whole point of the feature.
 
-Turning alerts off deletes the server-held copy right away and puts you back on tier 1. Nothing else about
-your account changes. New accounts start on tier 1. Alerts turn on when you enable push, after a warning
-that explains this, and you can turn them off at the bottom of Settings.
+Turning push off everywhere deletes the server-held copy right away and puts you back on tier 1. Nothing else about
+your account changes. New accounts start on tier 1. Tier 2 turns on when you enable push, after a warning
+that explains this, and Turn off push everywhere near the bottom of Settings turns it off.
 
 ## Staying signed in to Skyward between checks
 
@@ -70,7 +70,7 @@ your password, and the sync carries on.
   and forgets them when you sign out or close the tab. A guest's copy only works together with the same
   Skyward username and password.
 - **Tier 2:** they're stored encrypted next to your Skyward login, with the same key and the same protection.
-  Because checks run every 15 minutes, the stored Skyward session usually stays live while alerts are on.
+  Because checks run every 15 minutes, the stored Skyward session usually stays live while push is on.
 
 Someone who could open these would get a Skyward or ClassLink session, which shows what your login shows,
 but not your password. For tier 2, anyone able to open them could already open your stored login.
@@ -87,7 +87,7 @@ It does not hide your password from my server. The server still receives it when
 
 Tier 1 accounts can also stop my server from keeping your grades and activity. Once it's on, the server deletes the encrypted copies and your browser keeps them instead. The server still keeps your account (username, a hash of your Skyward username, the password verifier and your wrapped key), your settings, and your encrypted Skyward login unless browser-only login is on too.
 
-This adds almost no protection. The stored copy was already encrypted with a key only your password unlocks. In exchange, a new device or a cleared browser starts empty, your activity history stays on one device, and background alerts are off.
+This adds almost no protection. The stored copy was already encrypted with a key only your password unlocks. In exchange, a new device or a cleared browser starts empty, your activity history stays on one device, and push notifications can't be used.
 
 ## Side by side
 
@@ -118,5 +118,5 @@ discarded. On tier 2, the server-held key recovers it, so a reset keeps your his
 ## If you want the strongest guarantee
 
 Use guest mode or tier 1. In both, nobody, including me, can open your stored Skyward login without your
-password. Guest mode goes further and stores nothing. Tier 2 is there if you want alerts, and you can go
+password. Guest mode goes further and stores nothing. Tier 2 is there if you want push notifications, and you can go
 back to tier 1 whenever you like, which deletes the server's key copy right away.

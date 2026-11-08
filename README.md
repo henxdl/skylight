@@ -22,9 +22,9 @@ encrypted, and the key to unlock it is never saved anywhere. It's rebuilt from y
 time you sign in. If someone stole the whole database, they'd get scrambled data they can't open, and I
 can't open it either.
 
-**Background alerts are the one trade-off.** They're on by default for new accounts. To check for new grades
-while you're away, my server keeps its own copy of your key, so it's less private than Saved & encrypted. You
-can switch back in Settings any time, which deletes that copy.
+**Push notifications are the one trade-off.** To check for new grades while you're away, turning on push
+makes my server keep its own copy of your key, so it's less private than the default. Turn off push everywhere
+near the bottom of Settings any time, which deletes that copy.
 
 **You can check all of this yourself.** The code is public so nobody has to take these claims on faith.
 

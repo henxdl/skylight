@@ -8,13 +8,13 @@ hold as few secrets as possible, and make the ones you hold useless to anyone wi
 
 ## Storage tiers
 
-| Tier                     | Skyward login stored | Grades cached    | Background checks   | Notes                                                                                                         |
-| ------------------------ | -------------------- | ---------------- | ------------------- | ------------------------------------------------------------------------------------------------------------- |
-| **Guest**                | no                   | this device only | while a tab is open | No account. The last sync is kept in `localStorage`, never the password, which stays in tab memory.           |
-| **1: Saved & encrypted** | yes, encrypted       | yes, encrypted   | while a tab is open | The server can read the data only while the user is signed in.                                                |
-| **2: Background alerts** | yes, encrypted       | yes, encrypted   | yes, on a schedule  | Adds a server-held copy of the data key so background checks can run unattended. Strictly weaker than tier 1. |
+| Tier                | Skyward login stored | Grades cached    | Background checks   | Notes                                                                                                         |
+| ------------------- | -------------------- | ---------------- | ------------------- | ------------------------------------------------------------------------------------------------------------- |
+| **Guest**           | no                   | this device only | while a tab is open | No account. The last sync is kept in `localStorage`, never the password, which stays in tab memory.           |
+| **1: Default**      | yes, encrypted       | yes, encrypted   | while a tab is open | The server can read the data only while the user is signed in.                                                |
+| **2: With push on** | yes, encrypted       | yes, encrypted   | yes, on a schedule  | Adds a server-held copy of the data key so background checks can run unattended. Strictly weaker than tier 1. |
 
-New accounts start on tier 1. Enabling push moves an account to tier 2 after a warning and a password check, and Stop background alerts at the bottom of Settings moves it back. The data key is rewrapped; nothing is lost or regenerated.
+New accounts start on tier 1. Enabling push moves an account to tier 2 after a warning and a password check, and Turn off push everywhere near the bottom of Settings moves it back. The data key is rewrapped; nothing is lost or regenerated.
 
 ## Envelope encryption
 
@@ -106,7 +106,7 @@ While it is on, `/app/api/sync` takes the browser's last snapshot as `previous` 
 
 What the server still keeps: the account row (username, `skyward_hash`, salt, password verifier, tier), the user-wrapped DEK, the settings row, sessions, the audit log, and the encrypted `credential` blob unless browser-only login is also on.
 
-What it changes in practice: very little. The stored copy was already sealed under a key only the password unwraps, so a database leak alone could not read it. The costs are that a new device or a cleared browser starts empty, activity history no longer follows the account, and background alerts can't be used. The browser copy is plain JSON in `localStorage`.
+What it changes in practice: very little. The stored copy was already sealed under a key only the password unwraps, so a database leak alone could not read it. The costs are that a new device or a cleared browser starts empty, activity history no longer follows the account, and push notifications can't be used. The browser copy is plain JSON in `localStorage`.
 
 ## Web Push
 
