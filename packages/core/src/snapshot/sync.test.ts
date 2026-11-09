@@ -14,7 +14,9 @@ import {
 } from '../skyward/testing/assignment-list-fixtures.js';
 import { computeTermGrade } from '../grades/calc.js';
 import { ATTENDANCE_MAX_AGE_MS, MAX_DETAIL_LOOKUPS, MESSAGES_MAX_AGE_MS, buildSnapshot } from './build.js';
-import type { Snapshot, SnapshotPeriod } from './types.js';
+import type { AuthStart, SkywardSession } from '../skyward/session.js';
+import { CONTINUE_COST, outlook, requestTap } from './progress.js';
+import type { Snapshot, SnapshotPeriod, SyncProgress } from './types.js';
 
 interface Row {
 	id: string | null;
@@ -683,5 +685,61 @@ describe('buildSnapshot request cost', () => {
 			}
 		});
 		expect(seen).toEqual([PLANO_ISD.id]);
+	});
+});
+
+describe('buildSnapshot progress', () => {
+	async function watch(w: World, at: number, previous: Snapshot | null, budget = 46, auth?: AuthStart) {
+		const seen: SyncProgress[] = [];
+		const tap = requestTap();
+		const http = new HttpClient({ fetch: fakeSkyward(w, [], {}), jar: auth?.from === 'skyward' ? CookieJar.fromJSON(auth.session.cookies) : new CookieJar(), onTrace: tap.fire });
+		let session: SkywardSession | null = null;
+		const snap = await buildSnapshot(http, PLANO_ISD, { username: 'u', password: 'p' }, (p) => seen.push(p), {
+			previous,
+			budget,
+			now: () => at,
+			tap,
+			...(auth ? { auth } : {}),
+			onSession: (s) => (session = s)
+		});
+		return { snap, seen, used: http.totalRequests, session: session! };
+	}
+
+	it('counts every request as it lands and ends at exactly what was spent', async () => {
+		const { seen, used } = await watch(nw1World(), T0, null, 200);
+		const done = seen.map((p) => p.done);
+		expect(done).toEqual([...done].sort((a, b) => a - b));
+		for (let n = 1; n <= used; n++) expect(done).toContain(n);
+		expect(seen.every((p) => p.total >= p.done)).toBe(true);
+		expect(seen.at(-1)).toMatchObject({ stage: 'finish', done: used, total: used, planned: true });
+	});
+
+	it('guesses the total until the grid is read, then plans it', async () => {
+		const { seen } = await watch(nw1World(), T0, null, 200);
+		const first = seen.findIndex((p) => p.planned);
+		expect(seen.slice(0, first).map((p) => p.stage)).toEqual(expect.arrayContaining(['auth', 'grid']));
+		expect(seen.slice(first).every((p) => p.planned)).toBe(true);
+		const courses = new Set(seen.filter((p) => p.stage === 'course').map((p) => `${p.label} ${p.n}/${p.of}`));
+		expect([...courses]).toEqual(['ALGEBRA 1/2', 'BIOLOGY 2/2']);
+	});
+
+	it('leaves the continuation run in the total when the budget runs out, and that run finishes it', async () => {
+		const w = nw1World();
+		const one = await watch(w, T0, null, 30);
+		expect(one.snap.incomplete).toBe(true);
+		const end = one.seen.at(-1)!;
+		expect(end.done).toBe(one.used);
+		expect(end.total).toBeGreaterThan(end.done);
+
+		const two = await watch(w, T0 + 60_000, one.snap, 46, { from: 'skyward', session: one.session });
+		expect(two.snap.incomplete).toBeUndefined();
+		expect(two.seen.at(-1)).toMatchObject({ done: two.used, total: two.used });
+		expect(end.total).toBe(one.used + two.used);
+	});
+
+	it('spills what the budget cannot hold into continuation runs that each resume and reread the grid', () => {
+		expect(outlook(10, 20, 46)).toBe(30);
+		expect(outlook(40, 20, 46)).toBe(40 + 20 + CONTINUE_COST);
+		expect(outlook(46, 90, 46)).toBe(46 + 90 + 3 * CONTINUE_COST);
 	});
 });

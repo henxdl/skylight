@@ -667,7 +667,7 @@
 				{:else if app.demo}<a class="link" href="/app/login">sign in</a>
 				{:else}<a class="link" href="/app/guest">refresh</a>{/if}
 			</p>
-			{#if app.syncing}<div class="bar" in:barIn out:barOut><Progress value={0.6} label={status} /></div>{/if}
+			{#if app.syncing}<div class="bar" in:barIn out:barOut><Progress value={app.loadFraction} label={status} /></div>{/if}
 		</div>
 		{#if tmr}
 			<div class="tleft" class:away={app.syncing} role="timer" aria-label={tmr.aria} aria-hidden={app.syncing}>

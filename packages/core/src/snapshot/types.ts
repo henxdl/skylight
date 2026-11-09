@@ -80,11 +80,17 @@ export interface Snapshot {
 	resumeFrom?: string;
 }
 
-export type SyncProgress =
-	| { stage: 'auth' }
-	| { stage: 'grid' }
-	| { stage: 'attendance' }
-	| { stage: 'history' }
-	// client-side only: another run finishing a sync that didn't fit in one
-	| { stage: 'more'; run: number; of: number }
-	| { stage: 'course'; done: number; total: number; label: string };
+export type SyncStage = 'auth' | 'grid' | 'attendance' | 'history' | 'course' | 'finish';
+
+// counted in skyward requests, the unit every step of a sync is paid in
+export interface SyncProgress {
+	stage: SyncStage;
+	done: number;
+	// what this run plus the continuation runs it leaves behind should spend in all
+	total: number;
+	// false until the grid is read, total is a guess from the last snapshot before that
+	planned: boolean;
+	label?: string;
+	n?: number;
+	of?: number;
+}

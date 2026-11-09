@@ -16,7 +16,8 @@ import { isSessionLost, type AuthStart, type SkywardCredentials, type SkywardSes
 import { bucketToEngine } from '../grades/adapter.js';
 import type { CategoryWeightInput } from '../grades/calc.js';
 import { fillPeriod, groupRows, placeRows, planPeriod, rowsHash, termDates } from './list-merge.js';
-import type { Snapshot, SnapshotAssignment, SnapshotCourse, SnapshotPeriod, SnapshotProfile, SyncProgress } from './types.js';
+import { SyncMeter, type RequestTap } from './progress.js';
+import type { Snapshot, SnapshotAssignment, SnapshotCourse, SnapshotPeriod, SnapshotProfile, SyncProgress, SyncStage } from './types.js';
 
 interface Job {
 	ci: number;
@@ -27,6 +28,15 @@ interface Job {
 }
 
 const NINE_WEEKS = /^NW\d/;
+
+// requests per sign-in path on the real chain, only steers the bar until sign-in ends
+const AUTH_COST: Record<AuthStart['from'], number> = { credentials: 17, classlink: 6, skyward: 1 };
+
+// the grid screen is a post and skyward's 302, then the browse
+const GRID_COST = 3;
+
+// a cold 8-course sync in NW2 is ~110 requests, ~90 of them after sign-in and the grid
+const COLD_REST = 90;
 
 // cf workers free plan allows 50 reqs/invocation; sign-in alone is 17 and a cold 8-course sync in NW2 is ~110, so it takes several runs
 export const DEFAULT_REQUEST_BUDGET = 46;
@@ -131,97 +141,27 @@ export interface BuildOptions {
 	auth?: AuthStart;
 	// handed what sign-in returned, once, so the caller can keep the session for a later run
 	onSession?: (s: SkywardSession, http: HttpClient) => void;
+	tap?: RequestTap;
 }
 
-// sequential: skyward binds page state to the session
-export async function buildSnapshot(
-	http: HttpClient,
-	district: DistrictConfig,
-	credentials: SkywardCredentials,
-	onProgress: (p: SyncProgress) => void = () => {},
-	options: BuildOptions = {}
-): Promise<Snapshot> {
-	const budget = options.budget ?? DEFAULT_REQUEST_BUDGET;
-	const nowMs = (options.now ?? Date.now)();
-	const previous =
-		options.previous && options.previous.version === 3 && !districtChanged(options.previous, district.id)
-			? options.previous
-			: null;
-	const canReuse = previous ? isFresh(previous.fetchedAt, nowMs) : false;
-	const carry = carriedOver(previous, canReuse);
-	const room = (needed: number) => http.totalRequests + needed <= budget;
+interface Plan {
+	out: Record<string, SnapshotPeriod>[];
+	jobs: Job[];
+}
 
-	onProgress({ stage: 'auth' });
-	const session = await new ClassLinkAdfsProvider(district).authenticate(options.auth ?? { from: 'credentials', credentials }, http);
-	options.onSession?.(session, http);
-
-	onProgress({ stage: 'grid' });
-	const page = await loadScreen(http, district, '/Grading/StudentSection/StudentAccess');
-	const key = findBrowseKeys(page.html).find((k) => k.startsWith('StudentGrades-'));
-	if (!key) throw new Error('Gradebook grid not found on the Skyward page.');
-	const tbl = parseStudentGrades(await fetchBrowse(http, district, page, key));
-
-	// one screen with every assignment, tells which periods really changed before any bucket is opened
-	let list: ListAssignment[] | null = null;
-	if (listDue(previous, !!previous && gridMoved(previous, tbl.courses), nowMs) && room(ASSIGNMENT_LIST_COST)) {
-		const got = await fetchAssignmentList(http, district).catch(() => null);
-		// the current-term filter can't say where older rows went, so that falls back to grid-only like a failed read
-		if (got?.filter === 'AllYear') list = got.items;
-	}
-
-	// name is free (it's in every page header), photo is at most 2 requests, refreshed daily at most
-	// the whole page gets parsed for this, an hourly read keeps a name change close enough
-	const profiled = !!previous?.profile && !photoNeedsFetch(previous.profile, canReuse) && !listDue(previous, false, nowMs);
-	const info = profiled ? null : parseProfile(page.html);
-	let photo = previous?.profile?.photo ?? null;
-	let photoRev = previous?.profile?.photoRev;
-	if (info?.photoPath && !carry && photoNeedsFetch(previous?.profile, canReuse) && room(2)) {
-		const fresh = await fetchProfilePhoto(http, district, info.photoPath).catch(() => null);
-		// only stamp the rev on success, so a failed fetch gets retried next time
-		if (fresh) {
-			photo = fresh;
-			photoRev = PHOTO_REV;
-		}
-	}
-	const profile: SnapshotProfile | undefined = info
-		? { firstName: info.firstName, lastName: info.lastName, photo, ...(photoRev != null ? { photoRev } : {}) }
-		: previous?.profile;
-
-	// best effort: whatever misses the budget keeps its previous value instead of going blank
-	const extra = async <T>(stage: SyncProgress['stage'], needed: number, fetcher: () => Promise<T>, fallback: T | null) => {
-		if (!room(needed)) return fallback;
-		onProgress({ stage } as SyncProgress);
-		return fetcher().catch(() => fallback);
-	};
-	const knownLegend = previous?.attendance?.legend;
-	let attendance = previous?.attendance ?? null;
-	let attendanceAt = previous?.attendanceAt;
-	if (!carry && attendanceDue(previous, nowMs)) {
-		const got = await extra('attendance', knownLegend ? 3 : 4, () => fetchAttendance(http, district, knownLegend ? { knownLegend } : {}), null);
-		// only stamped on success, so a failed or skipped read is tried again next run
-		if (got) {
-			attendance = got;
-			attendanceAt = new Date(nowMs).toISOString();
-		}
-	}
-	const academicHistory =
-		reusableHistory(previous, canReuse) ??
-		(carry ? (carry.academicHistory ?? null) : await extra('history', 2, () => fetchAcademicHistory(http, district), previous?.academicHistory ?? null));
-
-	// changes once a year, so a recent copy is kept; a failed read keeps the old value
-	const knownLevel = previous?.gradeLevel ?? null;
-	const level = carry || (canReuse && knownLevel != null) ? knownLevel : room(2) ? await fetchGradeLevel(http, district).catch(() => knownLevel) : knownLevel;
-
-	const at = new Date(nowMs).toISOString();
-	const nws = tbl.periods.filter((p) => NINE_WEEKS.test(p));
+function planJobs(
+	courses: readonly CourseGrades[],
+	nws: readonly string[],
+	previous: Snapshot | null,
+	rowsBy: ReturnType<typeof groupRows> | null,
+	nowMs: number,
+	at: string
+): Plan {
 	const befores = new Map((previous?.courses ?? []).map((c) => [c.id, c]));
-	const rowsBy = list ? groupRows(list, tbl.courses.map((c) => ({ id: c.studentSectionId, name: c.name }))) : null;
 	const prevTerms = termDates(previous?.courses ?? []);
-
-	// keep or list-update what holds, queue a bucket read for the rest
-	const out: Record<string, SnapshotPeriod>[] = tbl.courses.map(() => ({}));
+	const out: Record<string, SnapshotPeriod>[] = courses.map(() => ({}));
 	const jobs: Job[] = [];
-	for (const [ci, c] of tbl.courses.entries()) {
+	for (const [ci, c] of courses.entries()) {
 		const before = befores.get(c.studentSectionId);
 		const rows = rowsBy?.get(c.studentSectionId);
 		const placed = rows ? placeRows(rows, before?.periods ?? {}, nws, prevTerms) : null;
@@ -245,6 +185,151 @@ export async function buildSnapshot(
 			else jobs.push({ ci, nw, cell, known, rawBefore });
 		}
 	}
+	return { out, jobs };
+}
+
+// cached weights skip a request; a list-built copy only borrowed its
+const skipsWeights = (j: Job): boolean => !!j.known?.weights && !j.known.listOnly;
+const costOf = (jobs: readonly Job[]): number => jobs.reduce((n, j) => n + bucketCost(skipsWeights(j)), 0);
+
+// sequential: skyward binds page state to the session
+export async function buildSnapshot(
+	http: HttpClient,
+	district: DistrictConfig,
+	credentials: SkywardCredentials,
+	onProgress: (p: SyncProgress) => void = () => {},
+	options: BuildOptions = {}
+): Promise<Snapshot> {
+	const budget = options.budget ?? DEFAULT_REQUEST_BUDGET;
+	const nowMs = (options.now ?? Date.now)();
+	const previous =
+		options.previous &&
+		options.previous.version === 3 &&
+		!districtChanged(options.previous, district.id)
+			? options.previous
+			: null;
+	const canReuse = previous ? isFresh(previous.fetchedAt, nowMs) : false;
+	const carry = carriedOver(previous, canReuse);
+	const room = (needed: number) => http.totalRequests + needed <= budget;
+
+	const todo = {
+		grid: GRID_COST,
+		guess: previous ? (listDue(previous, false, nowMs) ? ASSIGNMENT_LIST_COST : 0) : COLD_REST,
+		list: 0,
+		photo: 0,
+		attendance: 0,
+		history: 0,
+		level: 0,
+		jobs: 0,
+		deferred: 0,
+		messages: 0
+	};
+	const meter = new SyncMeter(http, budget, () => Object.values(todo).reduce((a, b) => a + b, 0), onProgress);
+	if (options.tap) options.tap.on = meter.tick;
+	const step = (stage: SyncStage, k: keyof typeof todo) => {
+		const cost = todo[k];
+		todo[k] = 0;
+		meter.step(stage, cost);
+	};
+
+	const auth = options.auth ?? { from: 'credentials', credentials };
+	meter.step('auth', AUTH_COST[auth.from]);
+	const session = await new ClassLinkAdfsProvider(district).authenticate(auth, http);
+	options.onSession?.(session, http);
+
+	step('grid', 'grid');
+	const page = await loadScreen(http, district, '/Grading/StudentSection/StudentAccess');
+	const key = findBrowseKeys(page.html).find((k) => k.startsWith('StudentGrades-'));
+	if (!key) throw new Error('Gradebook grid not found on the Skyward page.');
+	const tbl = parseStudentGrades(await fetchBrowse(http, district, page, key));
+
+	const at = new Date(nowMs).toISOString();
+	const nws = tbl.periods.filter((p) => NINE_WEEKS.test(p));
+	const knownLegend = previous?.attendance?.legend;
+	const knownLevel = previous?.gradeLevel ?? null;
+	const badge = parseUnreadBadge(page.html);
+	const wantList = listDue(previous, !!previous && gridMoved(previous, tbl.courses), nowMs);
+	// name comes free in the page header, reparsed hourly; the photo costs 2, refreshed daily
+	const profiled = !!previous?.profile && !photoNeedsFetch(previous.profile, canReuse) && !listDue(previous, false, nowMs);
+	const info = profiled ? null : parseProfile(page.html);
+	const photoPath = !carry && photoNeedsFetch(previous?.profile, canReuse) ? (info?.photoPath ?? null) : null;
+	const wantHistory = !carry && reusableHistory(previous, canReuse) == null;
+	const wantLevel = !carry && !(canReuse && knownLevel != null);
+	Object.assign(todo, {
+		guess: 0,
+		list: wantList ? ASSIGNMENT_LIST_COST : 0,
+		photo: photoPath ? 2 : 0,
+		attendance: !carry && attendanceDue(previous, nowMs) ? (knownLegend ? 3 : 4) : 0,
+		history: wantHistory ? 2 : 0,
+		level: wantLevel ? 2 : 0,
+		// grid-only guess, replanned once the list is in
+		jobs: costOf(planJobs(tbl.courses, nws, previous, null, nowMs, at).jobs),
+		messages: messagesDue(previous, badge, nowMs) ? MESSAGES_COST : 0
+	});
+	meter.plan();
+	meter.tick();
+
+	// one screen with every assignment, tells which periods really changed before any bucket is opened
+	let list: ListAssignment[] | null = null;
+	if (wantList && room(ASSIGNMENT_LIST_COST)) {
+		step('grid', 'list');
+		const got = await fetchAssignmentList(http, district).catch(() => null);
+		// the current-term filter can't say where older rows went, so that falls back to grid-only like a failed read
+		if (got?.filter === 'AllYear') list = got.items;
+	}
+	todo.list = 0;
+
+	let photo = previous?.profile?.photo ?? null;
+	let photoRev = previous?.profile?.photoRev;
+	if (photoPath && room(2)) {
+		step('grid', 'photo');
+		const fresh = await fetchProfilePhoto(http, district, photoPath).catch(() => null);
+		// only stamp the rev on success, so a failed fetch gets retried next time
+		if (fresh) {
+			photo = fresh;
+			photoRev = PHOTO_REV;
+		}
+	}
+	const profile: SnapshotProfile | undefined = info
+		? { firstName: info.firstName, lastName: info.lastName, photo, ...(photoRev != null ? { photoRev } : {}) }
+		: previous?.profile;
+	todo.photo = 0;
+
+	// best effort: whatever misses the budget keeps its previous value instead of going blank
+	const extra = async <T>(stage: 'attendance' | 'history', needed: number, fetcher: () => Promise<T>, fallback: T | null) => {
+		if (!room(needed)) {
+			todo[stage] = 0;
+			return fallback;
+		}
+		step(stage, stage);
+		return fetcher().catch(() => fallback);
+	};
+	let attendance = previous?.attendance ?? null;
+	let attendanceAt = previous?.attendanceAt;
+	if (!carry && attendanceDue(previous, nowMs)) {
+		const got = await extra('attendance', knownLegend ? 3 : 4, () => fetchAttendance(http, district, knownLegend ? { knownLegend } : {}), null);
+		// only stamped on success, so a failed or skipped read is tried again next run
+		if (got) {
+			attendance = got;
+			attendanceAt = new Date(nowMs).toISOString();
+		}
+	}
+	const academicHistory =
+		reusableHistory(previous, canReuse) ??
+		(carry ? (carry.academicHistory ?? null) : await extra('history', 2, () => fetchAcademicHistory(http, district), previous?.academicHistory ?? null));
+
+	// changes once a year, so a recent copy is kept; a failed read keeps the old value
+	let level = knownLevel;
+	if (wantLevel && room(2)) {
+		step(meter.stage, 'level');
+		level = await fetchGradeLevel(http, district).catch(() => knownLevel);
+	}
+	todo.level = 0;
+
+	const befores = new Map((previous?.courses ?? []).map((c) => [c.id, c]));
+	const rowsBy = list ? groupRows(list, tbl.courses.map((c) => ({ id: c.studentSectionId, name: c.name }))) : null;
+	const { out, jobs } = planJobs(tbl.courses, nws, previous, rowsBy, nowMs, at);
+	todo.jobs = costOf(jobs);
 
 	// changed periods we already show go before brand-new ones, and the course that missed last time goes first
 	const n = tbl.courses.length;
@@ -260,11 +345,11 @@ export async function buildSnapshot(
 	const teachers = new Map<number, string>();
 	for (const [i, j] of jobs.entries()) {
 		const c = tbl.courses[j.ci]!;
-		onProgress({ stage: 'course', done: i, total: jobs.length, label: c.name });
-		// category weights rarely change, skip the request when we already have them; a list-built copy only borrowed its
-		const skipWeights = !!j.known?.weights && !j.known.listOnly;
+		const skipWeights = skipsWeights(j);
 		const base = bucketCost(skipWeights);
+		todo.jobs -= base;
 		if (!room(base)) {
+			todo.deferred += base;
 			missing++;
 			resumeFrom ??= c.studentSectionId;
 			// stale beats blank, but it keeps the cell it was read against so the next run still sees it moved
@@ -275,6 +360,7 @@ export async function buildSnapshot(
 		// two reqs per details popup (a post, then skyward's 302), capped so one course can't eat the rest
 		const spare = budget - http.totalRequests - base - (skipWeights ? 2 : 0);
 		const known = j.known?.weights;
+		meter.step('course', base, { label: c.name, n: i + 1, of: jobs.length });
 		let detail: Awaited<ReturnType<typeof fetchGradeBucket>>;
 		try {
 			detail = await fetchGradeBucket(http, district, page, j.cell, {
@@ -285,6 +371,7 @@ export async function buildSnapshot(
 			});
 		} catch (e) {
 			if (!panelSkippable(e) || ++badPanels > MAX_BAD_PANELS) throw e;
+			todo.deferred += base;
 			missing++;
 			resumeFrom ??= c.studentSectionId;
 			if (j.known) out[j.ci]![j.nw] = { ...j.known, readRaw: j.known.readRaw ?? j.rawBefore ?? '' };
@@ -312,13 +399,12 @@ export async function buildSnapshot(
 			readAt: at
 		};
 	}
-	onProgress({ stage: 'course', done: jobs.length, total: jobs.length, label: '' });
 
-	const badge = parseUnreadBadge(page.html);
 	let messages = previous?.messages;
 	let messagesAt = previous?.messagesAt;
 	let messagesUnread = previous?.messagesUnread;
-	if (messagesDue(previous, badge, nowMs) && room(MESSAGES_COST)) {
+	if (todo.messages && room(MESSAGES_COST)) {
+		step('finish', 'messages');
 		const got = await fetchMessages(http, district).catch(() => null);
 		// only stamped on success, so a failed or skipped read is tried again next run
 		if (got) {
@@ -361,6 +447,9 @@ export async function buildSnapshot(
 		};
 	});
 	const listAt = list ? at : previous?.listAt;
+	// an inbox read that missed the budget only gets a continuation run if grades missed it too
+	if (!missing) todo.messages = 0;
+	meter.step('finish', 0);
 
 	return {
 		version: 3,

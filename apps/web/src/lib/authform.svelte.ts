@@ -1,6 +1,6 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import type { SyncProgress } from '@skylight/core';
-import { describeProgress, progressFraction } from './sync';
+import { SyncTally } from './sync';
 import { showToast } from './toast.svelte';
 
 export class AuthForm {
@@ -9,9 +9,12 @@ export class AuthForm {
 	progress = $state(0);
 	done = $state(false);
 
+	#tally = new SyncTally();
+
 	onProgress = (p: SyncProgress) => {
-		this.message = describeProgress(p);
-		this.progress = p.stage === 'more' ? progressFraction(p) : Math.max(this.progress, progressFraction(p));
+		this.#tally.update(p);
+		this.message = this.#tally.text;
+		this.progress = this.#tally.fraction;
 	};
 
 	async run(fn: () => Promise<void>): Promise<void> {
@@ -19,6 +22,7 @@ export class AuthForm {
 		this.busy = true;
 		this.message = '';
 		this.progress = 0;
+		this.#tally = new SyncTally();
 		try {
 			await fn();
 		} catch (err) {

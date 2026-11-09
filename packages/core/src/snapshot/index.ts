@@ -4,3 +4,4 @@ export * from './build.js';
 export * from './compute.js';
 export * from './gpa-inputs.js';
 export * from './list-merge.js';
+export * from './progress.js';

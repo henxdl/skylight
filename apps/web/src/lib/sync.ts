@@ -60,27 +60,47 @@ export async function runSync(
 	return result;
 }
 
-export function describeProgress(p: SyncProgress): string {
+export function describeProgress(p: SyncProgress, run = 1): string {
+	if (p.stage === 'course' && p.label && p.n != null && p.of != null) return `Reading ${p.label.toLowerCase()} (${p.n} of ${p.of})`;
+	if (p.stage === 'finish' || p.stage === 'course') return 'Finishing up…';
+	if (run > 1) return `Loading the rest of your grades (part ${run})…`;
 	switch (p.stage) {
 		case 'auth': return 'Signing in to Skyward…';
 		case 'grid': return 'Loading your courses…';
 		case 'attendance': return 'Reading attendance…';
 		case 'history': return 'Reading academic history…';
-		case 'more': return `Loading the rest of your grades (part ${p.run} of ${p.of})…`;
-		default:
-			return p.total && p.done < p.total
-				? `Reading ${p.label.toLowerCase()} (${p.done + 1} of ${p.total})`
-				: 'Finishing up…';
 	}
 }
 
-export function progressFraction(p: SyncProgress): number {
-	switch (p.stage) {
-		case 'auth': return 0.06;
-		case 'grid': return 0.22;
-		case 'attendance': return 0.3;
-		case 'history': return 0.42;
-		case 'more': return 0.1;
-		default: return 0.42 + 0.55 * (p.total ? p.done / p.total : 1);
+// spans all runs of one sync, the last run's outlook holds until the next reads the grid
+export class SyncTally {
+	fraction = 0;
+	text = 'Signing in to Skyward…';
+	#run = 1;
+	#base = 0;
+	#expect = 0;
+	#last: SyncProgress | null = null;
+
+	update(p: SyncProgress): void {
+		this.#last = p;
+		const done = this.#base + p.done;
+		const total = Math.max(done, this.#base + p.total, p.planned ? 0 : this.#expect);
+		this.fraction = Math.max(this.fraction, total ? done / total : 0);
+		this.text = describeProgress(p, this.#run);
+	}
+
+	next(): void {
+		const p = this.#last;
+		if (p) {
+			this.#expect = this.#base + p.total;
+			this.#base += p.done;
+		}
+		this.#last = null;
+		this.#run++;
+		this.text = `Loading the rest of your grades (part ${this.#run})…`;
+	}
+
+	finish(): void {
+		this.fraction = 1;
 	}
 }

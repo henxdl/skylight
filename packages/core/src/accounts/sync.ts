@@ -8,6 +8,7 @@ import { DEFAULT_DISTRICT } from '../skyward/districts/plano.js';
 import type { DistrictConfig } from '../skyward/districts/types.js';
 import { SkywardError } from '../skyward/errors.js';
 import { isSessionLost, type SkywardCredentials } from '../skyward/session.js';
+import { requestTap } from '../snapshot/progress.js';
 import type { Snapshot, SyncProgress } from '../snapshot/types.js';
 import { buildFromCheckpoint, type Checkpoint, type CheckpointResult } from './checkpoint.js';
 import { AuthError, type AccountService } from './service.js';
@@ -46,10 +47,12 @@ export async function syncIntoVault(
 	const cp = stored ? await vault.loadCheckpoint().catch(() => null) : given === 'stored' ? null : (given ?? null);
 
 	let r: CheckpointResult;
+	const tap = requestTap();
 	try {
-		r = await buildFromCheckpoint(new HttpClient({ jar: new CookieJar() }), district, creds, onProgress, {
+		r = await buildFromCheckpoint(new HttpClient({ jar: new CookieJar(), onTrace: tap.fire }), district, creds, onProgress, {
 			previous: prev,
 			checkpoint: cp,
+			tap,
 			...(options.budget === undefined ? {} : { budget: options.budget })
 		});
 	} catch (e) {
