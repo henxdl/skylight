@@ -966,9 +966,9 @@
 	.news li.clickable:hover, .news li.clickable:focus-visible { background: var(--surface-2); }
 	.news li.clickable:focus-visible { outline: 2px solid var(--text-3); outline-offset: -2px; }
 
-	/* incognito: the up/down tint goes neutral so blur doesn't leak direction, the numbers themselves are .dc */
-	.news li.incog:not(:is(:hover, :focus, :focus-within, :active)) .chip { background: var(--surface-2); color: var(--text-2) !important; }
-	.news li.incog:not(:is(:hover, :focus, :focus-within, :active)) .dot { background: var(--text-3); box-shadow: none; }
+	/* with decoys on the up/down tint goes neutral so blur doesn't leak direction */
+	.dcon .news li.incog:not(:is(:hover, :focus, :focus-within, :active)) .chip { background: var(--surface-2); color: var(--text-2) !important; }
+	.dcon .news li.incog:not(:is(:hover, :focus, :focus-within, :active)) .dot { background: var(--text-3); box-shadow: none; }
 	.chip.dc, .blr.dc { display: inline-block; }
 	.chip.dc::after, .blr.dc::after { justify-content: center; }
 	.blr.dc.long::after { justify-content: flex-start; }
@@ -1108,9 +1108,6 @@
 	.dcon .stats.incog .grp:not(:is(:hover, :focus-within)) .dc > :not(.alt, .dchart) {
 		opacity: 0;
 	}
-	/* plain blur still shows a colour, and that colour is the direction of the change */
-	.home:not(.dcon) .stats.incog .grp:not(:is(:hover, :focus-within)) .herodelta.dc { color: var(--text-3) !important; }
-	.home:not(.dcon) .stats.incog .grp:not(:is(:hover, :focus-within)) .chart.dc { filter: blur(7px) grayscale(1); }
 	.stats.incog .grp:not(:is(:hover, :focus-within)) .spark .dchart { opacity: 1; }
 	.stats.incog .grp:not(:is(:hover, :focus-within)) .spark > :not(.dchart) { opacity: 0; }
 	/* turning incognito on or off: blur settles over half a second while the two layers cross-fade, rows start a beat apart (--i is the row or figure index) */

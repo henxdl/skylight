@@ -346,14 +346,14 @@
 					</div>
 					{#if gp.counted}
 						<div class="gpmain">
-							<span class="num gpbig ib">{gp.pts.toFixed(2)}</span>
+							<span class="num gpbig ib" class:gs={decoyOn}>{gp.pts.toFixed(2)}</span>
 							<span class="faint small">weighted points</span>
 						</div>
 						<div class="gprows small">
-							<span class="muted">Base points</span><span class="num r ib">{gp.base.toFixed(2)}</span>
+							<span class="muted">Base points</span><span class="num r ib" class:gs={decoyOn}>{gp.base.toFixed(2)}</span>
 							<span class="muted">{gp.level} bonus</span><span class="num r">{gp.bonus ? `+${gp.bonus.toFixed(2)}` : '–'}</span>
 							{#if gp.share != null}
-								<span class="muted">Adds to {periodLabel(period)} GPA</span><span class="num r ib">{gp.share.toFixed(2)}</span>
+								<span class="muted">Adds to {periodLabel(period)} GPA</span><span class="num r ib" class:gs={decoyOn}>{gp.share.toFixed(2)}</span>
 							{/if}
 						</div>
 						{#if gp.n > 1}<p class="faint small gpnote">One of {gp.n} classes averaged into the GPA.</p>{/if}
@@ -388,7 +388,7 @@
 			<div class="card overview" data-ig class:incog={app.incognito}>
 				<div class="ohead">
 					<!-- letter swaps to the decoy's letter the same way the chart and percent do -->
-					<strong class="cig lt" class:has={decoyOn && view.percent != null} style:color={gradeColor(view.percent)}>
+					<strong class="cig lt" class:gs={decoyOn} class:has={decoyOn && view.percent != null} style:color={gradeColor(view.percent)}>
 						<span class="rv">{letter(view.percent)}</span>
 						{#if decoyOn && view.percent != null}<span class="dc" aria-hidden="true" style:color={gradeColor(dpct)}>{letter(dpct)}</span>{/if}
 					</strong>
@@ -396,13 +396,13 @@
 						<Incog seed="{courseId}|{period}|total" dp={2} has={view.percent != null}><CountUp value={view.percent} decimals={2} suffix="%" /></Incog>
 					</span>
 					{#if dirty && delta != null && Math.abs(delta) >= 0.005}
-						<span class="delta num ib" class:up={delta > 0}>{delta > 0 ? '+' : ''}{delta.toFixed(2)} vs. actual</span>
+						<span class="delta num ib" class:gs={decoyOn} class:up={delta > 0}>{delta > 0 ? '+' : ''}{delta.toFixed(2)} vs. actual</span>
 					{/if}
 					<span class="faint small per">{periodLabel(period)}</span>
 				</div>
 				{#if view.history.length || base?.history.length}
 					<!-- real and decoy charts share one box like Incog, the decoy follows the real dates so the axis doesn't jump -->
-					<div class="cig" class:has={decoyOn}>
+					<div class="cig" class:gs={decoyOn} class:has={decoyOn}>
 						<div class="rv"><GradeChart points={view.history} baseline={dirty ? base?.history : null} /></div>
 						{#if decoyOn}
 							<div class="dc" aria-hidden="true" inert><GradeChart points={dhist} /></div>
@@ -511,7 +511,7 @@
 						><Incog seed="{courseId}|{period}|total" has={view.percent != null}><CountUp value={view.percent} decimals={1} suffix="%" /></Incog></span
 					>
 					{#if dirty && delta != null && Math.abs(delta) >= 0.005}
-						<span class="num mdelta ib" class:up={delta > 0}>{delta > 0 ? '+' : ''}{delta.toFixed(1)} vs. actual</span
+						<span class="num mdelta ib" class:gs={decoyOn} class:up={delta > 0}>{delta > 0 ? '+' : ''}{delta.toFixed(1)} vs. actual</span
 						>
 					{/if}
 				</span>
@@ -668,9 +668,10 @@
 	.main > .overview { flex: 1; justify-content: center; }
 	.side > :last-child { flex: 1; }
 	.overview { display: flex; flex-direction: column; gap: 14px; }
-	/* things with no decoy (gpa points, delta) just blur, grayscale so the grade colour doesn't give it away */
+	/* no decoy here (gpa points, delta), so grayscale hides the colour while decoys are on */
 	.ib { transition: filter 0.4s cubic-bezier(0.3, 0.7, 0.3, 1); }
-	:global([data-ig].incog:not(:hover):not(:focus-within)) .ib { filter: blur(var(--ig-blur, 7px)) grayscale(1); }
+	:global([data-ig].incog:not(:hover):not(:focus-within)) .ib { filter: blur(var(--ig-blur, 7px)); }
+	:global([data-ig].incog:not(:hover):not(:focus-within)) .ib.gs { filter: blur(var(--ig-blur, 7px)) grayscale(1); }
 	/* letter and chart swap to fakes like Incog swaps numbers, blurred too; grayscale only when there's no decoy */
 	.cig { position: relative; transition: filter 0.4s cubic-bezier(0.3, 0.7, 0.3, 1); }
 	.cig.lt.has { display: grid; }
@@ -678,7 +679,8 @@
 	.cig.lt .dc { position: static; display: flex; align-items: center; white-space: nowrap; }
 	.cig .rv, .cig .dc { transition: opacity 0.32s ease; }
 	.cig .dc { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
-	:global([data-ig].incog:not(:hover):not(:focus-within)) .cig { filter: blur(var(--ig-blur, 7px)) grayscale(1); }
+	:global([data-ig].incog:not(:hover):not(:focus-within)) .cig { filter: blur(var(--ig-blur, 7px)); }
+	:global([data-ig].incog:not(:hover):not(:focus-within)) .cig.gs { filter: blur(var(--ig-blur, 7px)) grayscale(1); }
 	:global([data-ig].incog:not(:hover):not(:focus-within)) .cig.has { filter: blur(4px); }
 	:global([data-ig].incog:not(:hover):not(:focus-within)) .cig.has .rv { opacity: 0; }
 	:global([data-ig].incog:not(:hover):not(:focus-within)) .cig.has .dc { opacity: 1; }

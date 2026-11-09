@@ -436,7 +436,7 @@
 				{:else if row.set}
 				{@const set = row.set}
 				{@const fresh = !row.hist && isNew(set.at)}
-				<section class="card" class:new={fresh} class:incog={app.incognito}>
+				<section class="card" class:new={fresh} class:incog={app.incognito} class:dcon={app.decoys !== false}>
 					<header>
 						<h2>
 							{#if row.hist}<span class="faint">From Skyward</span>{:else}{when(set.at)}{#if fresh}<em class="tag">new</em>{/if}{/if}
@@ -1027,18 +1027,18 @@
 	}
 	.card.incog:not(:hover):not(:focus-within):not(:active) .gv {
 		filter: blur(7px);
-		color: transparent !important;
 		transition:
 			filter 0.36s cubic-bezier(0.2, 0.7, 0.2, 1),
 			color 0.2s ease 0.06s,
 			background-color 0.24s ease;
 	}
+	.card.dcon.incog:not(:hover):not(:focus-within):not(:active) .gv { color: transparent !important; }
 	/* the up/down tint would give the direction away through the blur */
-	.card.incog:not(:hover):not(:focus-within):not(:active) .chip.gv {
+	.card.dcon.incog:not(:hover):not(:focus-within):not(:active) .chip.gv {
 		background: var(--surface-2);
 	}
 	/* fades back in once the blur has built up */
-	.card.incog:not(:hover):not(:focus-within):not(:active) .gv::after {
+	.card.dcon.incog:not(:hover):not(:focus-within):not(:active) .gv::after {
 		opacity: 1;
 		transition: opacity 0.22s ease 0.1s;
 	}

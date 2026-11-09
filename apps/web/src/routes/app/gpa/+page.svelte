@@ -464,7 +464,7 @@
 	<p class="muted faint small subnote">The smaller number counts finished semesters only.</p>
 </div>
 
-<div class="tiles stagger">
+<div class="tiles stagger" class:dcon={decoyOn}>
 	{#each tiles as t (t.label)}
 		<div class="card tile" class:incog={app.incognito} title={t.hint}>
 			<span class="tyline faint num">This year <b><CountUp value={t.thisYear} decimals={2} /></b></span>
@@ -646,7 +646,7 @@
 				</Toggle>
 			</div>
 		{/if}
-		<div class="scroll" class:incog={app.incognito} class:fdt={histCues.past} class:fdb={histCues.more} bind:this={histScroller}>
+		<div class="scroll" class:dcon={decoyOn} class:incog={app.incognito} class:fdt={histCues.past} class:fdb={histCues.more} bind:this={histScroller}>
 			{#each historyYear.semesters as s, si (s.id)}
 				{@const on = isSemOpen(s.id, si)}
 				<section class="sem" class:dd={phone.current} aria-label="{s.label} {historyYear.label}">
@@ -1175,6 +1175,9 @@
 		filter: blur(11px);
 	}
 	.tile.incog .delta {
+		filter: blur(11px);
+	}
+	.dcon .tile.incog .delta {
 		filter: blur(11px) grayscale(1);
 	}
 	.tile.incog:hover .tyline,
@@ -1235,7 +1238,7 @@
 		opacity: 1;
 	}
 	/* no decoy to swap to, so the grade colour goes too */
-	.scroll.incog .crow:not(:hover):not(:focus-within) .fig:not(.has) .rv {
+	.scroll.dcon.incog .crow:not(:hover):not(:focus-within) .fig:not(.has) .rv {
 		filter: grayscale(1);
 	}
 	:global(:root[data-motion='reduce']) .tile .tyline,
