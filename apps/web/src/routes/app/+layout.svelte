@@ -19,6 +19,7 @@
 	import Toast from '$lib/components/Toast.svelte';
 	import TutorialOverlay from '$lib/components/TutorialOverlay.svelte';
 	import WhatsNewPopup from '$lib/components/WhatsNewPopup.svelte';
+	import GuestSunset from '$lib/components/GuestSunset.svelte';
 	import FeedbackReply from '$lib/components/FeedbackReply.svelte';
 	import InstallPrompt from '$lib/components/InstallPrompt.svelte';
 	import NotifyPrompt from '$lib/components/NotifyPrompt.svelte';
@@ -1019,6 +1020,7 @@
 	<IncognitoToggle />
 	<TutorialOverlay root={shell} />
 	<WhatsNewPopup />
+	<GuestSunset />
 	<FeedbackReply />
 	<ReleaseAlert />
 	<NotifyPrompt />
