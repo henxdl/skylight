@@ -6,9 +6,12 @@
 	import { fade, fly, slide } from 'svelte/transition';
 	import AuthShell from '$lib/components/AuthShell.svelte';
 	import Field from '$lib/components/Field.svelte';
+	import Icon from '$lib/components/Icon.svelte';
+	import Sheet from '$lib/components/Sheet.svelte';
 	import Progress from '$lib/components/Progress.svelte';
 	import Toggle from '$lib/components/Toggle.svelte';
 	import { AuthForm } from '$lib/authform.svelte';
+	import { REPO_URL } from '$lib/marketing/nav';
 	import { ms } from '$lib/motion';
 	import { loginName } from '@skylight/core';
 	import { app, apiCall, ApiError, type Account } from '$lib/state.svelte';
@@ -27,6 +30,21 @@
 	let skyUser = $state('');
 	let skyPw = $state('');
 	const form = new AuthForm();
+
+	let whyOpen = $state(false);
+	let whyEl = $state<HTMLDivElement | null>(null);
+	let whyBtn = $state<HTMLButtonElement>();
+
+	async function openWhy() {
+		whyOpen = true;
+		await tick();
+		whyEl?.focus();
+	}
+
+	function closeWhy() {
+		whyOpen = false;
+		whyBtn?.focus();
+	}
 
 	const STEPS = ['Your Skyward login', 'Your Skylight sign-in'];
 	// matches the server's weak-password rule, a shorter skyward password can't be reused
@@ -94,6 +112,7 @@
 </script>
 
 <svelte:head><title>Create account · Skylight</title></svelte:head>
+<svelte:window onkeydown={(e) => { if (whyOpen && e.key === 'Escape') closeWhy(); }} />
 
 <AuthShell bind:this={shell}>
 	<form class="auth-form stagger" onsubmit={submit}>
@@ -116,7 +135,7 @@
 					{#if step === 0}
 						<Field label="PISD username" placeholder="first.last.1" bind:value={skyUser} oninput={() => { if (!customName) username = skyUser; }} autocomplete="off" disabled={form.busy} />
 						<Field label="PISD password" type="password" bind:value={skyPw} autocomplete="off" disabled={form.busy} />
-						<p class="note">Used to sign in to Skyward for you, and stored encrypted.</p>
+						<p class="note">Used to sign in to Skyward for you, and stored encrypted. <button bind:this={whyBtn} class="linkbtn why" type="button" onclick={openWhy}>Why do you need my password?</button></p>
 					{:else if step === 1}
 						{#if editName}
 							<div class="rev" in:slide={{ duration: ms(260) }}>
@@ -164,6 +183,24 @@
 	</form>
 </AuthShell>
 
+{#if whyOpen}
+	<Sheet bind:panel={whyEl} onclose={closeWhy} labelledby="why-title" describedby="why-body" width="420px">
+		<div class="head">
+			<h2 id="why-title">Why Skylight needs your password</h2>
+			<button class="close" type="button" onclick={closeWhy} aria-label="Close"><Icon name="x" size={18} /></button>
+		</div>
+		<div id="why-body" class="body">
+			<p>Skyward has no way for other apps to read your grades, so Skylight signs in to Skyward for you, the same way you do.</p>
+			<p>Your Skyward login is encrypted with a key made from your Skylight password. That key is never saved, so nobody can open your login without your password, including whoever runs the server.</p>
+			<p>If you'd rather the server not keep it at all, turn on browser-only login in Settings after you sign up.</p>
+		</div>
+		<div class="links">
+			<a class="btn" href="/security">How it's protected</a>
+			<a class="btn" href={REPO_URL} target="_blank" rel="noopener noreferrer">Read the code <Icon name="arrow" size={15} /></a>
+		</div>
+	</Sheet>
+{/if}
+
 <style>
 	.track { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
 	.track i { height: 4px; border-radius: 999px; background: var(--border); transition: background-color 0.3s ease; }
@@ -185,4 +222,12 @@
 	.nav .btn:not(.block) { padding: 13px 18px; border-radius: 12px; }
 	.nav .block { flex: 1; width: auto; }
 	.foot { margin: 0; text-align: center; font-size: 0.88rem; color: var(--text-3); }
+	.why { font-size: inherit; }
+	.head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+	h2 { margin: 0; font-size: 1.1rem; }
+	.close { display: grid; place-items: center; flex: none; width: 32px; height: 32px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; color: var(--text-2); cursor: pointer; }
+	.close:hover { color: var(--text); }
+	.body p { margin: 12px 0 0; font-size: 0.9rem; line-height: 1.5; color: var(--text-2); }
+	.links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+	.links .btn { padding: 8px 14px; font-size: 0.88rem; }
 </style>
