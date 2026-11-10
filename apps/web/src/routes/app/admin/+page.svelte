@@ -52,6 +52,8 @@
 		visitors: number;
 		pageviews: number;
 		signups: number;
+		guests: number;
+		converts: number;
 		signins: number;
 		opens: number;
 		syncAccount: number;
@@ -71,6 +73,8 @@
 				visitors: 0,
 				pageviews: 0,
 				signups: 0,
+				guests: 0,
+				converts: 0,
 				signins: 0,
 				opens: 0,
 				syncAccount: 0,
@@ -84,6 +88,7 @@
 			if (!d) continue;
 			if (row.event === 'pageview') d.pageviews += row.n;
 			else if (row.event === 'signup') d.signups += row.n;
+			else if (row.event === 'convert') d.converts += row.n;
 			else if (row.event === 'signin') d.signins += row.n;
 			else if (row.event === 'open') d.opens += row.n;
 			else if (row.event === 'sync' && row.detail === 'account') d.syncAccount += row.n;
@@ -91,12 +96,14 @@
 			else if (row.event === 'sync' && row.detail === 'background') d.syncBackground += row.n;
 			else if (row.event === 'unique' && row.detail === 'student:day') d.students = row.n;
 			else if (row.event === 'unique' && row.detail === 'visitor:day') d.visitors = row.n;
+			else if (row.event === 'unique' && row.detail === 'guest:day') d.guests = row.n;
 		}
 		// today is still in progress, so its uniques come from the live counter, not the rolled-up rows
 		const today = out.get(r.live.day);
 		if (today) {
 			today.students = r.live.today.student;
 			today.visitors = r.live.today.visitor;
+			today.guests = r.live.today.guest;
 		}
 		return [...out.values()];
 	});
@@ -196,12 +203,13 @@
 
 	// ranges zero-fill every day, so trim the dead leading stretch on young sites and the bars widen to the real data
 	const chartDays = $derived.by(() => {
-		const firstReal = table.findIndex((d) => d.students > 0 || d.visitors > 0 || d.signups > 0);
+		const firstReal = table.findIndex((d) => d.students > 0 || d.visitors > 0 || d.signups > 0 || d.guests > 0);
 		return firstReal <= 0 ? table : table.slice(firstReal);
 	});
-	// same bars, either unique students or new accounts
-	let metric = $state<'students' | 'signups'>('students');
-	const METRICS = { students: 'Students', signups: 'Sign-ups' } as const;
+	// same bars, unique students, new accounts or guests without one
+	let metric = $state<'students' | 'signups' | 'guests'>('students');
+	const METRICS = { students: 'Students', signups: 'Sign-ups', guests: 'Guests' } as const;
+	const UNITS = { students: 'students', signups: 'sign-ups', guests: 'guests without an account' } as const;
 	const peak = $derived(Math.max(1, ...chartDays.map((d) => d[metric])));
 	let hover = $state<number | null>(null);
 	const shown = $derived(hover == null ? null : chartDays[hover]);
@@ -349,6 +357,13 @@
 						<span class="faint note">this month, {fig(report.live.allTime.guest)} ever</span>
 					</div>
 					<div class="card tile">
+						<span class="label">Guest conversions, {days} days</span>
+						<strong class="value">{fig(sum('converts'))}</strong>
+						{#if sum('signups') > 0}
+							<span class="faint note">{pctOf(sum('converts'), sum('signups'))} of sign-ups</span>
+						{/if}
+					</div>
+					<div class="card tile">
 						<span class="label">Opened on mobile this month</span>
 						<strong class="value">{fig(report.live.thisMonth.mobile)}</strong>
 						{#if report.live.thisMonth.student > 0}
@@ -389,7 +404,9 @@
 						role="img"
 						aria-label={metric === 'students'
 							? 'Unique students per day. The same numbers are in the day by day table.'
-							: 'New accounts per day.'}
+							: metric === 'signups'
+								? 'New accounts per day.'
+								: 'Unique guests without an account per day.'}
 					>
 						<div class="peakline" aria-hidden="true"><span class="num">{fig(peak)}</span></div>
 						{#key `${days}:${metric}`}
@@ -398,7 +415,7 @@
 								<button
 									class="slot"
 									class:today={d.day === report.live.day}
-									aria-label="{dayLabel(d.day)}: {d[metric]} {metric === 'students' ? 'students' : 'sign-ups'}"
+									aria-label="{dayLabel(d.day)}: {d[metric]} {UNITS[metric]}"
 									onpointerenter={() => (hover = i)}
 									onpointerleave={() => (hover = null)}
 									onfocus={() => (hover = i)}
@@ -414,6 +431,9 @@
 								{#if metric === 'students'}
 									<strong class="num">{tipDay.students}</strong> students
 									<span class="faint">· {tipDay.visitors} visitors · {dayLabel(tipDay.day)}</span>
+								{:else if metric === 'guests'}
+									<strong class="num">{tipDay.guests}</strong> {tipDay.guests === 1 ? 'guest' : 'guests'}
+									<span class="faint">· {tipDay.converts} converted · {dayLabel(tipDay.day)}</span>
 								{:else}
 									<strong class="num">{tipDay.signups}</strong> {tipDay.signups === 1 ? 'sign-up' : 'sign-ups'}
 									<span class="faint">· {dayLabel(tipDay.day)}</span>
