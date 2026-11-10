@@ -66,16 +66,78 @@
 		const root = document.documentElement;
 		cur = null;
 		waving = 0;
+		waves = [];
+		if (raf) cancelAnimationFrame(raf);
+		raf = 0;
 		removeEventListener('pointerdown', press, true);
 		root.classList.remove('incog-wave');
-		for (const p of ['--incog-x', '--incog-y', '--incog-end']) root.style.removeProperty(p);
+		for (const p of ['--incog-x', '--incog-y', '--incog-mask', '--incog-ring']) root.style.removeProperty(p);
 	}
 
-	// the new state is revealed over a snapshot of the old by a circle growing from the button, so figures blur (or clear)
-	// as its soft edge passes; one rect read per toggle, the rest is css on the view transition pseudo-elements
+	const DUR = 620;
+	// cubic-bezier(0.3, 0.55, 0.25, 1), the curve the single wave used in css
+	function ease(t: number): number {
+		const bx = (u: number) => 3 * u * (1 - u) ** 2 * 0.3 + 3 * u * u * (1 - u) * 0.25 + u ** 3;
+		const by = (u: number) => 3 * u * (1 - u) ** 2 * 0.55 + 3 * u * u * (1 - u) + u ** 3;
+		let lo = 0;
+		let hi = 1;
+		for (let i = 0; i < 24; i++) {
+			const mid = (lo + hi) / 2;
+			if (bx(mid) < t) lo = mid;
+			else hi = mid;
+		}
+		return by((lo + hi) / 2);
+	}
+
+	// rings alternate between snapshot and live page, an even count ends on the snapshot
+	let waves: number[] = [];
+	let base = false;
+	let far = 0;
+	let raf = 0;
+
+	function frame() {
+		const root = document.documentElement;
+		const now = performance.now();
+		const r = waves.map((t) => ease(Math.min(1, (now - t) / DUR)) * far);
+		const on = (k: number) => (k % 2 ? '#000' : 'transparent');
+		const stops = [on(waves.length) + ' 0px'];
+		for (let k = waves.length; k >= 1; k--) {
+			const rk = r[k - 1]!;
+			stops.push(`${on(k)} ${Math.max(0, rk - SOFT)}px`, `${on(k - 1)} ${rk}px`);
+		}
+		root.style.setProperty('--incog-mask', `radial-gradient(circle at var(--incog-x) var(--incog-y), ${stops.join(', ')})`);
+		const rings = waves.map((t, i) => {
+			const p = Math.min(1, (now - t) / DUR);
+			const a = (p < 0.45 ? 1 : 1 - (p - 0.45) / 0.55) * 7;
+			const rk = r[i]!;
+			return `radial-gradient(circle at var(--incog-x) var(--incog-y), transparent ${rk - 70}px, color-mix(in srgb, var(--text) ${a.toFixed(2)}%, transparent) ${rk - 30}px, transparent ${rk - 4}px)`;
+		});
+		root.style.setProperty('--incog-ring', rings.join(', '));
+		if (now - waves.at(-1)! < DUR) {
+			raf = requestAnimationFrame(frame);
+			return;
+		}
+		raf = 0;
+		// the live page only showed the first toggle, settle the real outcome under the overlay
+		flushSync(settleTarget);
+		cur?.skipTransition();
+	}
+
+	function settleTarget() {
+		if (target != null && target !== base) app.setIncognito(target);
+		target = null;
+	}
+
+	// a circle from the button reveals the new state over a snapshot of the old
 	function wave() {
+		if (cur && waves.length) {
+			target = !target;
+			waves.push(performance.now());
+			return;
+		}
 		target = !(target ?? app.incognito);
 		if (!('startViewTransition' in document) || !btn) return apply();
+		const want = target;
 		const id = ++seq;
 		busy = true;
 		addEventListener('pointerdown', press, true);
@@ -86,17 +148,20 @@
 			const r = btn.getBoundingClientRect();
 			const x = r.left + r.width / 2;
 			const y = r.top + r.height / 2;
-			const far = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+			far = Math.ceil(Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)) + SOFT);
 			root.style.setProperty('--incog-x', `${x}px`);
 			root.style.setProperty('--incog-y', `${y}px`);
-			root.style.setProperty('--incog-end', `${Math.ceil(far + SOFT)}px`);
 			root.classList.add('incog-wave');
+			waves = [performance.now()];
+			frame();
 		}
 		// starting one skips the one running, whose callback still runs
 		const vt = (cur = document.startViewTransition(() =>
 			flushSync(() => {
-				apply();
-				if (!plain && id === seq) waving = id;
+				if (plain) return apply();
+				app.setIncognito(want);
+				base = want;
+				if (id === seq) waving = id;
 			})
 		));
 		// skipped transitions (hidden tab, a second one started) reject ready, nothing to report
@@ -105,6 +170,7 @@
 			.catch(() => {})
 			.then(() => {
 				if (id !== seq) return;
+				if (waves.length) settleTarget();
 				finish();
 				settle();
 			});
@@ -248,27 +314,18 @@
 			right: 10px;
 		}
 	}
-	/* wave radius, registered so it can animate inside the gradients below */
-	@property --incog-r {
-		syntax: '<length>';
-		inherits: false;
-		initial-value: 0px;
-	}
-	@keyframes -global-incog-r {
-		to { --incog-r: var(--incog-end, 150vmax); }
+	@keyframes -global-incog-hold {
+		from, to { opacity: 1; }
 	}
 	:global(html.incog-wave::view-transition) { pointer-events: none; }
 	/* old state sits still underneath, normal blending since the default plus-lighter would brighten the overlap */
 	:global(html.incog-wave::view-transition-old(root)) { animation: none; mix-blend-mode: normal; }
 	/* edge is SOFT (110px) wide, so blur eases in across a band instead of a hard wipe */
+	/* the script draws the mask so waves overlap, this animation only holds it open */
 	:global(html.incog-wave::view-transition-new(root)) {
 		mix-blend-mode: normal;
-		mask-image: radial-gradient(
-			circle at var(--incog-x) var(--incog-y),
-			#000 calc(var(--incog-r) - 110px),
-			transparent var(--incog-r)
-		);
-		animation: incog-r 0.62s cubic-bezier(0.3, 0.55, 0.25, 1) both;
+		mask-image: var(--incog-mask);
+		animation: incog-hold 20s linear both;
 	}
 	:global(::view-transition-old(incog-ring)) { display: none; }
 	:global(::view-transition-group(incog-ring)),
@@ -280,18 +337,6 @@
 		z-index: 43;
 		pointer-events: none;
 		view-transition-name: incog-ring;
-		background: radial-gradient(
-			circle at var(--incog-x) var(--incog-y),
-			transparent calc(var(--incog-r) - 70px),
-			color-mix(in srgb, var(--text) 7%, transparent) calc(var(--incog-r) - 30px),
-			transparent calc(var(--incog-r) - 4px)
-		);
-		animation:
-			incog-r 0.62s cubic-bezier(0.3, 0.55, 0.25, 1) both,
-			ring-out 0.62s ease both;
-	}
-	@keyframes ring-out {
-		0%, 45% { opacity: 1; }
-		100% { opacity: 0; }
+		background: var(--incog-ring);
 	}
 </style>
