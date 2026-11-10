@@ -3,11 +3,11 @@
 	// which keys exist at each storage level and what they open, same facts as the tier table
 	const LEVELS = [
 		{
-			tier: 'Guest',
-			login: 'Never stored',
-			grades: 'On this device only',
-			note: 'Nothing is saved on the server.',
-			main: false,
+			tier: 'Browser-only login',
+			login: 'Only in your browser',
+			grades: 'Encrypted',
+			note: 'The server keeps only a hash of your password.',
+			main: true,
 			srv: false
 		},
 		{

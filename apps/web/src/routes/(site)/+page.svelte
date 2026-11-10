@@ -137,8 +137,8 @@
 		<div class="splitcopy" use:rise={{ y: 40, blur: 8 }}>
 			<h2>All your classes, in order</h2>
 			<p class="lede">
-				Sorted by period, with both nine weeks and the semester side by side. GPA, attendance and
-				your schedule are in there too.
+				Sorted by period, with both nine weeks and the semester side by side. GPA and attendance
+				are in there too.
 			</p>
 			<p class="small">
 				Opening it around other people? <a class="u" href="/features#incognito">Incognito mode</a> blurs every grade.

@@ -94,9 +94,9 @@
 				Anyone who knows your Skyward login can already see your grades in Skyward, and can use it
 				to reset your Skylight password. Keep that login safe first.
 			</p>
-			<p>If you don't want your login stored anywhere, use guest mode.</p>
 			<p>
-				Without push, an account can also keep the Skyward login in your browser instead of on the
+				If you don't want your login stored on the server, use browser-only login. Without push, an
+				account can keep the Skyward login in your browser instead of on the
 				server, if your Skylight and Skyward passwords are the same. The server then keeps only a
 				hash, with no copy of your login, even encrypted. In exchange, anything that can read your
 				browser's storage, like a malicious extension or someone using your device, can read your

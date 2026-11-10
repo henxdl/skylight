@@ -24,16 +24,18 @@
 		<div class="col" bind:this={root}>
 			<div use:rise={{ y: 18 }}>
 				<SecFold title="What's stored">
-					<p>
-						Guest mode stores nothing on the server. It keeps your last sync in your browser, never
-						your password. With an account, Skylight stores:
-					</p>
+					<p>With an account, Skylight stores:</p>
 					<ul>
 						<li>your Skylight username and settings</li>
-						<li>your Skyward login, encrypted</li>
+						<li>your Skyward login, encrypted, unless you use browser-only login</li>
 						<li>your grades and Skyward message previews, encrypted</li>
 						<li>push subscriptions, if you turn on notifications</li>
 					</ul>
+					<p>
+						With browser-only login, your Skyward login stays in your browser and the server keeps
+						only a hash of your password. Device-only grades keeps your grades and activity in your
+						browser too. Both are in Settings.
+					</p>
 					<p>
 						Full messages and attachments are never stored. They pass through the server when you open
 						them and stay in your browser until you close the tab. Opening a message in Skylight also
@@ -49,7 +51,7 @@
 			<section class="prose" use:rise={{ y: 18 }}>
 				<h2>Feedback</h2>
 				<p>
-					Feedback sent from guest mode includes your Skyward username so it can be answered. Images
+					Feedback sent without an account includes your Skyward username so it can be answered. Images
 					attached to feedback are kept with the message and only the Skylight team can see them.
 				</p>
 			</section>

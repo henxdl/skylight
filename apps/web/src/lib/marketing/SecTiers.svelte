@@ -3,12 +3,12 @@
 	// the tier table with selectable rows, selection drives the key diagram next to it
 	const ROWS = [
 		{
-			tier: 'Guest',
-			account: 'None',
-			login: 'Never stored',
-			grades: 'On this device only',
+			tier: 'Browser-only login',
+			account: 'Yes',
+			login: 'Only in your browser',
+			grades: 'Encrypted',
 			background: 'No',
-			note: 'Nothing is saved on the server.'
+			note: 'The server keeps only a hash of your password.'
 		},
 		{
 			tier: 'Your account',
