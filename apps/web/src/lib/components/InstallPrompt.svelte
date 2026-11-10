@@ -221,7 +221,7 @@
 			{#if alerts}
 				<li><Icon name="bell" size={17} /><span>You get notifications for new grades, missing work, attendance and inbox messages.</span></li>
 			{/if}
-			<li><Icon name="spark" size={17} /><span>It's built for phones first and opens like any other app.</span></li>
+			<li><span>It's built for phones first and opens like any other app.</span></li>
 		</ul>
 		<h3>{guide.title}</h3>
 		<p class="lede">{guide.lede}</p>
