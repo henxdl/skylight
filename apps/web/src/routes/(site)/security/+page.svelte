@@ -2,6 +2,7 @@
 <script lang="ts">
 	import Icon from '$lib/components/Icon.svelte';
 	import { rise } from '$lib/marketing/anim';
+	import { REPO_URL } from '$lib/marketing/nav';
 	import CtaBand from '$lib/marketing/CtaBand.svelte';
 	import PageHero from '$lib/marketing/PageHero.svelte';
 	import Seo from '$lib/marketing/Seo.svelte';
@@ -109,6 +110,20 @@
 				makes. A new device or a cleared browser starts empty, activity no longer follows you
 				between devices, and push notifications can't be used.
 			</p>
+		</div>
+	</div>
+</section>
+
+<section class="band">
+	<div class="wrap narrow">
+		<div class="prose" use:rise={{ y: 18 }}>
+			<h2>Don't trust it, check it</h2>
+			<p>
+				You shouldn't have to take any of this on faith. The code is public, including the
+				encryption, the Skyward sign-in and what the server logs, so you can check every claim on
+				this page yourself.
+			</p>
+			<p><a class="btn" href={REPO_URL} target="_blank" rel="noopener noreferrer">Read the code <Icon name="arrow" size={15} /></a></p>
 		</div>
 	</div>
 </section>
