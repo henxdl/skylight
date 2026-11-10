@@ -35,7 +35,7 @@
 			await app.beginSync(creds, () => {
 				app.lastUsername = username;
 				app.holdCredentials(creds);
-			});
+			}, form.sync);
 			// cleared only once skyward took it, a typo or a failed sign-in keeps it so it can be fixed instead of retyped
 			password = '';
 			// the tutorial tour's guest trigger keys off this call, not the button click

@@ -9,20 +9,28 @@ export class AuthForm {
 	progress = $state(0);
 	done = $state(false);
 
-	#tally = new SyncTally();
+	tally = new SyncTally();
+
+	show = () => {
+		this.message = this.tally.text;
+		this.progress = this.tally.fraction;
+	};
 
 	onProgress = (p: SyncProgress) => {
-		this.#tally.update(p);
-		this.message = this.#tally.text;
-		this.progress = this.#tally.fraction;
+		this.tally.update(p);
+		this.show();
 	};
+
+	get sync(): { tally: SyncTally; onProgress: () => void } {
+		return { tally: this.tally, onProgress: this.show };
+	}
 
 	async run(fn: () => Promise<void>): Promise<void> {
 		if (this.busy) return;
 		this.busy = true;
 		this.message = '';
 		this.progress = 0;
-		this.#tally = new SyncTally();
+		this.tally = new SyncTally();
 		try {
 			await fn();
 		} catch (err) {

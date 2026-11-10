@@ -8,14 +8,14 @@ import { HttpClient } from '../skyward/http/client.js';
 import type { SkywardCredentials } from '../skyward/session.js';
 import { AuthError } from './errors.js';
 
-export type VerifySkyward = (creds: SkywardCredentials) => Promise<void>;
+export type VerifySkyward = (creds: SkywardCredentials, onRequest?: () => void) => Promise<void>;
 
 export function createSkywardVerifier(district: DistrictConfig = DEFAULT_DISTRICT): VerifySkyward {
-	return async (creds) => {
+	return async (creds, onRequest) => {
 		try {
 			await new ClassLinkAdfsProvider(district).authenticate(
 				{ from: 'credentials', credentials: creds },
-				new HttpClient({ jar: new CookieJar() })
+				new HttpClient({ jar: new CookieJar(), ...(onRequest ? { onTrace: () => onRequest() } : {}) })
 			);
 		} catch (err) {
 			if (err instanceof SkywardError && err.kind === 'credentials') throw new AuthError('skyward-rejected');

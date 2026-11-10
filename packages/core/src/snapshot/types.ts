@@ -90,6 +90,8 @@ export interface SyncProgress {
 	total: number;
 	// false until the grid is read, total is a guess from the last snapshot before that
 	planned: boolean;
+	// the part of total - done still owed by the current stage, the rest is later stages
+	left: number;
 	label?: string;
 	n?: number;
 	of?: number;

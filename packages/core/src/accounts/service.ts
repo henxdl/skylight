@@ -2,7 +2,7 @@
 import type { AccountStore, KeyRecord, PushSubscriptionRecord, Tier, UserRecord } from '@skylight/ports';
 import { EmailTakenError, SkywardTakenError } from '@skylight/ports';
 import { fromB64Url, randomBytes, timingSafeEqual, toB64Url, utf8 } from '../crypto/bytes.js';
-import { generateDek, unwrapDek, wrapDek } from '../crypto/envelope.js';
+import { generateDek, openJson, sealJson, unwrapDek, wrapDek } from '../crypto/envelope.js';
 import { PBKDF2_ITERATIONS, deriveAccountKeys, deriveSecretKey } from '../crypto/kdf.js';
 import { openCookie, sealCookie } from '../crypto/sealed-cookie.js';
 import type { ChangeSet } from '../changes/diff.js';
@@ -10,6 +10,8 @@ import { summarize } from '../changes/describe.js';
 import { notifyFilter, readNotifyPrefs } from '../changes/notify.js';
 import { pushDeviceStatus, sendWebPush, type PushDeviceStatus, type VapidConfig } from '../push/index.js';
 import type { SkywardCredentials } from '../skyward/session.js';
+import { AUTH_COST } from '../snapshot/build.js';
+import type { SyncProgress } from '../snapshot/types.js';
 import { openCheckpoint, sealCheckpoint, type Checkpoint, type CheckpointOwner } from './checkpoint.js';
 import { AuthError } from './errors.js';
 import { createSkywardVerifier, type VerifySkyward } from './skyward-verify.js';
@@ -38,6 +40,13 @@ export interface SessionContext {
 	kek: Uint8Array<ArrayBuffer>;
 }
 
+export interface SignupInput {
+	username: string;
+	password: string;
+	tier: Tier;
+	skyward: SkywardCredentials;
+}
+
 export interface Issued {
 	cookie: string;
 	maxAge: number;
@@ -50,6 +59,8 @@ const DEFAULT_TTL = 30 * 24 * 3600;
 // a session gets a fresh ttl once it's this old, so renewing costs one db write a day, not one per request
 const RENEW_AFTER = 24 * 3600;
 const BACKGROUND_TIER: Tier = 2;
+// time to fix a taken username, short so a changed skyward password soon stops counting
+const PROOF_TTL_MS = 600_000;
 
 export class AccountService {
 	readonly #store: AccountStore;
@@ -81,22 +92,14 @@ export class AccountService {
 		return this.#cfg.vapid?.publicKey ?? null;
 	}
 
-	// verified only when a fresh guest token already proved this skyward login
+	// verified only when a fresh guest token or a skyward proof already vouched for this login
 	async signup(
-		input: { username: string; password: string; tier: Tier; skyward: SkywardCredentials },
+		input: SignupInput,
 		opts: { verified?: boolean; storeCredential?: boolean } = {}
 	): Promise<Issued> {
-		// `email` field on the store actually holds the skylight username, column predates usernames
-		const email = normalizeUsername(input.username);
-		if (!email) throw new AuthError('bad-username');
-		if (input.password.length < 8 || input.password.length > 256) {
-			throw new AuthError('weak-password');
-		}
-		if (!input.skyward?.username || !input.skyward.password) throw new AuthError('skyward-required');
-		if (input.tier === 2 && !this.#cfg.masterKek) throw new AuthError('tier-unavailable');
 		const keep = opts.storeCredential !== false;
-		if (!keep && input.tier !== 1) throw new AuthError('tier-unavailable');
-		if (!keep && input.skyward.password !== input.password) throw new AuthError('password-mismatch');
+		// `email` field on the store actually holds the skylight username, column predates usernames
+		const email = this.#precheck(input, keep);
 
 		if (!opts.verified) await this.#verifySkyward(input.skyward);
 		const skywardHash = await this.#skywardHash(input.skyward.username);
@@ -130,6 +133,31 @@ export class AccountService {
 		await this.#store.audit(id, 'signup', this.#cfg.now());
 		if (!keep) await this.#store.audit(id, 'local-login-on', this.#cfg.now());
 		return this.#issue(user, kek);
+	}
+
+	async proveSkyward(input: SignupInput, onProgress?: (p: SyncProgress) => void): Promise<string> {
+		this.#precheck(input, true);
+		const total = AUTH_COST.credentials;
+		let n = 0;
+		const emit = () => onProgress?.({ stage: 'auth', done: n, total: Math.max(n, total), planned: false, left: Math.max(0, total - n) });
+		emit();
+		await this.#verifySkyward(input.skyward, () => {
+			n++;
+			emit();
+		});
+		if (await this.#store.findUserBySkywardHash(await this.#skywardHash(input.skyward.username))) throw new AuthError('skyward-taken');
+		return sealJson(await deriveSecretKey(this.#cfg.sessionSecret, 'skyward-proof'), { exp: this.#cfg.now() + PROOF_TTL_MS }, await this.#proofAad(input.skyward));
+	}
+
+	async checkProof(proof: unknown, skyward: SkywardCredentials): Promise<boolean> {
+		if (typeof proof !== 'string' || !proof || !skyward?.username || !skyward.password) return false;
+		try {
+			const { exp } = await openJson<{ exp: number }>(await deriveSecretKey(this.#cfg.sessionSecret, 'skyward-proof'), proof, await this.#proofAad(skyward));
+			return typeof exp === 'number' && exp > this.#cfg.now();
+		} catch {
+			/* forged, sealed under an old secret, or another login's */
+			return false;
+		}
 	}
 
 	async login(input: { username: string; password: string }): Promise<Issued> {
@@ -426,6 +454,22 @@ export class AccountService {
 	async #hmac(purpose: string, msg: string, secret: string = this.#cfg.sessionSecret): Promise<string> {
 		const key = await crypto.subtle.importKey('raw', await deriveSecretKey(secret, purpose), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
 		return toB64Url(new Uint8Array(await crypto.subtle.sign('HMAC', key, utf8.encode(msg))));
+	}
+
+	#precheck(input: SignupInput, keep: boolean): string {
+		const email = normalizeUsername(input.username);
+		if (!email) throw new AuthError('bad-username');
+		if (input.password.length < 8 || input.password.length > 256) throw new AuthError('weak-password');
+		if (!input.skyward?.username || !input.skyward.password) throw new AuthError('skyward-required');
+		if (input.tier === 2 && !this.#cfg.masterKek) throw new AuthError('tier-unavailable');
+		if (!keep && input.tier !== 1) throw new AuthError('tier-unavailable');
+		if (!keep && input.skyward.password !== input.password) throw new AuthError('password-mismatch');
+		return email;
+	}
+
+	// password included, so a proof vouches for exactly the login that passed and nothing else
+	async #proofAad(skyward: SkywardCredentials): Promise<string> {
+		return `skyward-proof:${await this.#hmac('skyward-proof-owner',`${skyward.username.trim().toLowerCase()}\n${skyward.password}`)}`;
 	}
 
 	async #requireSameStudent(user: UserRecord, creds: SkywardCredentials | undefined): Promise<void> {

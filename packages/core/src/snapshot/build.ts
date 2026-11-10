@@ -16,7 +16,7 @@ import { isSessionLost, type AuthStart, type SkywardCredentials, type SkywardSes
 import { bucketToEngine } from '../grades/adapter.js';
 import type { CategoryWeightInput } from '../grades/calc.js';
 import { fillPeriod, groupRows, placeRows, planPeriod, rowsHash, termDates } from './list-merge.js';
-import { SyncMeter, type RequestTap } from './progress.js';
+import { SyncMeter, outlook, type RequestTap } from './progress.js';
 import type { Snapshot, SnapshotAssignment, SnapshotCourse, SnapshotPeriod, SnapshotProfile, SyncProgress, SyncStage } from './types.js';
 
 interface Job {
@@ -30,7 +30,7 @@ interface Job {
 const NINE_WEEKS = /^NW\d/;
 
 // requests per sign-in path on the real chain, only steers the bar until sign-in ends
-const AUTH_COST: Record<AuthStart['from'], number> = { credentials: 17, classlink: 6, skyward: 1 };
+export const AUTH_COST: Record<AuthStart['from'], number> = { credentials: 17, classlink: 6, skyward: 1 };
 
 // the grid screen is a post and skyward's 302, then the browse
 const GRID_COST = 3;
@@ -40,6 +40,11 @@ const COLD_REST = 90;
 
 // cf workers free plan allows 50 reqs/invocation; sign-in alone is 17 and a cold 8-course sync in NW2 is ~110, so it takes several runs
 export const DEFAULT_REQUEST_BUDGET = 46;
+
+export const COLD_SYNC_COST = {
+	auth: AUTH_COST.credentials,
+	rest: outlook(AUTH_COST.credentials, GRID_COST + COLD_REST, DEFAULT_REQUEST_BUDGET) - AUTH_COST.credentials
+};
 
 const REUSE_MAX_AGE_MS = 86_400_000;
 

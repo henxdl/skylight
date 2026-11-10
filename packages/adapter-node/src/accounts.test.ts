@@ -90,6 +90,51 @@ describe('signup verifies the student by their Skyward login', () => {
 	});
 });
 
+describe('skyward proof ahead of signup', () => {
+	const input = { username: 'a@b.co', password: PW, tier: 1 as const, skyward: SKYWARD };
+
+	it('reports each sign-in request as an auth step and seals a proof only that login opens', async () => {
+		const s = await make({
+			verifySkyward: async (_c, onRequest) => {
+				for (let i = 0; i < 3; i++) onRequest?.();
+			}
+		});
+		const seen: { stage: string; done: number; total: number; left: number }[] = [];
+		const proof = await s.proveSkyward(input, (p) => seen.push(p));
+		expect(seen.map((p) => p.done)).toEqual([0, 1, 2, 3]);
+		expect(seen.every((p) => p.stage === 'auth' && p.total === 17 && p.left === 17 - p.done)).toBe(true);
+		expect(await s.checkProof(proof, { username: ' STUDENT1 ', password: SKYWARD.password })).toBe(true);
+		expect(await s.checkProof(proof, sky(1, 'other'))).toBe(false);
+		expect(await s.checkProof(proof, sky(2))).toBe(false);
+		expect(await s.checkProof(proof.slice(0, -2), SKYWARD)).toBe(false);
+		expect(await s.checkProof('', SKYWARD)).toBe(false);
+	});
+
+	it('expires after ten minutes', async () => {
+		const proof = await svc.proveSkyward(input);
+		clock += 599_000;
+		expect(await svc.checkProof(proof, SKYWARD)).toBe(true);
+		clock += 2000;
+		expect(await svc.checkProof(proof, SKYWARD)).toBe(false);
+	});
+
+	it('runs the signup input checks before skyward, and refuses a student who already has an account', async () => {
+		await rejects(svc.proveSkyward({ ...input, password: 'short' }), 'weak-password');
+		await rejects(svc.proveSkyward({ ...input, username: '!' }), 'bad-username');
+		expect(verifyCalls).toEqual([]);
+		await rejects(svc.proveSkyward({ ...input, skyward: sky(1, 'bad') }), 'skyward-rejected');
+		await svc.signup(input);
+		await rejects(svc.proveSkyward({ ...input, username: 'other' }), 'skyward-taken');
+		expect(await count('users')).toBe(1);
+	});
+
+	it('a proof from another server secret does not open', async () => {
+		const proof = await svc.proveSkyward(input);
+		const other = await make({ sessionSecret: 'o'.repeat(48) });
+		expect(await other.checkProof(proof, SKYWARD)).toBe(false);
+	});
+});
+
 describe('signup with browser-only login', () => {
 	const SAME = sky(1, PW);
 

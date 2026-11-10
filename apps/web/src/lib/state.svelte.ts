@@ -7,7 +7,7 @@ import { isDefaultGpa, readDefaultGpa, writeDefaultGpa, type DefaultGpa } from '
 import { isPhoneGrade, readPhoneGrade, writePhoneGrade, type PhoneGrade } from './phoneGrade';
 import { NO_MEMO, type InstallMemo } from './install';
 import { showDesktop } from './notify';
-import { SyncTally, runSync, type Credentials } from './sync';
+import { SyncTally, readNdjson, runSync, type Credentials } from './sync';
 import { dropGuestToken } from './guestToken';
 import { applyTheme, paintTheme } from './theme';
 import { isTheme, type Theme } from './themes';
@@ -137,6 +137,27 @@ export async function apiCall<T = Record<string, unknown>>(method: 'GET' | 'POST
 	if (!res.ok) throw new ApiError(data.error ?? `Request failed (HTTP ${res.status}).`, res.status, data.code);
 	app.clearOutage();
 	return data;
+}
+
+export async function checkSkyward(body: unknown, onProgress: (p: SyncProgress) => void): Promise<string> {
+	const res = await fetch('/app/api/auth/verify', {
+		method: 'POST',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify(body)
+	});
+	if (!res.ok) {
+		const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
+		if (res.status === 503 && data.code === 'unavailable') app.noteOutage(data as OutageBody);
+		throw new ApiError(data.error ?? `Request failed (HTTP ${res.status}).`, res.status, data.code);
+	}
+	let proof = '';
+	await readNdjson(res, (msg) => {
+		if (msg.type === 'progress') onProgress(msg as unknown as SyncProgress);
+		else if (msg.type === 'done' && typeof msg.proof === 'string') proof = msg.proof;
+		else if (msg.type === 'error') throw new ApiError(String(msg.error), 400, typeof msg.code === 'string' ? msg.code : undefined);
+	});
+	if (!proof) throw new Error("Couldn't finish checking your Skyward login. Please try again.");
+	return proof;
 }
 
 export interface Outage {
@@ -583,16 +604,15 @@ class AppState {
 		write('local', K.activity, this.activity);
 	}
 
-	async sync(creds?: Credentials, onProgress?: (p: SyncProgress) => void): Promise<void> {
+	async sync(creds?: Credentials, onProgress?: (p: SyncProgress) => void, tally = new SyncTally()): Promise<void> {
 		const c = creds ?? this.#creds;
 		const useStored = !c && this.serverMode;
 		if (!c && !useStored) throw new Error('Sign in again to refresh.');
 		const local = useStored ? this.#localCreds() : null;
 		if (useStored && this.account?.localLogin && !local) throw new Error(LOCAL_MISSING);
 		this.syncing = true;
-		const tally = new SyncTally();
 		this.loadText = tally.text;
-		this.loadFraction = 0;
+		this.loadFraction = tally.fraction;
 		const tick = (p: SyncProgress) => {
 			tally.update(p);
 			this.loadText = tally.text;
@@ -642,7 +662,7 @@ class AppState {
 	}
 
 	// resolves as soon as skyward accepts the login, rest of the sync runs behind a skeleton
-	beginSync(creds?: Credentials, after?: () => void): Promise<void> {
+	beginSync(creds?: Credentials, after?: () => void, via?: { tally: SyncTally; onProgress: () => void }): Promise<void> {
 		this.syncError = '';
 		return new Promise<void>((resolve, reject) => {
 			let verified = false;
@@ -654,8 +674,9 @@ class AppState {
 			};
 			if (!creds) verify();
 			this.sync(creds, (p) => {
+				via?.onProgress();
 				if (p.stage !== 'auth') verify();
-			})
+			}, via?.tally)
 				.then(() => {
 					verify();
 					after?.();

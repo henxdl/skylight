@@ -14,7 +14,7 @@
 	import { REPO_URL } from '$lib/marketing/nav';
 	import { ms } from '$lib/motion';
 	import { loginName } from '@skylight/core';
-	import { app, apiCall, ApiError, type Account } from '$lib/state.svelte';
+	import { app, apiCall, checkSkyward, ApiError, type Account } from '$lib/state.svelte';
 
 	let shell: AuthShell;
 	let submitBtn = $state<HTMLButtonElement>();
@@ -30,6 +30,9 @@
 	let skyUser = $state('');
 	let skyPw = $state('');
 	const form = new AuthForm();
+	const CHECKING = 'Checking your Skyward login…';
+	// a resubmit after a taken username reuses the check instead of signing in again
+	let proven: { key: string; proof: string } | null = null;
 
 	let whyOpen = $state(false);
 	let whyEl = $state<HTMLDivElement | null>(null);
@@ -87,13 +90,21 @@
 		e.preventDefault();
 		if (step < STEPS.length - 1) return next();
 		return form.run(async () => {
-			form.message = 'Checking your Skyward login…';
-			form.progress = 0.1;
 			const pw = reuse ? skyPw : password;
 			const body = { username: username.trim() || skyUser.trim(), password: pw, tier: 1, skyward: { username: skyUser, password: skyPw } };
+			const key = `${skyUser}\n${skyPw}`;
 			let r: { user: Account };
 			try {
-				r = await apiCall<{ user: Account }>('POST', '/app/api/auth/signup', body);
+				if (proven?.key !== key) {
+					form.tally.lead();
+					form.message = CHECKING;
+					const proof = await checkSkyward(body, (p) => {
+						form.onProgress(p);
+						form.message = CHECKING;
+					});
+					proven = { key, proof };
+				}
+				r = await apiCall<{ user: Account }>('POST', '/app/api/auth/signup', { ...body, proof: proven.proof });
 			} catch (err) {
 				const to = err instanceof ApiError && err.code ? STEP_OF[err.code] : undefined;
 				// form.run sets the error after this rethrow, so it shows on the step we land on
@@ -101,9 +112,12 @@
 				throw err;
 			}
 			skyPw = password = confirm = '';
+			proven = null;
 			await app.adoptAccount(r.user);
 			await app.suppressTutorialIfAlreadySeen(skyUser);
-			void app.beginSync();
+			form.tally.handoff();
+			form.show();
+			void app.beginSync(undefined, undefined, form.sync);
 			form.done = true;
 			await shell.playSuccess(submitBtn);
 			await gotoApp(location.hostname, '/app');

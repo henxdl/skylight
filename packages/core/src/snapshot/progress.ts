@@ -64,12 +64,13 @@ export class SyncMeter {
 
 	tick = (): void => {
 		const used = this.#http.totalRequests;
-		const rest = Math.max(0, this.#cost - (used - this.#from)) + this.#ahead();
+		const left = Math.max(0, this.#cost - (used - this.#from));
 		this.#emit({
 			stage: this.#stage,
 			done: used,
-			total: outlook(used, rest, this.#budget),
+			total: outlook(used, left + this.#ahead(), this.#budget),
 			planned: this.#planned,
+			left,
 			...(this.#course ?? {})
 		});
 	};
