@@ -9,8 +9,9 @@
 
 	const KEY = 'skylight:guest-sunset';
 	const MIN_PW = 8;
+	const LATER_MS = 3 * 86_400_000;
 
-	let done = $state(read());
+	let done = $state(snoozed());
 	let busy = $state(false);
 	let err = $state('');
 	let code = $state<string | null>(null);
@@ -32,19 +33,21 @@
 	let pwEl = $state<HTMLInputElement | null>(null);
 	let opener: HTMLElement | null = null;
 
-	function read(): boolean {
+	// 'never', or the time it may show again
+	function snoozed(): boolean {
 		try {
-			return sessionStorage.getItem(KEY) === '1';
+			const v = localStorage.getItem(KEY);
+			return v === 'never' || (v != null && Date.now() < Number(v));
 		} catch {
 			return false;
 		}
 	}
 
-	function close() {
+	function close(never = false) {
 		if (busy) return;
 		done = true;
 		try {
-			sessionStorage.setItem(KEY, '1');
+			localStorage.setItem(KEY, never ? 'never' : String(Date.now() + LATER_MS));
 		} catch {
 			/* blocked; it still stays hidden for this page load */
 		}
@@ -104,6 +107,12 @@
 
 	$effect(() => {
 		if (!open) return;
+		// counts as seen the moment it shows, so a reload doesn't bring it straight back
+		try {
+			if (localStorage.getItem(KEY) !== 'never') localStorage.setItem(KEY, String(Date.now() + LATER_MS));
+		} catch {
+			/* blocked; it shows again next load */
+		}
 		opener = document.activeElement as HTMLElement | null;
 		void tick().then(() => panel?.focus());
 	});
@@ -114,14 +123,14 @@
 {#if open}
 	<Sheet
 		bind:panel
-		onclose={close}
+		onclose={() => close()}
 		locked={busy}
 		labelledby="sunset-title"
 		describedby="sunset-desc"
 	>
 		<div class="head">
 			<h2 id="sunset-title">Guest mode is going away</h2>
-			<button class="close" type="button" disabled={busy} onclick={close} aria-label="Close"
+			<button class="close" type="button" disabled={busy} onclick={() => close()} aria-label="Close"
 				><Icon name="x" size={18} /></button
 			>
 		</div>
@@ -152,22 +161,24 @@
 			<p class="err" aria-live="polite">
 				{#if err}
 					{err}
-					{#if code === 'skyward-taken'}<a href="/app/login" onclick={close}>Sign in</a>{/if}
-					{#if code === 'username-taken'}<a href="/app/signup" onclick={close}>Sign up</a>{/if}
+					{#if code === 'skyward-taken'}<a href="/app/login" onclick={() => close()}>Sign in</a>{/if}
+					{#if code === 'username-taken'}<a href="/app/signup" onclick={() => close()}>Sign up</a>{/if}
 				{/if}
 			</p>
 			<div class="actions">
-				<button class="btn" type="button" disabled={busy} onclick={close}>Not now</button>
+				<button class="btn" type="button" disabled={busy} onclick={() => close()}>Remind me later</button>
 				<button class="btn primary" type="submit" disabled={busy} aria-busy={busy}>
 					{#if busy}<span class="spinner" aria-hidden="true"></span>{/if}
-					Make it an account
+					Make an account
 				</button>
 			</div>
+			<button class="linkbtn never" type="button" disabled={busy} onclick={() => close(true)}>Don't remind me again</button>
 		</form>
 	</Sheet>
 {/if}
 
 <style>
+	.never { display: block; margin: 12px 0 0 auto; font-size: 0.8rem; color: var(--text-3); }
 	.head {
 		display: flex;
 		align-items: flex-start;
