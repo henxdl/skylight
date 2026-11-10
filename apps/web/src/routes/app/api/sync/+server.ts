@@ -6,6 +6,7 @@ import {
 	HttpClient,
 	SkywardError,
 	buildFromCheckpoint,
+	requestTap,
 	syncIntoVault,
 	type Snapshot,
 	type SkywardErrorKind
@@ -76,15 +77,16 @@ export const POST = api(async (event) => {
 		const owner = { guest: { username, password } };
 		const checkpoint = await accounts.openCheckpoint(owner, str(b.resume, 16_000));
 		run = async (send) => {
+			const tap = requestTap();
 			const r = await buildFromCheckpoint(
-				new HttpClient({ jar: new CookieJar() }),
+				new HttpClient({ jar: new CookieJar(), onTrace: tap.fire }),
 				DEFAULT_DISTRICT,
 				{ username, password },
 				(p) => send({ type: 'progress', ...p }),
-				{ previous, checkpoint, ...budget }
+				{ previous, checkpoint, tap, ...budget }
 			);
 			const resume = r.checkpoint ? await accounts.sealCheckpoint(owner, r.checkpoint) : null;
-			send({ type: 'done', snapshot: r.snapshot, changes: null, resume, guestToken: await guestToken(event, username).catch(() => null) });
+			send({ type: 'done', snapshot: r.snapshot, changes: null, resume, guestToken: await guestToken(event, username, password).catch(() => null) });
 			record(event, async (a) => {
 				await a.count('sync', 'guest');
 				const key = await accounts.studentKey(username);

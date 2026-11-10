@@ -2,8 +2,11 @@ import type { RequestEvent } from '@sveltejs/kit';
 import { HttpFail, str } from './api';
 
 // guests have no session, a signed token from their last sync stands in for one on feedback routes
-export const guestToken = (event: RequestEvent, username: string): Promise<string | null> =>
-	event.locals.services.feedback.guestToken(username);
+export const guestToken = (
+	event: RequestEvent,
+	username: string,
+	password?: string
+): Promise<string | null> => event.locals.services.feedback.guestToken(username, password);
 
 export const verifyGuestToken = (event: RequestEvent, token: unknown): Promise<string | null> =>
 	event.locals.services.feedback.guestName(str(token, 512));

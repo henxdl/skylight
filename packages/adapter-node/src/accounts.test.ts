@@ -81,6 +81,31 @@ describe('signup verifies the student by their Skyward login', () => {
 		await other.signup({ username: 'a@b.co', password: PW, tier: 1, skyward: SKYWARD });
 		expect((await db.first<{ skyward_hash: string }>('SELECT skyward_hash FROM users'))!.skyward_hash).not.toBe(row.skyward_hash);
 	});
+
+	it('skips the Skyward check when the caller already verified the login (guest conversion)', async () => {
+		const { user } = await svc.signup({ username: 'student1', password: PW, tier: 1, skyward: sky(1, 'bad') }, { verified: true });
+		expect(user.email).toBe('student1');
+		expect(verifyCalls).toEqual([]);
+		await rejects(svc.signup({ username: 'other', password: PW, tier: 1, skyward: sky(1) }, { verified: true }), 'skyward-taken');
+	});
+});
+
+describe('signup with browser-only login', () => {
+	const SAME = sky(1, PW);
+
+	it('stores no credential blob, so localLogin is on from the start', async () => {
+		const { cookie, user } = await svc.signup({ username: 'student1', password: PW, tier: 1, skyward: SAME }, { storeCredential: false });
+		expect(await store.getBlob(user.id, 'credential')).toBeNull();
+		expect(await svc.localLogin(user.id)).toBe(true);
+		expect(await count('audit_log', "event = 'local-login-on'")).toBe(1);
+		expect((await svc.resolve(cookie))!.user.id).toBe(user.id);
+	});
+
+	it('needs tier 1 and the Skylight password equal to the Skyward one', async () => {
+		await rejects(svc.signup({ username: 'student1', password: PW, tier: 2, skyward: SAME }, { storeCredential: false }), 'tier-unavailable');
+		await rejects(svc.signup({ username: 'student1', password: 'other password', tier: 1, skyward: SAME }, { storeCredential: false }), 'password-mismatch');
+		expect(await count('users')).toBe(0);
+	});
 });
 
 describe('signup and login', () => {

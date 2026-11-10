@@ -7,7 +7,7 @@ import { isDefaultGpa, readDefaultGpa, writeDefaultGpa, type DefaultGpa } from '
 import { isPhoneGrade, readPhoneGrade, writePhoneGrade, type PhoneGrade } from './phoneGrade';
 import { NO_MEMO, type InstallMemo } from './install';
 import { showDesktop } from './notify';
-import { describeProgress, progressFraction, runSync, type Credentials } from './sync';
+import { SyncTally, runSync, type Credentials } from './sync';
 import { dropGuestToken } from './guestToken';
 import { applyTheme, paintTheme } from './theme';
 import { isTheme, type Theme } from './themes';
@@ -590,6 +590,15 @@ class AppState {
 		const local = useStored ? this.#localCreds() : null;
 		if (useStored && this.account?.localLogin && !local) throw new Error(LOCAL_MISSING);
 		this.syncing = true;
+		const tally = new SyncTally();
+		this.loadText = tally.text;
+		this.loadFraction = 0;
+		const tick = (p: SyncProgress) => {
+			tally.update(p);
+			this.loadText = tally.text;
+			this.loadFraction = tally.fraction;
+			onProgress?.(p);
+		};
 		try {
 			const owner = c && !this.serverMode ? await hashUsername(c.username) : null;
 			// an unfinished load hasn't read this, the first diff would overwrite it
@@ -599,13 +608,16 @@ class AppState {
 			// what we've got until it's whole or we hit MAX_SYNC_RUNS
 			let prev: Snapshot | null = this.snapshot ?? this.#remembered;
 			for (let run = 1; run <= MAX_SYNC_RUNS; run++) {
-				const r = await runSync(useStored ? { useStored: true, ...(local ?? {}) } : c!, onProgress, useStored && !this.account?.noStore ? null : prev, this.#resume);
+				const r = await runSync(useStored ? { useStored: true, ...(local ?? {}) } : c!, tick, useStored && !this.account?.noStore ? null : prev, this.#resume);
 				this.#resume = r.resume;
 				this.apply(r.snapshot, r.changes);
 				prev = r.snapshot;
-				if (!r.snapshot.incomplete) break;
-				onProgress?.({ stage: 'more', run: run + 1, of: MAX_SYNC_RUNS });
+				if (!r.snapshot.incomplete || run === MAX_SYNC_RUNS) break;
+				tally.next();
+				this.loadText = tally.text;
 			}
+			tally.finish();
+			this.loadFraction = tally.fraction;
 			if (owner && this.remember) write('local', K.lastOwner, owner);
 			this.#markChecked();
 			this.lastAttempt = this.lastChecked;
@@ -632,8 +644,6 @@ class AppState {
 	// resolves as soon as skyward accepts the login, rest of the sync runs behind a skeleton
 	beginSync(creds?: Credentials, after?: () => void): Promise<void> {
 		this.syncError = '';
-		this.loadText = 'Signing in to Skyward…';
-		this.loadFraction = 0.04;
 		return new Promise<void>((resolve, reject) => {
 			let verified = false;
 			const verify = () => {
@@ -645,8 +655,6 @@ class AppState {
 			if (!creds) verify();
 			this.sync(creds, (p) => {
 				if (p.stage !== 'auth') verify();
-				this.loadText = describeProgress(p);
-				this.loadFraction = p.stage === 'more' ? progressFraction(p) : Math.max(this.loadFraction, progressFraction(p));
 			})
 				.then(() => {
 					verify();
@@ -659,6 +667,10 @@ class AppState {
 				})
 				.finally(() => (this.signingIn = false));
 		});
+	}
+
+	guestCredentials(): Credentials | null {
+		return this.account ? null : this.#creds;
 	}
 
 	holdCredentials(creds: Credentials) {
@@ -964,12 +976,19 @@ class AppState {
 		this.tutorialOpen = true;
 	}
 
-	async adoptAccount(account: Account) {
+	async adoptAccount(account: Account, opts: { keep?: boolean } = {}) {
 		this.account = account;
 		if (!account.localLogin) drop('local', K.localLogin);
 		if (!account.noStore) this.#dropDevice();
-		this.snapshot = null;
-		this.activity = [];
+		if (opts.keep) {
+			// guest creds would route the next sync down the guest path, not into the new vault
+			this.#creds = null;
+			this.#resume = null;
+			this.hasCredentials = false;
+		} else {
+			this.snapshot = null;
+			this.activity = [];
+		}
 		drop('session', K.snap);
 		await this.refreshMe().catch(() => {});
 		this.#applyWhatsNew();
@@ -977,7 +996,15 @@ class AppState {
 		this.#applyNotify();
 		await this.#refreshTutorialOpen();
 		try {
-			if (this.serverMode && this.account?.noStore) {
+			if (opts.keep && this.serverMode) {
+				this.#applyAccountTheme();
+				if (this.account?.noStore) {
+					this.#owner = await hashUsername(this.account.username);
+					this.#saveDevice();
+				}
+				void this.beginSync();
+				this.#schedule();
+			} else if (this.serverMode && this.account?.noStore) {
 				this.#applyAccountTheme();
 				await this.#loadDevice();
 				this.#schedule();

@@ -81,7 +81,11 @@ export class AccountService {
 		return this.#cfg.vapid?.publicKey ?? null;
 	}
 
-	async signup(input: { username: string; password: string; tier: Tier; skyward: SkywardCredentials }): Promise<Issued> {
+	// verified only when a fresh guest token already proved this skyward login
+	async signup(
+		input: { username: string; password: string; tier: Tier; skyward: SkywardCredentials },
+		opts: { verified?: boolean; storeCredential?: boolean } = {}
+	): Promise<Issued> {
 		// `email` field on the store actually holds the skylight username, column predates usernames
 		const email = normalizeUsername(input.username);
 		if (!email) throw new AuthError('bad-username');
@@ -90,8 +94,11 @@ export class AccountService {
 		}
 		if (!input.skyward?.username || !input.skyward.password) throw new AuthError('skyward-required');
 		if (input.tier === 2 && !this.#cfg.masterKek) throw new AuthError('tier-unavailable');
+		const keep = opts.storeCredential !== false;
+		if (!keep && input.tier !== 1) throw new AuthError('tier-unavailable');
+		if (!keep && input.skyward.password !== input.password) throw new AuthError('password-mismatch');
 
-		await this.#verifySkyward(input.skyward);
+		if (!opts.verified) await this.#verifySkyward(input.skyward);
 		const skywardHash = await this.#skywardHash(input.skyward.username);
 		if (await this.#store.findUserBySkywardHash(skywardHash)) throw new AuthError('skyward-taken');
 
@@ -119,8 +126,9 @@ export class AccountService {
 			if (e instanceof SkywardTakenError) throw new AuthError('skyward-taken');
 			throw e;
 		}
-		await new Vault(this.#store, id, dek, this.#cfg.now).saveCredentials(input.skyward);
+		if (keep) await new Vault(this.#store, id, dek, this.#cfg.now).saveCredentials(input.skyward);
 		await this.#store.audit(id, 'signup', this.#cfg.now());
+		if (!keep) await this.#store.audit(id, 'local-login-on', this.#cfg.now());
 		return this.#issue(user, kek);
 	}
 

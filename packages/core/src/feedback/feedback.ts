@@ -6,7 +6,7 @@ import type {
 	FeedbackStore
 } from '@skylight/ports';
 import { FEEDBACK_IMAGE_MAX_BYTES, FEEDBACK_IMAGE_MIMES, FEEDBACK_MAX_IMAGES, sniffImage } from './images.js';
-import { signGuestToken, verifyGuestToken } from './guest-token.js';
+import { guestPasswordMatches, readGuestToken, signGuestToken, verifyGuestToken } from './guest-token.js';
 
 export const FEEDBACK_MAX_LENGTH = 2000;
 export const FEEDBACK_CATEGORIES: readonly FeedbackCategory[] = ['bug', 'idea', 'other'];
@@ -146,14 +146,24 @@ export class Feedback {
 	}
 
 	// minted after a guest sync succeeds, so only someone who signed in to skyward as that name holds one
-	async guestToken(skywardUsername: string): Promise<string | null> {
+	async guestToken(skywardUsername: string, password?: string): Promise<string | null> {
 		if (!this.#cfg.guestSecret) return null;
-		return signGuestToken(this.#cfg.guestSecret, skywardUsername, this.#now());
+		return signGuestToken(this.#cfg.guestSecret, skywardUsername, this.#now(), undefined, password);
 	}
 
 	async guestName(token: unknown): Promise<string | null> {
 		if (!this.#cfg.guestSecret) return null;
 		return verifyGuestToken(this.#cfg.guestSecret, token, this.#now());
+	}
+
+	// older tokens without a password digest never qualify
+	async recentGuest(token: unknown, withinMs: number, password: string): Promise<string | null> {
+		const secret = this.#cfg.guestSecret;
+		if (!secret) return null;
+		const now = this.#now();
+		const c = await readGuestToken(secret, token, now);
+		if (!c || c.issuedAt < now - withinMs) return null;
+		return (await guestPasswordMatches(secret, c, password)) ? c.name : null;
 	}
 
 	async submit(input: { message?: unknown; category?: unknown; images?: unknown }, sender: FeedbackSender): Promise<string> {
