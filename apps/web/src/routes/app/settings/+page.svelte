@@ -144,6 +144,7 @@
 	let bodyEl = $state<HTMLDivElement | null>(null);
 	let fadeTop = $state<HTMLElement | null>(null);
 	let fadeBottom = $state<HTMLElement | null>(null);
+	let drop = 0;
 	$effect(() => {
 		if (peek) return;
 		const dop = dopamine.on;
@@ -152,11 +153,18 @@
 			scrolledPastTop = window.scrollY > 16;
 			const atBottom = window.scrollY + window.innerHeight >= doc.scrollHeight - 1;
 			pageOverflowing = doc.scrollHeight > window.innerHeight + 1 && !atBottom;
+			if (!fadeBottom) return;
+			// sticky can't reach the viewport bottom on a short page, it would fade out mid screen
+			const fb = fadeBottom.getBoundingClientRect().bottom - drop;
+			const short = doc.scrollHeight <= window.innerHeight + 1;
+			drop = short ? Math.max(0, window.innerHeight - parseFloat(getComputedStyle(fadeBottom).bottom) - fb) : 0;
+			if (drop) fadeBottom.style.translate = `0 ${drop}px`;
+			else fadeBottom.style.removeProperty('translate');
 			// dopamine mode masks the content against the viewport, the hidden overlays still mark where its edges are
-			if (!dop || !bodyEl || !fadeTop || !fadeBottom) return;
+			if (!dop || !bodyEl || !fadeTop) return;
 			const y = bodyEl.getBoundingClientRect().top;
 			bodyEl.style.setProperty('--fd-a', `${fadeTop.getBoundingClientRect().top - y}px`);
-			bodyEl.style.setProperty('--fd-z', `${fadeBottom.getBoundingClientRect().bottom - y}px`);
+			bodyEl.style.setProperty('--fd-z', `${fb + drop - y}px`);
 		};
 		check();
 		window.addEventListener('scroll', check, { passive: true });
@@ -168,6 +176,13 @@
 			window.removeEventListener('resize', check);
 			ro.disconnect();
 		};
+	});
+	// a peek can't scroll, so the cue comes from where its shifted list ends
+	$effect(() => {
+		if (!peek || !bodyEl || !fadeBottom) return;
+		const fs = getComputedStyle(fadeBottom);
+		const end = bodyEl.getBoundingClientRect().bottom + parseFloat(fs.marginTop) + fadeBottom.offsetHeight;
+		pageOverflowing = end > window.innerHeight - parseFloat(fs.bottom) + 1;
 	});
 
 	// the open menu lives in the url (?s=push) so back and links work, null means the phone list
@@ -1594,16 +1609,23 @@
 		height: 28px;
 		background: linear-gradient(to bottom, var(--bg), transparent);
 	}
-	/* fixed, not sticky, the whole page scrolls under it, sits flush on the phone's 68px bottom nav */
+	/* sticky, a slide transforms the page and a fixed fade re-anchored to it mid slide */
 	.fade.bottom {
-		position: fixed;
-		left: 0;
-		right: 0;
+		--under: 56px; /* shell/main padding past the page */
+		display: block;
+		position: sticky;
 		bottom: 0;
 		height: 36px;
+		margin: calc(var(--under) - 36px) 0 calc(0px - var(--under));
 		z-index: 15;
 		background: linear-gradient(to bottom, transparent, var(--bg));
 	}
+	@media (min-width: 761px) and (max-width: 1024px) {
+		.fade.bottom {
+			--under: 44px;
+		}
+	}
+	/* flush on the phone's 68px bottom nav */
 	@media (max-width: 760px) {
 		.fade.bottom {
 			bottom: 68px;
