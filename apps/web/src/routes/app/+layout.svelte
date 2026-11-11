@@ -89,7 +89,6 @@
 		href === '/app' ? appPath(page.url) === '/app' : appPath(page.url).startsWith(href);
 	const onSettings = $derived(appPath(page.url).startsWith('/app/settings'));
 	const onAdmin = $derived(appPath(page.url).startsWith('/app/admin'));
-	const onInbox = $derived(appPath(page.url).startsWith('/app/inbox'));
 	// the settings icon sits below the tabs, so the highlight rides down to it instead of snapping back to the first tab while it fades
 	let linksEl = $state<HTMLElement>();
 	let setEl = $state<HTMLElement>();
@@ -133,6 +132,8 @@
 	});
 
 	const activeIdx = $derived(nav.findIndex((n) => active(n.href)));
+	// settings, inbox, attendance, a course: not phone tabs, a right swipe there is "back"
+	const offTab = $derived(narrow && !onAuth && activeIdx < 0);
 	let tabTarget = $state<string | null>(null);
 	const litIdx = $derived(tabTarget ? nav.findIndex((n) => n.href === tabTarget) : activeIdx);
 	// stand-in for the next tab during a swipe, mounting real pages would refetch everything
@@ -741,7 +742,7 @@
 				// drag starts from zero at the lock point, so the page doesn't jump by the deadzone
 				gestureStartX = t.clientX - dragBase;
 				const box = swipeArea?.getBoundingClientRect();
-				backTo = narrow && (onSettings || onAdmin || onInbox) ? backTarget() : null;
+				backTo = offTab ? backTarget() : null;
 				if (box)
 					peekBox = {
 						top: box.top + window.scrollY,
@@ -753,8 +754,7 @@
 
 		if (gestureAxis === 'h') {
 			const x = t.clientX - gestureStartX;
-			// settings, admin and inbox aren't tabs, a right swipe there is "back"
-			const backable = narrow && (onSettings || onAdmin || onInbox);
+			const backable = offTab;
 			// nothing sits to their right, a leftward drag there doesn't move or peek
 			if (backable && x <= 0) {
 				swipeX = 0;
@@ -793,7 +793,7 @@
 			return;
 		}
 		if (caught || performance.now() - lastMoveAt > VELOCITY_IDLE_MS) velocity = 0;
-		if (narrow && (onSettings || onAdmin || onInbox) && swipeX > 0 && (swipeX > window.innerWidth * COMMIT_FRACTION || velocity > FLICK_VELOCITY)) {
+		if (offTab && swipeX > 0 && (swipeX > window.innerWidth * COMMIT_FRACTION || velocity > FLICK_VELOCITY)) {
 			haptic('select');
 			await tween(swipeX, window.innerWidth, 200, cubicOut, (v) => (swipeX = v), settling);
 			await finishBack();
