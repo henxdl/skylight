@@ -3,7 +3,7 @@
 ![Skylight: live grades, what-if scores, GPA and alerts for Plano ISD Skyward](apps/web/static/og.png)
 
 Skylight is a faster, cleaner way to check your grades in Skyward. You sign in with your normal Plano ISD
-Skyward login, and Skylight shows your grades, GPA, attendance and schedule on one screen. It works on your
+Skyward login, and Skylight shows your grades, GPA and attendance on one screen. It works on your
 phone and your computer.
 
 It's free, it's open source, and it isn't made by Skyward or Plano ISD.
@@ -14,13 +14,14 @@ It's free, it's open source, and it isn't made by Skyward or Plano ISD.
 
 Giving a website your school login should make you a little nervous. Here's what actually happens to it.
 
-**You don't have to store anything.** Guest mode keeps your login only in the open tab and forgets it when
-you close it. Nothing about you is saved on my server.
-
 **If you make an account, your login is locked with your Skylight password.** Your Skyward login is
 encrypted, and the key to unlock it is never saved anywhere. It's rebuilt from your Skylight password each
 time you sign in. If someone stole the whole database, they'd get scrambled data they can't open, and I
 can't open it either.
+
+**You can keep my server from storing your login.** Turn on browser-only login in Settings and your Skyward
+login stays in your browser, as long as your Skylight and Skyward passwords match. The server keeps only a
+hash of your password.
 
 **Push notifications are the one trade-off.** To check for new grades while you're away, turning on push
 makes my server keep its own copy of your key, so it's less private than the default. Turn off push everywhere
