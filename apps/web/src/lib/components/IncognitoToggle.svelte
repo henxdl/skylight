@@ -94,10 +94,13 @@
 	let base = false;
 	let far = 0;
 	let raf = 0;
+	let live = false;
 
 	function frame() {
 		const root = document.documentElement;
 		const now = performance.now();
+		// the snapshot takes a while on a big page, the clock waits for the overlay to show
+		if (!live) waves = waves.map((t) => t + now - waves[0]!);
 		const r = waves.map((t) => ease(Math.min(1, (now - t) / DUR)) * far);
 		const on = (k: number) => (k % 2 ? '#000' : 'transparent');
 		const stops = [on(waves.length) + ' 0px'];
@@ -153,6 +156,7 @@
 			root.style.setProperty('--incog-y', `${y}px`);
 			root.classList.add('incog-wave');
 			waves = [performance.now()];
+			live = false;
 			frame();
 		}
 		// starting one skips the one running, whose callback still runs
@@ -165,7 +169,7 @@
 			})
 		));
 		// skipped transitions (hidden tab, a second one started) reject ready, nothing to report
-		vt.ready.catch(() => {});
+		vt.ready.then(() => (live = true)).catch(() => {});
 		void vt.finished
 			.catch(() => {})
 			.then(() => {
