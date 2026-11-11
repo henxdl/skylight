@@ -1,6 +1,11 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
+<script module lang="ts">
+	let seq = 0;
+</script>
+
 <script lang="ts">
 	// courseId is a prop, not read from page.params, so the sheet can stay open over any page
+	import { untrack } from 'svelte';
 	import { backOut, cubicOut } from 'svelte/easing';
 	import { fly, slide } from 'svelte/transition';
 	import CountUp from '$lib/components/CountUp.svelte';
@@ -68,6 +73,7 @@
 		dir = order.indexOf(p) >= order.indexOf(period) ? 1 : -1;
 		swipeFrom = from;
 		picked = p;
+		loosen(ms(320));
 	}
 	// old pane fades fast, new one slides in from the side it is heading to
 	function enter(_node: Element, { dir: d, from }: { dir: number; from: number | null }) {
@@ -174,15 +180,36 @@
 	}
 	// overflow comes off the hold, so reserved space can't be scrolled to
 	let reserve = $state(0);
+	let loose: ReturnType<typeof setTimeout> | null = null;
+	let refit = () => {};
 	function hold(node: HTMLElement) {
 		const sc = scroller(node);
-		const ro = new ResizeObserver(() => {
+		const fit = () => {
 			const h = node.offsetHeight;
 			if (h) reserve = Math.max(0, h - Math.max(0, sc.scrollHeight - sc.clientHeight));
+		};
+		refit = fit;
+		const ro = new ResizeObserver(() => {
+			if (!loose) fit();
 		});
 		ro.observe(node);
 		ro.observe(sc);
-		return { destroy: () => ro.disconnect() };
+		return {
+			destroy: () => {
+				ro.disconnect();
+				if (loose) clearTimeout(loose);
+			}
+		};
+	}
+	// the phone sheet sizes to its content, a held reserve would stop it shrinking on collapse
+	function loosen(d: number) {
+		if (!matchMedia('(max-width: 700px)').matches) return;
+		reserve = 0;
+		if (loose) clearTimeout(loose);
+		loose = setTimeout(() => {
+			loose = null;
+			refit();
+		}, d + 60);
 	}
 	const editable = $derived(isNineWeeks(period));
 	const source = $derived(course?.periods[period]);
@@ -225,7 +252,8 @@
 	// table rows can't collapse their height, so a leaving row stays in flow and the rows below ride up over it
 	// until it is removed, then the held offsets drop in the same task and layout takes over
 	const SPRING = 'cubic-bezier(0.3, 1.5, 0.5, 1)';
-	const FLOW = 'tr, .mstack > *, .msec > *, .mitem';
+	const FLOW = 'tr, .mstack > *, .msec > *, .mbody > *, .mitem';
+	const SLIDE_MS = 280;
 	const held = new WeakMap<Element, Animation[]>();
 	// outermost matches only, a group that moves already carries its rows
 	function followers(node: HTMLElement): HTMLElement[] {
@@ -322,7 +350,7 @@
 	}
 	const groups = $derived(groupByCategory(tableRows, (r) => r.item.category, (r) => r.item.dueDate));
 	// majors and minors read as two separate blocks, anything else (rare) trails after them
-	type Section = { key: string; title: string | null; weight: number | null; groups: Group<Row>[] };
+	type Section = { key: string; title: string | null; weight: number | null; percent: number | null; seed: string; count: number; groups: Group<Row>[] };
 	const SECTIONS: ReadonlyArray<{ key: string; title: string }> = [
 		{ key: 'major', title: 'Major grades' },
 		{ key: 'minor', title: 'Minor grades' },
@@ -335,11 +363,22 @@
 			const gs = groups.filter((g) => sectionOf(g.category) === s.key);
 			if (!gs.length) continue;
 			const ws = gs.map((g) => g.weight).filter((w) => w != null);
-			out.push({ key: s.key, title: s.title, weight: ws.length ? ws.reduce((a, w) => a + w, 0) : null, groups: gs });
+			const scored = gs.filter((g) => g.percent != null && g.weight);
+			const totW = scored.reduce((a, g) => a + g.weight!, 0);
+			out.push({
+				key: s.key,
+				title: s.title,
+				weight: ws.length ? ws.reduce((a, w) => a + w, 0) : null,
+				percent: gs.length === 1 ? gs[0]!.percent : totW ? scored.reduce((a, g) => a + g.percent! * g.weight!, 0) / totW : null,
+				seed: gs.length === 1 ? `${courseId}|${period}|${gs[0]!.category}` : `${courseId}|${period}|sec:${s.key}`,
+				count: gs.reduce((n, g) => n + g.items.length, 0),
+				groups: gs
+			});
 		}
 		if (out.length === 1 && out[0]!.key === 'other') out[0]!.title = null;
 		return out;
 	});
+	const smeta = (s: Section) => [s.weight != null ? `${round(s.weight, 1)}% of grade` : '', plural(s.count)].filter(Boolean).join(' · ');
 	const plural = (n: number) => `${n} assignment${n === 1 ? '' : 's'}`;
 	const gmeta = (g: Group<Row>) => [g.weight != null ? `${round(g.weight, 1)}% of grade` : '', plural(g.items.length)].filter(Boolean).join(' · ');
 
@@ -363,11 +402,24 @@
 
 	let whatIfMode = $state(false);
 	let popup = $state<'hypo' | 'need' | null>(null);
+	let openSec = $state<string | null>(null);
+	const uid = `cd-${++seq}`;
+	// an activity link lands on a row, so its section opens instead of hiding it
+	function arrivedSec(): string | null {
+		if (picked != null || !highlightSet) return null;
+		const r = tableRows.find((r) => r.original && highlightSet.has(r.original.id));
+		return r ? sectionOf(r.item.category) : null;
+	}
+	function toggle(key: string) {
+		openSec = openSec === key ? null : key;
+		loosen(ms(SLIDE_MS));
+	}
 	$effect(() => {
 		void courseId;
 		void period;
 		whatIfMode = false;
 		popup = null;
+		openSec = untrack(arrivedSec);
 	});
 
 	// gpa value of the shown grade from core's tables, the share is its slice of the plain mean
@@ -392,6 +444,10 @@
 		if (!course || newPct == null || !newPossible || !newCat) return;
 		app.addHypothetical(course.id, period, { name: newName || 'Hypothetical', category: newCat, dueDate: null, earned: round((newPct / 100) * newPossible, 4), possible: newPossible });
 		newPct = null;
+		const key = sectionOf(newCat);
+		if (openSec === key) return;
+		openSec = key;
+		loosen(ms(SLIDE_MS));
 	}
 
 	let target = $state(90);
@@ -657,7 +713,21 @@
 			{/if}
 
 			{#each sections as sec, si (sec.key)}
-			<div class="msec" class:divided={si > 0}>
+			{@const acc = !!sec.title}
+			{@const open = openSec === sec.key}
+			<div class="msec" class:divided={si > 0} class:acc>
+			{#if acc}
+				<button type="button" class="mhead" data-ig class:incog={app.incognito} aria-expanded={open} aria-controls="{uid}-{period}-{sec.key}" onclick={() => toggle(sec.key)}>
+					<span class="mhtxt">
+						<span class="mhtitle">{sec.title}</span>
+						<span class="faint small">{smeta(sec)}</span>
+					</span>
+					<span class="num mhpct" style:color={gradeColor(sec.percent)}><Incog seed={sec.seed} has={sec.percent != null}>{fmtPct(sec.percent)}</Incog></span>
+					<span class="chev" class:open><Icon name="back" size={16} /></span>
+				</button>
+			{/if}
+			{#if !acc || open}
+			<div class="mbody" id={acc ? `${uid}-${period}-${sec.key}` : null} transition:slide={{ duration: ms(SLIDE_MS), easing: cubicOut }}>
 			{#each sec.groups as g (g.category)}
 				<div class="mgroup" in:rowIn out:rowOut use:settle>
 					<div class="mgrouphead">
@@ -701,6 +771,8 @@
 					</div>
 				</div>
 			{/each}
+			</div>
+			{/if}
 			</div>
 			{/each}
 			{#if tableRows.length === 0}<p class="muted">No assignments in this grading period.</p>{/if}
@@ -880,8 +952,32 @@
 	.gname { font-weight: 600; }
 	.gmeta { font-weight: 400; font-size: var(--fs-sm); letter-spacing: var(--ls-sm); margin-left: 10px; }
 	.gpct { font-weight: 600; }
-	.msec { display: flex; flex-direction: column; gap: 14px; }
+	.msec { display: flex; flex-direction: column; }
 	.msec.divided { padding-top: 14px; border-top: 2px solid var(--border); }
+	.mbody { display: flex; flex-direction: column; gap: 14px; }
+	.msec.acc.divided { padding-top: 0; }
+	.msec.acc .mbody { padding: 4px 0 14px; }
+	.mhead {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		width: 100%;
+		padding: 12px 2px;
+		background: none;
+		border: 0;
+		border-radius: 8px;
+		color: var(--text);
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+	.mhead:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+	.mhtxt { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+	.mhtitle { font-weight: 600; letter-spacing: var(--ls-md); }
+	.mhpct { flex: none; font-weight: 700; }
+	.chev { display: grid; place-items: center; flex: none; color: var(--text-3); transform: rotate(-90deg); transition: transform 0.3s cubic-bezier(0.3, 1.4, 0.5, 1); }
+	.chev.open { transform: rotate(90deg); }
+	:global(:root[data-motion='reduce']) .chev { transition: none; }
 	.secdiv td { padding: 0; border-top: 0; border-bottom: 2px solid var(--border); height: 12px; }
 	/* same hover as the grades table rows: flat --surface-2 tint, accent bar slides in on the left */
 	.at tbody.group tr:not(.grp) td { transition: background-color 0.18s ease, border-color 0.18s ease; }
