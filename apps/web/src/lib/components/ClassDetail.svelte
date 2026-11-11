@@ -13,12 +13,13 @@
 	import Toggle from '$lib/components/Toggle.svelte';
 	import ToolPopup from '$lib/components/ToolPopup.svelte';
 	import { gradeColor, letter } from '$lib/color';
+	import { haptic } from '$lib/haptics';
 	import { decoyHistory, decoyPct } from '$lib/decoy';
 	import { ms } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
 	import { trackFeature } from '$lib/analytics';
 	import { courseGrade, fmtDate, fmtPct, isNineWeeks, latestPeriod, periodLabel, periodView, prettyCourse, selectablePeriods } from '$lib/derive';
-	import { basePoints, countsInGpa, improveTip, neededScore, round, weightedPoints, type SnapshotAssignment } from '@skylight/core';
+	import { PLANO_PERIOD_RULES, basePoints, countsInGpa, improveTip, neededScore, round, weightedPoints, type HistoryPoint, type SnapshotAssignment } from '@skylight/core';
 
 	let { courseId, highlightIds = null, highlightPeriod = null, embedded = false }: { courseId: string; highlightIds?: readonly string[] | null; highlightPeriod?: string | null; embedded?: boolean } = $props();
 	const highlightSet = $derived(highlightIds?.length ? new Set(highlightIds) : null);
@@ -60,25 +61,109 @@
 	);
 	// 1 going to a later period, -1 to an earlier one, read when the pane transitions run
 	let dir = $state(1);
-	function pick(p: string) {
-		const order = app.snapshot ? selectablePeriods(app.snapshot) : [];
+	// where a swipe let go of the old pane, null when the picker changed it
+	let swipeFrom = $state<number | null>(null);
+	const order = $derived(app.snapshot ? selectablePeriods(app.snapshot) : []);
+	function pick(p: string, from: number | null = null) {
 		dir = order.indexOf(p) >= order.indexOf(period) ? 1 : -1;
+		swipeFrom = from;
 		picked = p;
 	}
 	// old pane fades fast, new one slides in from the side it is heading to
-	function enter(_node: Element, { dir: d }: { dir: number }) {
+	function enter(_node: Element, { dir: d, from }: { dir: number; from: number | null }) {
+		const dist = from == null ? 14 : 48;
 		return {
 			duration: ms(220),
 			delay: ms(60),
 			easing: backOut,
-			css: (t: number, u: number) => `transform: translateX(${d * 14 * u}px); opacity: ${Math.min(1, t * 1.6)}`
+			css: (t: number, u: number) => `transform: translateX(${d * dist * u}px); opacity: ${Math.min(1, t * 1.6)}`
 		};
 	}
-	function leave(_node: Element, { dir: d }: { dir: number }) {
+	function leave(_node: Element, { dir: d, from }: { dir: number; from: number | null }) {
+		const dist = from == null ? 6 : 60;
 		return {
-			duration: ms(110),
+			duration: ms(from == null ? 110 : 160),
 			easing: cubicOut,
-			css: (t: number, u: number) => `transform: translateX(${-d * 6 * u}px); opacity: ${t}; pointer-events: none`
+			css: (t: number, u: number) => `transform: translateX(${(from ?? 0) - d * dist * u}px); opacity: ${t}; pointer-events: none`
+		};
+	}
+
+	const SWIPE = 50;
+	let swipeX = $state(0);
+	let swipeLive = $state(false);
+	let swipeBack = $state(false);
+	function swipe(node: HTMLElement) {
+		let x0 = 0;
+		let y0 = 0;
+		let dx = 0;
+		let dy = 0;
+		let mode: 'idle' | 'wait' | 'x' = 'idle';
+		const step = (d: number): string | undefined => order[order.indexOf(period) + d];
+		// the chart scrubs sideways, so own touch-action or sideways scroll keeps the gesture
+		function claimed(t: EventTarget | null): boolean {
+			const el = t as Element | null;
+			if (el?.closest?.('input, textarea, select, [role="slider"], [contenteditable]')) return true;
+			for (let n = el; n && n !== node; n = n.parentElement) {
+				const cs = getComputedStyle(n);
+				if (!/^(auto|manipulation)$/.test(cs.touchAction)) return true;
+				if (n.scrollWidth > n.clientWidth && /auto|scroll/.test(cs.overflowX)) return true;
+			}
+			return false;
+		}
+		const start = (e: TouchEvent) => {
+			const t = e.touches[0];
+			mode = 'idle';
+			if (!t || e.touches.length > 1 || order.length < 2 || claimed(e.target)) return;
+			// ios takes swipes from the screen edge as history back, which closes the sheet
+			if (t.clientX < 24 || t.clientX > innerWidth - 24) return;
+			x0 = t.clientX;
+			y0 = t.clientY;
+			dx = dy = 0;
+			mode = 'wait';
+		};
+		const move = (e: TouchEvent) => {
+			const t = e.touches[0];
+			if (mode === 'idle' || !t) return;
+			if (e.touches.length > 1) return end();
+			dx = t.clientX - x0;
+			dy = t.clientY - y0;
+			if (mode === 'wait') {
+				if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) mode = 'idle';
+				else if (Math.abs(dx) > 12 && Math.abs(dx) > 1.5 * Math.abs(dy)) {
+					mode = 'x';
+					swipeLive = true;
+				}
+				if (mode !== 'x') return;
+			}
+			if (e.cancelable) e.preventDefault();
+			if (!ms(1)) return;
+			swipeX = step(dx < 0 ? 1 : -1) ? dx * 0.5 : Math.sign(dx) * Math.min(36, Math.abs(dx) * 0.2);
+		};
+		const end = () => {
+			const was = mode;
+			mode = 'idle';
+			if (was !== 'x') return;
+			swipeLive = false;
+			const next = Math.abs(dx) > SWIPE && Math.abs(dx) > 1.5 * Math.abs(dy) ? step(dx < 0 ? 1 : -1) : undefined;
+			swipeBack = !next;
+			if (next) {
+				haptic('tick');
+				const from = swipeX;
+				swipeX = 0;
+				pick(next, from);
+			} else swipeX = 0;
+		};
+		node.addEventListener('touchstart', start, { passive: true });
+		node.addEventListener('touchmove', move, { passive: false });
+		node.addEventListener('touchend', end);
+		node.addEventListener('touchcancel', end);
+		return {
+			destroy: () => {
+				node.removeEventListener('touchstart', start);
+				node.removeEventListener('touchmove', move);
+				node.removeEventListener('touchend', end);
+				node.removeEventListener('touchcancel', end);
+			}
 		};
 	}
 	function scroller(node: HTMLElement): HTMLElement {
@@ -111,7 +196,30 @@
 	const decoyOn = $derived(app.decoys !== false);
 	const dseed = $derived(`${courseId}|${period}|total`);
 	const dpct = $derived(decoyPct(dseed));
-	const dhist = $derived(decoyOn && view && base ? decoyHistory(dseed, view.history.length ? view.history : base.history) : []);
+	const rule = $derived(PLANO_PERIOD_RULES.derived.find((d) => d.id === period) ?? null);
+	const leaves = (id: string): string[] => PLANO_PERIOD_RULES.derived.find((d) => d.id === id)?.average.flatMap(leaves) ?? [id];
+	function joinedHistory(wi: Parameters<typeof periodView>[2]): HistoryPoint[] {
+		if (!course) return [];
+		return leaves(period)
+			.flatMap((p) => periodView(course, p, wi).history)
+			.sort((a, b) => a.date.localeCompare(b.date));
+	}
+	const hist = $derived(editable ? (view?.history ?? []) : joinedHistory(course ? app.whatIf[course.id] : {}));
+	const baseHist = $derived(editable ? (base?.history ?? []) : joinedHistory({}));
+	const dhist = $derived(decoyOn ? decoyHistory(dseed, hist.length ? hist : baseHist) : []);
+
+	// as rollUpPeriods: graded terms split the average, an unscored exam doesn't count
+	type Part = { id: string; label: string; weight: number | null; percent: number | null };
+	const parts = $derived.by<Part[]>(() => {
+		if (!course || !rule) return [];
+		const avg = rule.average.map((id) => ({ id, label: periodLabel(id), percent: courseGrade(course, id, app.whatIf[course.id]) }));
+		const exam = rule.exam ? (course.grid[rule.exam.id]?.percent ?? null) : null;
+		const share = rule.exam && exam != null ? 1 - rule.exam.weight : 1;
+		const n = avg.filter((a) => a.percent != null).length;
+		const out: Part[] = avg.map((a) => ({ ...a, weight: a.percent != null ? (share / n) * 100 : null }));
+		if (rule.exam && exam != null) out.push({ id: rule.exam.id, label: 'Semester exam', weight: rule.exam.weight * 100, percent: exam });
+		return out;
+	});
 
 	// row enter/leave: the row slides on its own while everything laid out after it springs by its height;
 	// table rows can't collapse their height, so a leaving row stays in flow and the rows below ride up over it
@@ -374,9 +482,16 @@
 		{/snippet}
 
 		<!-- old and new pane share one grid cell so they overlap instead of stacking, height is held by the reserve -->
-		<div class="stage" use:hold style:min-height={reserve ? `${reserve}px` : null}>
+		<div
+			class="stage"
+			use:hold
+			use:swipe
+			style:min-height={reserve ? `${reserve}px` : null}
+			style:transform={swipeX ? `translateX(${swipeX}px)` : null}
+			style:transition={!swipeLive && swipeBack ? `transform ${ms(420)}ms cubic-bezier(0.3, 1.5, 0.5, 1)` : null}
+		>
 			{#key period}
-			<div class="pane" in:enter={{ dir }} out:leave={{ dir }}>
+			<div class="pane" in:enter={{ dir, from: swipeFrom }} out:leave={{ dir, from: swipeFrom }}>
 			{#if empty}
 				<div class="card blank">
 					<h2>No grades in {periodLabel(period)} yet.</h2>
@@ -400,16 +515,16 @@
 					{/if}
 					<span class="faint small per">{periodLabel(period)}</span>
 				</div>
-				{#if view.history.length || base?.history.length}
+				{#if hist.length || baseHist.length}
 					<!-- real and decoy charts share one box like Incog, the decoy follows the real dates so the axis doesn't jump -->
 					<div class="cig" class:gs={decoyOn} class:has={decoyOn}>
-						<div class="rv"><GradeChart points={view.history} baseline={dirty ? base?.history : null} /></div>
+						<div class="rv"><GradeChart points={hist} baseline={dirty ? baseHist : null} /></div>
 						{#if decoyOn}
 							<div class="dc" aria-hidden="true" inert><GradeChart points={dhist} /></div>
 						{/if}
 					</div>
 				{:else}
-					<p class="muted nochart">{editable ? 'No graded assignments yet.' : 'Select a grading period to see the grade over time.'}</p>
+					<p class="muted nochart">No graded assignments yet.</p>
 				{/if}
 			</div>
 
@@ -438,7 +553,19 @@
 					{/if}
 					{@render improve()}
 				{:else}
-					<p class="muted">{periodLabel(period)} is the average of its nine-weeks grades.</p>
+					<table>
+						<thead><tr><th>Term</th><th class="r">Grade</th><th class="r">Counts</th></tr></thead>
+						<tbody>
+							{#each parts as pt (pt.id)}
+								<tr>
+									<td>{pt.label}</td>
+									<td class="r num" style:color={gradeColor(pt.percent)}><Incog seed="{courseId}|{pt.id}|total" has={pt.percent != null}>{fmtPct(pt.percent)}</Incog></td>
+									<td class="r num">{pt.weight == null ? '–' : `${round(pt.weight, 1)}%`}</td>
+								</tr>
+							{/each}
+							<tr class="total"><td>Total</td><td class="r num"><Incog seed="{courseId}|{period}|total" dp={2} has={view.percent != null}>{fmtPct(view.percent, 2)}</Incog></td><td class="r num">100%</td></tr>
+						</tbody>
+					</table>
 				{/if}
 			</div>
 			{@render gpaCard()}
@@ -596,7 +723,18 @@
 						</div>
 						{@render improve()}
 					{:else}
-						<p class="muted small">{periodLabel(period)} is the average of its nine-weeks grades.</p>
+						{#each parts as pt (pt.id)}
+							<div class="msumrow">
+								<span class="mname">{pt.label}</span>
+								<span class="num mgrade" style:color={gradeColor(pt.percent)}><Incog seed="{courseId}|{pt.id}|total" has={pt.percent != null}>{fmtPct(pt.percent)}</Incog></span>
+								<span class="num faint mcounts">{pt.weight == null ? '–' : `${round(pt.weight, 1)}%`}</span>
+							</div>
+						{/each}
+						<div class="msumrow total">
+							<span class="mname">Total</span>
+							<span class="num mgrade" style:color={gradeColor(view.percent)}><Incog seed="{courseId}|{period}|total" has={view.percent != null}>{fmtPct(view.percent, 1)}</Incog></span>
+							<span class="num faint mcounts">100%</span>
+						</div>
 					{/if}
 				</div>
 			</div>
