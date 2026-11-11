@@ -103,7 +103,8 @@ export class HttpClient {
 			throw new SkywardError(
 				'transport',
 				`Request budget of ${this.#maxRequests} exhausted at step "${options.step}", ` +
-					"the SSO chain is probably looping (or you've angered Skyward)."
+					"the SSO chain is probably looping (or you've angered Skyward).",
+				{ step: options.step, note: 'budget' }
 			);
 		}
 
@@ -149,11 +150,18 @@ export class HttpClient {
 				timedOut
 					? `Timed out after ${this.#timeoutMs}ms at step "${options.step}" (${redactUrl(target)}).`
 					: `Network error at step "${options.step}" (${redactUrl(target)}).`,
-				{ cause }
+				{ cause, step: options.step, note: timedOut ? 'timeout' : 'network' }
 			);
 		}
 
 		this.jar.storeFromResponse(res, target);
+		// cloudflare's bot check in front of a district host, the page behind it never loads
+		if (res.headers.get('cf-mitigated') === 'challenge') {
+			throw new SkywardError('transport', `Bot challenge at step "${options.step}".`, { step: options.step, status: res.status, note: 'challenge' });
+		}
+		if (res.status === 429) {
+			throw new SkywardError('rate-limited', `HTTP 429 at step "${options.step}".`, { step: options.step, status: 429 });
+		}
 
 		let bytes: Uint8Array | undefined;
 		let text = '';

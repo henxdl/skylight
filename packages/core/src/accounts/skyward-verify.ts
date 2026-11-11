@@ -18,8 +18,8 @@ export function createSkywardVerifier(district: DistrictConfig = DEFAULT_DISTRIC
 				new HttpClient({ jar: new CookieJar(), ...(onRequest ? { onTrace: () => onRequest() } : {}) })
 			);
 		} catch (err) {
-			if (err instanceof SkywardError && err.kind === 'credentials') throw new AuthError('skyward-rejected');
-			throw new AuthError('skyward-unreachable');
+			if (err instanceof SkywardError && err.kind === 'credentials') throw new AuthError('skyward-rejected', { cause: err });
+			throw new AuthError('skyward-unreachable', { cause: err });
 		}
 	};
 }

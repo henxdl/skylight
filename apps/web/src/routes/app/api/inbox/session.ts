@@ -25,12 +25,12 @@ export const validId = (v: unknown): string => {
 	return id;
 };
 
+// non-skyward errors go on to api(), so they read as a 500 or an outage, not skyward
 export function inboxFail(e: unknown): unknown {
-	if (e instanceof AuthError || e instanceof HttpFail) return e;
-	const kind: SkywardErrorKind = e instanceof SkywardError ? e.kind : 'protocol';
+	if (!(e instanceof SkywardError)) return e;
 	// never the message, it can carry response text
-	console.error('inbox failed', kind, e instanceof SkywardError ? e.step : e instanceof Error ? e.name : '');
-	return new HttpFail(kind === 'credentials' ? 400 : 502, MESSAGES[kind]);
+	console.error('inbox failed', e.detail);
+	return new HttpFail(e.kind === 'credentials' ? 400 : 502, MESSAGES[e.kind], {}, e);
 }
 
 export async function inboxRun<T>(

@@ -2,7 +2,7 @@
 import type { AuthProvider } from './provider.js';
 import type { DistrictConfig } from '../districts/types.js';
 import { appUrl, stsUrl } from '../districts/types.js';
-import { HttpClient } from '../http/client.js';
+import { HttpClient, type HttpResponse } from '../http/client.js';
 import { CookieJar, type Cookie } from '../http/cookie-jar.js';
 import { parseHtml, requireFormAction, requireInputValue } from '../parse/dom.js';
 import { SkywardError, type SkywardErrorKind } from '../errors.js';
@@ -15,6 +15,12 @@ export const isLockoutPage = (html: string): boolean => LOCKED_OUT.test(html);
 
 // transport and rate limits would fail the password path too, so those aren't worth a second chain
 const RESUME_FALLBACK: ReadonlySet<SkywardErrorKind> = new Set(['expired', 'protocol', 'parse']);
+
+// a 5xx on any hop is that service being down, not a portal that changed shape
+function up(res: HttpResponse, step: string): HttpResponse {
+	if (res.status >= 500) throw new SkywardError('transport', `HTTP ${res.status} at step "${step}".`, { step, status: res.status });
+	return res;
+}
 
 const onHost = (c: Cookie, host: string): boolean => c.domain === host || (!c.hostOnly && host.endsWith(`.${c.domain}`));
 
@@ -42,7 +48,7 @@ export class ClassLinkAdfsProvider implements AuthProvider {
 			// killed or idled out, the next checkpoint down is classlink, then the password
 			if (start.classlink?.some((c) => c.name === 'clsession')) return this.#resumeClassLink(start.classlink, start.credentials, http);
 			if (!start.credentials) {
-				throw new SkywardError('expired', 'Skyward session expired and no credentials were supplied to re-authenticate.');
+				throw new SkywardError('expired', 'Skyward session expired and no credentials were supplied to re-authenticate.', { step: 'resume' });
 			}
 			return this.#login(start.credentials, http);
 		}
@@ -52,9 +58,7 @@ export class ClassLinkAdfsProvider implements AuthProvider {
 
 	async validate(session: SkywardSession, http: HttpClient): Promise<boolean> {
 		http.jar.loadFrom(session.cookies);
-		const res = await http.request(appUrl(this.district, '/Home/StudentAccess/Home'), {
-			step: 'validate:home'
-		});
+		const res = up(await http.request(appUrl(this.district, '/Home/StudentAccess/Home'), { step: 'validate:home' }), 'validate:home');
 		if (res.status !== 302 || !res.location) return false;
 		return this.#redirectsIntoApp(res.location);
 	}
@@ -74,15 +78,18 @@ export class ClassLinkAdfsProvider implements AuthProvider {
 	}
 
 	async #login(credentials: SkywardCredentials, http: HttpClient): Promise<SkywardSession> {
+		// a dead clsession left over from a failed resume would pass the fresh-session check below
+		http.jar.dropHost('launchpad.classlink.com');
+		http.jar.dropHost('idp.classlink.com');
 		await this.#loginViaAdfs(credentials, http);
-		return this.#fromClassLinkSession(http);
+		return this.#fromClassLinkSession(http, true);
 	}
 
 	async #resumeClassLink(cookies: readonly Cookie[], credentials: SkywardCredentials | undefined, http: HttpClient): Promise<SkywardSession> {
 		http.jar.loadFrom(cookies);
 		if (!http.jar.get('clsession')) {
 			if (credentials) return this.#login(credentials, http);
-			throw new SkywardError('protocol', 'from: "classlink" resume was given no clsession cookie.');
+			throw new SkywardError('protocol', 'from: "classlink" resume was given no clsession cookie.', { step: 'resume' });
 		}
 		try {
 			return await this.#fromClassLinkSession(http);
@@ -94,39 +101,46 @@ export class ClassLinkAdfsProvider implements AuthProvider {
 	}
 
 	async #loginViaAdfs(credentials: SkywardCredentials, http: HttpClient): Promise<string> {
-		await http.request(
-			`https://launchpad.classlink.com${this.district.classlink.launchpadPath}`,
-			{ step: 'classlink:establish-session' }
-		);
+		const launch = up(await http.request(`https://launchpad.classlink.com${this.district.classlink.launchpadPath}`, { step: 'classlink:establish-session' }), 'classlink:establish-session');
 		if (!http.jar.get('clsession')) {
 			throw new SkywardError('protocol', 'ClassLink did not issue an initial clsession.', {
-				step: 'classlink:establish-session'
+				step: 'classlink:establish-session',
+				status: launch.status
 			});
 		}
 
 		const entryUrl = `https://tenant-management-service.classlink.io/login/v3.0/authenticate?code=${this.district.classlink.tenantCode}&loginWith=saml`;
 
-		const adfsSamlUrl = await http.expectRedirect(entryUrl, {
-			step: 'classlink:entry'
-		});
+		const entry = up(await http.request(entryUrl, { step: 'classlink:entry' }), 'classlink:entry');
+		if (!entry.location) {
+			throw new SkywardError('protocol', `Expected a redirect at step "classlink:entry" but got HTTP ${entry.status}.`, {
+				step: 'classlink:entry',
+				status: entry.status
+			});
+		}
+		const adfsSamlUrl = entry.location;
 
-		const loginPage = await http.request(adfsSamlUrl, { step: 'adfs:get-login-form' });
+		const loginPage = up(await http.request(adfsSamlUrl, { step: 'adfs:get-login-form' }), 'adfs:get-login-form');
 		const loginDoc = parseHtml(loginPage.body);
 		const action = requireFormAction(loginDoc, {
 			step: 'adfs:get-login-form',
 			what: 'the ADFS login form',
-			html: loginPage.body
+			html: loginPage.body,
+			status: loginPage.status
 		});
 
 		const postUrl = new URL(action, adfsSamlUrl).toString();
-		const submit = await http.request(postUrl, {
-			step: 'adfs:submit-credentials',
-			form: {
-				UserName: `${this.district.adfs.domainPrefix}\\${credentials.username}`,
-				Password: credentials.password,
-				AuthMethod: 'FormsAuthentication'
-			}
-		});
+		const submit = up(
+			await http.request(postUrl, {
+				step: 'adfs:submit-credentials',
+				form: {
+					UserName: `${this.district.adfs.domainPrefix}\\${credentials.username}`,
+					Password: credentials.password,
+					AuthMethod: 'FormsAuthentication'
+				}
+			}),
+			'adfs:submit-credentials'
+		);
 
 		if (!http.jar.get('MSISAuth')) {
 			const locked = isLockoutPage(submit.body);
@@ -138,25 +152,26 @@ export class ClassLinkAdfsProvider implements AuthProvider {
 			});
 		}
 
-		const assertionPage = await http.request(adfsSamlUrl, { step: 'adfs:get-saml-response' });
+		const assertionPage = up(await http.request(adfsSamlUrl, { step: 'adfs:get-saml-response' }), 'adfs:get-saml-response');
 		const doc = parseHtml(assertionPage.body);
 		const saml = requireInputValue(doc, 'SAMLResponse', {
 			step: 'adfs:get-saml-response',
 			what: 'the ADFS SAMLResponse',
-			html: assertionPage.body
+			html: assertionPage.body,
+			status: assertionPage.status
 		});
 
-		const consumeRes = await http.request(
-			`https://tenant-management-service.classlink.io/login/v3.0/authenticate?code=${this.district.classlink.tenantCode}`,
-			{
+		const consumeRes = up(
+			await http.request(`https://tenant-management-service.classlink.io/login/v3.0/authenticate?code=${this.district.classlink.tenantCode}`, {
 				step: 'classlink:consume-adfs-assertion',
 				form: { SAMLResponse: saml, RelayState: 'e30' }
-			}
+			}),
+			'classlink:consume-adfs-assertion'
 		);
 
 		// the redirect this returns must actually be followed, or stage b dead-ends on classlink's login page
 		if (consumeRes.location) {
-			await http.follow(consumeRes.location, { step: 'classlink:finalize-session' });
+			up(await http.follow(consumeRes.location, { step: 'classlink:finalize-session' }), 'classlink:finalize-session');
 		}
 
 		const clsession = http.jar.get('clsession');
@@ -164,19 +179,19 @@ export class ClassLinkAdfsProvider implements AuthProvider {
 			throw new SkywardError(
 				'protocol',
 				'ClassLink lost the clsession after the ADFS assertion was submitted.',
-				{ step: 'classlink:consume-adfs-assertion' }
+				{ step: 'classlink:consume-adfs-assertion', status: consumeRes.status }
 			);
 		}
 		return clsession;
 	}
 
-	async #fromClassLinkSession(http: HttpClient): Promise<SkywardSession> {
+	async #fromClassLinkSession(http: HttpClient, fresh = false): Promise<SkywardSession> {
 		// skysts answers dead cookies with a bare 302, not its relay form
 		http.jar.dropHost(this.district.skyward.host);
 
 		const moduleUrl = `https://idp.classlink.com/sso/select/${this.district.classlink.idpModuleSelector}`;
 
-		const lpssoPage = await http.follow(moduleUrl, { step: 'classlink-idp:select-module' });
+		const lpssoPage = up(await http.follow(moduleUrl, { step: 'classlink-idp:select-module' }), 'classlink-idp:select-module');
 
 		const doc = parseHtml(lpssoPage.body);
 		let skywardSaml: string;
@@ -184,45 +199,54 @@ export class ClassLinkAdfsProvider implements AuthProvider {
 			skywardSaml = requireInputValue(doc, 'SAMLResponse', {
 				step: 'classlink-idp:select-module',
 				what: 'the ClassLink-to-Skyward SAMLResponse',
-				html: lpssoPage.body
+				html: lpssoPage.body,
+				status: lpssoPage.status
 			});
 		} catch (err) {
 			// dead clsession lands back on classlink's login page as a plain 200, so the
 			// absence of a SAMLResponse is the only reliable signal, not the hostname
 			if (err instanceof SkywardError && err.kind === 'parse') {
-				throw new SkywardError('expired', 'ClassLink session (clsession) is no longer valid.', {
-					step: 'classlink-idp:select-module'
-				});
+				// right after a good password nothing has had time to expire, classlink stopped short
+				throw new SkywardError(
+					fresh ? 'protocol' : 'expired',
+					fresh ? 'ClassLink did not hand off to Skyward after sign-in.' : 'ClassLink session (clsession) is no longer valid.',
+					{ step: 'classlink-idp:select-module', status: lpssoPage.status }
+				);
 			}
 			throw err;
 		}
 
-		const stsRes1 = await http.request(
-			stsUrl(this.district, '/SSOAuthentication/AuthenticateSAMLResponse'),
-			{
+		const stsRes1 = up(
+			await http.request(stsUrl(this.district, '/SSOAuthentication/AuthenticateSAMLResponse'), {
 				step: 'sts:authenticate-saml-response',
 				form: { SAMLResponse: skywardSaml, method: 'POST' },
 				origin: 'https://idp.classlink.com',
 				referer: 'https://idp.classlink.com/'
-			}
+			}),
+			'sts:authenticate-saml-response'
 		);
 		const doc2 = parseHtml(stsRes1.body);
 		const action = requireFormAction(doc2, {
 			step: 'sts:authenticate-saml-response',
 			what: "Skyward's relay form",
-			html: stsRes1.body
+			html: stsRes1.body,
+			status: stsRes1.status
 		});
 		const relaySaml = requireInputValue(doc2, 'SAMLResponse', {
 			step: 'sts:authenticate-saml-response',
 			what: "Skyward's relay SAMLResponse",
-			html: stsRes1.body
+			html: stsRes1.body,
+			status: stsRes1.status
 		});
 
 		const finalUrl = new URL(action, stsRes1.url).toString();
-		const sessRes = await http.request(finalUrl, {
-			step: 'sts:finalize-session',
-			form: { SAMLResponse: relaySaml, method: 'POST' }
-		});
+		const sessRes = up(
+			await http.request(finalUrl, {
+				step: 'sts:finalize-session',
+				form: { SAMLResponse: relaySaml, method: 'POST' }
+			}),
+			'sts:finalize-session'
+		);
 
 		const cookie = http.jar.get(this.district.skyward.sessionCookieName);
 		if (!cookie || sessRes.status !== 302) {
@@ -240,7 +264,7 @@ export class ClassLinkAdfsProvider implements AuthProvider {
 
 		if (!(await this.validate(session, http))) {
 			throw new SkywardError('protocol', 'Skyward issued a session cookie that does not validate.', {
-				step: 'sts:finalize-session'
+				step: 'validate:home'
 			});
 		}
 

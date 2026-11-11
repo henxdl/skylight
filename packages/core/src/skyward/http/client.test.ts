@@ -33,10 +33,40 @@ describe('HttpClient request counting', () => {
 		});
 	});
 
+	it('tags an exhausted budget so it reads apart from a network failure', async () => {
+		const http = client(1);
+		await http.request('https://example.test/a', { step: 'a' });
+		await expect(http.request('https://example.test/b', { step: 'b' })).rejects.toMatchObject({ step: 'b', note: 'budget' });
+	});
+
 	it('gives the next operation a fresh budget', async () => {
 		const http = client(1);
 		await http.request('https://example.test/a', { step: 'a' });
 		http.beginOperation();
 		await expect(http.request('https://example.test/b', { step: 'b' })).resolves.toMatchObject({ status: 200 });
+	});
+});
+
+describe('HttpClient failure tagging', () => {
+	const answer = (res: () => Response) => new HttpClient({ jar: new CookieJar(), fetch: (async () => res()) as typeof fetch });
+
+	it('turns a 429 into rate-limited instead of a page nobody can parse', async () => {
+		const http = answer(() => new Response('slow down', { status: 429 }));
+		await expect(http.request('https://example.test/a', { step: 'adfs:submit-credentials' })).rejects.toMatchObject({ kind: 'rate-limited', status: 429, step: 'adfs:submit-credentials' });
+	});
+
+	it('flags a cloudflare bot challenge on a district host', async () => {
+		const http = answer(() => new Response('just a moment', { status: 403, headers: { 'cf-mitigated': 'challenge' } }));
+		await expect(http.request('https://example.test/a', { step: 'classlink:establish-session' })).rejects.toMatchObject({ kind: 'transport', status: 403, note: 'challenge' });
+	});
+
+	it('keeps the step on a timeout so analytics can say which hop hung', async () => {
+		const http = new HttpClient({
+			jar: new CookieJar(),
+			fetch: (async () => {
+				throw new DOMException('timed out', 'TimeoutError');
+			}) as typeof fetch
+		});
+		await expect(http.request('https://example.test/a', { step: 'adfs:get-saml-response' })).rejects.toMatchObject({ kind: 'transport', step: 'adfs:get-saml-response', note: 'timeout' });
 	});
 });

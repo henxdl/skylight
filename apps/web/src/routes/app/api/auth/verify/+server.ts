@@ -1,7 +1,7 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import { AuthError } from '@skylight/core';
 import type { Tier } from '@skylight/ports';
-import { api, clientIp, enforce, readJson, str } from '$lib/server/api';
+import { api, clientIp, enforce, errName, noteFailure, readJson, str } from '$lib/server/api';
 
 export const POST = api(async (event) => {
 	const b = await readJson<{ username?: string; password: string; tier: number; skyward: { username: string; password: string } }>(event);
@@ -23,9 +23,10 @@ export const POST = api(async (event) => {
 				const proof = await accounts.proveSkyward(input, (p) => send({ type: 'progress', ...p }));
 				send({ type: 'done', proof });
 			} catch (e) {
+				noteFailure(event, e, e instanceof AuthError ? null : 'stream');
 				if (e instanceof AuthError) send({ type: 'error', error: e.message, code: e.code });
 				else {
-					console.error('verify failed', e instanceof Error ? e.name : typeof e);
+					console.error('verify failed', errName(e));
 					send({ type: 'error', error: 'Something went wrong. Please try again.' });
 				}
 			} finally {

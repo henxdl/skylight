@@ -19,9 +19,10 @@ export class HttpFail extends Error {
 	constructor(
 		readonly status: number,
 		message: string,
-		readonly headers: Record<string, string> = {}
+		readonly headers: Record<string, string> = {},
+		cause?: unknown
 	) {
-		super(message);
+		super(message, cause === undefined ? undefined : { cause });
 	}
 }
 
@@ -53,15 +54,44 @@ export const api =
 		try {
 			return await handler(event);
 		} catch (e) {
-			if (e instanceof HttpFail) return json({ error: e.message }, { status: e.status, headers: e.headers });
-			if (e instanceof AuthError) return json({ error: e.message, code: e.code }, { status: AUTH_STATUS[e.code] });
-			const o = e instanceof SkywardError ? null : classifyOutage(e, Date.now());
-			if (o && o.reason !== 'unknown') return outageResponse(event, o);
-			// never echo internal messages, they can carry request/response text
-			console.error('api error', event.url.pathname, e instanceof Error ? e.name : typeof e);
-			return json({ error: 'Something went wrong. Please try again.' }, { status: 500 });
+			const res = failResponse(event, e);
+			noteFailure(event, e, res.status);
+			return res;
 		}
 	};
+
+function failResponse(event: RequestEvent, e: unknown): Response {
+	if (e instanceof HttpFail) return json({ error: e.message }, { status: e.status, headers: e.headers });
+	if (e instanceof AuthError) return json({ error: e.message, code: e.code }, { status: AUTH_STATUS[e.code] });
+	const o = e instanceof SkywardError ? null : classifyOutage(e, Date.now());
+	if (o && o.reason !== 'unknown') return outageResponse(event, o);
+	// never echo internal messages, they can carry request/response text
+	console.error('api error', event.url.pathname, errName(e));
+	return json({ error: 'Something went wrong. Please try again.' }, { status: 500 });
+}
+
+// names come from code, anything odd collapses so request text can't slip in
+export const errName = (e: unknown): string => (e instanceof Error && /^[A-Za-z]{1,40}$/.test(e.name) ? e.name : typeof e);
+
+const skywardCause = (e: unknown): SkywardError | null =>
+	e instanceof SkywardError ? e : e instanceof Error && e.cause instanceof SkywardError ? e.cause : null;
+
+// the route pattern, not the path, so ids in the url never reach analytics
+const routeOf = (event: RequestEvent): string => event.route.id?.replace(/^\/app\/api\//, '') ?? 'unknown';
+
+// 'stream' is a failure after an ndjson response already went out with a 200
+export function noteFailure(event: RequestEvent, e: unknown, status: number | 'stream' | null): void {
+	const sky = skywardCause(e);
+	const internal = status === 'stream' || (typeof status === 'number' && status >= 500);
+	if (!event.locals.services || (!sky && !internal)) return;
+	const route = routeOf(event);
+	const typed = sky || e instanceof HttpFail || e instanceof AuthError;
+	const at = status === 'stream' ? 'stream' : String(status);
+	record(event, async (a) => {
+		if (sky) await a.count('skyward-error', `${route}:${sky.detail}`);
+		if (internal && !(sky && status === 'stream')) await a.count('api-5xx', `${route}:${at}${typed ? '' : `:${errName(e)}`}`);
+	});
+}
 
 export function siteNotice(event: RequestEvent): string | null {
 	const pe = (event.platform as { env?: Record<string, unknown> } | undefined)?.env;

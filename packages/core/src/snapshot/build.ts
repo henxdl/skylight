@@ -245,7 +245,7 @@ export async function buildSnapshot(
 	step('grid', 'grid');
 	const page = await loadScreen(http, district, '/Grading/StudentSection/StudentAccess');
 	const key = findBrowseKeys(page.html).find((k) => k.startsWith('StudentGrades-'));
-	if (!key) throw new Error('Gradebook grid not found on the Skyward page.');
+	if (!key) throw new SkywardError('parse', 'Gradebook grid not found on the Skyward page.', { step: 'grid:key' });
 	const tbl = parseStudentGrades(await fetchBrowse(http, district, page, key));
 
 	const at = new Date(nowMs).toISOString();

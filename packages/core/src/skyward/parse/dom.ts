@@ -34,6 +34,7 @@ export interface ExtractContext {
 	step: string;
 	what: string;
 	html?: string;
+	status?: number;
 }
 
 function fail(ctx: ExtractContext): never {
@@ -43,6 +44,7 @@ function fail(ctx: ExtractContext): never {
 			'The district may have changed their portal, or the response was an error page.',
 		{
 			step: ctx.step,
+			...(ctx.status === undefined ? {} : { status: ctx.status }),
 			...(ctx.html ? { snippet: snippetOf(ctx.html) } : {})
 		}
 	);

@@ -12,7 +12,8 @@ import {
 	type Snapshot,
 	type SkywardErrorKind
 } from '@skylight/core';
-import { HttpFail, api, clientIp, enforce, enforceSyncLimits, isMobile, localCreds, readJson, record, requireSession, str } from '$lib/server/api';
+import { HttpFail, api, clientIp, enforce, enforceSyncLimits, errName, isMobile, localCreds, noteFailure, readJson, record, requireSession, str } from '$lib/server/api';
+import { classifyOutage, noteOutage, outageLine } from '$lib/server/health';
 import { guestToken } from '$lib/server/guest';
 
 // guest mode: password only lives for this one request, never stored
@@ -24,6 +25,17 @@ const MESSAGES: Record<SkywardErrorKind, string> = {
 	parse: 'Skyward returned data we could not read. Please try again.',
 	'rate-limited': 'Skyward asked us to slow down. Wait a minute and try again.'
 };
+
+function failMessage(e: unknown): string {
+	if (e instanceof SkywardError) return MESSAGES[e.kind];
+	if (e instanceof AuthError) return e.code === 'skyward-required' ? 'No Skyward credentials are saved. Add them in Settings.' : e.message;
+	const o = classifyOutage(e, Date.now());
+	if (o.reason !== 'unknown') {
+		noteOutage(o, Date.now());
+		return outageLine(o);
+	}
+	return 'Something went wrong on our end. Please try again.';
+}
 
 function readPrevious(v: unknown): Snapshot | null {
 	const prev = v as { version?: unknown; districtId?: unknown } | null | undefined;
@@ -107,17 +119,10 @@ export const POST = api(async (event) => {
 			try {
 				await run(send);
 			} catch (e) {
-				const kind: SkywardErrorKind = e instanceof SkywardError ? e.kind : 'protocol';
 				// never log the message, it can carry raw response text
-				console.error('sync failed', kind, e instanceof SkywardError ? e.step : e instanceof Error ? e.name : '', e instanceof SkywardError ? (e.status ?? '') : '');
-				send({
-					type: 'error',
-					kind,
-					message:
-						e instanceof AuthError && e.code === 'skyward-required'
-							? 'No Skyward credentials are saved. Add them in Settings.'
-							: MESSAGES[kind]
-				});
+				console.error('sync failed', e instanceof SkywardError ? e.detail : errName(e));
+				noteFailure(event, e, e instanceof SkywardError || e instanceof AuthError ? null : 'stream');
+				send({ type: 'error', kind: e instanceof SkywardError ? e.kind : 'internal', message: failMessage(e) });
 			} finally {
 				controller.close();
 			}

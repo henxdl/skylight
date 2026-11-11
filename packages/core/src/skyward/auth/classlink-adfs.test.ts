@@ -7,7 +7,7 @@ import { PLANO_ISD } from '../districts/plano.js';
 import { SkywardError } from '../errors.js';
 import type { Cookie } from '../http/cookie-jar.js';
 
-function fakeSkywardServer(options: { validPassword: string }) {
+function fakeSkywardServer(options: { validPassword: string; keepsSentSession?: boolean; adfsStatus?: number; noHandoff?: boolean }) {
 	const html = (body: string) => new Response(body, { headers: { 'content-type': 'text/html' } });
 
 	const redirect = (location: string, setCookies: string[] = []) => {
@@ -45,6 +45,7 @@ function fakeSkywardServer(options: { validPassword: string }) {
 
 		switch (key) {
 			case 'GET https://launchpad.classlink.com/pisd': {
+				if (options.keepsSentSession && cookieOf(req.headers, 'clsession')) return new Response('launchpad');
 				return new Response('launchpad', {
 					headers: { 'set-cookie': 'clsession=live-session; Domain=classlink.com; path=/' }
 				});
@@ -58,6 +59,7 @@ function fakeSkywardServer(options: { validPassword: string }) {
 			}
 
 			case 'GET https://dirsync.pisd.edu/adfs/ls/idpinitiatedsignon.aspx': {
+				if (options.adfsStatus) return new Response('down', { status: options.adfsStatus });
 				if (cookieOf(req.headers, 'MSISAuth')) {
 					return formPage('https://tenant-management-service.classlink.io/login/v3.0/authenticate', {
 						SAMLResponse: 'assertion-adfs-to-classlink'
@@ -95,7 +97,7 @@ function fakeSkywardServer(options: { validPassword: string }) {
 			}
 
 			case 'GET https://idp.classlink.com/sso/module/xyz':
-				return redirect(LPSSO_URL);
+				return options.noHandoff ? html('<p>choose an app</p>') : redirect(LPSSO_URL);
 
 			case 'GET https://idp.classlink.com/sso/lpssotoken/xyz':
 				return formPage(
@@ -229,6 +231,27 @@ describe('ClassLinkAdfsProvider', () => {
 		);
 
 		expect(session.cookies.map((c: Cookie) => c.name)).toContain('SessionIDPlanoISDTXSky');
+	});
+
+	it('drops a dead clsession before the password fallback, so launchpad issues a fresh one', async () => {
+		const http = new HttpClient({ fetch: fakeSkywardServer({ validPassword: 'correct-horse', keepsSentSession: true }), jar: new CookieJar() });
+		const session = await new ClassLinkAdfsProvider(PLANO_ISD).authenticate(
+			{ from: 'classlink', cookies: [cl('stale')], credentials: { username: 'student', password: 'correct-horse' } },
+			http
+		);
+		expect(session.cookies.find((c: Cookie) => c.name === 'clsession')?.value).toBe('live-session');
+	});
+
+	it('calls a 5xx on an sso hop a transport failure with its step and status, not a changed portal', async () => {
+		const http = new HttpClient({ fetch: fakeSkywardServer({ validPassword: 'correct-horse', adfsStatus: 503 }), jar: new CookieJar() });
+		const attempt = new ClassLinkAdfsProvider(PLANO_ISD).authenticate({ from: 'credentials', credentials: { username: 'student', password: 'correct-horse' } }, http);
+		await expect(attempt).rejects.toMatchObject({ kind: 'transport', step: 'adfs:get-login-form', status: 503 });
+	});
+
+	it('reports a missing classlink handoff right after a good password as protocol, not an expired session', async () => {
+		const http = new HttpClient({ fetch: fakeSkywardServer({ validPassword: 'correct-horse', noHandoff: true }), jar: new CookieJar() });
+		const attempt = new ClassLinkAdfsProvider(PLANO_ISD).authenticate({ from: 'credentials', credentials: { username: 'student', password: 'correct-horse' } }, http);
+		await expect(attempt).rejects.toMatchObject({ kind: 'protocol', hop: 'classlink-idp:select-module', status: 200 });
 	});
 
 	it('throws expired, not credentials, when a dead session is resumed with no fallback', async () => {

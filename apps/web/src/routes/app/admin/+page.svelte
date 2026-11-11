@@ -135,6 +135,7 @@
 	const pages = $derived(totals('pageview'));
 	const features = $derived(totals('feature'));
 	const codes = $derived(totals('attendance-code'));
+	const fails = $derived([...totals('skyward-error'), ...totals('api-5xx')].sort((a, b) => b.n - a.n));
 	const tour = $derived(report ? summarizeTour(report.rows, report.from) : null);
 	// tour steps are counted by index, so the names live here in the same order as TutorialOverlay
 	const TOUR_STEPS = ['Welcome', 'Skylight', 'Navigation', 'At a glance', 'Classes', 'GPA', 'Alerts', "What's new", 'Settings', 'Done'];
@@ -554,6 +555,22 @@
 							</table>
 						{:else}
 							<p class="muted">Every code seen has a name.</p>
+						{/if}
+					</section>
+
+					<section class="card peek">
+						<div class="row"><h2>Sign-in failures, {days} days</h2></div>
+						{#if fails.length}
+							<table>
+								<thead><tr><th>Route, kind, step, status</th><th class="r">Count</th></tr></thead>
+								<tbody>
+									{#each fails as f (f.detail)}
+										<tr><td class="num fail">{f.detail}</td><td class="r">{f.n}</td></tr>
+									{/each}
+								</tbody>
+							</table>
+						{:else}
+							<p class="muted">No failed sign-ins or syncs.</p>
 						{/if}
 					</section>
 
@@ -987,6 +1004,7 @@
 	.peek td {
 		padding: 7px 10px;
 	}
+	.fail { overflow-wrap: anywhere; }
 	.tour h2 {
 		margin-bottom: 10px;
 	}

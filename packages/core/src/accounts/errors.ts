@@ -41,7 +41,7 @@ const MESSAGES: Record<AuthErrorCode, string> = {
 
 export class AuthError extends Error {
 	override readonly name = 'AuthError';
-	constructor(readonly code: AuthErrorCode) {
-		super(MESSAGES[code]);
+	constructor(readonly code: AuthErrorCode, options?: { cause?: unknown }) {
+		super(MESSAGES[code], options);
 	}
 }
