@@ -89,6 +89,7 @@
 		href === '/app' ? appPath(page.url) === '/app' : appPath(page.url).startsWith(href);
 	const onSettings = $derived(appPath(page.url).startsWith('/app/settings'));
 	const onAdmin = $derived(appPath(page.url).startsWith('/app/admin'));
+	const onInbox = $derived(appPath(page.url).startsWith('/app/inbox'));
 	// the settings icon sits below the tabs, so the highlight rides down to it instead of snapping back to the first tab while it fades
 	let linksEl = $state<HTMLElement>();
 	let setEl = $state<HTMLElement>();
@@ -630,14 +631,14 @@
 	});
 	// a settings submenu closes first (the settings page claims the event), else the last tab
 	async function goBack() {
-		if (!onAdmin && !window.dispatchEvent(new CustomEvent('skylight:settings-back', { cancelable: true }))) return;
+		if (onSettings && !window.dispatchEvent(new CustomEvent('skylight:settings-back', { cancelable: true }))) return;
 		return gotoApp(location.hostname, lastTab);
 	}
 
 	// what sits under the page while it is swiped back, null when there is nothing to show
 	function backTarget(): { view: Component; list: boolean } | null {
 		const q = { open: false };
-		if (!onAdmin) window.dispatchEvent(new CustomEvent('skylight:settings-open', { detail: q }));
+		if (onSettings) window.dispatchEvent(new CustomEvent('skylight:settings-open', { detail: q }));
 		if (q.open) return { view: Settings, list: true };
 		const view = TAB_PAGES[lastTab];
 		return view ? { view, list: false } : null;
@@ -694,7 +695,8 @@
 
 	function onGestureStart(e: TouchEvent) {
 		const t = e.touches[0];
-		if (!t || page.state?.courseId) return;
+		// an open sheet (the inbox reader) owns its own touches
+		if (!t || page.state?.courseId || (e.target as Element | null)?.closest?.('[data-sheet]')) return;
 		if (navigating) {
 			if (run?.glide) {
 				const x = pageEl ? poseOf(pageEl).x : 0;
@@ -739,7 +741,7 @@
 				// drag starts from zero at the lock point, so the page doesn't jump by the deadzone
 				gestureStartX = t.clientX - dragBase;
 				const box = swipeArea?.getBoundingClientRect();
-				backTo = narrow && (onSettings || onAdmin) ? backTarget() : null;
+				backTo = narrow && (onSettings || onAdmin || onInbox) ? backTarget() : null;
 				if (box)
 					peekBox = {
 						top: box.top + window.scrollY,
@@ -751,9 +753,9 @@
 
 		if (gestureAxis === 'h') {
 			const x = t.clientX - gestureStartX;
-			// settings and admin aren't tabs, a right swipe there is "back" and follows the finger, anything else resists
-			const backable = narrow && (onSettings || onAdmin);
-			// nothing sits to the right of settings or admin, a leftward drag there doesn't move or peek at all
+			// settings, admin and inbox aren't tabs, a right swipe there is "back"
+			const backable = narrow && (onSettings || onAdmin || onInbox);
+			// nothing sits to their right, a leftward drag there doesn't move or peek
 			if (backable && x <= 0) {
 				swipeX = 0;
 				peeking = false;
@@ -791,7 +793,7 @@
 			return;
 		}
 		if (caught || performance.now() - lastMoveAt > VELOCITY_IDLE_MS) velocity = 0;
-		if (narrow && (onSettings || onAdmin) && swipeX > 0 && (swipeX > window.innerWidth * COMMIT_FRACTION || velocity > FLICK_VELOCITY)) {
+		if (narrow && (onSettings || onAdmin || onInbox) && swipeX > 0 && (swipeX > window.innerWidth * COMMIT_FRACTION || velocity > FLICK_VELOCITY)) {
 			haptic('select');
 			await tween(swipeX, window.innerWidth, 200, cubicOut, (v) => (swipeX = v), settling);
 			await finishBack();
