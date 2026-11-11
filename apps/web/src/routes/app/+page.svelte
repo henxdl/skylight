@@ -12,8 +12,7 @@
 		priorGpaCourses,
 		schoolYearOf,
 		type Brief,
-		type ChangeSet,
-		type SnapshotCourse
+		type ChangeSet
 	} from '@skylight/core';
 	import { tick, untrack } from 'svelte';
 	import { backOut, cubicOut } from 'svelte/easing';
@@ -44,6 +43,7 @@
 		currentSemester,
 		daysBetween,
 		fmtPct,
+		isNineWeeks,
 		isoToday,
 		latestPeriod,
 		periodLabel,
@@ -65,13 +65,10 @@
 	const sem = $derived<Semester>(currentSemester(snap));
 	const cols = $derived(SEMESTER_COLUMNS[sem]);
 
-	// the year grade is skyward's final when it has one, else the mean of the semesters that are graded
-	function yearGrade(c: SnapshotCourse): number | null {
-		const fin = c.grid.FIN?.percent;
-		if (fin != null) return fin;
-		const s = (['S1', 'S2'] as const).map((p) => courseGrade(c, p, app.whatIf[c.id])).filter((g): g is number => g != null);
-		return s.length ? s.reduce((a, g) => a + g, 0) / s.length : null;
-	}
+	const mPeriod = $derived(isNineWeeks(app.period) ? app.period : (cols.nw.findLast((p) => snap.courses.some((c) => c.periods[p])) ?? cols.nw[0]!));
+	let mPick = $state<'nw' | 'sem' | null>(null);
+	const mView = $derived(mPick ?? (isNineWeeks(app.period) ? 'nw' : 'sem'));
+	const mKey = $derived(mView === 'nw' ? mPeriod : sem);
 
 	const rows = $derived(
 		visibleCourses(snap)
@@ -81,7 +78,7 @@
 				nw: cols.nw.map((p) => courseGrade(c, p, app.whatIf[c.id])),
 				exam: c.grid[cols.exam]?.percent ?? null,
 				sem: courseGrade(c, sem, app.whatIf[c.id]),
-				year: yearGrade(c)
+				cur: courseGrade(c, mPeriod, app.whatIf[c.id])
 			}))
 			.sort((a, b) => (a.period ? Number(a.period.split('/')[0]) : 99) - (b.period ? Number(b.period.split('/')[0]) : 99))
 	);
@@ -754,7 +751,15 @@
 
 	<section class="cols stagger">
 		<div class="card grades">
-			<div class="row"><h2>{cols.label} grades</h2><a class="faint small" href="/app/grades">Every grading period <Icon name="arrow" size={13} /></a></div>
+			<div class="row">
+				<h2><span class="desk">{cols.label} grades</span><span class="mobile-only">{mView === 'nw' ? periodLabel(mPeriod) : cols.label} grades</span></h2>
+				<div class="seg mini mobile-only" role="radiogroup" aria-label="Which grade to show">
+					{#each [['nw', mPeriod], ['sem', `Sem ${sem.slice(1)}`]] as const as [v, lab] (v)}
+						<button class="btn" class:primary={mView === v} role="radio" aria-checked={mView === v} onclick={() => (mPick = v)}>{lab}</button>
+					{/each}
+				</div>
+				<a class="faint small desk" href="/app/grades">Every grading period <Icon name="arrow" size={13} /></a>
+			</div>
 			<div class="table" role="table" aria-label="Grades by class period">
 				<div class="thead" role="row" class:no-exam={!hasExam}>
 					<span></span><span>Class</span><span class="r">{cols.nw[0]}</span><span class="r">{cols.nw[1]}</span>{#if hasExam}<span class="r">Exam</span>{/if}<span class="r">Sem</span><span></span>
@@ -788,16 +793,16 @@
 					{@const first = r.nw.find((g) => g != null) ?? null}
 					{@const last = r.nw.at(-1) ?? null}
 					{@const trend = last != null && first != null && last !== first ? Math.round(last - first) : null}
-					<!-- the grade the phone shows for the class is a setting, nine weeks by default -->
-					{@const shown = app.phoneGrade === 'year' ? r.year : app.phoneGrade === 'semester' ? r.sem : (r.nw.findLast((g) => g != null) ?? null)}
+					{@const shown = mView === 'nw' ? r.cur : r.sem}
+					{@const pending = shown == null && filling && (mView === 'nw' ? !!r.c.grid[mPeriod] : cols.nw.some((p) => r.c.grid[p]))}
 					<a class="mrow" class:incog={app.incognito} style:--i={ri} href="/app/courses/{r.c.id}" data-sheet-link onclick={(e) => openInGrades(e, r.c.id)}>
 						<span class="per" title="Class period">{r.period ?? '·'}</span>
 						<span class="mname">
 							<span class="mtitle">{prettyCourse(r.c.name)}</span>
 						</span>
-						<span class="mgrade" class:dc={shown != null} style:--dc={dcol(`${r.c.id}:${sem}`)}>
-							<span class="num" style:color={gradeColor(shown)}>{fmtPct(shown)}</span>
-							{#if decoyOn && shown != null}<small class="alt" aria-hidden="true"><span class="num">{fmtDecoy(`${r.c.id}:${sem}`)}%</span></small>{/if}
+						<span class="mgrade" class:dc={shown != null} style:--dc={dcol(`${r.c.id}:${mKey}`)}>
+							{#if pending}<i class="skeleton cell"></i>{:else}<span class="num" style:color={gradeColor(shown)}>{fmtPct(shown)}</span>{/if}
+							{#if decoyOn && shown != null}<small class="alt" aria-hidden="true"><span class="num">{fmtDecoy(`${r.c.id}:${mKey}`)}%</span></small>{/if}
 						</span>
 						<span class="mtrend num" class:dc={trend != null} data-decoy={decoyOn ? `+${Math.max(1, Math.round(dnudge(`${r.c.id}:trend`)))}` : undefined} style:--dc="var(--text-3)" style:color={trend == null ? 'var(--text-3)' : trend > 0 ? 'var(--good)' : trend < 0 ? 'var(--bad)' : 'var(--text-3)'}>
 							{trend == null ? '' : trend > 0 ? `+${trend}` : trend}
@@ -1167,6 +1172,8 @@
 		.preview { overflow-x: clip; overflow-y: visible; }
 	}
 	.mobile-only { display: none; }
+	.seg { gap: 6px; flex: none; }
+	.seg.mini .btn { padding: 3px 10px; font-size: var(--fs-xs); }
 
 	.glance { display: none; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 	.glancecard { position: relative; padding: 16px 10px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 7px; }
@@ -1201,6 +1208,8 @@
 		.mini { display: none; }
 		.trendfull { display: none; }
 		.mobile-only { display: flex; }
+		.desk { display: none; }
+		.grades > .row { align-items: center; }
 		.glance { display: grid; }
 		/* dense table gives way to .mclasses, like the grades tab dropping its switcher here */
 		.table { display: none; }

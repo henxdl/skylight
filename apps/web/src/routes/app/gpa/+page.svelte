@@ -646,7 +646,7 @@
 				</Toggle>
 			</div>
 		{/if}
-		<div class="scroll" class:dcon={decoyOn} class:incog={app.incognito} class:fdt={histCues.past} class:fdb={histCues.more} bind:this={histScroller}>
+		<div class="scroll" class:dcon={decoyOn} class:wi={wiOn} class:incog={app.incognito} class:fdt={histCues.past} class:fdb={histCues.more} bind:this={histScroller}>
 			{#each historyYear.semesters as s, si (s.id)}
 				{@const on = isSemOpen(s.id, si)}
 				<section class="sem" class:dd={phone.current} aria-label="{s.label} {historyYear.label}">
@@ -1302,15 +1302,25 @@
 		.sbody { padding-bottom: 8px; }
 		.chead,
 		.crow {
-			grid-template-columns: minmax(0, 1fr) 16px 104px 34px;
+			grid-template-columns: minmax(0, 1fr) 14px 64px 34px;
+			column-gap: 5px;
+			transition: grid-template-columns 0.25s ease, background-color 0.15s ease, box-shadow 0.2s ease;
 		}
+		.scroll.wi :is(.chead, .crow) { grid-template-columns: minmax(0, 1fr) 14px 104px 34px; }
 		.crow {
 			min-height: 44px;
 			padding-top: 2px;
 			padding-bottom: 2px;
 			font-size: 0.85rem;
 		}
-		.cname { white-space: normal; overflow-wrap: anywhere; }
+		.cname {
+			display: -webkit-box;
+			-webkit-box-orient: vertical;
+			-webkit-line-clamp: 2;
+			line-clamp: 2;
+			white-space: normal;
+			overflow-wrap: break-word;
+		}
 		.crow .gcell { font-size: 16px; }
 		.pcw {
 			gap: 3px;
@@ -1340,6 +1350,7 @@
 	}
 	@media (max-width: 760px) {
 		:global(:root[data-motion='reduce']) .scroll,
+		:global(:root[data-motion='reduce']) :is(.chead, .crow),
 		:global(:root[data-motion='reduce']) .schev {
 			transition: none;
 		}
