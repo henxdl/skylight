@@ -2,7 +2,7 @@
 <script lang="ts">
 	import { afterNavigate } from '$app/navigation';
 	import { tick } from 'svelte';
-	import { cubicOut } from 'svelte/easing';
+	import { backOut, cubicIn, cubicOut } from 'svelte/easing';
 	import { fade, fly } from 'svelte/transition';
 	import Avatar from '$lib/components/Avatar.svelte';
 	import Icon from '$lib/components/Icon.svelte';
@@ -15,13 +15,46 @@
 	let wrap = $state<HTMLDivElement | null>(null);
 	let btn = $state<HTMLButtonElement | null>(null);
 	let pop = $state<HTMLDivElement | null>(null);
+	let narrow = $state(typeof matchMedia !== 'undefined' && matchMedia('(max-width: 760px)').matches);
 
 	const profile = $derived(app.snapshot?.profile ?? null);
 	const fullName = $derived(profile ? `${profile.firstName} ${profile.lastName}`.trim() : '');
 	const name = $derived(fullName || app.account?.username || 'Your account');
 	const sub = $derived(app.account ? app.account.username : 'Guest session');
+	const n = $derived(app.account ? 4 : 3);
 
 	afterNavigate(() => (open = false));
+
+	$effect(() => {
+		const mq = matchMedia('(max-width: 760px)');
+		const onChange = () => (narrow = mq.matches);
+		mq.addEventListener('change', onChange);
+		return () => mq.removeEventListener('change', onChange);
+	});
+
+	function pane(node: HTMLElement, { out = false }: { out?: boolean } = {}) {
+		if (!narrow) return out ? fade(node, { duration: ms(120) }) : fly(node, { y: 8, duration: ms(180), easing: cubicOut });
+		if (!out && btn) {
+			const b = btn.getBoundingClientRect();
+			const r = node.getBoundingClientRect();
+			node.style.transformOrigin = `${b.left + b.width / 2 - r.left}px ${b.top + b.height / 2 - r.top}px`;
+		}
+		return {
+			duration: ms(out ? 160 : 360),
+			easing: out ? cubicIn : backOut,
+			css: (t: number, u: number) => `opacity: ${Math.min(1, t * 2)}; transform: translateY(${u * 14}px) scale(${0.92 + t * 0.08})`
+		};
+	}
+
+	function item(_node: HTMLElement, { i }: { i: number }) {
+		if (!narrow) return { duration: 0 };
+		return {
+			delay: ms(70 + i * 25),
+			duration: ms(220),
+			easing: cubicOut,
+			css: (t: number, u: number) => `opacity: ${t}; transform: translateY(${u * 8}px)`
+		};
+	}
 
 	async function toggle(e: MouseEvent) {
 		open = !open;
@@ -71,6 +104,11 @@
 
 <svelte:window onkeydown={onKeydown} />
 
+{#if open && narrow}
+	<!-- outside .wrap so tapping it reads as an outside press and eats the click -->
+	<div class="scrim" aria-hidden="true" in:fade={{ duration: ms(220) }} out:fade={{ duration: ms(160) }}></div>
+{/if}
+
 <div class="wrap" bind:this={wrap} onfocusout={onFocusOut}>
 	<button
 		class="trigger"
@@ -87,37 +125,49 @@
 	</button>
 
 	{#if open}
-		<div
-			class="menu-panel popup-surface"
-			id="account-menu"
-			bind:this={pop}
-			in:fly={{ y: 8, duration: ms(180), easing: cubicOut }}
-			out:fade={{ duration: ms(120) }}
-		>
-			<a class="who" href="/app/settings" onclick={() => close()}>
+		<div class="menu-panel popup-surface" id="account-menu" bind:this={pop} in:pane out:pane={{ out: true }}>
+			<a class="who" href="/app/settings" onclick={() => close()} in:item|global={{ i: 0 }}>
 				<Avatar photo={profile?.photo ?? null} name={name} size={44} />
 				<span class="text"><strong>{name}</strong><span class="faint">{sub}</span></span>
 			</a>
 
 			<div class="sep" role="separator"></div>
 
-			<a class="row" href="/app/inbox" onclick={() => close()}>Inbox</a>
+			<a class="row" href="/app/inbox" onclick={() => close()} in:item|global={{ i: 1 }}
+				><i class="ic"><Icon name="message" size={18} /></i>Inbox</a
+			>
 			{#if app.account}
-				<a class="row" href="/app/settings#password" onclick={() => close()}>Change password</a>
-				<a class="row" href="/app/settings#skyward" onclick={() => close()}>Update Skyward login</a>
+				<a class="row" href="/app/settings#password" onclick={() => close()} in:item|global={{ i: 2 }}
+					><i class="ic"><Icon name="lock" size={18} /></i>Change password</a
+				>
+				<a class="row" href="/app/settings#skyward" onclick={() => close()} in:item|global={{ i: 3 }}
+					><i class="ic"><Icon name="refresh" size={18} /></i>Update Skyward login</a
+				>
 			{:else}
-				<a class="row" href="/app/signup" onclick={() => close()}>Create an account</a>
+				<a class="row" href="/app/signup" onclick={() => close()} in:item|global={{ i: 2 }}
+					><i class="ic"><Icon name="plus" size={18} /></i>Create an account</a
+				>
 			{/if}
-			<a class="row" href="/app/settings" onclick={() => close()}>Settings</a>
+			<a class="row" href="/app/settings" onclick={() => close()} in:item|global={{ i: n }}
+				><i class="ic"><Icon name="settings" size={18} /></i>Settings</a
+			>
 			{#if app.features.admin}
-				<a class="row" href="/app/admin" onclick={() => close()}>Usage</a>
+				<a class="row" href="/app/admin" onclick={() => close()} in:item|global={{ i: n + 1 }}
+					><i class="ic"><Icon name="shield" size={18} /></i>Usage</a
+				>
 			{/if}
 
 			<div class="sep" role="separator"></div>
 
-			<button class="row out" type="button" onclick={signOut} disabled={busy}>
+			<button
+				class="row out"
+				type="button"
+				onclick={signOut}
+				disabled={busy}
+				in:item|global={{ i: n + (app.features.admin ? 2 : 1) }}
+			>
 				<span class="slide">
-					<Icon name="arrow" size={16} />
+					<i class="oi"><Icon name="arrow" size={16} /></i>
 					<span class="ul">{busy ? 'Signing out…' : 'Sign out'}</span>
 				</span>
 			</button>
@@ -180,8 +230,25 @@
 
 	:global(:root[data-motion='reduce']) .row, :global(:root[data-motion='reduce']) .who, :global(:root[data-motion='reduce']) .slide, :global(:root[data-motion='reduce']) .ul::after { transition: none; }
 
+	.ic { display: none; }
+	.oi { display: contents; }
+	.scrim { position: fixed; inset: 0; z-index: 29; background: var(--scrim); opacity: 0.6; }
+
 	@media (max-width: 760px) {
 		.trigger { width: 44px; height: 44px; }
-		.menu-panel { position: fixed; left: 12px; right: 12px; bottom: 74px; width: auto; max-height: calc(100dvh - 86px); }
+		.menu-panel { position: fixed; left: 16px; right: 16px; bottom: 74px; width: auto; max-height: calc(100dvh - 90px); padding: 8px; }
+		.who { gap: 12px; padding: 10px; }
+		.who strong { font-size: 1rem; }
+		.sep { margin: 6px; }
+		.row { min-height: 48px; gap: 12px; padding: 0 10px; font-size: 0.95rem; color: var(--text); }
+		.row:active:not(:disabled) { background: var(--surface-2); }
+		.ic {
+			display: grid; place-items: center; flex: none; width: 32px; height: 32px;
+			border-radius: 9px; background: var(--surface-2); color: var(--text-2);
+		}
+		.slide { gap: 12px; }
+		.oi { display: grid; place-items: center; width: 32px; height: 32px; }
+		.out { color: var(--bad); }
+		.out:active:not(:disabled) { background: color-mix(in srgb, var(--bad) 12%, transparent); }
 	}
 </style>
