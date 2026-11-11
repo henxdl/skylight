@@ -155,12 +155,12 @@
 		bind:this={panel}
 		{onkeydown}
 		style:--w={width}
-		style:--h={height}
+		style:--h={height ?? 'auto'}
 		style:--mh={height ?? maxh}
 		style:--frame={frame}
 		style:--pad={pad}
 		style:--pp={phonePad}
-		style:--ph={phoneh}
+		style:--ph={phoneh ?? 'min(85dvh, calc(100dvh - 146px))'}
 		style:--gap={gap}
 		style:transform={sheet && g.dragY ? `translateY(${g.dragY}px)` : null}
 		style:transition={sheet ? g.transition : null}
@@ -190,6 +190,7 @@
 
 <style>
 	.wrap { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; pointer-events: none; }
+	/* every var is set on each panel, a popup nested in another would inherit its size otherwise */
 	.pan {
 		pointer-events: auto;
 		width: min(var(--w), 100%);
