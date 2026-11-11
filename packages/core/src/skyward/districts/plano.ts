@@ -20,6 +20,12 @@ export const PLANO_ISD: DistrictConfig = {
 		appPath: '/PlanoISDTXSky',
 		stsPath: '/PlanoISDTXSkySTS',
 		sessionCookieName: 'SessionIDPlanoISDTXSky'
+	},
+	attendanceCodes: {
+		A: 'Absent',
+		BC: 'Board approved competition',
+		FT: 'Field trip',
+		OC: 'Off campus'
 	}
 };
 

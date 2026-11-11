@@ -8,6 +8,7 @@ import {
 	buildFromCheckpoint,
 	requestTap,
 	syncIntoVault,
+	unknownCodes,
 	type Snapshot,
 	type SkywardErrorKind
 } from '@skylight/core';
@@ -61,6 +62,7 @@ export const POST = api(async (event) => {
 			record(event, async (a) => {
 				await a.count('sync', 'account');
 				await a.seen('student', ctx.user.skywardHash);
+				for (const c of unknownCodes(r.snapshot.attendance, DEFAULT_DISTRICT)) await a.count('attendance-code', c);
 			});
 		};
 	} else {
@@ -91,6 +93,7 @@ export const POST = api(async (event) => {
 				await a.count('sync', 'guest');
 				const key = await accounts.studentKey(username);
 				await a.seen('student', key);
+				for (const c of unknownCodes(r.snapshot.attendance, DEFAULT_DISTRICT)) await a.count('attendance-code', c);
 				if (isMobile(event)) await a.seen('mobile', key);
 				if (!(await accounts.hasStudent(username))) await a.seen('guest', key);
 			});

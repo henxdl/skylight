@@ -1,7 +1,7 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	import { onDestroy, tick } from 'svelte';
-	import { classAttendanceSummaries, excusalOf, schoolYearOf } from '@skylight/core';
+	import { DEFAULT_DISTRICT, classAttendanceSummaries, codeMeaning, excusalOf, schoolYearOf } from '@skylight/core';
 	import Icon from '$lib/components/Icon.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
 	import { takeAttendanceAim } from '$lib/attendanceTarget';
@@ -19,8 +19,8 @@
 		return c ? prettyCourse(c.name) : null;
 	}
 
-	const meaning = (code: string) => att?.legend.types[code] ?? null;
-	const reason = (code: string | null) => (code ? (att?.legend.reasons[code] ?? code) : null);
+	const meaning = (code: string) => codeMeaning(code, att?.legend ?? null, DEFAULT_DISTRICT);
+	const reason = (code: string | null) => (code ? (codeMeaning(code, att?.legend ?? null, DEFAULT_DISTRICT) ?? code) : null);
 	const fmt = (n: number | null) => (n == null ? '–' : String(n));
 
 	// only ap/math/english count for exemption, so `covered` filters the rest out, not just unmarks them
@@ -517,6 +517,28 @@
 		height: 72px;
 	}
 	/* default cell spacing left gaps in the row hover */
+	/* the global cascade stops at row 9, the popup shows about 20 rows */
+	.entries tbody.cascade > :nth-child(1) { animation-delay: 60ms; }
+	.entries tbody.cascade > :nth-child(2) { animation-delay: 85ms; }
+	.entries tbody.cascade > :nth-child(3) { animation-delay: 110ms; }
+	.entries tbody.cascade > :nth-child(4) { animation-delay: 135ms; }
+	.entries tbody.cascade > :nth-child(5) { animation-delay: 160ms; }
+	.entries tbody.cascade > :nth-child(6) { animation-delay: 185ms; }
+	.entries tbody.cascade > :nth-child(7) { animation-delay: 210ms; }
+	.entries tbody.cascade > :nth-child(8) { animation-delay: 235ms; }
+	.entries tbody.cascade > :nth-child(9) { animation-delay: 260ms; }
+	.entries tbody.cascade > :nth-child(10) { animation-delay: 285ms; }
+	.entries tbody.cascade > :nth-child(11) { animation-delay: 310ms; }
+	.entries tbody.cascade > :nth-child(12) { animation-delay: 335ms; }
+	.entries tbody.cascade > :nth-child(13) { animation-delay: 360ms; }
+	.entries tbody.cascade > :nth-child(14) { animation-delay: 385ms; }
+	.entries tbody.cascade > :nth-child(15) { animation-delay: 410ms; }
+	.entries tbody.cascade > :nth-child(16) { animation-delay: 435ms; }
+	.entries tbody.cascade > :nth-child(17) { animation-delay: 460ms; }
+	.entries tbody.cascade > :nth-child(18) { animation-delay: 485ms; }
+	.entries tbody.cascade > :nth-child(19) { animation-delay: 510ms; }
+	.entries tbody.cascade > :nth-child(20) { animation-delay: 535ms; }
+	.entries tbody.cascade > :nth-child(n + 21) { animation-delay: 560ms; }
 	.class-card table,
 	.entries table {
 		border-collapse: collapse;

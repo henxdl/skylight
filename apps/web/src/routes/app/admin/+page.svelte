@@ -134,6 +134,7 @@
 	}
 	const pages = $derived(totals('pageview'));
 	const features = $derived(totals('feature'));
+	const codes = $derived(totals('attendance-code'));
 	const tour = $derived(report ? summarizeTour(report.rows, report.from) : null);
 	// tour steps are counted by index, so the names live here in the same order as TutorialOverlay
 	const TOUR_STEPS = ['Welcome', 'Skylight', 'Navigation', 'At a glance', 'Classes', 'GPA', 'Alerts', "What's new", 'Settings', 'Done'];
@@ -537,6 +538,22 @@
 							</table>
 						{:else}
 							<p class="muted">No feature use yet.</p>
+						{/if}
+					</section>
+
+					<section class="card peek">
+						<div class="row"><h2>Unknown attendance codes, {days} days</h2></div>
+						{#if codes.length}
+							<table>
+								<thead><tr><th>Code</th><th class="r">Syncs</th></tr></thead>
+								<tbody>
+									{#each codes as c (c.detail)}
+										<tr><td>{c.detail}</td><td class="r">{c.n}</td></tr>
+									{/each}
+								</tbody>
+							</table>
+						{:else}
+							<p class="muted">Every code seen has a name.</p>
 						{/if}
 					</section>
 

@@ -27,6 +27,8 @@ export interface DistrictConfig {
 	classlink: ClassLinkConfig;
 	adfs: AdfsConfig;
 	skyward: SkywardConfig;
+	// fills in attendance codes the district's own legend leaves out
+	attendanceCodes: Readonly<Record<string, string>>;
 }
 
 export function appUrl(district: DistrictConfig, path = ''): string {
