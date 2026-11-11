@@ -119,7 +119,7 @@
 		const i = nav.findIndex((t) => t.href === fromPath);
 		const j = nav.findIndex((t) => t.href === toPath);
 		const openSet = narrow && toPath.startsWith('/app/settings') && !leavingSettings;
-		const closeSet = narrow && fromPath.startsWith('/app/settings') && j >= 0;
+		const closeSet = narrow && leavingSettings && j >= 0;
 		if (!openSet && !closeSet && (i < 0 || j < 0 || i === j)) return;
 		const mine = beginSlide(toPath, openSet ? 1 : closeSet || j > i ? -1 : 1);
 		if (!mine) return;
@@ -628,18 +628,16 @@
 		const n = nav[activeIdx];
 		if (n) lastTab = n.href;
 	});
-	// back from settings: a submenu closes first (the settings page claims the event), the list itself returns to the last tab
+	// a settings submenu closes first (the settings page claims the event), else the last tab
 	async function goBack() {
-		if (onAdmin) return gotoApp(location.hostname, '/app/settings');
-		if (!window.dispatchEvent(new CustomEvent('skylight:settings-back', { cancelable: true }))) return;
+		if (!onAdmin && !window.dispatchEvent(new CustomEvent('skylight:settings-back', { cancelable: true }))) return;
 		return gotoApp(location.hostname, lastTab);
 	}
 
 	// what sits under the page while it is swiped back, null when there is nothing to show
 	function backTarget(): { view: Component; list: boolean } | null {
-		if (onAdmin) return { view: Settings, list: true };
 		const q = { open: false };
-		window.dispatchEvent(new CustomEvent('skylight:settings-open', { detail: q }));
+		if (!onAdmin) window.dispatchEvent(new CustomEvent('skylight:settings-open', { detail: q }));
 		if (q.open) return { view: Settings, list: true };
 		const view = TAB_PAGES[lastTab];
 		return view ? { view, list: false } : null;
@@ -995,6 +993,7 @@
 					<div
 						class="page"
 						class:sliding={pose}
+						class:switching={!!tabTarget}
 						class:back={underlay}
 						bind:this={pageEl}
 						in:chosenIn={{ duration: tabTarget ? 0 : settingsEdge ? 260 : 340 }}

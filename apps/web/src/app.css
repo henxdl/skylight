@@ -523,6 +523,8 @@ th.r, td.r { text-align: right; }
 :root[data-dopamine] .edges.fdt { --fd-t: var(--fd-th, 28px); }
 :root[data-dopamine] .edges.fdb { --fd-b: var(--fd-bh, 28px); }
 :root[data-motion='reduce'][data-dopamine] .edges { transition: none; }
+/* pages mounting mid switch or in a peek set their cues a frame late, easing in popped */
+:is(.page.switching, .shell.instant, .swipe-area > .peek) :is(.pgfade, .edges) { transition: none; }
 
 /* firefox takes the standard properties, webkit needs the pseudo-elements */
 * { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }

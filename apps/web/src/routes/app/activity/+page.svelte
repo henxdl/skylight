@@ -247,17 +247,18 @@
 
 	// damped spring from rest, overshoots the target a little and settles back (about 5% of the distance)
 	const spring = (t: number): number => 1 - Math.exp(-6.5 * t) * (Math.cos(7 * t) + (6.5 / 7) * Math.sin(7 * t));
+	const easeOut = (t: number): number => (1 - (1 + 9 * t) * Math.exp(-9 * t)) / (1 - 10 * Math.exp(-9));
+	const OVERSHOOT = 0.054; // spring's peak past 1, at t = pi / 7
 	let glideId = 0;
-	function glideTo(el: HTMLElement) {
-		// the desktop and phone feeds are separate, only one is displayed
-		const sc = [feedEl, mfeedEl].find((x) => x && x.offsetParent !== null);
-		if (!sc) return el.scrollIntoView({ block: 'start' });
+	let lift: Animation | undefined;
+	function glideTo(el: HTMLElement, sc: HTMLElement) {
 		const from = sc.scrollTop;
 		const box = el.getBoundingClientRect();
 		// a day that fits sits in the middle of the feed, one taller than the view starts at the top (under the sticky date on a phone)
 		const gap = box.height < sc.clientHeight ? (sc.clientHeight - box.height) / 2 : parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
 		const want = from + box.top - sc.getBoundingClientRect().top - gap;
-		const to = Math.max(0, Math.min(want, sc.scrollHeight - sc.clientHeight));
+		const max = sc.scrollHeight - sc.clientHeight;
+		const to = Math.max(0, Math.min(want, max));
 		const d = to - from;
 		const dur = ms(1000);
 		const id = ++glideId;
@@ -266,30 +267,46 @@
 			return;
 		}
 		// long jumps would swing hundreds of px past, so the overshoot is capped
-		const cap = Math.min(1, 40 / (0.054 * Math.abs(d)));
+		const over = Math.min(40, OVERSHOOT * Math.abs(d));
+		// scrollTop clamps at either end, an overshoot past it would stop dead there and dip back
+		const room = d > 0 ? max - to : to;
+		const cap = Math.min(over, room) / (OVERSHOOT * Math.abs(d));
+		const curve = room < over / 2 ? easeOut : spring;
 		const t0 = performance.now();
+		let crossed = false;
 		const stop = () => {
 			glideId++;
+		};
+		const done = () => {
+			sc.removeEventListener('wheel', stop);
+			sc.removeEventListener('touchstart', stop);
 		};
 		sc.addEventListener('wheel', stop, { once: true, passive: true });
 		sc.addEventListener('touchstart', stop, { once: true, passive: true });
 		const step = (now: number) => {
-			if (id !== glideId) return;
-			const t = Math.min(1, (now - t0) / dur);
-			let k = spring(t) - 1;
-			if (k > 0) k *= cap;
+			if (id !== glideId) return done();
+			// a frame timestamp can predate t0, and a negative t kicked the first frame backwards
+			const t = Math.max(0, Math.min(1, (now - t0) / dur));
+			let k = curve(t) - 1;
+			if (k >= 0) crossed = true;
+			if (crossed) k *= cap;
 			sc.scrollTop = t >= 1 ? to : to + d * k;
 			if (t < 1) requestAnimationFrame(step);
+			else done();
 		};
 		requestAnimationFrame(step);
 	}
 	// day picker jumps within one continuous feed, side timeline on desktop, sticky date header + jump sheet on a phone
 	function scrollToDay(key: string) {
-		const el = document.getElementById(`day-${key}`);
-		if (el) glideTo(el);
+		// both feeds render every day under one id, only the displayed copy can be measured
+		const sc = [feedEl, mfeedEl].find((x) => x && x.offsetParent !== null);
+		const el = sc?.querySelector<HTMLElement>(`[data-day="${key}"]`) ?? document.getElementById(`day-${key}`);
+		if (el && sc) glideTo(el, sc);
+		else el?.scrollIntoView({ block: 'start' });
 		// animate() instead of a class, dropping a class would hand .stagger's rise back to the day and replay it
 		// lifts off the page, holds for a beat, settles back, starts once the glide has first reached the day
-		el?.animate(
+		lift?.cancel();
+		lift = el?.animate(
 			[
 				{ transform: 'translate3d(0, 0, 0)', easing: 'cubic-bezier(0.3, 0, 0.2, 1)' },
 				{ transform: 'translate3d(0, -10px, 0)', offset: 0.38 },
@@ -631,6 +648,7 @@
 	}
 	/* fixed to the viewport minus shell/page padding so .feed scrolls on its own, same as the dashboard and grades table */
 	.wrap {
+		position: relative;
 		display: flex;
 		flex-direction: column;
 		/* main no longer pads under this page, so it grows by that padding */
@@ -1094,10 +1112,11 @@
 	}
 
 	/* no display here, .jumpwrap has .mobile-only, redeclaring it would win by source order and defeat the toggle */
+	/* not fixed, a tab slide transforms the page and fixed boxes re-anchor to it mid slide */
 	.jumpwrap {
-		position: fixed;
-		right: 16px;
-		bottom: 76px;
+		position: absolute;
+		right: 0;
+		bottom: 2px;
 		z-index: 15;
 	}
 	.jumpfab {
