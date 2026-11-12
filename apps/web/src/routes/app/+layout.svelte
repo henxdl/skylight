@@ -1,6 +1,7 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	import { showToast } from '$lib/toast.svelte';
+	import { dev } from '$app/environment';
 	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { gotoApp } from '$lib/navigate';
@@ -198,6 +199,15 @@
 	});
 
 	onMount(() => app.load());
+
+	// scope / needs Service-Worker-Allowed on sw.js, else only /app/ subpages work offline
+	onMount(() => {
+		if (dev || !('serviceWorker' in navigator)) return;
+		const sw = navigator.serviceWorker;
+		sw.register('/app/sw.js', { scope: '/' })
+			.catch(() => sw.register('/app/sw.js', { scope: '/app/' }))
+			.catch(() => {});
+	});
 
 	onMount(() => {
 		let real: string | null = null;

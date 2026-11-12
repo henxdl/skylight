@@ -29,8 +29,15 @@
 						<li>your Skylight username and settings</li>
 						<li>your Skyward login, encrypted, unless you use browser-only login</li>
 						<li>your grades and Skyward message previews, encrypted</li>
-						<li>push subscriptions, if you turn on notifications</li>
+						<li>
+							push subscriptions, each with a device name like "Chrome on Android", if you turn on
+							notifications
+						</li>
 					</ul>
+					<p>
+						Your browser also keeps an encrypted copy of your last sync so the app still opens without a
+						connection. Signing out deletes it.
+					</p>
 					<p>
 						With browser-only login, your Skyward login stays in your browser and the server keeps
 						only a hash of your password. Device-only grades keeps your grades and activity in your

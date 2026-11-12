@@ -9,6 +9,7 @@ import { NO_MEMO, type InstallMemo } from './install';
 import { showDesktop } from './notify';
 import { SyncTally, readNdjson, runSync, type Credentials } from './sync';
 import { dropGuestToken } from './guestToken';
+import { clearOffline, loadOffline, saveOffline } from './offlineCache';
 import { applyTheme, paintTheme } from './theme';
 import { isTheme, type Theme } from './themes';
 
@@ -50,6 +51,7 @@ const OUTAGE_SPREAD_MS = 3 * 60 * 1000;
 const OUTAGE_WAKE_MS = 60 * 1000;
 const PULL_MS = 5 * 60 * 1000;
 const AUTO_CHECK_HEARTBEAT_MS = 30 * 1000;
+const OFFLINE_RETRY_MS = 60 * 1000;
 // same bound as the vault, guests keep it in localStorage so it stays far below the quota
 const MAX_ACTIVITY = 500;
 const MAX_SYNC_RUNS = 4;
@@ -101,6 +103,14 @@ interface DeviceCopy<T> {
 	data: T;
 }
 
+interface OfflineSnap {
+	at: string;
+	account: Account;
+	settings: Record<string, unknown> | null;
+	snapshot: Snapshot;
+	wi: WhatIfState | null;
+}
+
 interface TutorialLocalState {
 	seen: Record<string, number>; // username hash -> tour version last completed
 }
@@ -126,6 +136,9 @@ export class ApiError extends Error {
 		super(message);
 	}
 }
+
+// any reply, even a 5xx, means the server is reachable
+const unreachable = (e: unknown): boolean => !(e instanceof ApiError) && (e instanceof TypeError || !navigator.onLine);
 
 export async function apiCall<T = Record<string, unknown>>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
 	const res = await fetch(path, {
@@ -206,6 +219,10 @@ class AppState {
 	authFailed = $state(false);
 	outage = $state<Outage | null>(null);
 	notice = $state('');
+	offline = $state(false);
+	cachedAt = $state('');
+	#offlineTimer: ReturnType<typeof setInterval> | null = null;
+	#reconnecting = false;
 
 	account = $state<Account | null>(null);
 	features = $state<{ backgroundSync: boolean; pushPublicKey: string | null; ai: boolean; admin?: boolean }>({ backgroundSync: false, pushPublicKey: null, ai: false });
@@ -314,7 +331,7 @@ class AppState {
 	}
 
 	get canRefresh(): boolean {
-		return this.serverMode || this.hasCredentials;
+		return !this.offline && (this.serverMode || this.hasCredentials);
 	}
 
 	#loading: Promise<void> | null = null;
@@ -353,17 +370,20 @@ class AppState {
 		if (this.serverMode) {
 			this.#applyAccountTheme();
 			// pull() doesn't touch signingIn, so set it here to keep the skeleton up while it runs
-			this.signingIn = true;
-			try {
-				if (this.account?.noStore) await this.#loadDevice();
-				else await this.pull(false);
-			} catch (e) {
-				this.syncError = e instanceof Error ? e.message : 'Load failed.';
-			} finally {
-				this.signingIn = false;
+			if (!this.offline) {
+				this.signingIn = true;
+				try {
+					if (this.account?.noStore) await this.#loadDevice();
+					else await this.pull(false);
+				} catch (e) {
+					const off = !this.account?.noStore && unreachable(e) && (await this.#goOffline(await hashUsername(this.account!.username)));
+					if (!off) this.syncError = e instanceof Error ? e.message : 'Load failed.';
+				} finally {
+					this.signingIn = false;
+				}
 			}
 			// nothing synced yet, so read skyward now behind the skeleton; same tick as the finally so it never blinks empty
-			if (!this.snapshot && !this.syncError) void this.beginSync();
+			if (!this.snapshot && !this.syncError && !this.offline) void this.beginSync();
 			// after the kick, otherwise the first check would start a second sync alongside it
 			this.#schedule();
 		} else {
@@ -385,18 +405,21 @@ class AppState {
 
 	// a 5xx says nothing about the session, only "no user" signs out
 	async #checkMe(): Promise<boolean> {
+		let lost = false;
 		for (let i = 0; ; i++) {
 			try {
-				await Promise.race([this.refreshMe(), new Promise((_, no) => setTimeout(no, ME_TIMEOUT_MS))]);
+				await Promise.race([this.refreshMe(), new Promise((_, no) => setTimeout(() => no(new TypeError('Timed out.')), ME_TIMEOUT_MS))]);
 				this.#watchAuth(false);
 				return true;
 			} catch (e) {
+				lost = unreachable(e);
 				const wait = ME_RETRY_MS[i];
-				if (wait === undefined || (e instanceof ApiError && e.code === 'unavailable')) break;
+				if (wait === undefined || (e instanceof ApiError && e.code === 'unavailable') || !navigator.onLine) break;
 				await new Promise((go) => setTimeout(go, wait));
 			}
 		}
 		if (this.ready || read<Snapshot>('session', K.snap)?.version === 3) return true;
+		if (lost && (await this.#goOffline())) return true;
 		this.authFailed = true;
 		this.#loading = null;
 		this.#watchAuth(true);
@@ -430,6 +453,80 @@ class AppState {
 		const toggle = on ? 'addEventListener' : 'removeEventListener';
 		window[toggle]('online', this.#authRetry);
 		document[toggle]('visibilitychange', this.#authRetry);
+	}
+
+	async #goOffline(uid?: string): Promise<boolean> {
+		const c = await loadOffline(uid);
+		const s = c?.parts.snap as Partial<OfflineSnap> | undefined;
+		if (!s?.account || s.snapshot?.version !== 3) return false;
+		if (!this.account) {
+			this.account = s.account;
+			this.#serverSettings = s.settings ?? null;
+		}
+		this.snapshot = s.snapshot;
+		this.period = latestPeriod(s.snapshot);
+		const a = c?.parts.activity;
+		this.activity = Array.isArray(a) ? (a as ChangeSet[]) : [];
+		if (s.wi) this.#setWi(readWhatIfState(s.wi, new Set(s.snapshot.courses.map((x) => x.id))));
+		this.syncError = '';
+		this.#setOffline(true, s.at ?? s.snapshot.fetchedAt);
+		return true;
+	}
+
+	#setOffline(on: boolean, at = '') {
+		this.offline = on;
+		this.cachedAt = on ? at : '';
+		if (typeof window === 'undefined') return;
+		const toggle = on ? 'addEventListener' : 'removeEventListener';
+		window[toggle]('online', this.#onReconnect);
+		document[toggle]('visibilitychange', this.#onReconnect);
+		if (this.#offlineTimer) clearInterval(this.#offlineTimer);
+		this.#offlineTimer = on ? setInterval(this.#onReconnect, OFFLINE_RETRY_MS) : null;
+	}
+
+	#onReconnect = () => {
+		if (this.offline && navigator.onLine && document.visibilityState === 'visible') void this.#reconnect();
+	};
+
+	async #reconnect(): Promise<void> {
+		if (this.#reconnecting) return;
+		this.#reconnecting = true;
+		try {
+			const was = this.account ? await hashUsername(this.account.username) : null;
+			try {
+				await this.refreshMe();
+			} catch {
+				return;
+			}
+			const at = this.cachedAt;
+			this.#setOffline(false);
+			if (!this.account) return this.signOut(true);
+			if (this.account.noStore || (await hashUsername(this.account.username)) !== was) {
+				void clearOffline();
+				this.snapshot = null;
+				this.activity = [];
+				this.#setWi({ whatIf: {}, overall: {}, extra: [], order: [] });
+				this.#wiDirty = false;
+			}
+			this.#applyWhatsNew();
+			this.#applyDefaultGpa();
+			this.#applyNotify();
+			this.#applyWhatIfSave();
+			this.#applyAccountTheme();
+			try {
+				if (this.account.noStore) await this.#loadDevice();
+				else await this.pull(false);
+			} catch (e) {
+				if (this.snapshot && unreachable(e)) return this.#setOffline(true, at);
+				this.syncError = e instanceof Error ? e.message : 'Load failed.';
+			}
+			if (this.#wiDirty) void this.#flushWi();
+			if (!this.snapshot && !this.syncError) void this.beginSync();
+			this.#schedule();
+			await this.#refreshTutorialOpen();
+		} finally {
+			this.#reconnecting = false;
+		}
 	}
 
 	retryAuth(): Promise<void> {
@@ -539,6 +636,7 @@ class AppState {
 		});
 		if (!me) {
 			this.account = null;
+			void clearOffline();
 			return;
 		}
 		// apiCall turns a 200 that isn't json into {}, not a "no user"
@@ -546,6 +644,7 @@ class AppState {
 		this.account = me.user;
 		if (me.user && !me.user.localLogin) drop('local', K.localLogin);
 		if (me.user && !me.user.noStore) this.#dropDevice();
+		if (me.user?.noStore) void clearOffline();
 		this.features = me.features;
 		this.pushDevices = me.pushDevices;
 		// not applied here, would race a settings write still in flight, callers reapply it themselves
@@ -572,7 +671,10 @@ class AppState {
 	}
 
 	async pull(announce = true): Promise<void> {
-		const d = await apiCall<{ snapshot: Snapshot | null; activity: ChangeSet[] }>('GET', '/app/api/data');
+		const d = await apiCall<{ snapshot: Snapshot | null; activity: ChangeSet[] }>('GET', '/app/api/data').catch((e: unknown) => {
+			if (e instanceof ApiError && e.status === 401) void clearOffline();
+			throw e;
+		});
 		const known = this.activity[0]?.at ?? '';
 		this.activity = d.activity;
 		if (d.snapshot && d.snapshot.version === 3) {
@@ -582,6 +684,21 @@ class AppState {
 		if (this.snapshot && this.persistWhatIf && !this.#wiLoaded) await this.#loadWhatIf();
 		const fresh = d.activity[0];
 		if (announce && fresh && fresh.at > known) this.announce(fresh);
+		this.#saveOffline();
+	}
+
+	// guests and device-only accounts never get one, the server holds nothing for them to mirror
+	#saveOffline() {
+		const acct = this.account;
+		if (!acct || acct.noStore || this.offline || this.demo || !this.snapshot) return;
+		const snap: OfflineSnap = {
+			at: this.snapshot.fetchedAt,
+			account: { ...acct },
+			settings: $state.snapshot(this.#serverSettings),
+			snapshot: $state.snapshot(this.snapshot),
+			wi: this.persistWhatIf ? this.#wiState() : null
+		};
+		void saveOffline(hashUsername(acct.username), { snap, activity: $state.snapshot(this.activity) });
 	}
 
 	private announce(set: ChangeSet) {
@@ -622,6 +739,7 @@ class AppState {
 	}
 
 	async sync(creds?: Credentials, onProgress?: (p: SyncProgress) => void, tally = new SyncTally()): Promise<void> {
+		if (this.offline) throw new Error("You're offline. Grades refresh once you're back online.");
 		const c = creds ?? this.#creds;
 		const useStored = !c && this.serverMode;
 		if (!c && !useStored) throw new Error('Sign in again to refresh.');
@@ -656,6 +774,7 @@ class AppState {
 			tally.finish();
 			this.loadFraction = tally.fraction;
 			if (owner && this.remember) write('local', K.lastOwner, owner);
+			this.#saveOffline();
 			this.#markChecked();
 			this.lastAttempt = this.lastChecked;
 			this.#scheduleNext();
@@ -801,7 +920,7 @@ class AppState {
 	}
 
 	#due(): boolean {
-		if (this.syncing || this.outage) return false;
+		if (this.syncing || this.outage || this.offline) return false;
 		if (!this.lastAttempt) return true;
 		return Date.now() - Date.parse(this.lastAttempt) >= this.#interval();
 	}
@@ -834,6 +953,7 @@ class AppState {
 			this.#failures = 0;
 		} catch (e) {
 			this.#failures++;
+			if (!navigator.onLine) return this.#scheduleNext();
 			this.syncError = e instanceof Error ? e.message : 'Auto-check failed.';
 			// bad password won't fix itself, stop instead of hammering the school's login
 			if (/username or password/i.test(this.syncError)) this.forgetCredentials();
@@ -897,6 +1017,7 @@ class AppState {
 		const r = await apiCall<{ user: Account }>('POST', '/app/api/account/no-store', { on, password });
 		this.account = r.user;
 		if (r.user.noStore) {
+			void clearOffline();
 			this.#owner = await hashUsername(r.user.username);
 			this.#saveDevice();
 		} else {
@@ -1015,6 +1136,8 @@ class AppState {
 	}
 
 	async adoptAccount(account: Account, opts: { keep?: boolean } = {}) {
+		void clearOffline();
+		this.#setOffline(false);
 		this.account = account;
 		if (!account.localLogin) drop('local', K.localLogin);
 		if (!account.noStore) this.#dropDevice();
@@ -1064,7 +1187,7 @@ class AppState {
 		if (r.user.noStore) {
 			this.#owner = await hashUsername(r.user.username);
 			this.#saveDevice();
-		}
+		} else this.#saveOffline();
 		// only overwrite the cached login name if one was cached
 		if (this.lastUsername) this.lastUsername = r.user.username;
 	}
@@ -1092,6 +1215,8 @@ class AppState {
 	}
 
 	signOut(forgetDevice = true) {
+		this.#setOffline(false);
+		if (forgetDevice) void clearOffline();
 		this.forgetCredentials();
 		this.demo = false;
 		drop('session', K.demo);
@@ -1165,9 +1290,12 @@ class AppState {
 		if (!this.#wiDirty || !this.persistWhatIf) return;
 		this.#wiDirty = false;
 		const w = this.#wiState();
-		await apiCall('POST', '/app/api/account/whatif', { state: hasWhatIfState(w) ? w : null }).catch(() => {
-			this.#wiDirty = true;
-		});
+		await apiCall('POST', '/app/api/account/whatif', { state: hasWhatIfState(w) ? w : null }).then(
+			() => this.#saveOffline(),
+			() => {
+				this.#wiDirty = true;
+			}
+		);
 	}
 
 	setWhatIfSave(on: boolean) {

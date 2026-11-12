@@ -16,6 +16,25 @@ hold as few secrets as possible, and make the ones you hold useless to anyone wi
 
 New accounts start on tier 1. Enabling push moves an account to tier 2 after a warning and a password check, and Turn off push everywhere near the bottom of Settings moves it back. The data key is rewrapped; nothing is lost or regenerated.
 
+## Offline copy
+
+Account users (not guests, not device-only grades) also get an encrypted copy of the last snapshot, activity and what-ifs in IndexedDB (`skylight-offline`, `lib/offlineCache.ts`), so an installed app opens offline. It is written after each successful sync and read only when the server is unreachable (a fetch error, a timeout or `navigator.onLine === false`; any HTTP reply counts as reachable).
+
+| Part | Format                                                                                        |
+| ---- | --------------------------------------------------------------------------------------------- |
+| Key  | AES-GCM 256, generated on the device, `extractable: false`, stored as a `CryptoKey` in IndexedDB |
+| Data | `v1.<iv>.<ct>`, AAD `offline:<username hash>:snap` or `offline:<username hash>:activity`     |
+
+It is cleared on sign out, account delete, switching accounts, a 401 from the server, and turning on device-only grades. Writing for a different user wipes the store and makes a new key.
+
+**What it protects against:** someone copying the browser's storage files to another machine, since the key can't be exported. **What it does not:** anything that can run code in the page (XSS, an extension) or anyone using the unlocked device can still decrypt it.
+
+The service worker (`static/app/sw.js`) caches the app shell for offline boot: `/_app/immutable/*` cache-first, icons and the manifest stale-while-revalidate, and navigations network-first with the last `/app` HTML as the fallback. `/app` renders with `ssr = false`, so that HTML holds no user data. Nothing under `/app/api/` and no non-GET request is ever cached. Registering at scope `/` needs the `Service-Worker-Allowed: /` header from `apps/web/_headers`.
+
+## Push device names
+
+Each push subscription gets a short label like "Chrome on Android" (`deviceLabel` in `core/src/push/devices.ts`), derived from the User-Agent at subscribe time. The raw User-Agent is never stored. Labels live in `push_labels`, keyed by endpoint. The client device list never includes endpoints, which are capabilities: each device is identified by base64url of the first 16 bytes of SHA-256(endpoint), and removal only matches against the signed-in user's own subscriptions.
+
 ## Envelope encryption
 
 ```

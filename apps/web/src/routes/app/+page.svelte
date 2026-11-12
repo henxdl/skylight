@@ -667,11 +667,15 @@
 		<div class="who">
 			<h1>{#key said}<span in:sayIn out:sayOut>{said}</span>{/key}</h1>
 			<p class="muted sub">
-				{cols.label} · synced {timeAgo(app.lastChecked || snap.fetchedAt)}{#if nextSync} · next sync {nextSync}{/if} ·
-				{#if app.canRefresh}
-					<button class="link" onclick={refresh} disabled={app.syncing}>{#if app.syncing}<span class="spinner"></span> refreshing{:else}refresh{/if}</button>
-				{:else if app.demo}<a class="link" href="/app/login">sign in</a>
-				{:else}<a class="link" href="/app/guest">refresh</a>{/if}
+				{#if app.offline}
+					{cols.label} · Offline · grades from {timeAgo(app.cachedAt || snap.fetchedAt)}
+				{:else}
+					{cols.label} · synced {timeAgo(app.lastChecked || snap.fetchedAt)}{#if nextSync} · next sync {nextSync}{/if} ·
+					{#if app.canRefresh}
+						<button class="link" onclick={refresh} disabled={app.syncing}>{#if app.syncing}<span class="spinner"></span> refreshing{:else}refresh{/if}</button>
+					{:else if app.demo}<a class="link" href="/app/login">sign in</a>
+					{:else}<a class="link" href="/app/guest">refresh</a>{/if}
+				{/if}
 			</p>
 			{#if app.syncing}<div class="bar" in:barIn out:barOut><Progress value={app.loadFraction} label={status} /></div>{/if}
 		</div>
@@ -686,7 +690,7 @@
 	</header>
 
 	{#if snap.incomplete}
-		<p class="notice rise">Some grades are still loading. <button class="link" onclick={refresh} disabled={app.syncing}>Finish now</button></p>
+		<p class="notice rise">Some grades are still loading. <button class="link" onclick={refresh} disabled={app.syncing || app.offline}>Finish now</button></p>
 	{/if}
 
 	{#if awaiting && !snap.incomplete}
