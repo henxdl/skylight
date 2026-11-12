@@ -21,6 +21,7 @@
 	import { haptic } from '$lib/haptics';
 	import { decoyHistory, decoyPct } from '$lib/decoy';
 	import { ms } from '$lib/motion';
+	import { scrollCues } from '$lib/scrollCues.svelte';
 	import { app } from '$lib/state.svelte';
 	import { trackFeature } from '$lib/analytics';
 	import { courseGrade, fmtDate, fmtPct, isNineWeeks, latestPeriod, periodLabel, periodView, prettyCourse, selectablePeriods } from '$lib/derive';
@@ -180,10 +181,13 @@
 	}
 	// overflow comes off the hold, so reserved space can't be scrolled to
 	let reserve = $state(0);
+	let scEl = $state<HTMLElement | null>(null);
+	const cues = scrollCues(() => scEl);
 	let loose: ReturnType<typeof setTimeout> | null = null;
 	let refit = () => {};
 	function hold(node: HTMLElement) {
 		const sc = scroller(node);
+		scEl = sc;
 		const fit = () => {
 			const h = node.offsetHeight;
 			if (h) reserve = Math.max(0, h - Math.max(0, sc.scrollHeight - sc.clientHeight));
@@ -479,6 +483,7 @@
 {#if !course || !view}
 	<p class="muted">Course not found. <a class="link" href="/app">Back to dashboard</a></p>
 {:else}
+	<i class="tfade" class:on={cues.past} aria-hidden="true"></i>
 	<header class:embedded>
 		<div class="identity">
 			{#if !embedded}<a class="back" href="/app"><Icon name="arrow" size={15} />Classes</a>{/if}
@@ -955,27 +960,32 @@
 	.msec { display: flex; flex-direction: column; }
 	.msec.divided { padding-top: 14px; border-top: 2px solid var(--border); }
 	.mbody { display: flex; flex-direction: column; gap: 14px; }
-	.msec.acc.divided { padding-top: 0; }
-	.msec.acc .mbody { padding: 4px 0 14px; }
+	.msec.acc.divided { padding-top: 0; border-top: 0; }
+	.msec.acc .mbody { padding: 12px 0 14px; }
 	.mhead {
 		display: flex;
 		align-items: center;
 		gap: 10px;
 		width: 100%;
-		padding: 12px 2px;
-		background: none;
-		border: 0;
-		border-radius: 8px;
+		padding: 12px 12px 12px 14px;
+		background: var(--surface-2);
+		border: 1px solid var(--border);
+		border-radius: 12px;
+		box-shadow: var(--shadow);
 		color: var(--text);
 		font: inherit;
 		text-align: left;
 		cursor: pointer;
+		transition: border-color 0.2s ease;
 	}
+	.mhead:hover, .mhead[aria-expanded='true'] { border-color: var(--text-3); }
 	.mhead:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+	:global(:root[data-motion='reduce']) .mhead { transition: none; }
+	.tfade { display: none; }
 	.mhtxt { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 	.mhtitle { font-weight: 600; letter-spacing: var(--ls-md); }
 	.mhpct { flex: none; font-weight: 700; }
-	.chev { display: grid; place-items: center; flex: none; color: var(--text-3); transform: rotate(-90deg); transition: transform 0.3s cubic-bezier(0.3, 1.4, 0.5, 1); }
+	.chev { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); color: var(--text-2); transform: rotate(-90deg); transition: transform 0.3s cubic-bezier(0.3, 1.4, 0.5, 1); }
 	.chev.open { transform: rotate(90deg); }
 	:global(:root[data-motion='reduce']) .chev { transition: none; }
 	.secdiv td { padding: 0; border-top: 0; border-bottom: 2px solid var(--border); height: 12px; }
@@ -1066,6 +1076,11 @@
 	.mcounts { width: 40px; text-align: right; }
 
 	@media (max-width: 700px) {
+		/* zero height so it takes no room, the gradient hangs below it over the scrolling content */
+		.tfade { display: block; position: sticky; top: 0; z-index: 3; height: 0; pointer-events: none; }
+		.tfade::after { content: ''; position: absolute; left: -16px; right: -16px; top: -4px; height: 32px; background: linear-gradient(to bottom, var(--surface), color-mix(in srgb, var(--surface) 0%, transparent)); opacity: 0; transition: opacity 0.2s ease; }
+		.tfade.on::after { opacity: 1; }
+		:global(:root[data-motion='reduce']) .tfade::after { transition: none; }
 		.desktop-only { display: none; }
 		.mobile-only { display: flex; }
 	}

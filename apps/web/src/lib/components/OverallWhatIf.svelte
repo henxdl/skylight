@@ -220,6 +220,10 @@
 	const semOf = (c: SnapshotCourse, id: 'S1' | 'S2') => courseGrade(c, id, app.whatIf[c.id], app.overall[c.id]);
 
 	let expanded = $state<Record<string, boolean>>({});
+	function toggleRow(id: string, on: boolean) {
+		if (!on && matchMedia('(max-width: 760px)').matches) expanded = {};
+		expanded[id] = !on;
+	}
 	let scroller = $state<HTMLDivElement | null>(null);
 	const cues = scrollCues(() => scroller);
 	// a slide ending is neither a resize nor a mutation, so scrollCues wouldn't recheck
@@ -295,7 +299,7 @@
 									{@render xcard(r.x)}
 								{:else}
 									<h3 class="winame">
-										<button class="wihd" type="button" aria-expanded={on} aria-controls="wi-{r.c.id}" onclick={() => (expanded[r.c.id] = !on)}>
+										<button class="wihd" type="button" aria-expanded={on} aria-controls="wi-{r.c.id}" onclick={() => toggleRow(r.c.id, on)}>
 											<span class="wint">
 												{prettyCourse(r.c.name)}{#if tag}<span class="lvl">{tag}</span>{/if}{#if r.edited}<i class="widot" aria-hidden="true"></i><span class="vh">, what-if</span>{/if}
 											</span>
