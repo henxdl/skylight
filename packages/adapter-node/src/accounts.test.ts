@@ -718,6 +718,31 @@ describe('web push (service level)', () => {
 		expect(await s.pushSubscriptionCount(a)).toBe(0);
 	});
 
+	it('lists devices by label without endpoints, and removes one by id only for its owner', async () => {
+		const s = await withPush((async () => new Response(null, { status: 201 })) as unknown as typeof fetch);
+		const a = (await s.resolve((await s.signup({ username: 'a@b.co', password: PW, tier: 2, skyward: sky(1) })).cookie))!;
+		const b = (await s.resolve((await s.signup({ username: 'b@b.co', password: PW, tier: 2, skyward: sky(2) })).cookie))!;
+		const phone =
+			'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
+		await s.addPush(a, await browserSub('https://push.example.net/phone'), phone);
+		await s.addPush(a, await browserSub('https://push.example.net/laptop'));
+
+		const list = await s.listPushDevices(a, 'https://push.example.net/laptop');
+		expect(list.map((d) => [d.label, d.thisDevice])).toEqual([
+			['Safari on iPhone', false],
+			['Unknown device', true]
+		]);
+		expect(JSON.stringify(list)).not.toContain('push.example.net');
+
+		expect(await s.removePushDevice(b, list[0]!.id)).toBe(false);
+		expect(await s.pushSubscriptionCount(a)).toBe(2);
+		expect(await s.removePushDevice(a, 'nope')).toBe(false);
+		expect(await s.removePushDevice(a, list[0]!.id)).toBe(true);
+		expect(await s.removePushDevice(a, list[1]!.id)).toBe(true);
+		expect(await s.listPushDevices(a, null)).toEqual([]);
+		expect((await s.login({ username: 'a@b.co', password: PW })).user.tier).toBe(2);
+	});
+
 	it('leaving tier 2 removes push subscriptions', async () => {
 		const s = await withPush((async () => new Response(null, { status: 201 })) as unknown as typeof fetch);
 		const ctx = (await s.resolve((await s.signup({ username: 'a@b.co', password: PW, tier: 2, skyward: SKYWARD })).cookie))!;

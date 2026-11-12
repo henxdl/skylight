@@ -1,9 +1,15 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
+<script module lang="ts">
+	let uid = 0;
+</script>
+
 <script lang="ts">
-	// push settings for this device, a plain toggle when it's the only one, a this-device-only button once others have it on
+	// push settings for this device, plus every device getting them with a remove button each
+	import type { PushDevice } from '@skylight/core';
 	import { cubicOut } from 'svelte/easing';
 	import { slide } from 'svelte/transition';
 	import Toggle from '$lib/components/Toggle.svelte';
+	import { fmtDate } from '$lib/derive';
 	import { ms } from '$lib/motion';
 	import {
 		currentSubscription,
@@ -13,7 +19,7 @@
 		PushBlockedError,
 		pushDevices,
 		pushSupported,
-		type PushDevices
+		removePushDevice
 	} from '$lib/push';
 	import { app, apiCall } from '$lib/state.svelte';
 	import { showToast } from '$lib/toast.svelte';
@@ -25,6 +31,12 @@
 		onneedbg?: () => void;
 	} = $props();
 
+	interface Devices {
+		list: PushDevice[];
+		thisDevice: boolean;
+		failed: boolean;
+	}
+
 	const pushOk = pushSupported();
 	const homeScreen = needsHomeScreen();
 	const isAndroid = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
@@ -33,37 +45,39 @@
 	// push is only delivered by the background job, so it needs the second key (tier 2)
 	const bgReady = $derived(app.account?.tier === 2 && app.features.backgroundSync);
 
-	let st = $state<PushDevices | null>(null);
+	let st = $state<Devices | null>(null);
 	let busy = $state<'' | 'push' | 'pushtest'>('');
 	let seq = 0;
 	let toggled = $state(false);
+	const devsId = `push-devs-${++uid}`;
 
 	// a granted permission matters too, a server row for a device that later blocked us delivers nothing
 	const thisOn = $derived(
 		bgReady && !!st?.thisDevice && pushOk && Notification.permission === 'granted'
 	);
-	const others = $derived(st?.others ?? 0);
-	const plural = (n: number) => `${n} other device${n === 1 ? '' : 's'}`;
+
+	const added = (t: number) => fmtDate(new Date(t).toLocaleDateString('en-CA'));
 
 	async function refresh(ready: boolean) {
 		const n = ++seq;
-		let next: PushDevices;
+		let next: Devices;
 		// tier 1 has no subscriptions server-side, a leftover browser one means nothing
-		if (!ready) next = { thisDevice: false, others: 0 };
+		if (!ready) next = { list: [], thisDevice: false, failed: false };
 		else
 			try {
-				next = await pushDevices();
+				const list = await pushDevices();
+				next = { list, thisDevice: list.some((d) => d.thisDevice), failed: false };
 			} catch {
-				// offline or slow: guess from the browser's own subscription and the count from /me
+				// offline: keep the last list, guess this device from the browser subscription
 				const sub = await currentSubscription().catch(() => null);
-				next = { thisDevice: !!sub, others: Math.max(0, app.pushDevices - (sub ? 1 : 0)) };
+				next = { list: st?.list ?? [], thisDevice: !!sub, failed: true };
 			}
 		if (n === seq) st = next;
 	}
 
 	$effect(() => {
 		const ready = bgReady;
-		if (pushOk && app.features.pushPublicKey) void refresh(ready);
+		if (app.features.pushPublicKey) void refresh(ready);
 	});
 
 	async function setPush(want: boolean) {
@@ -101,6 +115,23 @@
 		return setPush(true);
 	}
 
+	async function remove(d: PushDevice) {
+		if (d.thisDevice) return setPush(false);
+		if (!st) return;
+		// a refresh already in flight would bring the row back
+		++seq;
+		st = { ...st, list: st.list.filter((x) => x.id !== d.id) };
+		try {
+			await removePushDevice(d.id);
+			showToast(`Removed ${d.label}.`);
+			void app.refreshMe().catch(() => undefined);
+		} catch (e) {
+			if (st && !st.list.some((x) => x.id === d.id))
+				st = { ...st, list: [...st.list, d].sort((x, y) => x.createdAt - y.createdAt) };
+			showToast(e instanceof Error ? e.message : 'Could not remove that device.', 'warn');
+		}
+	}
+
 	async function testPush() {
 		if (busy) return;
 		busy = 'pushtest';
@@ -131,11 +162,10 @@
 			<li>Choose <em>Add to Home Screen</em>.</li>
 			<li>Open Skylight from the new icon and come back here to turn on notifications.</li>
 		</ol>
-		{#if bgReady && others > 0}<p class="fine faint">On for {plural(others)}.</p>{/if}
 	</div>
 {:else if !pushOk}
 	<p class="faint fine">This browser can't receive push notifications.</p>
-{:else if others === 0}
+{:else}
 	<Toggle
 		label="Push notifications"
 		checked={thisOn}
@@ -149,26 +179,6 @@
 			even with Skylight closed. Encrypted so the push service can't read it.{:else}Alerts you even
 			when Skylight is closed. Turning it on adds a server key so the server can check for you.{/if}
 	</Toggle>
-{:else}
-	<div class="multi">
-		<div class="txt">
-			<p class="lab">Push notifications</p>
-			<p class="desc" aria-live="polite">
-				On for {plural(others)}. {thisOn
-					? 'This device is getting them too.'
-					: "This device isn't getting them."}
-			</p>
-		</div>
-		<button class="btn" type="button" onclick={() => setPush(!thisOn)} disabled={!!busy} aria-busy={busy === 'push' || undefined}
-			>{busy === 'push'
-				? thisOn
-					? 'Turning off…'
-					: 'Turning on…'
-				: thisOn
-					? 'Turn off for this device'
-					: 'Turn on for this device'}</button
-		>
-	</div>
 {/if}
 
 {#if pushOk && app.features.pushPublicKey && thisOn}
@@ -176,6 +186,38 @@
 		<button class="btn" type="button" onclick={testPush} disabled={!!busy}
 			>{busy === 'pushtest' ? 'Sending…' : 'Send a test notification'}</button
 		>
+	</div>
+{/if}
+
+{#if bgReady && app.features.pushPublicKey && st}
+	<div class="devs">
+		<p class="dlab" id={devsId}>Devices getting notifications</p>
+		{#if st.list.length === 0}
+			<p class="fine faint">
+				{st.failed ? "Couldn't load your devices. Check your connection." : 'No devices yet.'}
+			</p>
+		{:else}
+			<ul aria-labelledby={devsId}>
+				{#each st.list as d (d.id)}
+					<li out:slide={{ duration: ms(200), easing: cubicOut }}>
+						<span class="txt">
+							<span class="name"
+								>{d.label}{#if d.thisDevice}<span class="tag">This device</span>{/if}</span
+							>
+							<span class="when">Added {added(d.createdAt)}</span>
+						</span>
+						<button
+							class="btn rm"
+							type="button"
+							onclick={() => remove(d)}
+							disabled={d.thisDevice && !!busy}
+							aria-label={`Remove ${d.label}${d.thisDevice ? ', this device' : ''}`}
+							>{d.thisDevice && busy === 'push' ? 'Removing…' : 'Remove'}</button
+						>
+					</li>
+				{/each}
+			</ul>
+		{/if}
 	</div>
 {/if}
 
@@ -202,7 +244,6 @@
 	.fine { font-size: 0.82rem; line-height: 1.5; }
 	.fine, .ios p { margin: 0; }
 	.lab { margin: 0; font-size: 0.92rem; color: var(--text); }
-	.desc { margin: 3px 0 0; font-size: 0.82rem; line-height: 1.45; color: var(--text-3); }
 
 	.ios { display: flex; flex-direction: column; gap: 8px; }
 	.ios ol {
@@ -215,21 +256,38 @@
 	.ios li + li { margin-top: 4px; }
 	.ios em { font-style: normal; color: var(--text); }
 
-	.multi {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 16px;
-		flex-wrap: wrap;
-	}
-	.txt { min-width: 0; flex: 1 1 200px; }
-
 	.acts {
 		display: flex;
 		gap: 8px;
 		margin-top: 10px;
 		flex-wrap: wrap;
 	}
+
+	.devs { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+	.dlab { margin: 0 0 4px; font-size: 0.84rem; font-weight: 500; color: var(--text); }
+	.devs ul { margin: 0; padding: 0; list-style: none; }
+	.devs li {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		padding: 6px 0;
+	}
+	.devs li + li { border-top: 1px solid var(--border); }
+	.txt { display: flex; flex-direction: column; min-width: 0; }
+	.name { font-size: 0.88rem; color: var(--text); overflow-wrap: anywhere; }
+	.when { font-size: 0.78rem; color: var(--text-3); }
+	.tag {
+		display: inline-block;
+		margin-left: 8px;
+		padding: 1px 8px;
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		font-size: 0.72rem;
+		color: var(--text-2);
+		vertical-align: 1px;
+	}
+	.rm { flex: none; min-width: 44px; min-height: 44px; }
 
 	.phone {
 		margin-top: 12px;

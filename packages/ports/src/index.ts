@@ -44,6 +44,8 @@ export interface PushSubscriptionRecord {
 	endpoint: string;
 	p256dh: string;
 	auth: string;
+	// derived from the user agent at subscribe time, the raw string is never stored
+	label: string;
 	createdAt: number;
 }
 
@@ -97,7 +99,7 @@ export interface AccountStore {
 
 	addPushSubscription(userId: string, sub: PushSubscriptionRecord): Promise<void>;
 	listPushSubscriptions(userId: string): Promise<PushSubscriptionRecord[]>;
-	removePushSubscription(endpoint: string): Promise<void>;
+	removePushSubscription(userId: string, endpoint: string): Promise<void>;
 
 	getSettings(userId: string): Promise<Record<string, unknown>>;
 	putSettings(userId: string, settings: Record<string, unknown>): Promise<void>;

@@ -25,7 +25,7 @@ export const POST = api(async (event) => {
 	if (url.protocol !== 'https:' || !p256dh || !auth || !allowed(url.hostname.toLowerCase())) {
 		throw new HttpFail(400, 'That push service is not supported.');
 	}
-	await event.locals.services.accounts.addPush(ctx, { endpoint, p256dh, auth });
+	await event.locals.services.accounts.addPush(ctx, { endpoint, p256dh, auth }, event.request.headers.get('user-agent')?.slice(0, 512) ?? null);
 	record(event, (a) => a.count('feature', 'push'));
 	return json({ ok: true });
 });

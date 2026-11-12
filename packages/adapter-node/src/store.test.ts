@@ -64,8 +64,32 @@ describe('SqlAccountStore on sqlite', () => {
 		await store.createUser(user(1, { tier: 2 }), keys(1));
 		await store.createUser(user(2, { tier: 2 }), keys(2));
 		await store.createUser(user(3), keys(3));
-		for (const endpoint of ['e1', 'e2']) await store.addPushSubscription('u1', { endpoint, p256dh: 'p', auth: 'a', createdAt: 1 });
+		for (const endpoint of ['e1', 'e2']) await store.addPushSubscription('u1', { endpoint, p256dh: 'p', auth: 'a', label: 'Chrome on Android', createdAt: 1 });
 		expect(await store.countBackground()).toEqual({ users: 2, withPush: 1 });
+	});
+
+	it('keeps a label per push subscription and only removes one for its own user', async () => {
+		for (const n of [1, 2]) await store.createUser(user(n, { tier: 2 }), keys(n));
+		await store.addPushSubscription('u1', { endpoint: 'e1', p256dh: 'p', auth: 'a', label: 'Safari on iPhone', createdAt: 2 });
+		await store.addPushSubscription('u1', { endpoint: 'e2', p256dh: 'p', auth: 'a', label: 'Edge on Windows', createdAt: 1 });
+		expect((await store.listPushSubscriptions('u1')).map((s) => [s.endpoint, s.label])).toEqual([
+			['e2', 'Edge on Windows'],
+			['e1', 'Safari on iPhone']
+		]);
+		await store.removePushSubscription('u2', 'e1');
+		expect(await store.listPushSubscriptions('u1')).toHaveLength(2);
+		await store.removePushSubscription('u1', 'e1');
+		expect((await store.listPushSubscriptions('u1')).map((s) => s.endpoint)).toEqual(['e2']);
+	});
+
+	it('reads subscriptions saved before labels existed as an unknown device', async () => {
+		const db = new NodeSqliteDriver(':memory:');
+		const s = new SqlAccountStore(db);
+		await s.migrate();
+		await s.createUser(user(1, { tier: 2 }), keys(1));
+		await db.run('INSERT INTO push_subscriptions (endpoint, user_id, p256dh, auth, created_at) VALUES (?, ?, ?, ?, ?)', ['old', 'u1', 'p', 'a', 1]);
+		await s.migrate();
+		expect((await s.listPushSubscriptions('u1'))[0]?.label).toBe('Unknown device');
 	});
 
 	it('counts accounts per saved theme, with never-set ones under the empty id', async () => {

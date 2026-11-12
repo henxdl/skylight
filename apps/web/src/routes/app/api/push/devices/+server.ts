@@ -7,6 +7,6 @@ export const POST = api(async (event) => {
 	const ctx = requireSession(event);
 	await enforce(event, `pushdev:${ctx.user.id}`, 60, 900);
 	const b = await readJson<{ endpoint: string }>(event);
-	const r = await event.locals.services.accounts.pushDevices(ctx, str(b.endpoint, 2048) || null);
-	return json({ thisDevice: r.thisDevice, others: r.others });
+	const devices = await event.locals.services.accounts.listPushDevices(ctx, str(b.endpoint, 2048) || null);
+	return json({ devices });
 });

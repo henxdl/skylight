@@ -1,4 +1,5 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
+import type { PushDevice } from '@skylight/core';
 import { apiCall } from './state.svelte';
 
 const SW_URL = '/app/sw.js';
@@ -76,18 +77,18 @@ export async function currentSubscription(): Promise<PushSubscription | null> {
 	return reg ? reg.pushManager.getSubscription() : null;
 }
 
-export interface PushDevices {
-	thisDevice: boolean;
-	others: number;
-}
-
-// the server matches this device's endpoint against its list and only ever answers with counts
-export async function pushDevices(): Promise<PushDevices> {
+// the server marks this device, other endpoints only come back as opaque ids
+export async function pushDevices(): Promise<PushDevice[]> {
 	const sub = await currentSubscription().catch(() => null);
-	return withTimeout(
-		apiCall<PushDevices>('POST', '/app/api/push/devices', { endpoint: sub?.endpoint ?? null }),
+	const r = await withTimeout(
+		apiCall<{ devices: PushDevice[] }>('POST', '/app/api/push/devices', { endpoint: sub?.endpoint ?? null }),
 		'Checking your devices'
 	);
+	return r.devices;
+}
+
+export async function removePushDevice(id: string): Promise<void> {
+	await withTimeout(apiCall('POST', '/app/api/push/remove', { id }), 'Removing the device');
 }
 
 // iphone and ipad only deliver web push to a home-screen app, a safari tab can't subscribe at all

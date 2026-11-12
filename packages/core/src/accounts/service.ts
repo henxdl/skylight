@@ -8,7 +8,7 @@ import { openCookie, sealCookie } from '../crypto/sealed-cookie.js';
 import type { ChangeSet } from '../changes/diff.js';
 import { summarize } from '../changes/describe.js';
 import { notifyFilter, readNotifyPrefs } from '../changes/notify.js';
-import { pushDeviceStatus, sendWebPush, type PushDeviceStatus, type VapidConfig } from '../push/index.js';
+import { deviceLabel, pushDeviceId, pushDeviceList, sendWebPush, type PushDevice, type VapidConfig } from '../push/index.js';
 import type { SkywardCredentials } from '../skyward/session.js';
 import { AUTH_COST } from '../snapshot/build.js';
 import type { SyncProgress } from '../snapshot/types.js';
@@ -294,7 +294,7 @@ export class AccountService {
 		const dek = await this.#userDek(user, kek);
 		await this.#store.setTier(user.id, tier, await this.#wrapKeys(user.id, dek, kek, tier === 2));
 		if (tier < 2) {
-			for (const s of await this.#store.listPushSubscriptions(user.id)) await this.#store.removePushSubscription(s.endpoint);
+			for (const s of await this.#store.listPushSubscriptions(user.id)) await this.#store.removePushSubscription(user.id, s.endpoint);
 			// tier 1 carries its checkpoint in the browser, a stored one would outlive the server key it was meant for
 			await this.#store.deleteBlob(user.id, 'checkpoint');
 		}
@@ -381,22 +381,31 @@ export class AccountService {
 	putSettings = (ctx: SessionContext, s: Record<string, unknown>) => this.#store.putSettings(ctx.user.id, s);
 	audit = (userId: string | null, event: string) => this.#store.audit(userId, event, this.#cfg.now());
 
-	async addPush(ctx: SessionContext, sub: { endpoint: string; p256dh: string; auth: string }): Promise<void> {
+	async addPush(ctx: SessionContext, sub: { endpoint: string; p256dh: string; auth: string }, ua: string | null = null): Promise<void> {
 		if (ctx.user.tier !== 2 || !this.#cfg.vapid) throw new AuthError('tier-unavailable');
-		await this.#store.addPushSubscription(ctx.user.id, { ...sub, createdAt: this.#cfg.now() });
+		await this.#store.addPushSubscription(ctx.user.id, { ...sub, label: deviceLabel(ua), createdAt: this.#cfg.now() });
 	}
 
 	async removePush(ctx: SessionContext, endpoint: string): Promise<void> {
-		const mine = (await this.#store.listPushSubscriptions(ctx.user.id)).some((s) => s.endpoint === endpoint);
-		if (mine) await this.#store.removePushSubscription(endpoint);
+		if (endpoint) await this.#store.removePushSubscription(ctx.user.id, endpoint);
+	}
+
+	async listPushDevices(ctx: SessionContext, endpoint: string | null): Promise<PushDevice[]> {
+		return pushDeviceList(await this.#store.listPushSubscriptions(ctx.user.id), endpoint);
+	}
+
+	// another user's id just isn't in this list, so it reads the same as an unknown one
+	async removePushDevice(ctx: SessionContext, id: string): Promise<boolean> {
+		for (const s of await this.#store.listPushSubscriptions(ctx.user.id)) {
+			if ((await pushDeviceId(s.endpoint)) !== id) continue;
+			await this.#store.removePushSubscription(ctx.user.id, s.endpoint);
+			return true;
+		}
+		return false;
 	}
 
 	async pushSubscriptionCount(ctx: SessionContext): Promise<number> {
 		return (await this.#store.listPushSubscriptions(ctx.user.id)).length;
-	}
-
-	async pushDevices(ctx: SessionContext, endpoint: string | null): Promise<PushDeviceStatus> {
-		return pushDeviceStatus(await this.#store.listPushSubscriptions(ctx.user.id), endpoint);
 	}
 
 	async pushChanges(userId: string, set: ChangeSet): Promise<number> {
@@ -430,7 +439,7 @@ export class AccountService {
 			if (r?.ok) out.delivered++;
 			else if (r?.gone) {
 				out.removed++;
-				await this.#store.removePushSubscription(sub.endpoint);
+				await this.#store.removePushSubscription(userId, sub.endpoint);
 			} else out.rejected.push(r?.status ?? 0);
 		}
 		return out;

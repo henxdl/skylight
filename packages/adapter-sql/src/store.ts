@@ -66,8 +66,15 @@ export const MIGRATIONS: readonly string[] = [
 		event TEXT NOT NULL,
 		at INTEGER NOT NULL
 	)`,
-	`CREATE INDEX IF NOT EXISTS users_tier_created ON users(tier, created_at)`
+	`CREATE INDEX IF NOT EXISTS users_tier_created ON users(tier, created_at)`,
+	// own table so migrate stays re-runnable (no ALTER), older rows read as unknown
+	`CREATE TABLE IF NOT EXISTS push_labels (
+		endpoint TEXT PRIMARY KEY REFERENCES push_subscriptions(endpoint) ON DELETE CASCADE,
+		label TEXT NOT NULL
+	)`
 ];
+
+const UNKNOWN_DEVICE = 'Unknown device';
 
 interface UserRow {
 	id: string;
@@ -258,24 +265,37 @@ export class SqlAccountStore implements AccountStore {
 	}
 
 	async addPushSubscription(userId: string, sub: PushSubscriptionRecord): Promise<void> {
-		await this.db.run(
-			`INSERT INTO push_subscriptions (endpoint, user_id, p256dh, auth, created_at) VALUES (?, ?, ?, ?, ?)
-			 ON CONFLICT (endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth, created_at = excluded.created_at`,
-			[sub.endpoint, userId, sub.p256dh, sub.auth, sub.createdAt]
-		);
+		await this.db.batch([
+			{
+				sql: `INSERT INTO push_subscriptions (endpoint, user_id, p256dh, auth, created_at) VALUES (?, ?, ?, ?, ?)
+					 ON CONFLICT (endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth, created_at = excluded.created_at`,
+				params: [sub.endpoint, userId, sub.p256dh, sub.auth, sub.createdAt]
+			},
+			{
+				sql: 'INSERT INTO push_labels (endpoint, label) VALUES (?, ?) ON CONFLICT (endpoint) DO UPDATE SET label = excluded.label',
+				params: [sub.endpoint, sub.label]
+			}
+		]);
 	}
 
 	async listPushSubscriptions(userId: string): Promise<PushSubscriptionRecord[]> {
 		return (
-			await this.db.all<{ endpoint: string; p256dh: string; auth: string; created_at: number }>(
-				'SELECT endpoint, p256dh, auth, created_at FROM push_subscriptions WHERE user_id = ? ORDER BY created_at',
+			await this.db.all<{ endpoint: string; p256dh: string; auth: string; created_at: number; label: string | null }>(
+				`SELECT p.endpoint, p.p256dh, p.auth, p.created_at, l.label FROM push_subscriptions p
+				 LEFT JOIN push_labels l ON l.endpoint = p.endpoint WHERE p.user_id = ? ORDER BY p.created_at`,
 				[userId]
 			)
-		).map((r) => ({ endpoint: r.endpoint, p256dh: r.p256dh, auth: r.auth, createdAt: r.created_at }));
+		).map((r) => ({ endpoint: r.endpoint, p256dh: r.p256dh, auth: r.auth, label: r.label ?? UNKNOWN_DEVICE, createdAt: r.created_at }));
 	}
 
-	async removePushSubscription(endpoint: string): Promise<void> {
-		await this.db.run('DELETE FROM push_subscriptions WHERE endpoint = ?', [endpoint]);
+	async removePushSubscription(userId: string, endpoint: string): Promise<void> {
+		await this.db.batch([
+			{
+				sql: 'DELETE FROM push_labels WHERE endpoint IN (SELECT endpoint FROM push_subscriptions WHERE endpoint = ? AND user_id = ?)',
+				params: [endpoint, userId]
+			},
+			{ sql: 'DELETE FROM push_subscriptions WHERE endpoint = ? AND user_id = ?', params: [endpoint, userId] }
+		]);
 	}
 
 	async getSettings(userId: string): Promise<Record<string, unknown>> {
@@ -331,6 +351,10 @@ export class SqlAccountStore implements AccountStore {
 	async deleteUser(userId: string): Promise<void> {
 		await this.db.batch([
 			{ sql: 'DELETE FROM blobs WHERE user_id = ?', params: [userId] },
+			{
+				sql: 'DELETE FROM push_labels WHERE endpoint IN (SELECT endpoint FROM push_subscriptions WHERE user_id = ?)',
+				params: [userId]
+			},
 			{ sql: 'DELETE FROM push_subscriptions WHERE user_id = ?', params: [userId] },
 			{ sql: 'DELETE FROM settings WHERE user_id = ?', params: [userId] },
 			{ sql: 'DELETE FROM sessions WHERE user_id = ?', params: [userId] },
