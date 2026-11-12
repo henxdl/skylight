@@ -11,7 +11,7 @@ import type { SnapshotCourse } from '../snapshot/types.js';
 export interface AttendanceExemptionConfig {
 	absenceThreshold: number;
 	covered(courseName: string): boolean;
-	// skyward logs these as marks but they do not count toward exemption
+	// skyward logs these as marks but they do not count toward exemption, type or reason
 	excludedTypes: Set<string>;
 }
 
@@ -21,7 +21,7 @@ export const ATTENDANCE_EXEMPTION_CONFIG: AttendanceExemptionConfig = {
 		PLANO_GPA_CONFIG.classify(name) === 'ap' ||
 		MATH_SUBJECT.test(name.toUpperCase()) ||
 		ENGLISH_SUBJECT.test(name.toUpperCase()),
-	excludedTypes: new Set(['BC', 'OC', 'ADN', 'AID'])
+	excludedTypes: new Set(['ATH', 'BC', 'OC', 'ADN', 'AID'])
 };
 
 export interface ClassAttendanceSummary {
@@ -34,6 +34,10 @@ export interface ClassAttendanceSummary {
 	tardies: number;
 	covered: boolean;
 	exempt: boolean;
+}
+
+export function countsAgainstExemption(mark: AttendanceMark, config: AttendanceExemptionConfig = ATTENDANCE_EXEMPTION_CONFIG): boolean {
+	return ![mark.type, mark.reason].some((c) => c && config.excludedTypes.has(c.toUpperCase()));
 }
 
 function isTardyMark(mark: AttendanceMark, legend: AttendanceLegend): boolean {
@@ -111,7 +115,7 @@ export function classAttendanceSummaries(
 				bucket.tardies++;
 				continue;
 			}
-			if (config.excludedTypes.has(mark.type.toUpperCase())) continue;
+			if (!countsAgainstExemption(mark, config)) continue;
 			bucket.absences++;
 			const kind = excusalOf(mark, attendance.legend);
 			if (kind === 'excused') bucket.excused++;

@@ -1,6 +1,7 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import { appUrl, type DistrictConfig } from './districts/types.js';
 import { fetchBrowse, findBrowseKeys, loadScreen } from './browse.js';
+import { unknownCodes } from '../attendance/codes.js';
 import { SkywardError } from './errors.js';
 import type { HttpClient } from './http/client.js';
 import {
@@ -35,6 +36,8 @@ export async function fetchAttendance(
 		Object.keys(known.types).length > 0 &&
 		days.every((d) => d.marks.every((m) => m.type in known.types && (!m.reason || m.reason in known.reasons)));
 	if (explained) return { days, totals, legend: known };
+	// the district table names every code on screen, so the legend isn't worth a request
+	if (unknownCodes({ days, totals, legend }, district).length === 0) return { days, totals, legend };
 	try {
 		http.beginOperation();
 		const url = new URL(appUrl(district, '/Attendance/StudentAttendance/GetStudentAttendanceLegendStudentAccess/'));

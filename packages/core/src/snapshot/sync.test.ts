@@ -525,8 +525,8 @@ describe('buildSnapshot inbox', () => {
 
 	it('gives the budget to grades first and leaves the read for a later run', async () => {
 		const w = nw1World();
-		const { used, snap } = await sync(w, T0, null, 30);
-		expect(used).toBeLessThanOrEqual(30);
+		const { used, snap } = await sync(w, T0, null, 29);
+		expect(used).toBeLessThanOrEqual(29);
 		expect(snap.incomplete).toBe(true);
 		expect(snap.messages).toBeUndefined();
 		const next = await sync(w, T0 + 60_000, snap);
@@ -645,7 +645,7 @@ describe('buildSnapshot request cost', () => {
 		const w = nw1World();
 		const s0 = await sync(w, T0, null);
 		expect(attReads(s0.log)).toBe(1);
-		expect(s0.snap.attendance?.legend.types).toEqual({ O: 'Other' });
+		expect(s0.snap.attendance?.legend.types).toEqual({});
 		expect(s0.snap.attendanceAt).toBe(new Date(T0).toISOString());
 
 		const quiet = await sync(w, T0 + 30 * 60_000, s0.snap);

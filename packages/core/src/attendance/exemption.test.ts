@@ -1,6 +1,6 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import { describe, expect, it } from 'vitest';
-import { ATTENDANCE_EXEMPTION_CONFIG, classAttendanceSummaries, type AttendanceExemptionConfig } from './exemption.js';
+import { ATTENDANCE_EXEMPTION_CONFIG, classAttendanceSummaries, countsAgainstExemption, type AttendanceExemptionConfig } from './exemption.js';
 import type { AttendanceData, AttendanceDay } from '../skyward/parse/attendance.js';
 import type { SnapshotCourse } from '../snapshot/types.js';
 
@@ -140,5 +140,33 @@ describe('classAttendanceSummaries', () => {
 		const rows = classAttendanceSummaries(marked, COURSES);
 		expect(rows.find((r) => r.course === 'MATH')!.absences).toBe(1);
 		expect(rows.find((r) => r.course === 'OFFICE AIDE - L')!.absences).toBe(0);
+	});
+
+	it('does not count athletics, whether it is the type or the reason', () => {
+		const marked: AttendanceData = {
+			...ATTENDANCE,
+			days: [
+				...ATTENDANCE.days,
+				day('906', '2026-10-15', 'Thursday', [{ period: '2', code: 'ATH', type: 'ATH', reason: null }]),
+				day('907', '2026-10-16', 'Friday', [{ period: '2', code: 'O - ATH', type: 'O', reason: 'ATH' }])
+			]
+		};
+		expect(classAttendanceSummaries(marked, COURSES).find((r) => r.course === 'MATH')!.absences).toBe(1);
+	});
+});
+
+describe('countsAgainstExemption', () => {
+	const m = (type: string, reason: string | null) => ({ period: '1', code: type, type, reason });
+
+	it('matches excluded codes in either field, case-insensitively', () => {
+		expect(countsAgainstExemption(m('ath', null))).toBe(false);
+		expect(countsAgainstExemption(m('A', 'ATH'))).toBe(false);
+		expect(countsAgainstExemption(m('A', 'DR'))).toBe(true);
+	});
+
+	it('follows a custom table', () => {
+		const cfg: AttendanceExemptionConfig = { ...ATTENDANCE_EXEMPTION_CONFIG, excludedTypes: new Set(['ZZ']) };
+		expect(countsAgainstExemption(m('ZZ', null), cfg)).toBe(false);
+		expect(countsAgainstExemption(m('ATH', null), cfg)).toBe(true);
 	});
 });

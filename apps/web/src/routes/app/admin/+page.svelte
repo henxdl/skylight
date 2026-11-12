@@ -135,6 +135,7 @@
 	const pages = $derived(totals('pageview'));
 	const features = $derived(totals('feature'));
 	const codes = $derived(totals('attendance-code'));
+	const legend = $derived(totals('attendance-legend').map((r) => ({ ...r, code: r.detail.split('=')[0] ?? '', lab: r.detail.slice(r.detail.indexOf('=') + 1) })));
 	const fails = $derived([...totals('skyward-error'), ...totals('api-5xx')].sort((a, b) => b.n - a.n));
 	const tour = $derived(report ? summarizeTour(report.rows, report.from) : null);
 	// tour steps are counted by index, so the names live here in the same order as TutorialOverlay
@@ -555,6 +556,22 @@
 							</table>
 						{:else}
 							<p class="muted">Every code seen has a name.</p>
+						{/if}
+					</section>
+
+					<section class="card peek">
+						<div class="row"><h2>Attendance legend, {days} days</h2></div>
+						{#if legend.length}
+							<table>
+								<thead><tr><th>Code</th><th>Meaning</th><th class="r">Syncs</th></tr></thead>
+								<tbody>
+									{#each legend as l (l.detail)}
+										<tr><td>{l.code}</td><td>{l.lab}</td><td class="r">{l.n}</td></tr>
+									{/each}
+								</tbody>
+							</table>
+						{:else}
+							<p class="muted">No legend entries yet.</p>
 						{/if}
 					</section>
 

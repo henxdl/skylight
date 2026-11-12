@@ -23,9 +23,19 @@ export const PLANO_ISD: DistrictConfig = {
 	},
 	attendanceCodes: {
 		A: 'Absent',
+		ADN: 'Dr note-late arrive',
+		ATH: 'Athletics',
 		BC: 'Board approved competition',
+		DMV: 'DMV appointment',
+		DR: 'Doctor',
 		FT: 'Field trip',
-		OC: 'Off campus'
+		ILL: 'Illness',
+		ISS: 'In-school suspension',
+		OC: 'Off campus',
+		PN: 'Parent note',
+		RH: 'Religious holy day',
+		T: 'Tardy',
+		VAC: 'Vacation'
 	}
 };
 

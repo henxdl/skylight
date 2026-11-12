@@ -8,6 +8,7 @@ import {
 	buildFromCheckpoint,
 	requestTap,
 	syncIntoVault,
+	legendEntries,
 	unknownCodes,
 	type Snapshot,
 	type SkywardErrorKind
@@ -75,6 +76,7 @@ export const POST = api(async (event) => {
 				await a.count('sync', 'account');
 				await a.seen('student', ctx.user.skywardHash);
 				for (const c of unknownCodes(r.snapshot.attendance, DEFAULT_DISTRICT)) await a.count('attendance-code', c);
+				for (const c of legendEntries(r.snapshot.attendance)) await a.count('attendance-legend', c);
 			});
 		};
 	} else {
@@ -106,6 +108,7 @@ export const POST = api(async (event) => {
 				const key = await accounts.studentKey(username);
 				await a.seen('student', key);
 				for (const c of unknownCodes(r.snapshot.attendance, DEFAULT_DISTRICT)) await a.count('attendance-code', c);
+				for (const c of legendEntries(r.snapshot.attendance)) await a.count('attendance-legend', c);
 				if (isMobile(event)) await a.seen('mobile', key);
 				if (!(await accounts.hasStudent(username))) await a.seen('guest', key);
 			});

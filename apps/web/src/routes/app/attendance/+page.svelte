@@ -193,9 +193,9 @@
 <svelte:window onkeydown={onKeydown} />
 
 <!-- same table inline (first few days) and in the popup (all) -->
-{#snippet entriesTable(days: NonNullable<typeof att>['days'], link = false)}
+{#snippet entriesTable(days: NonNullable<typeof att>['days'], link = false, noClass = false)}
 	<table>
-		<thead><tr><th>Date</th><th>Period</th><th>Class</th><th>Code</th></tr></thead>
+		<thead><tr><th>Date</th><th>Period</th>{#if !noClass}<th>Class</th>{/if}<th>Code</th></tr></thead>
 		<tbody class="cascade">
 			{#each days as d (d.id)}
 				{#each d.marks as m, i (m.period)}
@@ -205,11 +205,13 @@
 							>{#if i === 0}{fmtDate(d.date)} <span class="faint">{d.weekday}</span>{/if}</td
 						>
 						<td class="num" data-label="Period">{m.period}</td>
-						<td class="muted" data-label="Class"
-							>{#if link && cn}<button class="cname" type="button" onclick={(e) => openClass(e, cn)}
-									>{cn}</button
-								>{:else}{cn ?? '–'}{/if}</td
-						>
+						{#if !noClass}
+							<td class="muted" data-label="Class"
+								>{#if link && cn}<button class="cname" type="button" onclick={(e) => openClass(e, cn)}
+										>{cn}</button
+									>{:else}{cn ?? '–'}{/if}</td
+							>
+						{/if}
 						<td data-label="Code">
 							<div class="entry">
 								<span class="code">{m.type}</span>
@@ -224,7 +226,7 @@
 				{:else}
 						<tr class="first" class:pulsing={isPulsing(d.id)} data-day-id={d.id}
 						><td data-label="Date">{fmtDate(d.date)} <span class="faint">{d.weekday}</span></td
-						><td colspan="3" class="muted" data-label="Status">Recorded</td></tr
+						><td colspan={noClass ? 2 : 3} class="muted" data-label="Status">Recorded</td></tr
 					>
 				{/each}
 			{/each}
@@ -233,7 +235,7 @@
 {/snippet}
 
 <!-- phone row, a button inline and plain in the popup -->
-{#snippet mrow(d: NonNullable<typeof att>['days'][number], m: NonNullable<typeof att>['days'][number]['marks'][number], link: boolean)}
+{#snippet mrow(d: NonNullable<typeof att>['days'][number], m: NonNullable<typeof att>['days'][number]['marks'][number], link: boolean, noClass = false)}
 	{@const kind = excusalOf(m, att!.legend)}
 	{@const cn = classFor(d.date, m.period)}
 	{#if link && cn}
@@ -245,7 +247,7 @@
 	{:else}
 		<div class="mrow" class:pulsing={isPulsing(d.id)} data-day-id={d.id}>
 			<span class="mdate faint">{d.date.slice(5).replace('-', '/')}</span>
-			<span class="mname mtitle">{meaning(m.type) ?? m.type} · {cn ?? '–'}</span>
+			<span class="mname mtitle">{meaning(m.type) ?? m.type}{noClass ? '' : ` · ${cn ?? '–'}`}</span>
 			<span class="mtag" class:bad={kind === 'unexcused'}>{kind === 'unexcused' ? 'Unexcused' : kind === 'excused' ? 'Excused' : m.reason ? reason(m.reason) : m.type}</span>
 		</div>
 	{/if}
@@ -423,11 +425,11 @@
 			{#if shownDays.length === 0}
 				<p class="muted mempty">No attendance entries for this class.</p>
 			{:else}
-				<div class="desktop-only">{@render entriesTable(shownDays)}</div>
+				<div class="desktop-only">{@render entriesTable(shownDays, false, cls !== null)}</div>
 				<div class="mobile-only mlist">
 					{#each shownDays as d (d.id)}
 						{#each d.marks as m (m.period)}
-							{@render mrow(d, m, false)}
+							{@render mrow(d, m, false, cls !== null)}
 						{/each}
 					{/each}
 				</div>
