@@ -4,6 +4,7 @@ import { fromB64Url, toB64Url, utf8d } from '../crypto/bytes.js';
 import { encryptWebPush, MAX_PLAINTEXT } from './encrypt.js';
 import { generateVapidKeys, vapidAuthorization } from './vapid.js';
 import { sendWebPush } from './send.js';
+import { explainPushFailure } from './explain.js';
 
 describe('RFC 8291 encryption', () => {
 	const asPublic = fromB64Url('BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8');
@@ -121,5 +122,21 @@ describe('sendWebPush', () => {
 	it('will not post to a non-https endpoint', async () => {
 		const { sub } = await target();
 		await expect(sendWebPush({ ...sub, endpoint: 'http://internal.example/x' }, 'x', await vapidPromise, { fetch: (async () => new Response()) as unknown as typeof fetch })).rejects.toThrow(/https/);
+	});
+});
+
+describe('explainPushFailure', () => {
+	const r = (o: Partial<Parameters<typeof explainPushFailure>[0]>) => ({ tried: 1, delivered: 0, removed: 0, rejected: [], ...o });
+
+	it('says nothing when a device got the message', () => {
+		expect(explainPushFailure(r({ delivered: 1, rejected: [403] }))).toBeNull();
+	});
+
+	it('separates no subscription, an expired one, a refusal, an outage and an unreachable service', () => {
+		expect(explainPushFailure(r({ tried: 0 }))).toMatchObject({ status: 409, message: expect.stringMatching(/No device/) });
+		expect(explainPushFailure(r({ removed: 1 }))).toMatchObject({ status: 409, message: expect.stringMatching(/expired/) });
+		expect(explainPushFailure(r({ rejected: [403] }))).toMatchObject({ status: 502, message: expect.stringMatching(/refused.*403/) });
+		expect(explainPushFailure(r({ rejected: [503] }))).toMatchObject({ status: 502, message: expect.stringMatching(/trouble.*503/) });
+		expect(explainPushFailure(r({ rejected: [0] }))).toMatchObject({ status: 502, message: expect.stringMatching(/Could not reach/) });
 	});
 });

@@ -21,6 +21,13 @@ function keyBytes(b64url: string): Uint8Array<ArrayBuffer> {
 	return out;
 }
 
+// no exposed key counts as a match, so it does not churn
+function sameKey(have: ArrayBuffer | null, want: Uint8Array<ArrayBuffer>): boolean {
+	if (!have) return true;
+	const a = new Uint8Array(have);
+	return a.length === want.length && a.every((v, i) => v === want[i]);
+}
+
 function withTimeout<T>(p: Promise<T>, label: string): Promise<T> {
 	return new Promise<T>((resolve, reject) => {
 		const t = setTimeout(
@@ -113,8 +120,14 @@ export async function enablePush(publicKey: string): Promise<void> {
 		);
 
 	const reg = await registration();
+	let old = await withTimeout(reg.pushManager.getSubscription(), 'Setting up notifications');
+	// a subscription made under another vapid key is refused by the push service for good (403)
+	if (old && !sameKey(old.options.applicationServerKey, keyBytes(publicKey))) {
+		await old.unsubscribe().catch(() => undefined);
+		old = null;
+	}
 	const sub =
-		(await withTimeout(reg.pushManager.getSubscription(), 'Setting up notifications')) ??
+		old ??
 		(await withTimeout(
 			reg.pushManager.subscribe({
 				userVisibleOnly: true,

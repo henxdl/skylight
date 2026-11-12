@@ -47,7 +47,9 @@ export async function sendWebPush(
 			ttl: String(options.ttl ?? 86_400),
 			urgency: options.urgency ?? 'normal'
 		},
-		body
+		body,
+		// a stalled push service would hold up every other device and the cron run
+		signal: AbortSignal.timeout(10_000)
 	});
 	await res.arrayBuffer().catch(() => undefined);
 	return { ok: res.status >= 200 && res.status < 300, status: res.status, gone: res.status === 404 || res.status === 410 };
