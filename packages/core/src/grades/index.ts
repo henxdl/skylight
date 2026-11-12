@@ -8,3 +8,4 @@ export * from './gpa.js';
 export * from './gpa.config.js';
 export * from './adapter.js';
 export * from './letter.js';
+export * from './whatif-state.js';

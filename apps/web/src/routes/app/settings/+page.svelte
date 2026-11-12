@@ -124,6 +124,7 @@
 		desktop: 'push',
 		decoys: 'privacy',
 		whatsnew: 'sync',
+		whatif: 'sync',
 		help: 'help',
 		install: 'help',
 		feedback: 'help'
@@ -444,6 +445,10 @@
 	};
 	const toggleWhatsNew = (on: boolean) => {
 		app.setWhatsNew(on);
+		showToast('Saved.');
+	};
+	const toggleWhatIfSave = (on: boolean) => {
+		app.setWhatIfSave(on);
 		showToast('Saved.');
 	};
 	const notifyKinds: ReadonlyArray<{ id: NotifyKind; label: string }> = [
@@ -1290,6 +1295,12 @@
 		</Toggle>
 	{/snippet}
 
+	{#snippet whatIfBody()}
+		<Toggle label="Save what-ifs to my account" checked={app.whatIfSave} onchange={toggleWhatIfSave}>
+			Keep your what-if grades and GPA changes encrypted on the server so they follow you to other devices. Turning this off deletes the saved copy.
+		</Toggle>
+	{/snippet}
+
 	{#snippet installBody()}
 		<p class="muted fine">Skylight opens from your home screen or desktop like any other app.</p>
 		<button class="btn" type="button" onclick={() => (app.installAsked = true)}>Show me how</button>
@@ -1369,6 +1380,9 @@
 		{:else if id === 'sync'}
 			<!-- no remember toggle: guests always keep their last sync on the device, accounts keep it server-side -->
 			{@render setting('whatsnew', "What's new", "Show what's changed when you open Skylight", whatsNewBody)}
+			{#if app.serverMode && !app.account?.noStore}
+				{@render setting('whatif', 'What-ifs', 'Keep what-if changes across devices', whatIfBody)}
+			{/if}
 		{:else}
 			{#if !isInstalled()}
 				{@render setting('install', 'Install Skylight', 'Add it to your home screen or desktop', installBody)}

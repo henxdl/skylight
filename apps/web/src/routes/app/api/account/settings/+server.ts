@@ -20,6 +20,7 @@ export const POST = api(async (event) => {
 		phoneGrade: unknown;
 		notify: unknown;
 		phoneInstall: unknown;
+		whatIfSave: unknown;
 	}>(event);
 	const current = await event.locals.services.accounts.getSettings(ctx);
 	const next = { ...current };
@@ -29,8 +30,10 @@ export const POST = api(async (event) => {
 	if (isDefaultGpa(b.defaultGpa)) next.defaultGpa = b.defaultGpa;
 	if (isPhoneGrade(b.phoneGrade)) next.phoneGrade = b.phoneGrade;
 	if (typeof b.notify === 'object' && b.notify !== null) next.notify = readNotifyPrefs(b.notify);
+	if (typeof b.whatIfSave === 'boolean') next.whatIfSave = b.whatIfSave;
 	if (b.phoneInstall === true) next.phoneInstall = Date.now() + PHONE_INSTALL_MS;
 	else if (b.phoneInstall === false) delete next.phoneInstall;
 	await event.locals.services.accounts.putSettings(ctx, next);
+	if (b.whatIfSave === false) await (await event.locals.services.accounts.vault(ctx)).dropWhatIf();
 	return json({ settings: next });
 });

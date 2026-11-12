@@ -62,6 +62,15 @@ const BACKGROUND_TIER: Tier = 2;
 // time to fix a taken username, short so a changed skyward password soon stops counting
 const PROOF_TTL_MS = 600_000;
 
+export interface PushTestResult {
+	tried: number;
+	delivered: number;
+	// subscriptions the push service said were gone, deleted
+	removed: number;
+	// http status of each failed send, 0 when the request never got an answer
+	rejected: number[];
+}
+
 export class AccountService {
 	readonly #store: AccountStore;
 	readonly #verifySkyward: VerifySkyward;
@@ -322,7 +331,7 @@ export class AccountService {
 		if (on) next.noStore = true;
 		else delete next.noStore;
 		await this.#store.putSettings(user.id, next);
-		if (on) for (const k of ['snapshot', 'activity', 'checkpoint'] as const) await this.#store.deleteBlob(user.id, k);
+		if (on) for (const k of ['snapshot', 'activity', 'checkpoint', 'whatif'] as const) await this.#store.deleteBlob(user.id, k);
 		await this.#store.audit(user.id, on ? 'no-store-on' : 'no-store-off', this.#cfg.now());
 	}
 
@@ -396,10 +405,10 @@ export class AccountService {
 		if (!shown) return 0;
 		const { title, body } = summarize(shown);
 		const url = shown.events.every((e) => e.type === 'message') ? '/app/inbox' : '/app/activity';
-		return this.#push(userId, { title, body, url, tag: 'skylight-changes' });
+		return (await this.#push(userId, { title, body, url, tag: 'skylight-changes' })).delivered;
 	}
 
-	async pushTest(ctx: SessionContext): Promise<number> {
+	async pushTest(ctx: SessionContext): Promise<PushTestResult> {
 		return this.#push(ctx.user.id, {
 			title: 'Skylight notifications are on',
 			body: 'You will be told here when a new grade is posted.',
@@ -408,19 +417,23 @@ export class AccountService {
 		});
 	}
 
-	async #push(userId: string, msg: { title: string; body: string; url: string; tag: string }): Promise<number> {
+	async #push(userId: string, msg: { title: string; body: string; url: string; tag: string }): Promise<PushTestResult> {
+		const out: PushTestResult = { tried: 0, delivered: 0, removed: 0, rejected: [] };
 		const vapid = this.#cfg.vapid;
-		if (!vapid) return 0;
-		let sent = 0;
+		if (!vapid) return out;
 		for (const sub of await this.#store.listPushSubscriptions(userId)) {
+			out.tried++;
 			const r = await sendWebPush(sub as PushSubscriptionRecord, JSON.stringify(msg), vapid, {
 				...(this.#cfg.fetch ? { fetch: this.#cfg.fetch } : {}),
 				now: this.#cfg.now
 			}).catch(() => null);
-			if (r?.ok) sent++;
-			else if (r?.gone) await this.#store.removePushSubscription(sub.endpoint);
+			if (r?.ok) out.delivered++;
+			else if (r?.gone) {
+				out.removed++;
+				await this.#store.removePushSubscription(sub.endpoint);
+			} else out.rejected.push(r?.status ?? 0);
 		}
-		return sent;
+		return out;
 	}
 
 	sealCheckpoint = async (owner: CheckpointOwner, cp: Checkpoint): Promise<string> =>

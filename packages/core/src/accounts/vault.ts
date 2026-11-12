@@ -4,6 +4,7 @@ import { openJson, sealJson } from '../crypto/envelope.js';
 import type { ChangeSet } from '../changes/diff.js';
 import type { SkywardCredentials } from '../skyward/session.js';
 import type { Checkpoint } from './checkpoint.js';
+import type { WhatIfState } from '../grades/whatif-state.js';
 import type { Snapshot } from '../snapshot/types.js';
 
 // each blob is bound to owner+kind via the aes-gcm aad, so rows can't get swapped between users even with db access
@@ -41,6 +42,14 @@ export class Vault {
 	loadCheckpoint = () => this.get<Checkpoint>('checkpoint');
 	saveCheckpoint = (cp: Checkpoint) => this.put('checkpoint', cp);
 	dropCheckpoint = () => this.store.deleteBlob(this.userId, 'checkpoint');
+
+	// a password reset swaps the key, the old blob can't open and counts as empty
+	async loadWhatIf(): Promise<WhatIfState | null> {
+		return this.get<WhatIfState>('whatif').catch(() => null);
+	}
+
+	saveWhatIf = (s: WhatIfState) => this.put('whatif', s);
+	dropWhatIf = () => this.store.deleteBlob(this.userId, 'whatif');
 
 	async loadActivity(): Promise<ChangeSet[]> {
 		return (await this.get<ChangeSet[]>('activity')) ?? [];

@@ -1,5 +1,5 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
-import { classYearOf, DEFAULT_NOTIFY, diffSnapshots, gpaConfigFor, notifyFilter, readNotifyPrefs, schoolYearOf, type ChangeSet, type NotifyKind, type NotifyPrefs, type Snapshot, type SnapshotAssignment, type SyncProgress, type WhatIf } from '@skylight/core';
+import { classYearOf, DEFAULT_NOTIFY, diffSnapshots, gpaConfigFor, hasWhatIfState, notifyFilter, readNotifyPrefs, readWhatIfState, schoolYearOf, type ChangeSet, type NotifyKind, type NotifyPrefs, type Snapshot, type SnapshotAssignment, type SyncProgress, type WhatIf, type WhatIfState } from '@skylight/core';
 import { latestPeriod, selectablePeriods, type CourseWhatIf, type ExtraCourse, type PeriodOverrides } from './derive';
 import { trackFeature } from './analytics';
 import { demoActivity, demoSnapshot } from './demo';
@@ -39,6 +39,7 @@ const K = {
 } as const;
 
 const LOCAL_MISSING = 'Your Skyward login lives in this browser. Sign in again or turn the setting off.';
+const WI_SAVE_MS = 1200;
 const AUTO_CHECK_MS = 5 * 60 * 1000;
 const ME_RETRY_MS: readonly number[] = [1500, 3500];
 const ME_TIMEOUT_MS = 8000;
@@ -190,6 +191,13 @@ class AppState {
 	extra = $state<ExtraCourse[]>([]);
 	wiOrder = $state<string[]>([]);
 	#extraSeq = 0;
+	whatIfSave = $state(true);
+	#wiTimer: ReturnType<typeof setTimeout> | null = null;
+	#wiDirty = false;
+	#wiLoaded = false;
+	#wiHide = () => {
+		if (document.visibilityState === 'hidden') void this.#flushWi();
+	};
 	ready = $state(false);
 	// "try it" mode: a made-up student in memory, no login and no server
 	demo = $state(false);
@@ -289,6 +297,10 @@ class AppState {
 		return !!this.account;
 	}
 
+	get persistWhatIf(): boolean {
+		return this.serverMode && !this.account?.noStore && this.whatIfSave;
+	}
+
 	get phoneInstallUntil(): number | null {
 		const v = this.#serverSettings?.phoneInstall;
 		return this.serverMode && typeof v === 'number' ? v : null;
@@ -336,6 +348,7 @@ class AppState {
 		this.#applyWhatsNew();
 		this.#applyDefaultGpa();
 		this.#applyNotify();
+		this.#applyWhatIfSave();
 
 		if (this.serverMode) {
 			this.#applyAccountTheme();
@@ -404,6 +417,7 @@ class AppState {
 		this.#applyWhatsNew();
 		this.#applyDefaultGpa();
 		this.#applyNotify();
+		this.#applyWhatIfSave();
 		this.#settle();
 	}
 
@@ -549,6 +563,10 @@ class AppState {
 		this.phoneGrade = this.serverMode && isPhoneGrade(grade) ? grade : readPhoneGrade();
 	}
 
+	#applyWhatIfSave() {
+		this.whatIfSave = this.#serverSettings?.whatIfSave !== false;
+	}
+
 	#applyNotify() {
 		this.notify = readNotifyPrefs(this.serverMode ? this.#serverSettings?.notify : read('local', K.notify));
 	}
@@ -561,6 +579,7 @@ class AppState {
 			this.snapshot = d.snapshot;
 			this.period = this.snapshot && selectablePeriods(this.snapshot).includes(this.period) ? this.period : latestPeriod(d.snapshot);
 		}
+		if (this.snapshot && this.persistWhatIf && !this.#wiLoaded) await this.#loadWhatIf();
 		const fresh = d.activity[0];
 		if (announce && fresh && fresh.at > known) this.announce(fresh);
 	}
@@ -592,10 +611,8 @@ class AppState {
 		}
 		this.snapshot = next;
 		if (this.serverMode) this.#saveDevice();
-		this.whatIf = {};
-		this.overall = {};
-		this.extra = [];
-		this.wiOrder = [];
+		if (!this.persistWhatIf) this.#setWi({ whatIf: {}, overall: {}, extra: [], order: [] });
+		else if (!next.incomplete) this.#pruneWi(next);
 		this.period = selectablePeriods(next).includes(this.period) ? this.period : latestPeriod(next);
 	}
 
@@ -1015,6 +1032,7 @@ class AppState {
 		this.#applyWhatsNew();
 		this.#applyDefaultGpa();
 		this.#applyNotify();
+		this.#applyWhatIfSave();
 		await this.#refreshTutorialOpen();
 		try {
 			if (opts.keep && this.serverMode) {
@@ -1078,10 +1096,11 @@ class AppState {
 		this.demo = false;
 		drop('session', K.demo);
 		this.snapshot = null;
-		this.whatIf = {};
-		this.overall = {};
-		this.extra = [];
-		this.wiOrder = [];
+		this.#setWi({ whatIf: {}, overall: {}, extra: [], order: [] });
+		if (this.#wiTimer) clearTimeout(this.#wiTimer);
+		this.#wiTimer = null;
+		this.#wiDirty = false;
+		this.#wiLoaded = false;
 		this.toast = null;
 		this.syncError = '';
 		drop('session', K.snap);
@@ -1101,6 +1120,70 @@ class AppState {
 		write('session', K.user, v);
 	}
 
+	#setWi(w: WhatIfState) {
+		this.whatIf = w.whatIf as Record<string, CourseWhatIf>;
+		this.overall = w.overall;
+		this.extra = w.extra;
+		this.wiOrder = w.order;
+		this.#extraSeq = Math.max(this.#extraSeq, ...w.extra.map((x) => Number(x.id.replace('extra-', '')) || 0));
+	}
+
+	#wiState(): WhatIfState {
+		return $state.snapshot({ whatIf: this.whatIf, overall: this.overall, extra: this.extra, order: this.wiOrder }) as WhatIfState;
+	}
+
+	#pruneWi(next: Snapshot) {
+		const before = this.#wiState();
+		const kept = readWhatIfState(before, new Set(next.courses.map((c) => c.id)));
+		if (JSON.stringify(kept) === JSON.stringify(before)) return;
+		this.#setWi(kept);
+		this.#touchWi();
+	}
+
+	async #loadWhatIf() {
+		this.#wiLoaded = true;
+		try {
+			const r = await apiCall<{ state: unknown }>('GET', '/app/api/account/whatif');
+			if (this.#wiDirty || !r.state || !this.snapshot) return;
+			this.#setWi(readWhatIfState(r.state, new Set(this.snapshot.courses.map((c) => c.id))));
+		} catch {
+			/* the saved copy is a convenience, start empty */
+		}
+	}
+
+	#touchWi() {
+		if (!this.persistWhatIf) return;
+		this.#wiDirty = true;
+		if (this.#wiTimer) clearTimeout(this.#wiTimer);
+		this.#wiTimer = setTimeout(() => void this.#flushWi(), WI_SAVE_MS);
+		if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.#wiHide);
+	}
+
+	async #flushWi() {
+		if (this.#wiTimer) clearTimeout(this.#wiTimer);
+		this.#wiTimer = null;
+		if (!this.#wiDirty || !this.persistWhatIf) return;
+		this.#wiDirty = false;
+		const w = this.#wiState();
+		await apiCall('POST', '/app/api/account/whatif', { state: hasWhatIfState(w) ? w : null }).catch(() => {
+			this.#wiDirty = true;
+		});
+	}
+
+	setWhatIfSave(on: boolean) {
+		this.whatIfSave = on;
+		if (!this.serverMode) return;
+		this.#serverSettings = { ...(this.#serverSettings ?? {}), whatIfSave: on };
+		if (!on) {
+			if (this.#wiTimer) clearTimeout(this.#wiTimer);
+			this.#wiTimer = null;
+			this.#wiDirty = false;
+		}
+		apiCall('POST', '/app/api/account/settings', { whatIfSave: on })
+			.then(() => on && this.#touchWi())
+			.catch(() => {});
+	}
+
 	#wi(courseId: string, period: string): WhatIf<SnapshotAssignment> {
 		const course = (this.whatIf[courseId] ??= {});
 		const wi = (course[period] ??= { edits: {}, deleted: [], added: [] });
@@ -1114,6 +1197,7 @@ class AppState {
 		trackFeature('whatif');
 		const wi = this.#wi(courseId, period);
 		wi.edits = { ...wi.edits, [id]: { ...wi.edits[id], [field]: val } };
+		this.#touchWi();
 	}
 
 	revertEdit(courseId: string, period: string, id: string) {
@@ -1121,40 +1205,47 @@ class AppState {
 		const { [id]: _drop, ...rest } = wi.edits;
 		wi.edits = rest;
 		wi.deleted = wi.deleted.filter((d) => d !== id);
+		this.#touchWi();
 	}
 
 	toggleDelete(courseId: string, period: string, id: string) {
 		trackFeature('whatif');
 		const wi = this.#wi(courseId, period);
 		wi.deleted = wi.deleted.includes(id) ? wi.deleted.filter((d) => d !== id) : [...wi.deleted, id];
+		this.#touchWi();
 	}
 
 	addHypothetical(courseId: string, period: string, item: Omit<SnapshotAssignment, 'id'>) {
 		trackFeature('whatif');
 		const wi = this.#wi(courseId, period);
 		wi.added = [...wi.added, { ...item, id: `wi-${crypto.randomUUID()}` }];
+		this.#touchWi();
 	}
 
 	removeHypothetical(courseId: string, period: string, id: string) {
 		const wi = this.#wi(courseId, period);
 		wi.added = wi.added.filter((a) => a.id !== id);
+		this.#touchWi();
 	}
 
 	editHypothetical(courseId: string, period: string, id: string, earned: number | null) {
 		const wi = this.#wi(courseId, period);
 		wi.added = wi.added.map((a) => (a.id === id ? { ...a, earned } : a));
+		this.#touchWi();
 	}
 
 	setOverall(courseId: string, period: string, percent: number | null) {
 		const c = (this.overall[courseId] ??= {});
 		if (percent == null) delete c[period];
 		else c[period] = percent;
+		this.#touchWi();
 	}
 
 	resetOverall() {
 		this.overall = {};
 		this.extra = [];
 		this.wiOrder = [];
+		this.#touchWi();
 	}
 
 	hasOverall(): boolean {
@@ -1165,26 +1256,31 @@ class AppState {
 		const id = `extra-${++this.#extraSeq}`;
 		this.extra.push({ id, label: '', level: 'regular' });
 		this.wiOrder = [id, ...ids];
+		this.#touchWi();
 		return id;
 	}
 
 	editExtra(id: string, patch: Partial<Pick<ExtraCourse, 'label' | 'level'>>) {
 		const x = this.extra.find((e) => e.id === id);
 		if (x) Object.assign(x, patch);
+		this.#touchWi();
 	}
 
 	reorderWi(ids: string[]) {
 		this.wiOrder = ids;
+		this.#touchWi();
 	}
 
 	removeExtra(id: string) {
 		this.extra = this.extra.filter((e) => e.id !== id);
 		this.wiOrder = this.wiOrder.filter((x) => x !== id);
 		delete this.overall[id];
+		this.#touchWi();
 	}
 
 	resetWhatIf(courseId: string) {
 		delete this.whatIf[courseId];
+		this.#touchWi();
 	}
 
 	hasWhatIf(courseId: string): boolean {

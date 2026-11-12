@@ -673,6 +673,16 @@ describe('web push (service level)', () => {
 		expect(await s.pushSubscriptionCount(ctx)).toBe(1);
 	});
 
+	it('reports what a test push did per device, pruning gone ones and keeping refused ones', async () => {
+		const s = await withPush((async (url: string) => new Response(null, { status: url.endsWith('/dead') ? 410 : 403 })) as unknown as typeof fetch);
+		const ctx = (await s.resolve((await s.signup({ username: 'a@b.co', password: PW, tier: 2, skyward: SKYWARD })).cookie))!;
+		expect(await s.pushTest(ctx)).toEqual({ tried: 0, delivered: 0, removed: 0, rejected: [] });
+		await s.addPush(ctx, await browserSub('https://push.example.net/stale'));
+		await s.addPush(ctx, await browserSub('https://push.example.net/dead'));
+		expect(await s.pushTest(ctx)).toEqual({ tried: 2, delivered: 0, removed: 1, rejected: [403] });
+		expect(await s.pushSubscriptionCount(ctx)).toBe(1);
+	});
+
 	it('pushes nothing for a kind the user switched off in settings', async () => {
 		let posts = 0;
 		const s = await withPush((async () => {

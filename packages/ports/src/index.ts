@@ -26,7 +26,7 @@ export interface SessionRecord {
 }
 
 // checkpoint: tier 2's saved skyward/classlink sign-in, so background runs can skip the full login
-export type BlobKind = 'credential' | 'snapshot' | 'activity' | 'checkpoint';
+export type BlobKind = 'credential' | 'snapshot' | 'activity' | 'checkpoint' | 'whatif';
 
 export interface BlobRecord {
 	ciphertext: string;
