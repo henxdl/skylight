@@ -7,9 +7,10 @@
 	import { fade } from 'svelte/transition';
 	import { openCourseSheet } from '$lib/components/ClassDetailSheet.svelte';
 	import OverallWhatIf from '$lib/components/OverallWhatIf.svelte';
+	import Select from '$lib/components/Select.svelte';
 	import { gradeColor, letter } from '$lib/color';
 	import { decoyPct } from '$lib/decoy';
-	import { courseGrade, coursePeriod, currentSemester, periodView, prettyCourse, visibleCourses } from '$lib/derive';
+	import { courseGrade, coursePeriod, currentSemester, prettyCourse, visibleCourses } from '$lib/derive';
 	import { ms, reducedMotion } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
 
@@ -34,22 +35,39 @@
 	];
 	const FROM_GRID = new Set<ColId>(['SE1', 'SE2', 'FIN']);
 
-	type View = 's1' | 's2' | 'both';
+	type View = 's1' | 's2';
 	let view = $state<View>(currentSemester(app.snapshot!) === 'S2' ? 's2' : 's1');
 
 	const snap = $derived(app.snapshot!);
 
-	// all-dash exam column is filtered out of colsFor(), so it slides in once a grade exists
+	// all-dash exam column is filtered out, so it slides in once a grade exists
 	const examGraded = $derived({
 		1: snap.courses.some((c) => c.grid.SE1?.percent != null),
 		2: snap.courses.some((c) => c.grid.SE2?.percent != null)
 	});
-	const colsFor = (v: View) => {
-		const base = v === 's1' ? S1_COLS : v === 's2' ? S2_COLS : [...S1_COLS, ...S2_COLS];
-		return base.filter((c) => (c.id === 'SE1' ? examGraded[1] : c.id === 'SE2' ? examGraded[2] : true));
-	};
-	// what the grid shows, on a sem 1 / sem 2 switch these trail `view` while old columns slide out
-	let shown = $state<Col[]>(untrack(() => colsFor(view)));
+	const graded = (cs: Col[]) =>
+		cs.filter((c) => (c.id === 'SE1' ? examGraded[1] : c.id === 'SE2' ? examGraded[2] : true));
+	const colsFor = (v: View) => graded(v === 's1' ? S1_COLS : S2_COLS);
+
+	let phone = $state(typeof matchMedia !== 'undefined' && matchMedia('(max-width: 760px)').matches);
+	const phoneCols = $derived(graded([...S1_COLS, ...S2_COLS]));
+	let phoneSel = $state<ColId | null>(null);
+	const phoneDef = $derived.by((): ColId => {
+		const s2 = currentSemester(snap) === 'S2';
+		if (app.phoneGrade === 'year') return 'FIN';
+		if (app.phoneGrade === 'semester') return s2 ? 'S2' : 'S1';
+		const nw: ColId[] = s2 ? ['NW3', 'NW4'] : ['NW1', 'NW2'];
+		return nw.findLast((p) => snap.courses.some((c) => c.periods[p])) ?? nw[0]!;
+	});
+	const phoneCol = $derived(
+		phoneCols.find((c) => c.id === phoneSel) ?? phoneCols.find((c) => c.id === phoneDef) ?? phoneCols[0]!
+	);
+	const phoneOpts = $derived(
+		phoneCols.map((c) => ({ value: c.id, label: c.id.startsWith('SE') ? `Sem ${c.sem} exam` : c.label }))
+	);
+	const colsNow = () => (phone ? [phoneCol] : colsFor(view));
+	// what the grid shows, on a switch these trail the selection while old columns slide out
+	let shown = $state<Col[]>(untrack(colsNow));
 	let tracks = $state(untrack(() => shown.length));
 
 	function valueFor(course: SnapshotCourse, col: ColId): number | null {
@@ -60,42 +78,9 @@
 		return courseGrade(course, col, app.whatIf[course.id], ov);
 	}
 
-	// phones show one nine-weeks column, so each row gets that column's history as a sparkline
-	const latestNw = $derived(view === 's2' ? 'NW4' : 'NW2');
-	function sparkPoints(history: { percent: number }[]): string | null {
-		if (history.length < 2) return null;
-		const vals = history.map((h) => h.percent);
-		const min = Math.min(...vals);
-		const span = Math.max(...vals) - min || 1;
-		const w = 26, h = 12, pad = 1;
-		return vals
-			.map((v, i) => {
-				const x = (i / (vals.length - 1)) * w;
-				const y = h - pad - ((v - min) / span) * (h - pad * 2);
-				return `${x.toFixed(1)},${y.toFixed(1)}`;
-			})
-			.join(' ');
-	}
-	function trendOf(history: { percent: number }[]): 'up' | 'down' | 'flat' {
-		if (history.length < 2) return 'flat';
-		const d = history.at(-1)!.percent - history[0]!.percent;
-		return d > 0.5 ? 'up' : d < -0.5 ? 'down' : 'flat';
-	}
-	const trendColor = { up: 'var(--good)', down: 'var(--bad)', flat: 'var(--text-3)' } as const;
-
 	const rows = $derived(
 		visibleCourses(snap)
-			.map((c) => {
-				const history = periodView(c, latestNw, app.whatIf[c.id]).history;
-				const trend = trendOf(history);
-				return {
-					c,
-					period: coursePeriod(snap, c),
-					spark: sparkPoints(history),
-					trend,
-					trendColor: trendColor[trend]
-				};
-			})
+			.map((c) => ({ c, period: coursePeriod(snap, c) }))
 			.sort(
 				(a, b) =>
 					(a.period ? Number(a.period.split('/')[0]) : 99) -
@@ -103,7 +88,7 @@
 			)
 	);
 
-	// fixed template, not a fluid 1fr name column, so "both" view's 9 columns scroll instead of squeezing the name away
+	// fixed template, not a fluid 1fr name column, so a wide semester scrolls, not squeezes
 	// root font size / 16, the app grows rem on big screens so the px columns and row height grow with the text
 	let fs = $state(1);
 	$effect(() => {
@@ -126,9 +111,8 @@
 	let narrow = $state(false);
 	// phone rows wrap names, so their content height varies, the sum of it is measured instead of assumed
 	let rowsH = $state(0);
-	// too many courses for the padding floor, rows drop to one line and lose the sparkline so they still fit
+	// too many courses for the padding floor, rows drop to one line so they still fit
 	let tight = $state(false);
-	let phone = $state(false);
 	$effect(() => {
 		const mq = matchMedia('(max-width: 760px)');
 		const sync = () => (phone = mq.matches);
@@ -136,23 +120,29 @@
 		mq.addEventListener('change', sync);
 		return () => mq.removeEventListener('change', sync);
 	});
+	let prevPhone = untrack(() => phone);
+	$effect(() => {
+		if (phone === prevPhone) return;
+		prevPhone = phone;
+		untrack(() => applyCols(colsNow()));
+	});
 	let remeasure = () => {};
 	const PAD_MIN = 2;
 	const CONTENT_H = $derived(30 * fs);
-	const BOTH_W = $derived(gridW(9)); // with every column showing
+	const WIDE_W = $derived(gridW(Math.max(S1_COLS.length, S2_COLS.length))); // with every column of a semester showing
 	const BAR_H = 15; // classic horizontal scrollbar, overlay ones just leave a little slack
 	$effect(() => {
 		const el = scrollEl;
 		const th = theadEl;
 		if (!el || !th) return;
-		// offsetHeight, not clientHeight: a horizontal scrollbar eats clientHeight and made rows shorter in sem 1 / both
+		// offsetHeight, not clientHeight: a horizontal bar eats clientHeight, rows got shorter
 		// the thead is measured live too
 		const read = () => {
 			avail = el.offsetHeight;
 			headH = th.offsetHeight;
-			// whether the 9-column view needs a horizontal bar, same in every view so row height never depends on it
+			// whether the widest view needs a horizontal bar, same in every view so rows keep a height
 			// offsetWidth, a vertical scrollbar appearing in one view must not flip this
-			narrow = el.offsetWidth < BOTH_W;
+			narrow = el.offsetWidth < WIDE_W;
 			// phone only, sums each row's own height minus the padding it currently has
 			// fractional heights, rounded ones left a few px of gap at the bottom
 			rowsH = [...el.querySelectorAll<HTMLElement>('.trow')].reduce(
@@ -342,30 +332,24 @@
 	// removing columns holds the old grid width until they leave, or they'd wrap and push rows down
 	let pendingOuts = 0;
 	let pendingCols: Col[] | null = null;
-	// remembered up front, view already holds the new value by the time release() runs
-	let pendingFrom: View | null = null;
-	let pendingTo: View | null = null;
 	let releaseTimer: ReturnType<typeof setTimeout> | undefined;
 	function release() {
 		clearTimeout(releaseTimer);
 		if (!pendingCols) return;
-		// flip survivors since the 1fr name column grows, except both -> sem 2 where sem 1's exit slide covers it
-		const suppress = pendingFrom === 'both' && pendingTo === 's2';
+		// flip survivors since the 1fr name column grows
 		const before = reducedMotion()
 			? null
 			: new Map(cells().map((el) => [el.dataset.cell!, el.getBoundingClientRect()]));
 		shown = pendingCols;
 		tracks = pendingCols.length;
 		pendingCols = null;
-		pendingFrom = null;
-		pendingTo = null;
 		if (!before) return;
 		void tick().then(() => {
 			for (const el of cells()) {
 				const prev = before.get(el.dataset.cell!);
 				if (!prev) continue;
 				const dx = prev.left - el.getBoundingClientRect().left;
-				if (Math.abs(dx) < 0.5 || (suppress && dx < -80)) continue;
+				if (Math.abs(dx) < 0.5) continue;
 				el.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], {
 					duration: ms(340),
 					easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)'
@@ -381,20 +365,24 @@
 	let switchTimer: ReturnType<typeof setTimeout> | undefined;
 	function setView(next: View) {
 		if (next === view) return;
+		view = next;
+		applyCols(colsFor(next));
+	}
+	function setCol(id: string) {
+		if (id === phoneCol.id) return;
+		phoneSel = id as ColId;
+		applyCols(colsNow());
+	}
+	function applyCols(target: Col[]) {
 		switching = true;
 		clearTimeout(switchTimer);
 		switchTimer = setTimeout(() => (switching = false), ms(1000));
-		const from = view;
 		release();
-		const target = colsFor(next);
 		const removing = shown.filter((c) => !target.some((t) => t.id === c.id));
 		if (removing.length && !reducedMotion()) {
-			view = next;
 			// staying columns keep their place, removed ones slide out first
 			pendingOuts = cells().filter((el) => removing.some((c) => c.id === el.dataset.col)).length;
 			pendingCols = target;
-			pendingFrom = from;
-			pendingTo = next;
 			shown = shown.filter((c) => target.some((t) => t.id === c.id));
 			releaseTimer = setTimeout(release, ms(600));
 			if (pendingOuts === 0) release();
@@ -403,7 +391,6 @@
 		const before = reducedMotion()
 			? null
 			: new Map(cells().map((el) => [el.dataset.cell!, el.getBoundingClientRect()]));
-		view = next;
 		shown = target;
 		tracks = target.length;
 		if (!before) return;
@@ -459,11 +446,14 @@
 				style:width="{pill.w}px"
 				style:transform="translateX({pill.x}px)"
 			></span>
-			{#each [['s1', 'Sem 1'], ['s2', 'Sem 2'], ['both', 'Both']] as const as [v, label] (v)}
+			{#each [['s1', 'Sem 1'], ['s2', 'Sem 2']] as const as [v, label] (v)}
 				<button class="btn" role="radio" aria-checked={view === v} onclick={() => setView(v)}
 					>{label}</button
 				>
 			{/each}
+		</div>
+		<div class="psel">
+			<Select value={phoneCol.id} options={phoneOpts} label="Grade column" onchange={setCol} />
 		</div>
 	</header>
 
@@ -536,9 +526,6 @@
 							{#if app.hasWhatIf(r.c.id)}<em class="tag">what-if</em>{/if}
 							{#if r.c.missingAssignments}<em class="tag miss">{r.c.missingAssignments} missing</em
 								>{/if}
-							{#if r.spark}
-								<svg class="spark" width="26" height="12" viewBox="0 0 26 12" fill="none" stroke={r.trendColor} stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Trending {r.trend}"><polyline points={r.spark} /></svg>
-							{/if}
 						</span>
 						<div class="vals">
 							{#each shown as col, ci (col.id)}
@@ -829,9 +816,8 @@
 	.letter {
 		display: none;
 	}
-	.spark {
+	.psel {
 		display: none;
-		flex: none;
 	}
 	/* drawn bar, not the "–" glyph, which sat low enough in its line box to read as an underscore */
 	.dash {
@@ -908,14 +894,21 @@
 		.thead .r {
 			text-align: right;
 		}
-		/* one fixed view on a phone, the sem 1/sem 2/both switcher isn't needed */
+		/* the dropdown covers every column, so the sem switch goes */
 		.seg {
 			display: none;
 		}
-		.spark {
-			display: inline-block;
-			vertical-align: middle;
-			margin-left: 4px;
+		.psel {
+			display: block;
+		}
+		.trow:not(.incog):hover {
+			background: none;
+			transform: none;
+			box-shadow: none;
+		}
+		.trow:not(.incog):hover::before {
+			opacity: 0;
+			transform: scaleY(0.35);
 		}
 		/* no container on a phone, the rows sit free on the page and --rpad splits the leftover height between them */
 		.card {
@@ -960,21 +953,10 @@
 			font-size: 0.95rem;
 			white-space: normal;
 		}
-		/* phones keep only the latest nine weeks (NW2, or NW4 in sem 2), sem and exam */
-		/* .chip in the selector so it outranks .trow .chip's display: flex below */
-		.trow .chip[data-col='NW1'],
-		.trow .chip[data-col='NW3'],
-		.trow .chip[data-col='FIN'],
-		.thead [data-col='NW1'],
-		.thead [data-col='NW3'],
-		.thead [data-col='FIN'] {
-			display: none;
-		}
 		.thead .vals,
 		.trow .vals {
 			display: grid;
-			grid-template-columns: 40px 52px 40px;
-			gap: 0 8px;
+			grid-template-columns: 64px;
 		}
 		.trow .chip {
 			display: flex;
@@ -994,9 +976,6 @@
 			white-space: nowrap;
 			overflow: hidden;
 			text-overflow: ellipsis;
-		}
-		.trow.tight .spark {
-			display: none;
 		}
 		.trow.tight .chip {
 			font-size: 0.95rem;
