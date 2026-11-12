@@ -17,7 +17,6 @@
 	import Select from '$lib/components/Select.svelte';
 	import Toggle from '$lib/components/Toggle.svelte';
 	import { DEFAULT_GPAS, type DefaultGpa } from '$lib/defaultGpa';
-	import { cursorPref, setCursorPref } from '$lib/cursorPref.svelte';
 	import { dopamine } from '$lib/dopamine.svelte';
 	import { bezier } from '$lib/marketing/phonePose';
 	import { MOTION_PREFS, motionPref, ms, reducedMotion, setMotionPref, type MotionPref } from '$lib/motion';
@@ -67,15 +66,11 @@
 	let busy = $state('');
 	// one menu id per row, each leading to a narrower subpage
 	type MenuId =
-		| 'skyward'
-		| 'login'
+		| 'logins'
 		| 'storage'
 		| 'stopbg'
 		| 'delete'
-		| 'theme'
-		| 'defaultgpa'
-		| 'avatar'
-		| 'cursor'
+		| 'appearance'
 		| 'privacy'
 		| 'push'
 		| 'sync'
@@ -83,43 +78,47 @@
 	const menus = $derived<{ id: MenuId; label: string }[]>(
 		app.account
 			? [
-					{ id: 'skyward', label: 'Skyward login' },
-					{ id: 'login', label: 'Skylight login' },
+					{ id: 'logins', label: 'Logins' },
 					{ id: 'storage', label: 'Storage' },
 					...(app.account.tier === 2 ? [{ id: 'stopbg' as const, label: 'Turn off push everywhere' }] : []),
 					{ id: 'delete', label: 'Delete account' },
-					{ id: 'theme', label: 'Theme' },
-					{ id: 'defaultgpa', label: 'Home screen' },
-					{ id: 'avatar', label: 'Profile picture' },
-					{ id: 'privacy', label: 'Incognito' },
+					{ id: 'appearance', label: 'Appearance' },
+					{ id: 'privacy', label: 'Privacy' },
 					{ id: 'push', label: 'Notifications' },
 					{ id: 'sync', label: 'Sync' },
 					{ id: 'help', label: 'Help' }
 				]
 			: [
-					{ id: 'theme', label: 'Theme' },
-					{ id: 'defaultgpa', label: 'Home screen' },
-					{ id: 'avatar', label: 'Profile picture' },
-					{ id: 'privacy', label: 'Incognito' },
+					{ id: 'appearance', label: 'Appearance' },
+					{ id: 'privacy', label: 'Privacy' },
 					{ id: 'push', label: 'Notifications' },
 					{ id: 'sync', label: 'Sync' },
 					{ id: 'help', label: 'Help' }
 				]
 	);
+	// menus that were merged, so old ?s= links still land on the one holding that setting
+	const OLD_MENU: Record<string, MenuId> = {
+		skyward: 'logins',
+		login: 'logins',
+		theme: 'appearance',
+		defaultgpa: 'appearance',
+		cursor: 'appearance',
+		avatar: 'privacy'
+	};
 	// which menu holds each setting, so links like /app/settings#password open the right one
 	const SECTION_MENU: Record<string, MenuId> = {
-		skyward: 'skyward',
-		username: 'login',
-		password: 'login',
+		skyward: 'logins',
+		username: 'logins',
+		password: 'logins',
 		locallogin: 'storage',
 		nostore: 'storage',
 		stopbg: 'stopbg',
 		delete: 'delete',
-		appearance: 'theme',
-		motion: 'theme',
-		hideavatar: 'avatar',
-		cursor: 'cursor',
-		defaultgpa: 'defaultgpa',
+		appearance: 'appearance',
+		motion: 'appearance',
+		hideavatar: 'privacy',
+		cursor: 'appearance',
+		defaultgpa: 'appearance',
 		notifications: 'push',
 		desktop: 'push',
 		decoys: 'privacy',
@@ -189,7 +188,8 @@
 	// the open menu lives in the url (?s=push) so back and links work, null means the phone list
 	const urlMenu = $derived.by(() => {
 		if (forceList) return null;
-		const id = page.url.searchParams.get('s') ?? SECTION_MENU[page.url.hash.slice(1)];
+		const s = page.url.searchParams.get('s');
+		const id = s !== null ? (OLD_MENU[s] ?? s) : SECTION_MENU[page.url.hash.slice(1)];
 		return menus.find((m) => m.id === id)?.id ?? null;
 	});
 	// the phone header names the open menu, desktop keeps the plain title
@@ -361,42 +361,31 @@
 		goto('?s=push', { replaceState: true, noScroll: true, keepFocus: true });
 	});
 
-	const CATEGORY_ICON: Record<
-		MenuId,
-		'user' | 'lock' | 'shield' | 'x' | 'sun' | 'gpa' | 'bell' | 'message' | 'refresh' | 'eye' | 'info' | 'arrow'
-	> = {
-		skyward: 'user',
-		login: 'lock',
+	const CATEGORY_ICON: Record<MenuId, 'lock' | 'shield' | 'x' | 'sun' | 'bell' | 'refresh' | 'eye' | 'info'> = {
+		logins: 'lock',
 		storage: 'shield',
 		stopbg: 'bell',
 		delete: 'x',
-		theme: 'sun',
-		defaultgpa: 'gpa',
-		avatar: 'user',
-		cursor: 'arrow',
+		appearance: 'sun',
 		privacy: 'eye',
 		push: 'bell',
 		sync: 'refresh',
 		help: 'info'
 	};
 	const CATEGORY_DESC: Record<MenuId, string> = {
-		skyward: 'Username and password',
-		login: 'Change your username or password',
+		logins: 'Skyward and Skylight usernames and passwords',
 		storage: 'Where your Skyward login and grades are kept',
 		stopbg: 'Turn off alerts for Skylight on every device',
 		delete: 'Permanently delete your account',
-		theme: 'Color theme and animations',
-		defaultgpa: 'Which GPA and which grade lead on the phone home screen',
-		avatar: 'Show your initial instead of your photo',
-		cursor: 'Use a custom mouse cursor',
-		privacy: 'Fake numbers or blurred real ones',
+		appearance: 'Theme, animations and the phone home screen',
+		privacy: 'Incognito and your profile picture',
 		push: 'Phone, browser and desktop alerts',
 		sync: "Remember your last sync, and what's new",
 		help: 'Install the app, replay the tour, or send feedback'
 	};
 	const GROUPS: ReadonlyArray<{ label: string; ids: readonly MenuId[] }> = [
-		{ label: 'Account', ids: ['skyward', 'login', 'storage'] },
-		{ label: 'Appearance', ids: ['theme', 'defaultgpa', 'avatar', 'cursor', 'privacy'] },
+		{ label: 'Account', ids: ['logins', 'storage'] },
+		{ label: 'Appearance', ids: ['appearance', 'privacy'] },
 		{ label: 'Alerts', ids: ['push', 'sync'] },
 		{ label: 'Support', ids: ['help'] },
 		{ label: 'Danger zone', ids: ['stopbg', 'delete'] }
@@ -937,19 +926,6 @@
 		</label>
 	{/snippet}
 
-	{#snippet cursorBody()}
-		<Toggle
-			label="Custom cursor"
-			checked={cursorPref.on}
-			onchange={(v) => {
-				setCursorPref(v);
-				showToast('Saved.');
-			}}
-		>
-			Replace the mouse pointer with a dot and a ring that follows it. Mouse and trackpad only, touch screens are not affected.
-		</Toggle>
-	{/snippet}
-
 	{#snippet defaultGpaBody()}
 		<label class="fb-field pick-field">
 			<span class="fb-l">Home screen GPA tile leads with (phone)</span>
@@ -1344,9 +1320,10 @@
 
 	<!-- shared by the desktop pane and the phone drill-down, each branch is accordion settings closed by default -->
 	{#snippet categoryContent(id: MenuId)}
-		{#if id === 'skyward'}
+		{#if id === 'logins'}
+			<h2 class="msubh">Skyward</h2>
 			{@render setting('skyward', 'Skyward login', 'Your PISD username and password', skywardBody)}
-		{:else if id === 'login'}
+			<h2 class="msubh">Skylight</h2>
 			{#if app.account}
 				{@render setting('username', 'Skylight username', `Signed in as ${app.account.username}`, usernameBody)}
 			{/if}
@@ -1358,17 +1335,13 @@
 			{@render setting('stopbg', 'Turn off push everywhere', 'Stop push on every device and delete the server key', stopBody, true)}
 		{:else if id === 'delete'}
 			{@render setting('delete', 'Delete everything', 'Permanently delete your account and its data', deleteBody, true)}
-		{:else if id === 'theme'}
+		{:else if id === 'appearance'}
 			{@render setting('appearance', 'Theme', 'Pick a color theme', themeBody)}
 			{@render setting('motion', 'Animations', 'Match device turns them off when the device asks for less motion', motionBody)}
-		{:else if id === 'avatar'}
-			{@render setting('hideavatar', 'Hide profile picture', 'Show your initial instead of your photo, everywhere in the app', hideAvatarBody)}
-		{:else if id === 'cursor'}
-			{@render setting('cursor', 'Custom cursor', 'Use a custom mouse cursor', cursorBody)}
-		{:else if id === 'defaultgpa'}
 			{@render setting('defaultgpa', 'Home screen', 'Which GPA and grade lead on the phone home screen', defaultGpaBody)}
 		{:else if id === 'privacy'}
 			{@render setting('decoys', 'Use decoys', 'Fake numbers in incognito instead of blurred real ones', decoysBody)}
+			{@render setting('hideavatar', 'Hide profile picture', 'Show your initial instead of your photo, everywhere in the app', hideAvatarBody)}
 		{:else if id === 'push'}
 			{@render setting('notifications', 'Push notifications', pushDesc, pushBody)}
 			{@render setting(
@@ -2078,6 +2051,8 @@
 		flex-direction: column;
 		gap: 12px;
 	}
+	.msubh { margin: 0; padding: 0 4px; color: var(--text-3); font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
+	.msubh:not(:first-child) { margin-top: 8px; }
 
 	@media (max-width: 760px) {
 		.head {
