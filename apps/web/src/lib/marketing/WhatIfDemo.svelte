@@ -1,9 +1,11 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
-	import CountUp from '$lib/components/CountUp.svelte';
+	import { Tween } from 'svelte/motion';
+	import { cubicOut } from 'svelte/easing';
 	import Icon from '$lib/components/Icon.svelte';
 	import Select from '$lib/components/Select.svelte';
 	import { gradeColor, letter } from '$lib/color';
+	import { ms } from '$lib/motion';
 
 	type Item = { id: number; name: string; cat: number; earned: number; total: number; added: boolean };
 
@@ -67,6 +69,12 @@
 		return (earned / pts) * 100;
 	});
 
+	const shown = new Tween(0, { easing: cubicOut });
+	$effect(() => {
+		if (overall != null) shown.set(overall, { duration: ms(600) });
+	});
+	const shownPct = $derived(overall == null ? null : shown.current);
+
 	const changed = $derived(
 		items.length !== START.length ||
 			items.some((i, n) => i.earned !== START[n]?.earned || i.total !== START[n]?.total)
@@ -86,6 +94,20 @@
 </script>
 
 <div class="demo card" data-nosnippet>
+	<div class="tint" aria-hidden="true" style:--tint={gradeColor(shownPct)}></div>
+	<div class="result">
+		<div class="big">
+			<span class="faint">Grade right now</span>
+			<strong aria-hidden="true" style:color={gradeColor(shownPct)}>
+				{shownPct == null ? '–' : shownPct.toFixed(1)}%
+			</strong>
+			<span class="lt" aria-hidden="true" style:color={gradeColor(shownPct)}>{letter(overall)}</span>
+			<span class="sr" aria-live="polite">
+				{overall == null ? 'No grade yet' : `Grade ${overall.toFixed(1)}%, ${letter(overall)}`}
+			</span>
+		</div>
+		<div class="track"><i style:width="{Math.max(0, Math.min(100, shownPct ?? 0))}%" style:background={gradeColor(shownPct)}></i></div>
+	</div>
 	<div class="cols">
 		<div class="left">
 			<div class="lefthead">
@@ -143,17 +165,6 @@
 		</div>
 
 		<div class="summary">
-			<div class="big">
-				<span class="faint">Grade right now</span>
-				<strong style:color={gradeColor(overall)}>
-					<CountUp value={overall} suffix="%" />
-				</strong>
-				<span class="lt" style:color={gradeColor(overall)}>{letter(overall)}</span>
-			</div>
-			<div class="track"><i style:width="{Math.max(0, Math.min(100, overall ?? 0))}%" style:background={gradeColor(overall)}></i></div>
-
-			<hr />
-
 			<div class="solver">
 				<h4>What do I need?</h4>
 
@@ -211,8 +222,30 @@
 
 <style>
 	.demo {
+		position: relative;
+		isolation: isolate;
 		padding: 0;
+	}
+	.tint {
+		position: absolute;
+		inset: -90px -12px;
+		z-index: -1;
+		pointer-events: none;
+		background: radial-gradient(closest-side, color-mix(in srgb, var(--tint) 22%, transparent), transparent);
+	}
+	.result {
+		padding: 22px 22px 18px;
+		display: grid;
+		gap: 14px;
+		border-bottom: 1px solid var(--border);
+	}
+	.sr {
+		position: absolute;
+		width: 1px;
+		height: 1px;
 		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
 	}
 	.cols {
 		display: grid;
@@ -228,6 +261,7 @@
 	.summary {
 		padding: 20px 22px;
 		border-left: 1px solid var(--border);
+		border-radius: 0 0 var(--radius) 0;
 		background: var(--surface-2);
 		display: flex;
 		flex-direction: column;
@@ -344,14 +378,14 @@
 		width: 100%;
 	}
 	.big strong {
-		font-size: 2.4rem;
+		font-size: clamp(3rem, 9vw, 5.5rem);
 		font-weight: 700;
-		letter-spacing: -0.035em;
+		letter-spacing: -0.045em;
 		line-height: 1;
 		font-variant-numeric: tabular-nums;
 	}
 	.lt {
-		font-size: 1.1rem;
+		font-size: clamp(1.25rem, 3vw, 1.9rem);
 		font-weight: 700;
 	}
 	.track {
@@ -366,12 +400,6 @@
 		height: 100%;
 		border-radius: 999px;
 		transition: width 0.5s cubic-bezier(0.2, 0.7, 0.2, 1);
-	}
-	hr {
-		border: 0;
-		border-top: 1px solid var(--border);
-		margin: 4px 0;
-		width: 100%;
 	}
 
 	.solver {
@@ -455,12 +483,18 @@
 		color: var(--good);
 	}
 
+	@media (min-width: 700px) {
+		.tint {
+			inset: -90px -80px;
+		}
+	}
 	@media (max-width: 860px) {
 		.cols {
 			grid-template-columns: 1fr;
 		}
 		.summary {
 			border-left: 0;
+			border-radius: 0 0 var(--radius) var(--radius);
 			border-top: 1px solid var(--border);
 		}
 	}

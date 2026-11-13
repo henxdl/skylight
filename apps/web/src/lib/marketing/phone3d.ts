@@ -30,17 +30,18 @@ const PLATE = {
 	v1: 0.296,
 	r: 0.13,
 	d: 0.027,
-	fillet: 0.012,
-	edge: 0.01
+	fillet: 0.02,
+	edge: 0.016
 };
 const PANEL = { u0: 0.047, u1: 0.953, v0: 0.326, v1: 0.975, r: 0.1 };
+// e: front element size, a: how far its optics are turned, so the three don't glint alike
 const LENSES = [
-	{ u: 0.192, v: 0.094 },
-	{ u: 0.192, v: 0.223 },
-	{ u: 0.464, v: 0.16 }
+	{ u: 0.192, v: 0.094, e: 1, a: 0 },
+	{ u: 0.192, v: 0.223, e: 0.9, a: 2.1 },
+	{ u: 0.464, v: 0.16, e: 0.72, a: 4 }
 ];
 // barrel outer radius, dark inner bezel, glass, how far it stands proud, radius of the rolled lip
-const LENS = { ro: 0.124, rb: 0.086, ri: 0.072, h: 0.034, lipR: 0.011 };
+const LENS = { ro: 0.124, rb: 0.103, ri: 0.088, h: 0.034, lipR: 0.009 };
 // percent of the bezel png's height, from its top
 // action, volume up and down on the left, side button and the flush camera control on the right
 const BUTTONS: ReadonlyArray<{ side: -1 | 1; top: number; bot: number; flush?: boolean }> = [
@@ -52,26 +53,49 @@ const BUTTONS: ReadonlyArray<{ side: -1 | 1; top: number; bot: number; flush?: b
 ];
 // buttons stand ~0.7mm proud of the rail and take about a third of its depth; 1mm = 0.0135 here
 const BTN = { w: 0.016, d: 0.04, proud: 0.009, edge: 0.005 };
+const BEVEL = 0.032;
 
 const FINISH = {
 	dark: {
-		blast: 0x4a4a50,
-		rail: 0x55555c,
-		plate: 0x3a3a40,
-		panel: 0x2a2a2d,
-		barrel: 0x4c4c53,
-		lip: 0x8a8a92,
+		blast: 0x3c3c40,
+		rail: 0x303034,
+		plate: 0x363639,
+		panel: 0x232325,
+		barrel: 0x141415,
+		lip: 0x5a5a60,
+		antenna: 0x1c1c1e,
+		key: 0x111112,
+		rough: 0.5,
+		metal: 0.75,
+		grit: 1.3,
+		tent: 0.2,
+		fill: 0.5,
+		keyI: 60,
+		cone: 0.5,
+		aim: [0, 0.2],
+		rim: 22,
 		// bezel minus the area outside the body, apple's painted side buttons turn into flat tabs when
 		// the phone rotates, and the model has real ones
 		bezel: '/marketing/iphone-18-pro-black-face.webp'
 	},
 	light: {
-		blast: 0xb6b6bb,
-		rail: 0xd2d2d6,
-		plate: 0xc4c4c9,
-		panel: 0xd4d4d7,
-		barrel: 0xcfcfd4,
-		lip: 0xf2f2f5,
+		blast: 0xe6e6e8,
+		rail: 0xe6e6e8,
+		plate: 0xe6e6e8,
+		panel: 0xd9d9dc,
+		barrel: 0xe2e2e5,
+		lip: 0xf6f6f8,
+		antenna: 0xcfcfd3,
+		key: 0xe0e0e3,
+		rough: 0.6,
+		metal: 0.35,
+		grit: 0.6,
+		tent: 0.5,
+		fill: 0.55,
+		keyI: 26,
+		cone: 0.5,
+		aim: [0, 0],
+		rim: 0,
 		bezel: '/marketing/iphone-18-pro-silver-face.webp'
 	}
 };
@@ -101,7 +125,7 @@ function slab(shape: THREE.Shape, depth: number, bevel: number): THREE.ExtrudeGe
 		bevelThickness: bevel,
 		bevelSize: bevel,
 		bevelOffset: -bevel,
-		bevelSegments: 8,
+		bevelSegments: 16,
 		curveSegments: 48
 	});
 	g.translate(0, 0, -(depth - 2 * bevel) / 2);
@@ -234,7 +258,7 @@ function grain(): THREE.CanvasTexture {
 	g.putImageData(img, 0, 0);
 	const t = new THREE.CanvasTexture(c);
 	t.wrapS = t.wrapT = THREE.RepeatWrapping;
-	t.repeat.set(4, 4);
+	t.repeat.set(11, 11);
 	return t;
 }
 
@@ -356,12 +380,26 @@ function graded(): THREE.CanvasTexture {
 	return new THREE.CanvasTexture(c);
 }
 
+// soft sky-to-floor wash for the tent around the studio
+function wash(): THREE.CanvasTexture {
+	const c = document.createElement('canvas');
+	c.width = 4;
+	c.height = 128;
+	const g = c.getContext('2d')!;
+	const v = g.createLinearGradient(0, 0, 0, 128);
+	v.addColorStop(0, '#ffffff');
+	v.addColorStop(0.5, '#9a9a9a');
+	v.addColorStop(1, '#4a4a4a');
+	g.fillStyle = v;
+	g.fillRect(0, 0, 4, 128);
+	return new THREE.CanvasTexture(c);
+}
+
 // lit by a real photographed studio (poly haven's studio_small_09, cc0), downsampled and darkened
 // offline so only the softboxes stay bright, synthetic boxes can't fake a real hdr's falloff
 // one feathered strip overhead adds the top light apple's renders lean on
-async function studio(renderer: THREE.WebGLRenderer): Promise<THREE.Texture> {
-	const hdr = await new HDRLoader().loadAsync('/marketing/studio.hdr');
-	hdr.mapping = THREE.EquirectangularReflectionMapping;
+// tent: a bright surround, silver in a dark room mirrors the dark and reads as gunmetal
+function studio(renderer: THREE.WebGLRenderer, hdr: THREE.Texture, tent: number): THREE.Texture {
 	const env = new THREE.Scene();
 	env.background = hdr;
 	// turned so the two octaboxes sit front-left and back-right of the phone
@@ -382,11 +420,12 @@ async function studio(renderer: THREE.WebGLRenderer): Promise<THREE.Texture> {
 	top.lookAt(0, 0, 0);
 	env.add(top);
 	// big graded card behind the camera, reflected for the soft top-to-bottom sheen on the back
+	const fade = graded();
 	const card = new THREE.Mesh(
 		new THREE.PlaneGeometry(14, 9),
 		new THREE.MeshBasicMaterial({
-			map: graded(),
-			color: new THREE.Color(0xffffff).multiplyScalar(1.6),
+			map: fade,
+			color: new THREE.Color(0xffffff).multiplyScalar(1.5),
 			side: THREE.DoubleSide,
 			transparent: true,
 			blending: THREE.AdditiveBlending,
@@ -396,11 +435,27 @@ async function studio(renderer: THREE.WebGLRenderer): Promise<THREE.Texture> {
 	card.position.set(0, 2.5, 8);
 	card.lookAt(0, 0, 0);
 	env.add(card);
+	const sky = wash();
+	const dome = new THREE.Mesh(
+		new THREE.SphereGeometry(20, 32, 16),
+		new THREE.MeshBasicMaterial({
+			map: sky,
+			color: new THREE.Color(0xffffff).multiplyScalar(tent),
+			side: THREE.BackSide,
+			transparent: true,
+			blending: THREE.AdditiveBlending,
+			depthWrite: false
+		})
+	);
+	env.add(dome);
 	const pmrem = new THREE.PMREMGenerator(renderer);
 	const tex = pmrem.fromScene(env, 0.02).texture;
 	pmrem.dispose();
-	feather.dispose();
-	hdr.dispose();
+	for (const t of [feather, fade, sky]) t.dispose();
+	for (const m of [top, card, dome]) {
+		m.geometry.dispose();
+		m.material.dispose();
+	}
 	return tex;
 }
 
@@ -432,7 +487,6 @@ export async function mountPhone(
 		alpha: true,
 		powerPreference: 'high-performance'
 	});
-	renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 	renderer.setClearColor(0x000000, 0);
 	// khronos pbr neutral: made for product renders, keeps the finish's real colour (aces shifts it)
 	renderer.toneMapping = THREE.NeutralToneMapping;
@@ -447,32 +501,37 @@ export async function mountPhone(
 	host.append(layer, renderer.domElement);
 
 	const scene = new THREE.Scene();
-	scene.environment = await studio(renderer);
+	const hdr = await new HDRLoader().loadAsync('/marketing/studio.hdr');
+	hdr.mapping = THREE.EquirectangularReflectionMapping;
+	const envs = [FINISH.dark, FINISH.light].map((f) => studio(renderer, hdr, f.tent));
+	hdr.dispose();
 	const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 50);
 
-	// one soft key that casts shadows, so the barrels and plateau shade the surfaces next to them
-	const key = new THREE.DirectionalLight(0xfffaf4, 1.6);
-	key.position.set(-2.5, 4, 4);
+	// a close key falls off down the flat back, a distant light or an env can't
+	const key = new THREE.SpotLight(0xffffff, 40, 0, 0.5, 1, 2);
+	key.position.set(-1.3, 2.1, 1.9);
 	key.castShadow = true;
-	key.shadow.mapSize.set(1024, 1024);
-	key.shadow.camera.left = key.shadow.camera.bottom = -1.4;
-	key.shadow.camera.right = key.shadow.camera.top = 1.4;
+	key.shadow.mapSize.set(2048, 2048);
 	key.shadow.camera.near = 1;
-	key.shadow.camera.far = 12;
-	key.shadow.bias = -0.0004;
-	key.shadow.normalBias = 0.004;
-	key.shadow.radius = 6;
-	scene.add(key);
-	// two area lights close to the phone, warm softbox front right and cool strip left: near lights fall
-	// off across a flat face so the back gets a gradient, and the softbox stays narrow so it reads as a band
+	key.shadow.camera.far = 8;
+	key.shadow.bias = -0.0003;
+	key.shadow.normalBias = 0.003;
+	key.shadow.radius = 10;
+	key.shadow.blurSamples = 16;
+	scene.add(key, key.target);
+	// a strip behind each side for the line of light along the rail edges
 	RectAreaLightUniformsLib.init();
-	const box1 = new THREE.RectAreaLight(0xfff2e6, 3.2, 0.8, 2.6);
-	box1.position.set(1.9, 0.8, 2.4);
+	const box1 = new THREE.RectAreaLight(0xffffff, 1, 0.5, 3.4);
+	box1.position.set(2.4, 0.6, 0.9);
 	box1.lookAt(0, 0, 0);
-	const strip = new THREE.RectAreaLight(0xe6edff, 3, 0.45, 3.6);
-	strip.position.set(-2.3, 0.2, 1.1);
+	const strip = new THREE.RectAreaLight(0xffffff, 1, 0.45, 3.6);
+	strip.position.set(-2.5, 0.3, 0.6);
 	strip.lookAt(0, 0, 0);
-	scene.add(box1, strip);
+	// a small box up and left, close in: the glow on the top left corner of apple's black phone
+	const rim = new THREE.RectAreaLight(0xffffff, 1, 0.25, 0.25);
+	rim.position.set(-0.68, 1.24, 0.4);
+	rim.lookAt(-0.47, 1, 0);
+	scene.add(box1, strip, rim);
 
 	const loader = new THREE.TextureLoader();
 	const bezels = await Promise.all(
@@ -484,67 +543,48 @@ export async function mountPhone(
 		})
 	);
 
-	// anodised aluminium: tinted metal under a sealed clearcoat, the blasted surround rough
-	// under the coat, the plateau, rails and barrels smoother
+	// blasted aluminium shades like a matte solid with a soft sheen, not like a mirror
 	const noise = grain();
 	const cloud = mottle();
-	const blast = new THREE.MeshPhysicalMaterial({
-		metalness: 1,
-		roughness: 0.6,
-		roughnessMap: cloud,
-		normalMap: noise,
-		normalScale: new THREE.Vector2(0.22, 0.22),
-		clearcoat: 0.55,
-		clearcoatRoughness: 0.5
-	});
-	const anodised = new THREE.MeshPhysicalMaterial({
-		metalness: 1,
-		roughness: 0.3,
-		roughnessMap: cloud,
-		normalMap: noise,
-		normalScale: new THREE.Vector2(0.04, 0.04),
-		clearcoat: 0.8,
-		clearcoatRoughness: 0.16
-	});
-	// the rails are polished along their length, so highlights stretch into streaks down the sides
-	const rail = new THREE.MeshPhysicalMaterial({
-		metalness: 1,
-		roughness: 0.34,
-		anisotropy: 0.55,
-		clearcoat: 0.8,
-		clearcoatRoughness: 0.22
-	});
-	// frosted back glass: no reflection to speak of, a velvety sheen at grazing angles
+	const matte = () =>
+		new THREE.MeshPhysicalMaterial({
+			metalness: 0.35,
+			roughness: 0.6,
+			roughnessMap: cloud,
+			normalMap: noise,
+			normalScale: new THREE.Vector2(0.6, 0.6)
+		});
+	const blast = matte();
+	const anodised = matte();
+	const rail = matte();
+	const button = matte();
+	// extruded sides stretch the grain into streaks
+	rail.normalScale.setScalar(0.07);
+	// frosted back glass over the colour: a touch glossier than the metal, same sparkle
 	const frosted = new THREE.MeshPhysicalMaterial({
-		metalness: 0,
-		roughness: 0.95,
+		metalness: 0.1,
+		roughness: 0.58,
 		normalMap: noise,
-		normalScale: new THREE.Vector2(0.14, 0.14),
-		sheen: 0.7,
-		sheenRoughness: 0.55,
-		sheenColor: new THREE.Color(0x6a6a72)
+		normalScale: new THREE.Vector2(0.65, 0.65)
 	});
 	// lens barrels: anodised wall, a bright diamond-cut chamfer, light-swallowing recess
-	const barrelMat = new THREE.MeshPhysicalMaterial({
-		metalness: 1,
-		roughness: 0.3,
-		clearcoat: 0.8,
-		clearcoatRoughness: 0.2
-	});
+	const barrelMat = new THREE.MeshPhysicalMaterial({ metalness: 0.5, roughness: 0.45 });
 	const lip = new THREE.MeshPhysicalMaterial({ metalness: 1, roughness: 0.1 });
 	const recess = new THREE.MeshStandardMaterial({
 		color: 0x050506,
 		roughness: 0.6,
 		metalness: 0.4
 	});
-	const sapphireKey = new THREE.MeshPhysicalMaterial({
-		color: 0x15151a,
-		metalness: 0.2,
-		roughness: 0.08,
-		clearcoat: 1,
-		clearcoatRoughness: 0.03
+	const sapphireKey = new THREE.MeshPhysicalMaterial({ metalness: 0.35, roughness: 0.38 });
+	// polished chamfer round the camera control, the bright outline it has in apple's renders
+	const trim = new THREE.MeshPhysicalMaterial({ metalness: 1, roughness: 0.22 });
+	// stepped baffles inside each lens: gloss black, so the key draws a crescent on the far side
+	const baffle = new THREE.MeshPhysicalMaterial({
+		color: 0x101012,
+		metalness: 0.7,
+		roughness: 0.28
 	});
-	const antenna = new THREE.MeshStandardMaterial({ color: 0x0a0a0b, roughness: 0.7 });
+	const antenna = new THREE.MeshStandardMaterial({ roughness: 0.65 });
 	// unlit: it's the inside of the module seen through glass, lit it flooded violet and the lenses glowed
 	const optics = new THREE.MeshBasicMaterial({
 		map: lensTexture(),
@@ -556,10 +596,10 @@ export async function mountPhone(
 		color: 0x000000,
 		roughness: 0.03,
 		metalness: 0,
-		envMapIntensity: 0.55,
+		envMapIntensity: 0.1,
 		// ar coated glass gives back far less than bare, a clearcoat here filled the lens with the softbox
-		specularColor: new THREE.Color(0x6c6890),
-		specularIntensity: 0.45,
+		specularColor: new THREE.Color(0x46465a),
+		specularIntensity: 0.35,
 		// reflections only, added on top like real coated glass, so the lens below stays black
 		blending: THREE.CustomBlending,
 		blendSrc: THREE.OneFactor,
@@ -574,8 +614,9 @@ export async function mountPhone(
 		metalness: 0.85,
 		color: 0xffffff,
 		roughness: 0.7,
-		clearcoat: 1,
-		clearcoatRoughness: 0.03
+		clearcoat: 0.35,
+		clearcoatRoughness: 0.2,
+		emissive: 0xfff4de
 	});
 	// coated glass of the front lens element: near black, mirror smooth, the coating's violet-blue sheen
 	const element = new THREE.MeshPhysicalMaterial({
@@ -589,15 +630,10 @@ export async function mountPhone(
 	});
 	const dark = new THREE.MeshPhysicalMaterial({
 		color: 0x050506,
-		roughness: 0.1,
-		clearcoat: 1,
-		specularIntensity: 0.4
+		roughness: 0.12,
+		specularIntensity: 0.05
 	});
-	const front = new THREE.MeshBasicMaterial({
-		transparent: true,
-		alphaTest: 0.5,
-		toneMapped: false
-	});
+	const front = new THREE.MeshBasicMaterial({ alphaToCoverage: true, toneMapped: false });
 	// cover glass over the html screen: black, so only its reflections are added on top of the page
 	const cover = new THREE.MeshPhysicalMaterial({
 		color: 0x000000,
@@ -615,22 +651,21 @@ export async function mountPhone(
 		depthWrite: false
 	});
 
-	// envMapIntensity is ignored for scene.environment, so weaker-reflection glass gets the map directly
-	cover.envMap = sapphire.envMap = scene.environment;
-
 	const phone = new THREE.Group();
 	scene.add(phone);
 
 	// the body: one rounded slab, its sides are the visible rails
-	phone.add(new THREE.Mesh(slab(rrect(BODY.w, BODY.h, BODY.r), BODY.d, 0.042), [blast, rail]));
+	phone.add(new THREE.Mesh(slab(rrect(BODY.w, BODY.h, BODY.r), BODY.d, BEVEL), [blast, rail]));
 
-	// antenna breaks across the rails near each corner
+	// antenna breaks on the flat of the rails, a hair proud so they don't z-fight
+	const band = BODY.d - 2 * BEVEL;
+	const sunk = 0.006 - 0.00015;
 	for (const sx of [-1, 1])
 		for (const sy of [-1, 1]) {
-			const side = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.008, BODY.d * 0.62), antenna);
-			side.position.set((sx * BODY.w) / 2, sy * (BODY.h / 2 - 0.2), 0);
-			const end = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.012, BODY.d * 0.62), antenna);
-			end.position.set(sx * (BODY.w / 2 - 0.22), (sy * BODY.h) / 2, 0);
+			const side = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.008, band), antenna);
+			side.position.set(sx * (BODY.w / 2 - sunk), sy * (BODY.h / 2 - 0.2), 0);
+			const end = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.012, band), antenna);
+			end.position.set(sx * (BODY.w / 2 - 0.22), sy * (BODY.h / 2 - sunk), 0);
 			phone.add(side, end);
 		}
 
@@ -648,7 +683,7 @@ export async function mountPhone(
 		const len = top - bot;
 		const y = (top + bot) / 2;
 		if (!b.flush) {
-			const m = new THREE.Mesh(stadium(BTN.d, len, BTN.w, BTN.edge), rail);
+			const m = new THREE.Mesh(stadium(BTN.d, len, BTN.w, BTN.edge), button);
 			m.position.set(b.side * (BODY.w / 2 + BTN.proud - BTN.w / 2), y, 0);
 			phone.add(m);
 			continue;
@@ -663,7 +698,7 @@ export async function mountPhone(
 				0.0015,
 				rrect(BTN.d - inset, len - inset, (BTN.d - inset) / 2)
 			),
-			rail
+			trim
 		);
 		ring.position.set(b.side * (BODY.w / 2 + 0.002 - BTN.w / 2), y, 0);
 		const key = new THREE.Mesh(stadium(BTN.d - inset, len - inset, BTN.w, 0.002), sapphireKey);
@@ -788,21 +823,36 @@ export async function mountPhone(
 	halo.position.set(pcx, pcy, zb - 0.0004);
 	const plate = new THREE.Group();
 	plate.add(halo, skirt, cap);
+	// a thin slab, not a flat shape, so its rounded edge catches a seam of light
 	const panel = new THREE.Mesh(
-		facing(
-			new THREE.ShapeGeometry(
-				rrect((PANEL.u1 - PANEL.u0) * BODY.w, (PANEL.v1 - PANEL.v0) * BODY.h, PANEL.r * BODY.w),
-				24
-			)
+		slab(
+			rrect((PANEL.u1 - PANEL.u0) * BODY.w, (PANEL.v1 - PANEL.v0) * BODY.h, PANEL.r * BODY.w),
+			0.004,
+			0.0014
 		),
 		frosted
 	);
 	panel.position.set(
 		backX((PANEL.u0 + PANEL.u1) / 2),
 		backY((PANEL.v0 + PANEL.v1) / 2),
-		zb - 0.0012
+		zb + 0.0006
 	);
 	phone.add(plate, panel);
+
+	// usb-c port and the speaker and mic holes either side of it
+	const port = new THREE.Mesh(
+		new THREE.ShapeGeometry(rrect(0.112, 0.034, 0.0169), 12).rotateX(Math.PI / 2),
+		recess
+	);
+	port.position.y = -BODY.h / 2 - 0.0004;
+	phone.add(port);
+	const hole = new THREE.CircleGeometry(0.0075, 20).rotateX(Math.PI / 2);
+	for (const sx of [-1, 1])
+		for (let i = 0; i < 5; i++) {
+			const m = new THREE.Mesh(hole, recess);
+			m.position.set(sx * (0.118 + i * 0.03), -BODY.h / 2 - 0.0004, 0);
+			phone.add(m);
+		}
 
 	const zp = zb - PLATE.d;
 	// lens barrel profile (radius, height out): anodised barrel with rolled lip, polished chamfer, dark
@@ -831,10 +881,19 @@ export async function mountPhone(
 		[LENS.rb, LENS.h - 0.006],
 		[LENS.rb, LENS.h * 0.5],
 		[LENS.ri, LENS.h * 0.46],
-		[LENS.ri, -sink]
+		[LENS.ri, LENS.h * 0.2]
 	]);
+	// under the glass: a cone, a flat step and a second cone down to the front element
+	const cone = (e: number) =>
+		turned([
+			[LENS.ri, LENS.h * 0.2],
+			[LENS.ri * 0.8, -sink * 0.25],
+			[LENS.ri * 0.7, -sink * 0.25],
+			[LENS.ri * 0.66, -sink * 0.45],
+			[LENS.ri * 0.52 * e, -sink]
+		]);
 	// the front lens element: a shallow coated dome on the optics
-	const domeR = (LENS.ri * 0.62) / Math.sin(0.62);
+	const domeR = (LENS.ri * 0.5) / Math.sin(0.62);
 	const dome = new THREE.SphereGeometry(domeR, 48, 12, 0, Math.PI * 2, 0, 0.62).rotateX(
 		-Math.PI / 2
 	);
@@ -851,10 +910,15 @@ export async function mountPhone(
 			part.position.set(x, y, zp);
 			phone.add(part);
 		}
+		const step = new THREE.Mesh(cone(l.e), baffle);
+		step.position.set(x, y, zp);
+		phone.add(step);
 		const inner = new THREE.Mesh(disc(LENS.ri), optics);
 		inner.position.set(x, y, zp + sink);
+		inner.rotation.z = l.a;
 		const elem = new THREE.Mesh(dome, element);
-		elem.position.set(x, y, zp + sink + domeR * Math.cos(0.62) - 0.001);
+		elem.scale.setScalar(l.e);
+		elem.position.set(x, y, zp + sink + l.e * domeR * Math.cos(0.62) - 0.001);
 		const cap = new THREE.Mesh(disc(LENS.rb), sapphire);
 		cap.position.set(x, y, zp - LENS.h * 0.5);
 		cap.renderOrder = 1;
@@ -881,16 +945,42 @@ export async function mountPhone(
 	function theme(isLight: boolean) {
 		const f = isLight ? FINISH.light : FINISH.dark;
 		// silver reflects so much more that the same lights blow its back out to white
-		box1.intensity = isLight ? 1.3 : 3.2;
-		strip.intensity = isLight ? 1.4 : 3;
-		// glossy silver mirrors the dark studio and goes black at some angles, a rougher plate spreads it
-		anodised.roughness = isLight ? 0.46 : 0.3;
+		key.intensity = f.keyI;
+		// black wants a tight pool of light that dies away, lit all over it reads grey
+		key.angle = f.cone;
+		key.target.position.set(f.aim[0]!, f.aim[1]!, 0);
+		rim.intensity = f.rim;
+		for (const m of [blast, anodised, rail, button]) {
+			m.roughness = f.rough;
+			m.metalness = f.metal;
+		}
+		for (const m of [blast, anodised, button]) m.normalScale.setScalar(f.grit);
+		// black rails are satin: rougher they went flat and matte, the sheen is what reads as metal
+		if (!isLight) rail.roughness = 0.36;
+		// apple's rail is even down its length, a floor under the key's falloff gets that
+		for (const m of [rail, button]) m.emissive.set(isLight ? 0x000000 : 0x0e0e0f);
+		box1.intensity = strip.intensity = isLight ? 2 : 2.5;
+		flash.emissiveIntensity = isLight ? 0.3 : 0.06;
+		flash.color.set(isLight ? 0xffffff : 0x4a4a4a);
+		scene.environmentIntensity = f.fill;
+		// added over a light wallpaper the softboxes wash the screen out in bands
+		cover.envMapIntensity = isLight ? 0.07 : 0.22;
+		cover.clearcoat = isLight ? 0 : 1;
+		cover.specularIntensity = isLight ? 0.3 : 1;
 		blast.color.set(f.blast);
 		anodised.color.set(f.plate);
 		rail.color.set(f.rail);
 		frosted.color.set(f.panel);
 		barrelMat.color.set(f.barrel);
 		lip.color.set(f.lip);
+		trim.color.set(f.lip);
+		// apple's black lens rings are satin, not a chrome line
+		lip.roughness = isLight ? 0.1 : 0.42;
+		button.color.set(f.rail);
+		antenna.color.set(f.antenna);
+		sapphireKey.color.set(f.key);
+		// envMapIntensity is ignored for scene.environment, so glass gets the map directly
+		scene.environment = cover.envMap = sapphire.envMap = envs[isLight ? 1 : 0]!;
 		front.map = bezels[isLight ? 1 : 0]!;
 		front.needsUpdate = true;
 	}
@@ -899,6 +989,7 @@ export async function mountPhone(
 	function layout() {
 		const w = host.clientWidth;
 		const h = host.clientHeight;
+		renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 		renderer.setSize(w, h);
 		camera.aspect = w / h;
 		// distance that makes the bezel's height match the css box the static phone occupies
@@ -967,12 +1058,15 @@ export async function mountPhone(
 				blast,
 				anodised,
 				rail,
+				button,
 				frosted,
 				barrelMat,
 				lip,
 				recess,
 				antenna,
 				sapphireKey,
+				trim,
+				baffle,
 				optics,
 				element,
 				sapphire,
@@ -985,7 +1079,7 @@ export async function mountPhone(
 			noise.dispose();
 			cloud.dispose();
 			for (const t of bezels) t.dispose();
-			scene.environment?.dispose();
+			for (const t of envs) t.dispose();
 			renderer.dispose();
 			renderer.domElement.remove();
 			layer.remove();

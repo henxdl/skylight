@@ -72,6 +72,8 @@
 				wk.textContent = v.toFixed(1);
 			};
 
+			// holds the finished height while the rows grow in, so nothing below gets pushed down
+			stage.style.minHeight = `${stage.offsetHeight}px`;
 			const ctx = gsap.context(() => {
 				gsap.set(q('.enter'), { opacity: 0, y: 70, rotationX: 22, scale: 0.92, transformPerspective: 1200 });
 				// real units, pathLength="1" made chrome step the offset and pop the line in whole
@@ -91,7 +93,10 @@
 				const tl = gsap.timeline({
 					delay: 0.15,
 					defaults: { ease: 'power3.out' },
-					onComplete: () => gsap.set([...gs, q('.enter')[0]!], { clearProps: 'all' })
+					onComplete: () => {
+						gsap.set([...gs, q('.enter')[0]!], { clearProps: 'all' });
+						stage.style.minHeight = '';
+					}
 				});
 				tl.to(q('.enter'), { opacity: 1, y: 0, rotationX: 0, scale: 1, duration: 1.3, ease: 'expo.out' }, 0)
 					.set(q('.line'), { opacity: 1 }, DRAW_AT)

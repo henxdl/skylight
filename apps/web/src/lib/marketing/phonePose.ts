@@ -11,7 +11,7 @@ export interface PhonePose {
 // enough for ~45fps over a slow scroll through the turn, a fast scroll just lands on fewer of them
 export const FRAMES = 120;
 // share of the scroll spent rising with the back showing before it turns
-const HOLD = 0.45;
+export const HOLD = 0.45;
 
 // css-style cubic-bezier, x solved by bisection
 export function bezier(x1: number, y1: number, x2: number, y2: number): (t: number) => number {

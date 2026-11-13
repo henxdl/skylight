@@ -6,16 +6,11 @@
 	import Logo from '$lib/marketing/Logo.svelte';
 	import { PRIMARY, REPO_URL } from '$lib/marketing/nav';
 	import { ms } from '$lib/motion';
-	import { readTheme } from '$lib/theme';
-	import { themeInfo, type Theme } from '$lib/themes';
 	import { appHref } from '$lib/site';
-	import { app } from '$lib/state.svelte';
 
 	let open = $state(false);
 	const appLink = (path: string) => appHref(page.url.host, path);
 	let stuck = $state(false);
-	let theme = $state<Theme>('dark');
-	const scheme = $derived(themeInfo(theme).scheme);
 
 	const current = (href: string) => (page.url.pathname === href ? 'page' : undefined);
 
@@ -47,11 +42,6 @@
 		const ro = new ResizeObserver(measure);
 		ro.observe(nav);
 		return () => ro.disconnect();
-	});
-
-	// re-reads on nav so a theme change on the settings page also sticks here
-	$effect(() => {
-		theme = readTheme();
 	});
 
 	$effect(() => {
@@ -89,16 +79,6 @@
 			{ duration: ms(420), easing: ease }
 		);
 	}
-
-	const LABEL = {
-		dark: 'Dark theme. Switch to light.',
-		light: 'Light theme. Switch to dark.'
-	};
-
-	function cycleTheme() {
-		theme = scheme === 'dark' ? 'light' : 'dark';
-		app.setTheme(theme);
-	}
 </script>
 
 <header class="top" class:stuck>
@@ -123,16 +103,6 @@
 		</nav>
 
 		<div class="right">
-			<button
-				class="iconbtn"
-				type="button"
-				onclick={cycleTheme}
-				aria-label={LABEL[scheme]}
-				title={LABEL[scheme]}
-			>
-				<Icon name={scheme === 'light' ? 'sun' : 'moon'} size={17} />
-			</button>
-
 			<a
 				class="iconbtn"
 				href={REPO_URL}
@@ -185,7 +155,6 @@
 			</ul>
 			<div class="drawer-cta">
 				<a class="btn primary block" href={appLink('/app/signup')}>Open Skylight</a>
-				<a class="btn block" href={appLink('/app/guest')}>Try as guest</a>
 			</div>
 		</div>
 	{/if}

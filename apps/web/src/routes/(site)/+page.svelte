@@ -6,6 +6,8 @@
 	import MockDashboard from '$lib/marketing/MockDashboard.svelte';
 	import PhonePush from '$lib/marketing/PhonePush.svelte';
 	import Seo from '$lib/marketing/Seo.svelte';
+	import SkyLight from '$lib/marketing/SkyLight.svelte';
+	import WaysDemo from '$lib/marketing/WaysDemo.svelte';
 	import WhatIfDemo from '$lib/marketing/WhatIfDemo.svelte';
 	import { page } from '$app/state';
 	import { appHref } from '$lib/site';
@@ -14,27 +16,8 @@
 
 	const HEAD = ['A', 'better', 'window', 'for', 'Skyward.'];
 
-	const WAYS = [
-		{
-			name: 'In Skyward',
-			steps: [
-				'Sign in to ClassLink.',
-				'Sign in through the district.',
-				'Sign in to Skyward.',
-				'Open each screen to find the number you wanted.'
-			]
-		},
-		{
-			name: 'In Skylight',
-			steps: [
-				'Open the page.',
-				'Your grades, GPA and recent changes are on one screen.'
-			]
-		}
-	];
-
 	const LEVELS = [
-		{ name: 'Guest', body: 'Nothing is saved on the server. Your grades stay on your device.' },
+		{ name: 'Browser-only login', body: 'Nothing is saved on the server. Your grades stay on your device.' },
 		{
 			name: 'Account',
 			body: 'Your Skyward login and grades are encrypted with your Skylight password.'
@@ -53,10 +36,6 @@
 />
 
 <section class="hero">
-	<div class="floor" aria-hidden="true"></div>
-	<div class="beam" aria-hidden="true"></div>
-	<div class="beam two" aria-hidden="true"></div>
-
 	<div class="wrap herogrid">
 		<div class="copy">
 			<h1>
@@ -71,13 +50,15 @@
 				<a class="btn primary lg" href={appLink('/app/signup')} use:magnetic={{ strength: 0.2 }}>
 					Open Skylight <Icon name="arrow" size={18} />
 				</a>
-				<a class="btn lg ghost" href={appLink('/app/guest')}>Try as guest</a>
 			</div>
 
 			<p class="under">Free. Plano ISD Skyward accounts only.</p>
 		</div>
 
-		<div class="stagewrap"><HeroStage /></div>
+		<div class="stagewrap">
+			<SkyLight x="-48%" y="-36%" w="190%" ratio={0.88} skew={-12} strength={0.3} soft={9} scroll />
+			<HeroStage />
+		</div>
 	</div>
 </section>
 
@@ -88,22 +69,12 @@
 			<p class="lede">
 				Sign in once with your Skylight account, and after that it opens straight to your grades.
 			</p>
-			<p class="small">Guest mode asks for your Skyward login each visit.</p>
 		</div>
-		<div class="waylist" use:rise={{ y: 30, children: true, stagger: 0.12 }}>
-			{#each WAYS as w (w.name)}
-				<div class="card way">
-					<h3>{w.name}</h3>
-					<ol>
-						{#each w.steps as s (s)}<li>{s}</li>{/each}
-					</ol>
-				</div>
-			{/each}
-		</div>
+		<WaysDemo />
 	</div>
 </section>
 
-<section class="band">
+<section class="band phoneband">
 	<div class="wrap split">
 		<div class="splitcopy" use:rise={{ y: 40, blur: 8 }}>
 			<h2>Know when a grade posts</h2>
@@ -120,7 +91,7 @@
 </section>
 
 <section class="band tint" id="what-if">
-	<div class="wrap">
+	<div class="wrap wide">
 		<div class="head" use:rise={{ y: 40, blur: 8 }}>
 			<h2>What do you need on the next test?</h2>
 			<p class="lede">
@@ -155,7 +126,7 @@
 	<div class="wrap levels">
 		<div class="levelcopy" use:rise={{ y: 40, blur: 8 }}>
 			<h2>You choose what's stored</h2>
-			<p class="lede">Start as a guest and nothing is saved. Make an account when you want more.</p>
+			<p class="lede">Use a browser-only login and nothing is saved. Make an account when you want more.</p>
 			<a class="u" href="/security">How your login is protected</a>
 		</div>
 		<dl class="card levellist" use:rise={{ y: 30, children: true, stagger: 0.12 }}>
@@ -170,7 +141,7 @@
 </section>
 
 <section class="band cta">
-	<div class="floor low" aria-hidden="true"></div>
+	<SkyLight x="44%" y="30%" w="min(640px, 70%)" ratio={1.1} skew={-14} strength={0.13} soft={10} />
 	<div class="wrap" use:rise={{ y: 60, scale: 0.94, blur: 10 }}>
 		<div class="ctacard card">
 			<h2>See your own grades</h2>
@@ -178,7 +149,6 @@
 				<a class="btn primary lg" href={appLink('/app/signup')} use:magnetic={{ strength: 0.2 }}>
 					Open Skylight <Icon name="arrow" size={18} />
 				</a>
-				<a class="btn lg ghost" href={appLink('/app/guest')}>Try as guest</a>
 			</div>
 			<p class="small">Free and open source. Not made by Skyward or Plano ISD.</p>
 		</div>
@@ -190,71 +160,10 @@
 		position: relative;
 		overflow: clip;
 		background: var(--m-hero, none);
-		padding: clamp(40px, 7vw, 96px) 0 clamp(72px, 10vw, 140px);
+		padding: clamp(40px, 7vw, 96px) 0 clamp(28px, 4vw, 56px);
+		/* the light patch runs past the hero, fade it out over the bottom padding instead of a cut */
+		mask-image: linear-gradient(#000 calc(100% - clamp(28px, 4vw, 56px)), transparent);
 	}
-	/* two shafts of light from above onto the card, gray so they work on every theme */
-	.beam {
-		position: absolute;
-		top: -30%;
-		left: 40%;
-		width: 64%;
-		height: 150%;
-		z-index: 0;
-		pointer-events: none;
-		background: conic-gradient(
-			at 50% 0%,
-			transparent 150deg,
-			var(--m-beam, color-mix(in srgb, var(--text) 16%, transparent)) 180deg,
-			transparent 210deg
-		);
-		mask-image: linear-gradient(#000 20%, transparent 85%);
-		transform-origin: 50% 0;
-		animation:
-			beam 1.6s cubic-bezier(0.16, 1, 0.3, 1) both,
-			sway 9s 1.6s ease-in-out infinite alternate;
-	}
-	.beam.two {
-		left: 10%;
-		width: 50%;
-		opacity: 0.55;
-		animation:
-			beam 1.8s 0.2s cubic-bezier(0.16, 1, 0.3, 1) both,
-			sway 11s 2s ease-in-out infinite alternate-reverse;
-	}
-	@keyframes beam {
-		from {
-			opacity: 0;
-			transform: scaleY(0.3) rotate(-8deg);
-		}
-	}
-	@keyframes sway {
-		from { transform: rotate(-4deg); }
-		to { transform: rotate(4deg); }
-	}
-	/* a grid floor running toward you under the hero, fades out before the horizon */
-	.floor {
-		position: absolute;
-		left: -50%;
-		right: -50%;
-		bottom: 0;
-		height: 90%;
-		z-index: 0;
-		pointer-events: none;
-		background-image:
-			linear-gradient(var(--border) 1px, transparent 1px),
-			linear-gradient(90deg, var(--border) 1px, transparent 1px);
-		background-size: 64px 64px;
-		transform: perspective(600px) rotateX(58deg);
-		transform-origin: 50% 100%;
-		mask-image: linear-gradient(transparent 10%, #000 60%, #000 80%, transparent);
-		animation:
-			fade 1.4s 0.4s ease both,
-			roll 2.6s linear infinite;
-	}
-	@keyframes roll {
-		to { background-position: 0 64px; }
-	}
-
 	.herogrid {
 		position: relative;
 		z-index: 1;
@@ -263,6 +172,8 @@
 		align-items: center;
 	}
 	.copy {
+		position: relative;
+		z-index: 1;
 		display: flex;
 		flex-direction: column;
 		gap: 22px;
@@ -314,7 +225,7 @@
 	.copy > .actions { animation-delay: 0.68s; }
 	.copy > .under { animation-delay: 0.8s; }
 	.under { font-size: 0.88rem; color: var(--text-2); }
-	.stagewrap { min-width: 0; }
+	.stagewrap { position: relative; min-width: 0; }
 
 	@media (min-width: 1000px) {
 		/* top-aligned so the card growing as rows land doesn't drag the headline around */
@@ -343,6 +254,7 @@
 		line-height: 1.04;
 		letter-spacing: -0.035em;
 	}
+	section.cta h2 { font-size: clamp(2.3rem, 6.4vw, 4.2rem); }
 	/* a pool of light under each piece of art */
 	.splitart {
 		position: relative;
@@ -355,6 +267,12 @@
 		z-index: -1;
 		background: radial-gradient(closest-side, var(--m-pool, color-mix(in srgb, var(--text) 9%, transparent)), transparent);
 		filter: blur(20px);
+	}
+	#what-if .wide { width: min(1320px, 100% - 32px); }
+	#what-if .head {
+		align-items: center;
+		margin-inline: auto;
+		text-align: center;
 	}
 	#what-if {
 		background:
@@ -384,7 +302,14 @@
 		color: var(--text-3);
 		max-width: 52ch;
 	}
+	/* pinned while the phone turns, and its canvas overhangs the phone by 22% top and bottom */
 	@media (min-width: 900px) {
+		.phoneband {
+			min-height: 100svh;
+			display: grid;
+			align-items: center;
+			padding-block: clamp(96px, 14svh, 150px);
+		}
 		.split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 		/* mock on the left so the page doesn't read as one long column of right-hand art */
 		.split.flip .splitart { grid-row: 1; }
@@ -394,17 +319,6 @@
 		display: grid;
 		gap: clamp(24px, 4vw, 48px);
 		align-items: center;
-	}
-	.waylist { display: grid; gap: 16px; }
-	.way { padding: 20px 22px; }
-	.way h3 { font-size: 1rem; margin-bottom: 8px; }
-	.way ol {
-		margin: 0;
-		padding-left: 1.2em;
-		display: grid;
-		gap: 6px;
-		color: var(--text-2);
-		line-height: 1.5;
 	}
 	@media (min-width: 900px) {
 		.ways { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); }
@@ -445,7 +359,6 @@
 		overflow: clip;
 		padding-bottom: clamp(90px, 13vw, 170px);
 	}
-	.floor.low { height: 55%; }
 	.cta .wrap {
 		position: relative;
 		z-index: 1;
@@ -493,6 +406,5 @@
 	@keyframes edge {
 		to { --edge: 360deg; }
 	}
-	section.cta h2 { font-size: clamp(2.3rem, 6.4vw, 4.2rem); }
 	.ctacard .actions { justify-content: center; }
 </style>

@@ -26,6 +26,5 @@ export const FOOTER_PROJECT: Link[] = [
 export const FOOTER_APP: Link[] = [
 	{ href: '/app/login', label: 'Sign in' },
 	{ href: '/app/signup', label: 'Create account' },
-	{ href: '/app/guest', label: 'Try as guest' },
 	{ href: '/app/reset', label: 'Forgot password' }
 ];

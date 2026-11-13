@@ -2,14 +2,15 @@
 <script lang="ts">
 	import Logo from '$lib/marketing/Logo.svelte';
 	import { loadMotion } from '$lib/marketing/anim';
-	import { FRAMES, poseAt } from '$lib/marketing/phonePose';
+	import { FRAMES, HOLD, poseAt, type PhonePose } from '$lib/marketing/phonePose';
+	import { reducedMotion } from '$lib/motion';
 	import { dev } from '$app/environment';
 
 	// same title/body shape describeEvent sends, so the mock reads like a real push
 	const PUSHES = [
 		{
 			course: 'AP Calculus BC',
-			body: '100 on Unit 2 Exam · Class grade 97.8% → 98.7% (+0.90)',
+			body: '100 on Unit 2 Exam · Class grade 97.3% → 98.2% (+0.90)',
 			when: 'now'
 		},
 		{
@@ -38,6 +39,13 @@
 		now
 			? now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
 			: 'Thursday, September 18'
+	);
+	// the rim stroke fills the colon's small dots solid, so separators get a thinner one
+	const parts = $derived(
+		time
+			.split(/(\D+)/)
+			.filter((p) => p !== '')
+			.map((p) => ({ p, sep: /\D/.test(p) }))
 	);
 	$effect(() => {
 		if (dev && location.search.includes('still')) return;
@@ -133,22 +141,43 @@
 		return undefined;
 	}
 
+	const DEG = Math.PI / 180;
+	// quickest the pinned sequence will play, however fast the page is scrolled
+	const PLAY_S = 3.2;
+	const clamp = (v: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
+
+	function face(p: PhonePose): void {
+		const off = clamp(Math.abs(p.ry) / 60);
+		const ry = clamp(p.ry, -90, 20);
+		const st = screen.style;
+		st.setProperty('--dim', (0.33 * off * off).toFixed(3));
+		st.setProperty('--glare', `${(115 + 1.72 * ry + 1.5 * p.rx).toFixed(1)}%`);
+		st.setProperty('--gs', (1 + 0.9 * Math.sin(Math.PI * clamp(-ry / 90))).toFixed(3));
+	}
+
+	function look(p: PhonePose): void {
+		const lift = clamp(((1 - p.s) / 0.16) * 0.7 + (Math.abs(p.y) / 0.27) * 0.3);
+		const w = (0.4 + 0.6 * Math.abs(Math.cos(p.ry * DEG))) * (1 + 0.45 * lift);
+		// the phone's bottom swings sideways with rz; 1.42 is half its height over the floor's width
+		const x = (Math.sin(p.rz * DEG) * 1.42 * p.s + Math.sin(p.ry * DEG) * 0.06) * 100;
+		const st = scene.style;
+		st.setProperty('--fx', `${x.toFixed(2)}%`);
+		st.setProperty('--fw', w.toFixed(3));
+		st.setProperty('--fb', `${(8 + 14 * lift).toFixed(1)}px`);
+		st.setProperty('--fo', (1 - 0.55 * lift).toFixed(3));
+		st.setProperty('--fr', `${(-0.5 * p.rz).toFixed(2)}deg`);
+		st.setProperty('--sw', `${((p.ry / 180) * 10).toFixed(2)}%`);
+	}
+
 	$effect(() => {
 		let dead = false;
 		let undo = () => {};
 
 		void loadMotion().then(async (m) => {
 			if (dead || !m) return;
-			const { gsap } = m;
+			const { gsap, ScrollTrigger } = m;
 			const q = gsap.utils.selector(scene);
-			let draw: (t: number) => void = () => {};
-			// a highlight sweeping across the cover glass as the phone turns
-			// the front only comes round in the last ~30% of the scroll, so the sweep runs over that
-			// and leaves a faint glint in the corner at rest
-			const glare = (t: number) => {
-				const k = Math.min(1, Math.max(0, (t - 0.7) / 0.3));
-				screen.style.setProperty('--glare', `${(-40 + 155 * k).toFixed(1)}%`);
-			};
+			let show: (t: number, p: PhonePose) => void = () => {};
 			let retheme: () => void = () => {};
 			let stop = () => {};
 
@@ -169,18 +198,25 @@
 					g.clearRect(0, 0, seq.width, seq.height);
 					g.drawImage(im, 0, 0);
 				};
-				draw = (t) => {
-					last = t;
-					done = t >= 0.999;
+				const blit = () => {
 					if (!queued) ((queued = true), requestAnimationFrame(paint));
 				};
-				await loadFrames(isLight(), slots, () => draw(last));
+				show = (t, p) => {
+					last = t;
+					done = t >= 0.999;
+					blit();
+					look(p);
+				};
+				const lit = isLight();
+				await loadFrames(lit, slots, blit);
 				if (dead) return;
 				retheme = () => {
 					slots = [];
 					shown = undefined;
-					void loadFrames(isLight(), slots, () => draw(last));
+					void loadFrames(isLight(), slots, blit);
 				};
+				// the theme observer isn't attached yet, a switch during the first load would be lost
+				if (isLight() !== lit) retheme();
 				mode = 'frames';
 			};
 
@@ -191,15 +227,17 @@
 					if (dead) return;
 					const view = await mountPhone(host, box, screen, isLight());
 					if (dead) return view.destroy();
+					view.theme(isLight());
 					// the frame capture renders live however slow the machine is while it's busy
 					if (view.slow && !(dev && location.search.includes('still'))) {
 						console.info('phone: gpu too slow, using frames');
 						view.destroy();
 						await useFrames().catch(() => {});
 					} else {
-						draw = (t) => {
-							view.pose(poseAt(t));
-							glare(t);
+						show = (_t, p) => {
+							view.pose(p);
+							face(p);
+							look(p);
 						};
 						retheme = () => view.theme(isLight());
 						stop = () => view.destroy();
@@ -218,18 +256,223 @@
 
 			// the dev frame renderer pins the pose directly, scrolling stops driving it
 			let pinned: number | null = null;
+			let cur = 0;
+			let seen = false;
+			let amp = 0;
+			let raf = 0;
+			let prev = 0;
+			const lean = { x: 0, y: 0 };
+			const aim = { x: 0, y: 0 };
+			const resting = () =>
+				mode === 'live' && pinned === null && seen && cur >= 0.999 && !reducedMotion();
+			const idle = (p: PhonePose, now: number): PhonePose => {
+				if (pinned !== null || amp < 0.001) return p;
+				const s = (now / 1000) * Math.PI * 2;
+				return {
+					ry: p.ry + amp * (1.5 * Math.sin(s / 7) + 4 * lean.x),
+					rx: p.rx + amp * (Math.sin(s / 8.3 + 1) + 3 * lean.y),
+					rz: p.rz,
+					y: p.y + amp * 0.006 * Math.sin(s / 6.5 + 2),
+					s: p.s
+				};
+			};
+			const tick = (now: number) => {
+				const dt = Math.min(0.1, (now - prev) / 1000);
+				prev = now;
+				const on = resting();
+				amp += ((on ? 1 : 0) - amp) * (1 - Math.exp(-dt / (on ? 0.8 : 0.15)));
+				const k = 1 - Math.exp(-dt / 0.35);
+				lean.x += (aim.x - lean.x) * k;
+				lean.y += (aim.y - lean.y) * k;
+				show(cur, idle(poseAt(cur), now));
+				raf = on || amp > 0.001 ? requestAnimationFrame(tick) : 0;
+			};
+			const wake = () => {
+				if (raf || !resting()) return;
+				prev = performance.now();
+				raf = requestAnimationFrame(tick);
+			};
+			const draw = (t: number) => {
+				cur = t;
+				if (!raf) show(t, idle(poseAt(t), performance.now()));
+				wake();
+			};
 			if (dev)
 				(window as Window & { __phone?: (t: number) => void }).__phone = (t) => {
 					pinned = t;
+					cancelAnimationFrame(raf);
+					raf = 0;
+					amp = 0;
 					draw(t);
 				};
+
+			const io = new IntersectionObserver(([e]) => {
+				seen = !!e?.isIntersecting;
+				wake();
+			});
+			io.observe(scene);
+			const move = (e: PointerEvent) => {
+				if (!seen) return;
+				const r = scene.getBoundingClientRect();
+				aim.x = clamp((e.clientX - (r.left + r.width / 2)) / (innerWidth / 2), -1);
+				aim.y = clamp((e.clientY - (r.top + r.height / 2)) / (innerHeight / 2), -1);
+			};
+			const away = () => {
+				aim.x = 0;
+				aim.y = 0;
+			};
+			const fine = matchMedia('(hover: hover) and (pointer: fine)').matches;
+			if (fine) {
+				addEventListener('pointermove', move, { passive: true });
+				document.documentElement.addEventListener('pointerleave', away);
+			}
 
 			const mo = new MutationObserver(retheme);
 			mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
-			const prog = { t: 0 };
+			const band = scene.closest<HTMLElement>('.phoneband');
 			draw(0);
-			const ctx = gsap.context(() => {
+			const mm = gsap.matchMedia(scene);
+			if (band)
+				mm.add('(min-width: 900px)', () => {
+					const at = () => (band.offsetHeight > innerHeight ? 'top top' : 'center center');
+					const pre = { t: 0 };
+					const turn = { t: 0 };
+					const render = () =>
+						draw(pinned ?? (turn.t > 0 ? HOLD + (1 - HOLD) * turn.t : HOLD * pre.t));
+					gsap.to(pre, {
+						t: 1,
+						ease: 'none',
+						onUpdate: render,
+						scrollTrigger: {
+							trigger: band,
+							start: 'top bottom',
+							end: at,
+							scrub: 1,
+							invalidateOnRefresh: true
+						}
+					});
+					const pushes = q('.push');
+					const [first, ...rest] = pushes;
+					const win = q('.appwin')[0]!;
+					const shot = win.querySelector('img')!;
+					// the app grows out of the notification's own box, as ios opens one from a tap
+					const from = () => {
+						let x = 0;
+						let y = 0;
+						for (
+							let el: HTMLElement | null = first!;
+							el && el !== screen;
+							el = el.offsetParent as HTMLElement | null
+						) {
+							x += el.offsetLeft;
+							y += el.offsetTop;
+						}
+						return {
+							t: y,
+							l: x,
+							r: screen.offsetWidth - x - first!.offsetWidth,
+							b: screen.offsetHeight - y - first!.offsetHeight,
+							rad: first!.offsetHeight * 0.3
+						};
+					};
+					const open = { p: 0 };
+					const grow = () => {
+						const f = from();
+						const k = 1 - open.p;
+						const rad = f.rad + (screen.offsetWidth * 0.16 - f.rad) * open.p;
+						win.style.clipPath = `inset(${f.t * k}px ${f.r * k}px ${f.b * k}px ${f.l * k}px round ${rad}px)`;
+						shot.style.transformOrigin = `${f.l + first!.offsetWidth / 2}px ${f.t + first!.offsetHeight / 2}px`;
+						shot.style.transform = `scale(${0.9 + 0.1 * open.p})`;
+					};
+					const tl = gsap.timeline({ paused: true, defaults: { ease: 'power2.out' } });
+					tl.to(turn, { t: 1, duration: 1.2, ease: 'power2.inOut', onUpdate: render });
+					// oldest first, so the newest lands last on top like a real stack
+					[...pushes]
+						.reverse()
+						.forEach((el, i) =>
+							tl.fromTo(
+								el,
+								{ autoAlpha: 0, y: -14, scale: 0.94 },
+								{ autoAlpha: 1, y: 0, scale: 1, duration: 0.5, ease: 'back.out(1.6)' },
+								1.25 + i * 0.4
+							)
+						);
+					const tap = 3.1;
+					tl.to(first!, { scale: 0.96, duration: 0.12 }, tap)
+						.set(win, { autoAlpha: 1 }, tap + 0.12)
+						.fromTo(
+							open,
+							{ p: 0 },
+							{ p: 1, duration: 0.62, ease: 'expo.out', onUpdate: grow },
+							tap + 0.12
+						)
+						.to(first!, { autoAlpha: 0, duration: 0.14 }, tap + 0.12)
+						.to(
+							[q('.lock'), q('.dock'), rest, q('.wall')].flat(),
+							{ scale: 0.94, autoAlpha: 0, duration: 0.4 },
+							tap + 0.12
+						)
+						.to({}, { duration: 0.5 });
+
+					// scrubbed but rate capped: a flick waits at the pin's end until it has played
+					let played = reducedMotion();
+					let locked = false;
+					const KEYS = new Set(['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'End', 'Home', ' ']);
+					const block = (e: Event) => {
+						if (!locked) return;
+						if (e instanceof KeyboardEvent && !KEYS.has(e.key)) return;
+						e.preventDefault();
+					};
+					const opts = { passive: false } as const;
+					addEventListener('wheel', block, opts);
+					addEventListener('touchmove', block, opts);
+					addEventListener('keydown', block);
+					const release = () => {
+						locked = false;
+						played = true;
+					};
+					const pin = ScrollTrigger.create({
+						trigger: band,
+						start: at,
+						end: () => `+=${Math.round(innerHeight * 1.8)}`,
+						pin: band,
+						anticipatePin: 1,
+						invalidateOnRefresh: true,
+						onLeave: (st) => {
+							if (played || tl.progress() > 0.97) return;
+							st.scroll(st.end - 2);
+							locked = true;
+							// in case the tab sleeps mid-run and the loop never gets it to the end
+							gsap.delayedCall(PLAY_S * 3, release);
+						}
+					});
+					// its own frame loop reading the scroll directly: gsap's ticker sleeps when idle
+					let last = performance.now();
+					let loop = 0;
+					const follow = (now: number) => {
+						loop = requestAnimationFrame(follow);
+						const step = Math.max(0, Math.min(now - last, 50)) / 1000 / PLAY_S;
+						last = now;
+						if (locked && Math.abs(pin.scroll() - (pin.end - 2)) > 3) pin.scroll(pin.end - 2);
+						const want = locked ? 1 : clamp((pin.scroll() - pin.start) / (pin.end - pin.start));
+						const cur = tl.progress();
+						if (cur === want) return;
+						// back out three times quicker than in, nobody waits to watch it rewind
+						const next = want > cur ? Math.min(want, cur + step) : Math.max(want, cur - step * 3);
+						tl.progress(next);
+						if (next >= 1) release();
+					};
+					loop = requestAnimationFrame(follow);
+					return () => {
+						removeEventListener('wheel', block);
+						removeEventListener('touchmove', block);
+						removeEventListener('keydown', block);
+						cancelAnimationFrame(loop);
+					};
+				});
+			mm.add(band ? '(max-width: 899.98px)' : 'all', () => {
+				const prog = { t: 0 };
 				gsap.to(prog, {
 					t: 1,
 					ease: 'none',
@@ -246,9 +489,13 @@
 					stagger: 0.16,
 					scrollTrigger: { trigger: scene, start: 'center 45%', once: true }
 				});
-			}, scene);
+			});
 			undo = () => {
-				ctx.revert();
+				mm.revert();
+				io.disconnect();
+				cancelAnimationFrame(raf);
+				removeEventListener('pointermove', move);
+				document.documentElement.removeEventListener('pointerleave', away);
 				mo.disconnect();
 				stop();
 				mode = 'static';
@@ -322,7 +569,10 @@
 					<span class="day">{day}</span>
 					<span class="clock" bind:this={clock} style:--cy="{cy}px">
 						<span class="refract">{time}</span>
-						<span class="rim">{time}</span>
+						<span class="rim"
+							>{#each parts as x, i (i)}{#if x.sep}<span class="sep">{x.p}</span
+									>{:else}{x.p}{/if}{/each}</span
+						>
 					</span>
 				</div>
 
@@ -361,8 +611,13 @@
 						></span
 					>
 				</div>
+				<!-- the real class sheet, captured from the app's sample-data mode at phone size -->
+				<div class="appwin" aria-hidden="true">
+					<img src="/marketing/app-course.webp" alt="" loading="lazy" />
+				</div>
 				<span class="home" aria-hidden="true"></span>
 				<span class="glare" aria-hidden="true"></span>
+				<span class="dim" aria-hidden="true"></span>
 			</div>
 
 			<!-- apple's own bezel png (design resources), screen opening and island line up with .screen -->
@@ -385,8 +640,16 @@
 		--wall: url('/marketing/wall-dark.webp');
 		--warm: #ffb27a;
 		--cool: #9cc8ff;
-		--spill: 14%;
+		--spill: 7%;
 		--contact: rgb(0 0 0 / 0.45);
+		--sheet: rgb(14 14 16 / 0.72);
+		--ok: #30d158;
+		--fx: 0%;
+		--fw: 1;
+		--fb: 8px;
+		--fo: 1;
+		--fr: 0deg;
+		--sw: 0%;
 		position: relative;
 		width: min(310px, 100%);
 	}
@@ -397,9 +660,11 @@
 		--glass-edge: rgb(255 255 255 / 0.7);
 		--ink: #000000;
 		--ink-2: rgb(0 0 0 / 0.5);
+		--sheet: rgb(242 242 247 / 0.82);
+		--ok: #248a3d;
 	}
 	:global(:root[data-theme='light']) .scene {
-		--spill: 34%;
+		--spill: 17%;
 		--contact: rgb(30 42 64 / 0.3);
 	}
 	.lt {
@@ -488,10 +753,18 @@
 		flex-direction: column;
 		color: var(--ink);
 		container-type: inline-size;
-		/* where the glare streak sits, rewritten while the phone turns; a faint corner glint at rest */
+		/* glare position and strength follow the pose; a faint corner glint at rest */
 		--glare: 115%;
+		--gs: 1;
+		--dim: 0;
 		font-family:
-			-apple-system, 'SF Pro Display', 'SF Pro Text', BlinkMacSystemFont, system-ui, 'Segoe UI',
+			'Skylight Lock',
+			-apple-system,
+			'SF Pro Display',
+			'SF Pro Text',
+			BlinkMacSystemFont,
+			system-ui,
+			'Segoe UI',
 			sans-serif;
 		-webkit-font-smoothing: antialiased;
 		isolation: isolate;
@@ -507,6 +780,8 @@
 
 	/* island sits at y 42..152 of the screen, the status bar is centred on it */
 	.status {
+		position: relative;
+		z-index: 2;
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
@@ -573,6 +848,12 @@
 	}
 	/* liquid glass numerals: wallpaper behind the digits, shifted and brightened, with a lit rim */
 	.clock {
+		font-family:
+			'Skylight Clock',
+			'Skylight Lock',
+			-apple-system,
+			system-ui,
+			sans-serif;
 		display: grid;
 		width: 100%;
 		text-align: center;
@@ -607,6 +888,9 @@
 			rgb(0 0 0 / 0.7) 100%
 		);
 		filter: drop-shadow(0 0 0.6cqw rgb(255 255 255 / 0.35));
+	}
+	.rim .sep {
+		-webkit-text-stroke-width: 0.25cqw;
 	}
 	:global(:root[data-theme='light']) .refract,
 	:global(:root[data-theme='paper']) .refract {
@@ -781,6 +1065,8 @@
 	}
 	/* 134 x 5pt home indicator, 8pt above the bottom edge */
 	.home {
+		position: relative;
+		z-index: 2;
 		align-self: center;
 		width: 33.33%;
 		height: 1.24cqw;
@@ -797,14 +1083,38 @@
 		background: linear-gradient(
 			115deg,
 			transparent calc(var(--glare) - 30%),
-			rgb(255 255 255 / 0.16) calc(var(--glare) - 6%),
-			rgb(255 255 255 / 0.04) var(--glare),
+			rgb(255 255 255 / calc(0.16 * var(--gs))) calc(var(--glare) - 6%),
+			rgb(255 255 255 / calc(0.04 * var(--gs))) var(--glare),
 			transparent calc(var(--glare) + 14%)
 		);
 		mix-blend-mode: screen;
 	}
+	/* a veil, not a filter: a filter would cut the pushes' blur off from the wallpaper */
+	.dim {
+		position: absolute;
+		inset: 0;
+		z-index: 4;
+		pointer-events: none;
+		background: rgb(26 26 30);
+		opacity: var(--dim);
+	}
 
-	/* coloured light spilling on the page behind, it swings with the phone */
+	.appwin {
+		position: absolute;
+		inset: 0;
+		z-index: 1;
+		background: #060607;
+		opacity: 0;
+		visibility: hidden;
+	}
+	/* starts under the status bar, where the app's safe area would put it */
+	.appwin img {
+		position: absolute;
+		left: 0;
+		top: 12.6cqw;
+		width: 100%;
+		height: auto;
+	}
 	.scene::before {
 		content: '';
 		position: absolute;
@@ -813,12 +1123,12 @@
 		pointer-events: none;
 		background:
 			radial-gradient(
-				35% 30% at 20% 40%,
+				35% 30% at calc(20% + var(--sw)) 40%,
 				color-mix(in srgb, var(--warm) var(--spill), transparent),
 				transparent 70%
 			),
 			radial-gradient(
-				35% 30% at 80% 55%,
+				35% 30% at calc(80% + var(--sw)) 55%,
 				color-mix(in srgb, var(--cool) var(--spill), transparent),
 				transparent 70%
 			);
@@ -834,7 +1144,9 @@
 		height: 5%;
 		border-radius: 50%;
 		background: radial-gradient(closest-side, var(--contact), transparent);
-		filter: blur(8px);
+		transform: translateX(var(--fx)) rotate(var(--fr)) scaleX(var(--fw));
+		filter: blur(var(--fb));
+		opacity: var(--fo);
 		z-index: -1;
 	}
 </style>
