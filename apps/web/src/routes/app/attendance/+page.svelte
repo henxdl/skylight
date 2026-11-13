@@ -1,7 +1,7 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	import { onDestroy, tick } from 'svelte';
-	import { DEFAULT_DISTRICT, classAttendanceSummaries, codeMeaning, excusalOf, schoolYearOf } from '@skylight/core';
+	import { DEFAULT_DISTRICT, classAttendanceSummaries, codeMeaning, excusalOf } from '@skylight/core';
 	import Icon from '$lib/components/Icon.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
 	import { takeAttendanceAim } from '$lib/attendanceTarget';
@@ -9,7 +9,7 @@
 	import { isPeek } from '$lib/peek';
 	import { scrollCues } from '$lib/scrollCues.svelte';
 	import { app } from '$lib/state.svelte';
-	import { classIn, fmtDate, isoToday, prettyCourse } from '$lib/derive';
+	import { classIn, fmtDate, prettyCourse } from '$lib/derive';
 
 	const att = $derived(app.snapshot?.attendance ?? null);
 
@@ -267,8 +267,6 @@
 		</p>
 	</div>
 {:else}
-	<p class="muted sub">{schoolYearOf(isoToday())} school year.</p>
-
 	<div class="desktop-only dpage">
 		{#if !Object.values(att.totals).some((v) => v != null)}
 			<p class="faint small">
@@ -439,10 +437,6 @@
 {/if}
 
 <style>
-	.sub {
-		margin: 4px 0 16px;
-		font-size: 0.85rem;
-	}
 	.tiles {
 		display: grid;
 		grid-template-columns: repeat(4, 1fr);
@@ -638,6 +632,7 @@
 		display: flex;
 		align-items: center;
 		gap: 10px;
+		margin-bottom: 20px;
 	}
 	.back {
 		display: none;
@@ -892,12 +887,11 @@
 			min-height: 0;
 		}
 		.htitle,
-		.sub,
 		.tiles {
 			flex: none;
 		}
-		.sub {
-			margin: 2px 0 10px;
+		.htitle {
+			margin-bottom: 12px;
 		}
 		.dpage {
 			flex: 1;

@@ -417,9 +417,6 @@
 <div class="wrap">
 	<div class="pghead" class:stuck={scrolledPastTop}>
 		<h1>Activity</h1>
-		<p class="muted sub">
-			Grade, attendance and inbox changes Skylight has seen, plus graded work and absences already in Skyward's records, marked From Skyward.
-		</p>
 	</div>
 
 	{#if allGroups.length === 0}
@@ -632,11 +629,6 @@
 </div>
 
 <style>
-	.sub {
-		margin: 4px 0 16px;
-		font-size: 0.85rem;
-		max-width: 70ch;
-	}
 	.empty {
 		max-width: 560px;
 		display: flex;
@@ -665,6 +657,7 @@
 		background: var(--bg);
 		z-index: 5;
 		flex: none;
+		padding-bottom: 16px;
 	}
 	/* hairline under the frozen header, only once the feed has scrolled */
 	.pghead::after {
