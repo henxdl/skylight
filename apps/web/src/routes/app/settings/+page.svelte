@@ -80,7 +80,7 @@
 		| 'push'
 		| 'sync'
 		| 'help';
-	const menus = $derived<{ id: MenuId; label: string }[]>(
+	const allMenus = $derived<{ id: MenuId; label: string }[]>(
 		app.account
 			? [
 					{ id: 'logins', label: 'Logins' },
@@ -101,6 +101,10 @@
 					{ id: 'sync', label: 'Sync' },
 					{ id: 'help', label: 'Help' }
 				]
+	);
+	// stays while open so restoring the last class doesn't pull the page out from under you
+	const menus = $derived(
+		allMenus.filter((m) => m.id !== 'hidden' || app.hiddenCourses.length > 0 || urlMenu === 'hidden')
 	);
 	// menus that were merged, so old ?s= links still land on the one holding that setting
 	const OLD_MENU: Record<string, MenuId> = {
@@ -197,7 +201,7 @@
 		if (forceList) return null;
 		const s = page.url.searchParams.get('s');
 		const id = s !== null ? (OLD_MENU[s] ?? s) : SECTION_MENU[page.url.hash.slice(1)];
-		return menus.find((m) => m.id === id)?.id ?? null;
+		return allMenus.find((m) => m.id === id)?.id ?? null;
 	});
 	// the phone header names the open menu, desktop keeps the plain title
 	const htitle = $derived(
