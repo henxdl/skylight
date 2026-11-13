@@ -62,6 +62,10 @@
 					<div class="msg">
 						<Icon name={toast.current.kind === 'ok' ? 'check' : 'info'} size={16} />
 						<span>{toast.current.text}</span>
+						{#if toast.current.action}
+							{@const act = toast.current.action}
+							<button class="act" type="button" onclick={() => { act.run(); closeToast(); }}>{act.label}</button>
+						{/if}
 						<button class="x" type="button" aria-label="Dismiss" onclick={closeToast}><Icon name="x" size={14} /></button>
 					</div>
 					<div class="track" aria-hidden="true">
@@ -99,6 +103,9 @@
 	}
 	.msg span { flex: 1; min-width: 0; }
 	.x { flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin: -4px -10px -4px 2px; padding: 0; background: none; border: 0; border-radius: 6px; color: var(--text-3); cursor: pointer; pointer-events: auto; transition: color 0.2s ease, background-color 0.2s ease; }
+	.act { flex: none; padding: 4px 8px; margin: -4px 0; background: none; border: 0; border-radius: 6px; font: inherit; font-size: var(--fs-sm); font-weight: 600; color: var(--text); cursor: pointer; pointer-events: auto; transition: background-color 0.2s ease; }
+	.act:hover { background: var(--surface-2); }
+	.act:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 	.x:hover { color: var(--text); background: var(--surface-2); }
 	.x:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 	.toast.warn .msg > :global(svg) { color: var(--warn); flex: none; }

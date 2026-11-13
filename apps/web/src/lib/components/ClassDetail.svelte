@@ -7,7 +7,7 @@
 	// courseId is a prop, not read from page.params, so the sheet can stay open over any page
 	import { untrack } from 'svelte';
 	import { backOut, cubicOut } from 'svelte/easing';
-	import { fly, slide } from 'svelte/transition';
+	import { fade, fly, slide } from 'svelte/transition';
 	import CountUp from '$lib/components/CountUp.svelte';
 	import GradeChart from '$lib/components/GradeChart.svelte';
 	import Icon from '$lib/components/Icon.svelte';
@@ -474,10 +474,13 @@
 	let removing = $state(false);
 	function remove() {
 		const name = prettyCourse(course?.name ?? '');
-		app.hideCourse(courseId);
-		showToast(`${name} hidden. Restore it in Settings.`);
+		const id = courseId;
+		removing = false;
+		showToast(`${name} hidden.`, 'ok', { life: 6000, action: { label: 'Undo', run: () => app.restoreCourse(id) } });
 		if (embedded && history.length > 1) history.back();
 		else void gotoApp(location.hostname, '/app');
+		// hiding right away would flash "course not found" before the page leaves
+		setTimeout(() => app.hideCourse(id), ms(350));
 	}
 	const empty = $derived(!!view && view.percent == null && view.items.length === 0);
 	const emptyMsg = $derived.by(() => {
@@ -836,7 +839,7 @@
 		{#if !app.demo}
 			<div class="rm">
 				{#if removing}
-					<div class="rmask" role="group" aria-label="Remove class" transition:slide={{ duration: ms(200) }}>
+					<div class="rmask" role="group" aria-label="Remove class" in:slide={{ duration: ms(260), easing: cubicOut }} out:slide={{ duration: ms(200), easing: cubicOut }}>
 						<p class="small muted">Hide this class everywhere in Skylight? You can restore it in Settings.</p>
 						<div class="rmbtns">
 							<button type="button" class="btn" onclick={() => (removing = false)}>Cancel</button>
@@ -844,7 +847,7 @@
 						</div>
 					</div>
 				{:else}
-					<button type="button" class="rmbtn" onclick={() => (removing = true)}>Remove class</button>
+					<button type="button" class="rmbtn" onclick={() => (removing = true)} in:fade={{ duration: ms(180), delay: ms(120) }} out:fade={{ duration: ms(100) }}>Remove class</button>
 				{/if}
 			</div>
 		{/if}
@@ -954,7 +957,9 @@
 	/* label and value share one grid so the numbers line up in a column */
 	.gprows { display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; }
 	.gpnote { margin: 0; }
-	.rm { display: flex; justify-content: center; margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--border); }
+	/* both states share one cell so the swap overlaps instead of stacking */
+	.rm { display: grid; justify-items: center; margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--border); }
+	.rm > * { grid-area: 1 / 1; }
 	.rmbtn { background: none; border: 0; padding: 6px 10px; cursor: pointer; font: inherit; font-size: var(--fs-sm); color: var(--text-3); transition: color 0.2s ease; }
 	.rmbtn:hover { color: var(--bad); }
 	.rmbtn:focus-visible { outline: 2px solid var(--bad); outline-offset: 2px; border-radius: 6px; }
