@@ -26,7 +26,7 @@
 				},
 				{
 					q: 'Do I need an account?',
-					a: 'No. Guest mode shows your grades and saves nothing. An account remembers your login and grades, and can send alerts.'
+					a: 'No. A browser-only login shows your grades and saves nothing. An account remembers your login and grades, and can send alerts.'
 				},
 				{
 					q: "Why isn't there an email address?",
@@ -39,7 +39,7 @@
 				},
 				{
 					q: 'Do I have to sign in every time?',
-					a: 'No. Sign in once with your Skylight account and it opens straight to your grades on that device. In guest mode you enter your Skyward login each visit, since your password is never saved.'
+					a: 'No. Sign in once with your Skylight account and it opens straight to your grades on that device. With a browser-only login you enter your Skyward login each visit, since your password is never saved.'
 				},
 				{ q: 'Is it free?', a: 'Yes.' }
 			]
@@ -83,12 +83,12 @@
 			items: [
 				{
 					q: 'Is my Skyward password safe?',
-					a: "In guest mode it's never stored. With an account it's encrypted with a key from your Skylight password, which the server doesn't keep.",
+					a: "With a browser-only login it's never stored. With an account it's encrypted with a key from your Skylight password, which the server doesn't keep.",
 					more: { href: '/security', label: 'How your login is protected' }
 				},
 				{
 					q: "What's the downside of push notifications?",
-					a: "The server keeps its own copy of your key so it can check without you. That's less private than leaving push off. Turn off push everywhere near the bottom of Settings deletes that copy."
+					a: "The server keeps its own copy of your key so it can check without you. That's less private than leaving push off. Removing your last push device in Settings deletes that copy."
 				},
 				{
 					q: 'Can the server avoid storing my Skyward login at all?',

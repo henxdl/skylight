@@ -111,8 +111,7 @@
 				<h2>Deleting your data</h2>
 				<p>
 					Settings has a Delete everything button. It removes your account, keys, encrypted data,
-					settings, sessions and audit log, and none of it can be recovered. Turn off push everywhere
-					deletes the server's copy of your key and your push subscriptions.
+					settings, sessions and audit log, and none of it can be recovered.
 				</p>
 			</section>
 

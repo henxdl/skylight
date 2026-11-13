@@ -56,7 +56,7 @@
 	<div class="wrap">
 		<div class="head" use:rise>
 			<h2>What gets stored</h2>
-			<p class="lede">An account encrypts your saved grades with a key only your password makes. Turning on push notifications adds a server key, and Turn off push everywhere near the bottom of Settings removes it.</p>
+			<p class="lede">An account encrypts your saved grades with a key only your password makes. Turning on push notifications adds a server key, and removing your last push device in Settings deletes it.</p>
 		</div>
 		<div use:rise={{ y: 22 }}><SecTiers bind:sel /></div>
 		<p class="hint" use:rise={{ y: 10 }}>Select a level to see how it's locked.</p>

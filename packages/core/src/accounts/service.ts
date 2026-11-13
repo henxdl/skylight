@@ -291,6 +291,11 @@ export class AccountService {
 		if (tier === 2 && (await this.localLogin(user.id))) throw new AuthError('local-login');
 		if (tier === 2 && (await this.noStore(user.id))) throw new AuthError('no-store');
 
+		await this.#applyTier(user, kek, tier);
+		return { ...user, tier };
+	}
+
+	async #applyTier(user: UserRecord, kek: Uint8Array<ArrayBuffer>, tier: Tier): Promise<void> {
 		const dek = await this.#userDek(user, kek);
 		await this.#store.setTier(user.id, tier, await this.#wrapKeys(user.id, dek, kek, tier === 2));
 		if (tier < 2) {
@@ -299,7 +304,12 @@ export class AccountService {
 			await this.#store.deleteBlob(user.id, 'checkpoint');
 		}
 		await this.#store.audit(user.id, `tier-${tier}`, this.#cfg.now());
-		return { ...user, tier };
+	}
+
+	// the server key only exists for push, so losing the last device drops it without asking for the password again
+	async #dropIfIdle(ctx: SessionContext, had: number): Promise<void> {
+		if (ctx.user.tier !== 2 || had === 0 || (await this.pushSubscriptionCount(ctx)) > 0) return;
+		await this.#applyTier(ctx.user, ctx.kek, 1);
 	}
 
 	// local mode is just the absence of the credential blob, the browser keeps the login
@@ -387,7 +397,10 @@ export class AccountService {
 	}
 
 	async removePush(ctx: SessionContext, endpoint: string): Promise<void> {
-		if (endpoint) await this.#store.removePushSubscription(ctx.user.id, endpoint);
+		if (!endpoint) return;
+		const had = await this.pushSubscriptionCount(ctx);
+		await this.#store.removePushSubscription(ctx.user.id, endpoint);
+		await this.#dropIfIdle(ctx, had);
 	}
 
 	async listPushDevices(ctx: SessionContext, endpoint: string | null): Promise<PushDevice[]> {
@@ -396,9 +409,11 @@ export class AccountService {
 
 	// another user's id just isn't in this list, so it reads the same as an unknown one
 	async removePushDevice(ctx: SessionContext, id: string): Promise<boolean> {
-		for (const s of await this.#store.listPushSubscriptions(ctx.user.id)) {
+		const subs = await this.#store.listPushSubscriptions(ctx.user.id);
+		for (const s of subs) {
 			if ((await pushDeviceId(s.endpoint)) !== id) continue;
 			await this.#store.removePushSubscription(ctx.user.id, s.endpoint);
+			await this.#dropIfIdle(ctx, subs.length);
 			return true;
 		}
 		return false;

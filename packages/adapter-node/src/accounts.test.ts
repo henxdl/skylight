@@ -718,7 +718,7 @@ describe('web push (service level)', () => {
 		expect(await s.pushSubscriptionCount(a)).toBe(0);
 	});
 
-	it('lists devices by label without endpoints, and removes one by id only for its owner', async () => {
+	it('lists devices by label without endpoints, removes one by id only for its owner, and drops tier 2 with the last one', async () => {
 		const s = await withPush((async () => new Response(null, { status: 201 })) as unknown as typeof fetch);
 		const a = (await s.resolve((await s.signup({ username: 'a@b.co', password: PW, tier: 2, skyward: sky(1) })).cookie))!;
 		const b = (await s.resolve((await s.signup({ username: 'b@b.co', password: PW, tier: 2, skyward: sky(2) })).cookie))!;
@@ -740,7 +740,7 @@ describe('web push (service level)', () => {
 		expect(await s.removePushDevice(a, list[0]!.id)).toBe(true);
 		expect(await s.removePushDevice(a, list[1]!.id)).toBe(true);
 		expect(await s.listPushDevices(a, null)).toEqual([]);
-		expect((await s.login({ username: 'a@b.co', password: PW })).user.tier).toBe(2);
+		expect((await s.login({ username: 'a@b.co', password: PW })).user.tier).toBe(1);
 	});
 
 	it('leaving tier 2 removes push subscriptions', async () => {

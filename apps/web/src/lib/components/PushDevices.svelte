@@ -10,6 +10,7 @@
 	import { slide } from 'svelte/transition';
 	import Toggle from '$lib/components/Toggle.svelte';
 	import { fmtDate } from '$lib/derive';
+	import { detectPlatform, installGuide } from '$lib/install';
 	import { ms } from '$lib/motion';
 	import {
 		currentSubscription,
@@ -41,9 +42,15 @@
 	const homeScreen = needsHomeScreen();
 	const isAndroid = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
 	const isIos = typeof navigator !== 'undefined' && /iPad|iPhone|iPod/.test(navigator.userAgent);
+	const guide =
+		homeScreen && typeof navigator !== 'undefined'
+			? installGuide(detectPlatform({ ua: navigator.userAgent, touch: navigator.maxTouchPoints }), false, true)
+			: null;
 
 	// push is only delivered by the background job, so it needs the second key (tier 2)
 	const bgReady = $derived(app.account?.tier === 2 && app.features.backgroundSync);
+	// the server refuses the second key while it doesn't keep the login or the grades
+	const blocked = $derived(app.account?.localLogin ? 'login' : app.account?.noStore ? 'grades' : null);
 
 	let st = $state<Devices | null>(null);
 	let busy = $state<'' | 'push' | 'pushtest'>('');
@@ -84,7 +91,7 @@
 		if (busy) return;
 		if (want && !bgReady) {
 			if (onneedbg) onneedbg();
-			else showToast('Push notifications are not available.', 'warn');
+			else showToast('Push notifications are not available.', 'error');
 			return;
 		}
 		busy = 'push';
@@ -95,7 +102,7 @@
 					await enablePush(app.features.pushPublicKey!);
 				} catch (e) {
 					if (!(e instanceof PushBlockedError)) throw e;
-					showToast(e.message, 'warn');
+					showToast(e.message, 'error');
 					return;
 				}
 				showToast('Notifications enabled for this device.');
@@ -105,7 +112,7 @@
 			}
 			await Promise.all([refresh(bgReady), app.refreshMe()]);
 		} catch (e) {
-			showToast(e instanceof Error ? e.message : 'Something went wrong.', 'warn');
+			showToast(e instanceof Error ? e.message : 'Something went wrong.', 'error');
 		} finally {
 			busy = '';
 		}
@@ -128,7 +135,7 @@
 		} catch (e) {
 			if (st && !st.list.some((x) => x.id === d.id))
 				st = { ...st, list: [...st.list, d].sort((x, y) => x.createdAt - y.createdAt) };
-			showToast(e instanceof Error ? e.message : 'Could not remove that device.', 'warn');
+			showToast(e instanceof Error ? e.message : 'Could not remove that device.', 'error');
 		}
 	}
 
@@ -139,7 +146,7 @@
 			await apiCall('POST', '/app/api/push/test', {});
 			showToast('Test notification sent.');
 		} catch (e) {
-			showToast(e instanceof Error ? e.message : 'Something went wrong.', 'warn');
+			showToast(e instanceof Error ? e.message : 'Something went wrong.', 'error');
 		} finally {
 			busy = '';
 		}
@@ -150,18 +157,27 @@
 	<p class="faint fine">
 		Push isn't set up on this server, so you'll see changes when you next open Skylight.
 	</p>
+{:else if blocked}
+	<p class="fine muted">
+		Push needs the server to keep your {blocked === 'login' ? 'Skyward login' : 'grades'}, and
+		{blocked === 'login' ? 'browser-only login' : 'device-only grades'} is on.
+		<a href="/app/settings?s=storage">Change it in Storage</a>
+	</p>
 {:else if homeScreen}
 	<div class="ios">
-		<p class="lab">Add Skylight to your Home Screen first</p>
+		<p class="lab">{guide?.kind === 'browser' ? guide.title : 'Add Skylight to your Home Screen first'}</p>
 		<p class="fine muted">
-			iPhone and iPad only send notifications to web apps on the Home Screen (iOS 16.4 or newer),
-			not to a browser tab.
+			iPhone and iPad only send notifications to web apps on the Home Screen, not to a browser tab.
 		</p>
 		<ol>
-			<li>Tap the <em>Share</em> button in the toolbar.</li>
-			<li>Choose <em>Add to Home Screen</em>.</li>
-			<li>Open Skylight from the new icon and come back here to turn on notifications.</li>
+			{#each guide?.steps ?? [] as s, i (i)}
+				<li>{s.lead} <em>{s.mark}</em>{s.tail ?? '.'}</li>
+			{/each}
+			{#if guide?.kind !== 'browser'}
+				<li>Open Skylight from the new icon and come back here to turn on notifications.</li>
+			{/if}
 		</ol>
+		{#if guide?.note}<p class="fine faint">{guide.note}</p>{/if}
 	</div>
 {:else if !pushOk}
 	<p class="faint fine">This browser can't receive push notifications.</p>
@@ -234,8 +250,8 @@
 			<p>Open this site on your phone to set up notifications.</p>
 		{/if}
 		<p class="faint">
-			Skylight checks for new grades every 15 minutes and tells your phone the moment one posts,
-			even with the browser closed.
+			Skylight checks for new grades about every 15 minutes and notifies your phone when it finds
+			one, even with the browser closed.
 		</p>
 	</div>
 {/if}
@@ -299,4 +315,5 @@
 	}
 	.phone .plabel { margin: 0; color: var(--text); font-weight: 500; }
 	.phone p { margin: 8px 0 0; }
+	.fine a { color: var(--text); text-decoration: underline; }
 </style>

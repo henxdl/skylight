@@ -24,8 +24,9 @@
 	import { handoff, handoffMs, isPeek, listScroll, peekList } from '$lib/peek';
 	import { PHONE_GRADES, type PhoneGrade } from '$lib/phoneGrade';
 	import { desktopSupported } from '$lib/notify';
-	import { isInstalled } from '$lib/install';
-	import { currentSubscription, needsHomeScreen, pushSupported } from '$lib/push';
+	import { detectPlatform, isInstalled } from '$lib/install';
+	import { layer } from '$lib/layers';
+	import { needsHomeScreen, pushSupported } from '$lib/push';
 	import { gotoApp } from '$lib/navigate';
 	import { app, apiCall, type Account } from '$lib/state.svelte';
 	import { readGuestToken } from '$lib/guestToken';
@@ -45,6 +46,9 @@
 	const avPhoto = $derived(profile?.photo && !app.hideAvatar ? profile.photo : null);
 
 	let denied = $state(false);
+	const mobileOs =
+		typeof navigator !== 'undefined' &&
+		['iphone', 'ipad', 'android'].includes(detectPlatform({ ua: navigator.userAgent, touch: navigator.maxTouchPoints }).os);
 
 	$effect(() => {
 		denied = desktopSupported() && Notification.permission === 'denied';
@@ -69,7 +73,6 @@
 	type MenuId =
 		| 'logins'
 		| 'storage'
-		| 'stopbg'
 		| 'delete'
 		| 'appearance'
 		| 'privacy'
@@ -82,7 +85,6 @@
 			? [
 					{ id: 'logins', label: 'Logins' },
 					{ id: 'storage', label: 'Storage' },
-					...(app.account.tier === 2 ? [{ id: 'stopbg' as const, label: 'Turn off push everywhere' }] : []),
 					{ id: 'delete', label: 'Delete account' },
 					{ id: 'appearance', label: 'Appearance' },
 					{ id: 'privacy', label: 'Privacy' },
@@ -107,7 +109,8 @@
 		theme: 'appearance',
 		defaultgpa: 'appearance',
 		cursor: 'appearance',
-		avatar: 'privacy'
+		avatar: 'privacy',
+		stopbg: 'push'
 	};
 	// which menu holds each setting, so links like /app/settings#password open the right one
 	const SECTION_MENU: Record<string, MenuId> = {
@@ -116,7 +119,7 @@
 		password: 'logins',
 		locallogin: 'storage',
 		nostore: 'storage',
-		stopbg: 'stopbg',
+		stopbg: 'push',
 		delete: 'delete',
 		appearance: 'appearance',
 		motion: 'appearance',
@@ -232,7 +235,7 @@
 		if (still()) return off;
 		return { duration: ms(SLIDE), easing: PUSH, css: (_t: number, u: number) => `opacity: ${1 - u * 0.45}; transform: translateX(${u * -25}%); clip-path: inset(0 ${u * 75}% 0 0)` };
 	}
-	// the stop panel opens its own height, slide() would skip the parent flex gap
+	// the panel opens its own height, slide() would skip the parent flex gap
 	function grow(node: Element, { delay = 0, duration = 300 }: { delay?: number; duration?: number } = {}) {
 		if (reducedMotion()) return off;
 		const el = node as HTMLElement;
@@ -368,7 +371,6 @@
 	const CATEGORY_ICON: Record<MenuId, 'lock' | 'shield' | 'x' | 'sun' | 'bell' | 'refresh' | 'eye' | 'info'> = {
 		logins: 'lock',
 		storage: 'shield',
-		stopbg: 'bell',
 		delete: 'x',
 		appearance: 'sun',
 		privacy: 'eye',
@@ -380,7 +382,6 @@
 	const CATEGORY_DESC: Record<MenuId, string> = {
 		logins: 'Skyward and Skylight usernames and passwords',
 		storage: 'Where your Skyward login and grades are kept',
-		stopbg: 'Turn off alerts for Skylight on every device',
 		delete: 'Permanently delete your account',
 		appearance: 'Theme, animations and the phone home screen',
 		privacy: 'Incognito and your profile picture',
@@ -394,7 +395,7 @@
 		{ label: 'Appearance', ids: ['appearance', 'privacy', 'hidden'] },
 		{ label: 'Alerts', ids: ['push', 'sync'] },
 		{ label: 'Support', ids: ['help'] },
-		{ label: 'Danger zone', ids: ['stopbg', 'delete'] }
+		{ label: 'Danger zone', ids: ['delete'] }
 	];
 	const mgroups = $derived(
 		GROUPS.map((g) => ({ label: g.label, items: menus.filter((m) => g.ids.includes(m.id)) })).filter(
@@ -424,12 +425,12 @@
 					)
 				)
 			]);
+			oldPw = newPw = skyPw = delPw = curPw = userPw = '';
 			if (text) showToast(text);
 		} catch (e) {
 			showToast(e instanceof Error ? e.message : 'Something went wrong.', 'error');
 		} finally {
 			busy = '';
-			oldPw = newPw = skyPw = delPw = curPw = userPw = '';
 		}
 	}
 
@@ -515,12 +516,12 @@
 			});
 			app.setLocalLogin(r.user, localTo ? { username, password: localPw } : null);
 			localOpen = false;
+			localPw = '';
 			showToast(localTo ? 'Your Skyward login now stays in this browser.' : 'Browser-only login is off.');
 		} catch (e) {
 			showToast(e instanceof Error ? e.message : 'Something went wrong.', 'error');
 		} finally {
 			busy = '';
-			localPw = '';
 		}
 	}
 
@@ -532,10 +533,39 @@
 			await gotoApp(location.hostname, '/app/login');
 		});
 
+	// guests and device-only accounts keep the only copy in this browser, and signing out erases it
+	const outLoss = $derived.by(() => {
+		if (app.demo || (app.account && !app.account.noStore)) return null;
+		const parts = ['grade history', 'activity', 'what-ifs'];
+		if (!app.account && readGuestToken()) parts.push('feedback replies');
+		return `Signing out erases your ${parts.slice(0, -1).join(', ')} and ${parts.at(-1)} from this browser. Nothing else keeps a copy.`;
+	});
+	let outOpen = $state(false);
+	let outOpener: HTMLElement | null = null;
+
+	function askOut() {
+		if (!outLoss) return void signOut();
+		outOpener = document.activeElement as HTMLElement | null;
+		outOpen = true;
+	}
+
+	function closeOut() {
+		if (busy === 'out') return;
+		outOpen = false;
+		outOpener?.focus();
+	}
+
 	async function signOut() {
-		if (app.account) await app.signOutAccount();
-		else app.signOut(true);
-		await gotoApp(location.hostname, '/app/login');
+		if (busy) return;
+		busy = 'out';
+		try {
+			if (app.account) await app.signOutAccount();
+			else app.signOut(true);
+			outOpen = false;
+			await gotoApp(location.hostname, '/app/login');
+		} finally {
+			busy = '';
+		}
 	}
 
 	// push is only delivered by the background job, so it needs the second storage tier
@@ -578,12 +608,12 @@
 				tier: 2
 			});
 			await app.adoptAccount(r.user);
+			bgPw = '';
 			ok = true;
 		} catch (e) {
 			showToast(e instanceof Error ? e.message : 'Something went wrong.', 'error');
 		} finally {
 			busy = '';
-			bgPw = '';
 		}
 		if (!ok) return;
 		needBgOpen = false;
@@ -591,87 +621,7 @@
 		await pushDev?.enable();
 	}
 
-	const STOP_PHRASE = 'turn off push everywhere';
-	const STOP_WAIT = 3;
-	let stopOpen = $state(false);
-	let stopC1 = $state(false);
-	let stopC2 = $state(false);
-	let stopPhrase = $state('');
-	let stopPw = $state('');
-	let stopSure = $state(false);
-	let stopLeft = $state(STOP_WAIT);
-	let stopEl = $state<HTMLDivElement | null>(null);
-	let stopOpener: HTMLElement | null = null;
-	const stopReady = $derived(
-		stopC1 && stopC2 && stopPhrase.trim().toLowerCase() === STOP_PHRASE && !!stopPw
-	);
-
-	function resetStop() {
-		stopC1 = stopC2 = false;
-		stopPhrase = stopPw = '';
-	}
-
-	function toggleStop() {
-		stopOpen = !stopOpen;
-		if (!stopOpen) resetStop();
-	}
-
-	function askStop() {
-		if (!stopReady || busy) return;
-		stopOpener = document.activeElement as HTMLElement | null;
-		stopSure = true;
-	}
-
-	function closeStop() {
-		if (busy === 'stop') return;
-		stopSure = false;
-		stopOpener?.focus();
-	}
-
-	$effect(() => {
-		if (!stopSure) return;
-		stopLeft = STOP_WAIT;
-		const t = setInterval(() => {
-			stopLeft -= 1;
-			if (stopLeft <= 0) clearInterval(t);
-		}, 1000);
-		return () => clearInterval(t);
-	});
-
-	$effect(() => {
-		if (!stopSure) return;
-		const away = (e: PointerEvent) => {
-			if (!incogWave() && !stopEl?.contains(e.target as Node)) closeStop();
-		};
-		document.addEventListener('pointerdown', away, true);
-		return () => document.removeEventListener('pointerdown', away, true);
-	});
-
-	async function confirmStop() {
-		if (busy || stopLeft > 0) return;
-		busy = 'stop';
-		try {
-			const r = await apiCall<{ user: Account }>('POST', '/app/api/account/tier', {
-				password: stopPw,
-				tier: 1
-			});
-			// the server already dropped every subscription, this clears the one the browser holds
-			await (await currentSubscription().catch(() => null))?.unsubscribe().catch(() => false);
-			await app.adoptAccount(r.user);
-			stopSure = false;
-			stopOpen = false;
-			resetStop();
-			showToast('Push is off on every device.');
-		} catch (e) {
-			stopSure = false;
-			stopPw = '';
-			showToast(e instanceof Error ? e.message : 'Something went wrong.', 'error');
-			stopOpener?.focus();
-		} finally {
-			busy = '';
-		}
-	}
-
+	const NS_WAIT = 3;
 	const NS_PHRASE = 'keep my grades on this device';
 	let nsOpen = $state(false);
 	let nsC1 = $state(false);
@@ -679,7 +629,7 @@
 	let nsPhrase = $state('');
 	let nsPw = $state('');
 	let nsSure = $state(false);
-	let nsLeft = $state(STOP_WAIT);
+	let nsLeft = $state(NS_WAIT);
 	let nsEl = $state<HTMLDivElement | null>(null);
 	let nsOpener: HTMLElement | null = null;
 	const nsReady = $derived(nsC1 && nsC2 && nsPhrase.trim().toLowerCase() === NS_PHRASE && !!nsPw);
@@ -708,7 +658,7 @@
 
 	$effect(() => {
 		if (!nsSure) return;
-		nsLeft = STOP_WAIT;
+		nsLeft = NS_WAIT;
 		const t = setInterval(() => {
 			nsLeft -= 1;
 			if (nsLeft <= 0) clearInterval(t);
@@ -736,7 +686,6 @@
 			showToast('Your grades now stay in this browser only.');
 		} catch (e) {
 			nsSure = false;
-			nsPw = '';
 			showToast(e instanceof Error ? e.message : 'Something went wrong.', 'error');
 			nsOpener?.focus();
 		} finally {
@@ -749,12 +698,12 @@
 		busy = 'nostore';
 		try {
 			await app.setNoStore(false, nsPw);
+			nsPw = '';
 			showToast('Device-only grades are off.');
 		} catch (e) {
 			showToast(e instanceof Error ? e.message : 'Something went wrong.', 'error');
 		} finally {
 			busy = '';
-			nsPw = '';
 		}
 	}
 
@@ -791,6 +740,19 @@
 			: 'Kept with your account.'
 	);
 
+	$effect(() => {
+		if (nsSure) return layer(closeNs);
+	});
+	$effect(() => {
+		if (needBgOpen) return layer(closeBg);
+	});
+	$effect(() => {
+		if (localOpen) return layer(closeLocal);
+	});
+	$effect(() => {
+		if (outOpen) return layer(closeOut);
+	});
+
 	async function sendFeedback() {
 		if (!fbCanSend) return;
 		fbBusy = true;
@@ -813,16 +775,6 @@
 </script>
 
 <svelte:head><title>Settings · Skylight</title></svelte:head>
-
-<svelte:window
-	onkeydown={(e) => {
-		if (e.key !== 'Escape') return;
-		if (stopSure) closeStop();
-		else if (nsSure) closeNs();
-		else if (needBgOpen) closeBg();
-		else if (localOpen) closeLocal();
-	}}
-/>
 
 <div>
 	<header class="head" class:peek>
@@ -874,12 +826,14 @@
 
 	<!-- one setting on a subpage: label, description, then the control -->
 	<!-- id is its stable id (tour and #hash links), danger tints the destructive action -->
-	{#snippet setting(id: string, label: string, desc: string, body: Snippet, danger = false)}
+	<!-- local marks settings that stay in this browser, guests keep everything here so it only shows for accounts -->
+	{#snippet setting(id: string, label: string, desc: string, body: Snippet, danger = false, local = false)}
 		<div class="setting" class:danger {id}>
 			<div class="shead">
 				<span class="stext">
 					<span class="slabel">{label}</span>
 					<span class="faint sdesc">{desc}</span>
+					{#if local && app.account}<span class="faint sdev">This device only</span>{/if}
 				</span>
 			</div>
 			<div class="sbody">
@@ -959,25 +913,36 @@
 		</label>
 	{/snippet}
 
-	{#snippet skywardBody()}
+	{#snippet localNote()}
 		<p class="muted fine">
-			Skylight signs in to Skyward with this. Update it when your PISD password changes.
+			This needs the server to keep your Skyward login, and browser-only login is on.
+			<button class="linkbtn" type="button" onclick={() => openMenu('storage')}>Change it in Storage</button>
 		</p>
-		<form
-			class="form"
-			onsubmit={(e) => {
-				e.preventDefault();
-				saveSkyward();
-			}}
-		>
-			<div class="pair">
-				<Field label="PISD username" placeholder="first.last.1" bind:value={skyUser} disabled={!!busy} />
-				<Field label="PISD password" type="password" bind:value={skyPw} disabled={!!busy} />
-			</div>
-			<button class="btn" type="submit" disabled={!!busy}
-				>{busy === 'sky' ? 'Checking…' : 'Save & refresh'}</button
+	{/snippet}
+
+	{#snippet skywardBody()}
+		{#if app.account?.localLogin}
+			{@render localNote()}
+		{:else}
+			<p class="muted fine">
+				Skylight signs in to Skyward with this. Update it when your PISD password changes.
+			</p>
+			<form
+				class="form"
+				onsubmit={(e) => {
+					e.preventDefault();
+					saveSkyward();
+				}}
 			>
-		</form>
+				<div class="pair">
+					<Field label="PISD username" placeholder="first.last.1" bind:value={skyUser} disabled={!!busy} />
+					<Field label="PISD password" type="password" bind:value={skyPw} disabled={!!busy} />
+				</div>
+				<button class="btn" type="submit" disabled={!!busy}
+					>{busy === 'sky' ? 'Checking…' : 'Save & refresh'}</button
+				>
+			</form>
+		{/if}
 	{/snippet}
 
 	{#snippet usernameBody()}
@@ -1006,45 +971,48 @@
 	{/snippet}
 
 	{#snippet passwordBody()}
-		<p class="muted fine">
-			Your Skylight password, not your Skyward one. Changing it signs out other devices.
-		</p>
-		<form
-			class="form"
-			onsubmit={(e) => {
-				e.preventDefault();
-				changePw();
-			}}
-		>
-			<div class="pair">
-				<Field
-					label="Current password"
-					type="password"
-					bind:value={oldPw}
-					autocomplete="current-password"
-					disabled={!!busy}
-				/>
-				<Field
-					label="New password"
-					hint="8+ characters"
-					type="password"
-					bind:value={newPw}
-					autocomplete="new-password"
-					minlength={8}
-					disabled={!!busy}
-				/>
-			</div>
-			<button class="btn" type="submit" disabled={!!busy}
-				>{busy === 'pw' ? 'Saving…' : 'Change password'}</button
+		{#if app.account?.localLogin}
+			{@render localNote()}
+		{:else}
+			<p class="muted fine">
+				Your Skylight password, not your Skyward one. Changing it signs out other devices.
+			</p>
+			<form
+				class="form"
+				onsubmit={(e) => {
+					e.preventDefault();
+					changePw();
+				}}
 			>
-		</form>
+				<div class="pair">
+					<Field
+						label="Current password"
+						type="password"
+						bind:value={oldPw}
+						autocomplete="current-password"
+						disabled={!!busy}
+					/>
+					<Field
+						label="New password"
+						hint="8+ characters"
+						type="password"
+						bind:value={newPw}
+						autocomplete="new-password"
+						minlength={8}
+						disabled={!!busy}
+					/>
+				</div>
+				<button class="btn" type="submit" disabled={!!busy}
+					>{busy === 'pw' ? 'Saving…' : 'Change password'}</button
+				>
+			</form>
+		{/if}
 	{/snippet}
 
 	{#snippet localBody()}
 		{#if app.account?.tier === 2}
 			<p class="muted fine">
-				This can't be used while push notifications are on. Turn off push everywhere first, near the
-				bottom of Settings.
+				This can't be used while push is on. Remove every device under <button class="linkbtn" type="button" onclick={() => openMenu('push')}>Push</button> to turn it off.
 			</p>
 		{:else}
 			<Toggle
@@ -1075,8 +1043,7 @@
 	{#snippet noStoreBody()}
 		{#if app.account?.tier === 2}
 			<p class="muted fine">
-				This can't be used while push notifications are on. Turn off push everywhere first, near the
-				bottom of Settings.
+				This can't be used while push is on. Remove every device under <button class="linkbtn" type="button" onclick={() => openMenu('push')}>Push</button> to turn it off.
 			</p>
 		{:else if app.account?.noStore}
 			<p class="muted fine">
@@ -1144,7 +1111,7 @@
 							<input type="checkbox" bind:checked={nsC2} disabled={!!busy} />
 							<span>I understand this adds almost no protection and push notifications can't be used.</span>
 						</label>
-						<Field label="Type {NS_PHRASE} to continue" bind:value={nsPhrase} disabled={!!busy} />
+						<Field label={`Type "${NS_PHRASE}" to continue`} bind:value={nsPhrase} disabled={!!busy} />
 						<Field
 							label="Skylight password"
 							type="password"
@@ -1183,62 +1150,8 @@
 		</form>
 	{/snippet}
 
-	{#snippet stopBody()}
-		<button
-			class="stoprow"
-			type="button"
-			aria-expanded={stopOpen}
-			aria-controls="stop-panel"
-			onclick={toggleStop}
-		>
-			<span>Turn off push on all devices</span>
-			<span class="stopchev" class:open={stopOpen}><Icon name="back" size={16} /></span>
-		</button>
-		{#if stopOpen}
-			<div id="stop-panel" class="stop" in:grow={{ duration: 340 }} out:grow={{ duration: 220 }}>
-				<div class="trust-note bad">
-					<p><strong>What happens:</strong></p>
-					<ul>
-						<li>Every device you use stops getting push notifications.</li>
-						<li>The server key that can open your data is deleted.</li>
-						<li>The server stops checking for you, so Skylight only checks while you have it open.</li>
-						<li>You turn it back on by enabling push again.</li>
-					</ul>
-				</div>
-				<form
-					class="form"
-					onsubmit={(e) => {
-						e.preventDefault();
-						askStop();
-					}}
-				>
-					<label class="chk">
-						<input type="checkbox" bind:checked={stopC1} disabled={!!busy} />
-						<span>I understand every device will stop getting push notifications.</span>
-					</label>
-					<label class="chk">
-						<input type="checkbox" bind:checked={stopC2} disabled={!!busy} />
-						<span>I understand the server key is deleted and the server stops checking for me.</span>
-					</label>
-					<Field label="Type {STOP_PHRASE} to continue" bind:value={stopPhrase} disabled={!!busy} />
-					<Field
-						label="Skylight password"
-						type="password"
-						bind:value={stopPw}
-						autocomplete="current-password"
-						disabled={!!busy}
-					/>
-					<button class="btn del" type="submit" disabled={!stopReady || !!busy} in:btnIn={{ i: 0 }} out:btnOut={{ i: 0, n: 1 }}>Continue</button>
-				</form>
-			</div>
-		{/if}
-	{/snippet}
-
 	{#snippet pushBody()}
 		<PushDevices bind:this={pushDev} onneedbg={askBg} />
-		{#if !isInstalled()}
-			{@render installBody()}
-		{/if}
 		<div class="kinds" role="group" aria-labelledby="notify-kinds">
 			<span class="slabel" id="notify-kinds">Notify me about</span>
 			<p class="muted fine">
@@ -1355,27 +1268,22 @@
 		{:else if id === 'storage'}
 			{@render setting('locallogin', 'Browser-only login', 'Keep your Skyward login in this browser, not on the server', localBody)}
 			{@render setting('nostore', 'Device-only grades', 'Keep your grades and activity in this browser, not on the server', noStoreBody)}
-		{:else if id === 'stopbg'}
-			{@render setting('stopbg', 'Turn off push everywhere', 'Stop push on every device and delete the server key', stopBody, true)}
 		{:else if id === 'delete'}
 			{@render setting('delete', 'Delete everything', 'Permanently delete your account and its data', deleteBody, true)}
 		{:else if id === 'appearance'}
 			{@render setting('appearance', 'Theme', 'Pick a color theme', themeBody)}
-			{@render setting('motion', 'Animations', 'Match device turns them off when the device asks for less motion', motionBody)}
+			{@render setting('motion', 'Animations', 'Match device turns them off when the device asks for less motion', motionBody, false, true)}
 			{@render setting('defaultgpa', 'Home screen', 'Which GPA and grade lead on the phone home screen', defaultGpaBody)}
 		{:else if id === 'privacy'}
-			{@render setting('decoys', 'Use decoys', 'Fake numbers in incognito instead of blurred real ones', decoysBody)}
-			{@render setting('hideavatar', 'Hide profile picture', 'Show your initial instead of your photo, everywhere in the app', hideAvatarBody)}
+			{@render setting('decoys', 'Use decoys', 'Fake numbers in incognito instead of blurred real ones', decoysBody, false, true)}
+			{@render setting('hideavatar', 'Hide profile picture', 'Show your initial instead of your photo, everywhere in the app', hideAvatarBody, false, true)}
 		{:else if id === 'hidden'}
 			{@render setting('hidden', 'Hidden classes', 'Classes you removed show up nowhere else in Skylight', hiddenBody)}
 		{:else if id === 'push'}
 			{@render setting('notifications', 'Push notifications', pushDesc, pushBody)}
-			{@render setting(
-				'desktop',
-				'Desktop notifications',
-				'Shown when a check finds changes in the background',
-				desktopBody
-			)}
+			{#if !mobileOs}
+				{@render setting('desktop', 'Desktop notifications', 'Shown when a check finds changes in the background', desktopBody, false, true)}
+			{/if}
 		{:else if id === 'sync'}
 			<!-- no remember toggle: guests always keep their last sync on the device, accounts keep it server-side -->
 			{@render setting('whatsnew', "What's new", "Show what's changed when you open Skylight", whatsNewBody)}
@@ -1404,7 +1312,7 @@
 							{#if app.account}{app.account.username}{:else}Guest mode{/if}
 						</div>
 					</div>
-					<button type="button" class="btn mpout" onclick={signOut}
+					<button type="button" class="btn mpout" onclick={askOut} disabled={busy === 'out'}
 						><span class="mpin"><Icon name="leave" size={15} /><span class="mpt">Sign out</span></span></button
 					>
 				</div>
@@ -1413,7 +1321,7 @@
 						<p class="mglabel">{g.label}</p>
 						<div class="mrows">
 							{#each g.items as m (m.id)}
-								<button type="button" class="mcatrow" class:danger={m.id === 'delete' || m.id === 'stopbg'} data-menu={m.id} onclick={() => openMenu(m.id)}>
+								<button type="button" class="mcatrow" class:danger={m.id === 'delete'} data-menu={m.id} onclick={() => openMenu(m.id)}>
 									<span class="mcaticon"><Icon name={CATEGORY_ICON[m.id]} size={18} /></span>
 									<span class="mcattext">
 										<span class="mcatlabel">{m.label}</span>
@@ -1467,7 +1375,6 @@
 							data. If someone stole the database and that server key, they could read your Skyward
 							login.
 						</p>
-						<p class="muted fine">You can undo this any time at the bottom of Settings.</p>
 					</div>
 					<form
 						class="form"
@@ -1495,23 +1402,15 @@
 		</Sheet>
 	{/if}
 
-	{#if stopSure}
-		<Sheet bind:panel={stopEl} onclose={closeStop} locked={busy === 'stop'} labelledby="stop-modal-title" describedby="stop-modal-body" outside={false} width="420px" enter={noAnim} leave={noAnim} backMs={0}>
+	{#if outOpen}
+		<Sheet onclose={closeOut} locked={busy === 'out'} labelledby="out-modal-title" describedby="out-modal-body" outside={false} width="420px" enter={noAnim} leave={noAnim} backMs={0}>
 			<div class="tier-modal">
-				<h3 id="stop-modal-title">Are you sure?</h3>
-				<div id="stop-modal-body" class="bgtext">
-					<p class="muted fine">
-						Push stops on every device and the server key is deleted. You can turn it back on later
-						by enabling push.
-					</p>
-					<p class="muted fine" aria-live="polite">
-						{stopLeft > 0 ? `You can confirm in ${stopLeft} ${stopLeft === 1 ? 'second' : 'seconds'}.` : 'You can confirm now.'}
-					</p>
-				</div>
+				<h3 id="out-modal-title">Sign out?</h3>
+				<p class="muted fine" id="out-modal-body">{outLoss}</p>
 				<div class="acts">
-					<button class="btn" type="button" onclick={closeStop} disabled={busy === 'stop'}>Cancel</button>
-					<button class="btn fire" type="button" onclick={confirmStop} disabled={busy === 'stop' || stopLeft > 0}
-						>{busy === 'stop' ? 'Turning off…' : stopLeft > 0 ? `Turn off push everywhere (${stopLeft})` : 'Turn off push everywhere'}</button
+					<button class="btn" type="button" onclick={closeOut} disabled={busy === 'out'}>Cancel</button>
+					<button class="btn fire" type="button" onclick={signOut} disabled={busy === 'out'}
+						>{busy === 'out' ? 'Signing out…' : 'Sign out'}</button
 					>
 				</div>
 			</div>
@@ -1528,7 +1427,7 @@
 						them from now on. You can turn this off any time in Settings.
 					</p>
 					<p class="muted fine" aria-live="polite">
-						{nsLeft > 0 ? `You can confirm in ${nsLeft} ${nsLeft === 1 ? 'second' : 'seconds'}.` : 'You can confirm now.'}
+						{nsLeft > 0 ? `You can confirm in ${NS_WAIT} seconds.` : 'You can confirm now.'}
 					</p>
 				</div>
 				<div class="acts">
@@ -1706,10 +1605,6 @@
 	.trust-note p + p {
 		margin-top: 6px;
 	}
-	.trust-note.bad {
-		border-color: color-mix(in srgb, var(--bad) 45%, var(--border));
-		background: color-mix(in srgb, var(--bad) 9%, transparent);
-	}
 	.trust-note ul {
 		margin: 4px 0 0;
 		padding-left: 1.2em;
@@ -1777,6 +1672,8 @@
 	.sdesc {
 		font-size: 0.78rem;
 	}
+	.sdev { font-size: 0.72rem; }
+	.fine .linkbtn { font-size: inherit; }
 	.sbody {
 		display: flex;
 		flex-direction: column;
@@ -1862,9 +1759,9 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		width: 28px;
-		height: 28px;
-		margin-left: -6px;
+		width: 44px;
+		height: 44px;
+		margin: -8px -8px -8px -14px;
 		color: var(--text-2);
 		flex: none;
 	}
