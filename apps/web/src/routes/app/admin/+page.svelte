@@ -2,7 +2,7 @@
 <script lang="ts">
 	import { showToast } from '$lib/toast.svelte';
 	import { onMount, tick } from 'svelte';
-	import { summarizeTour, type AnalyticsReport } from '@skylight/core';
+	import { codeMeaning, DEFAULT_DISTRICT, summarizeTour, type AnalyticsReport } from '@skylight/core';
 	import { analyticsCache } from '$lib/adminCache';
 	import Icon from '$lib/components/Icon.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
@@ -134,7 +134,7 @@
 	}
 	const pages = $derived(totals('pageview'));
 	const features = $derived(totals('feature'));
-	const codes = $derived(totals('attendance-code'));
+	const codes = $derived(totals('attendance-code').filter((c) => codeMeaning(c.detail, null, DEFAULT_DISTRICT) == null));
 	const legend = $derived(totals('attendance-legend').map((r) => ({ ...r, code: r.detail.split('=')[0] ?? '', lab: r.detail.slice(r.detail.indexOf('=') + 1) })));
 	const fails = $derived([...totals('skyward-error'), ...totals('api-5xx')].sort((a, b) => b.n - a.n));
 	const tour = $derived(report ? summarizeTour(report.rows, report.from) : null);
