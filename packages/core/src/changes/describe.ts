@@ -1,5 +1,5 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
-import type { ChangeEvent, ChangeSet } from './diff.js';
+import type { ChangeEvent, ChangeSet, ItemChange } from './diff.js';
 
 // always the one class's grade, never a cumulative average (no "Ovr", no term codes leading a sentence)
 const pct = (n: number | null | undefined, dp = 1) => (n == null ? '–' : `${n.toFixed(dp)}%`);
@@ -27,14 +27,26 @@ function classGrade(e: GradeEvent): { before: number | null; after: number | nul
 	return { before: e.before, after: e.after };
 }
 
+const MANY: Record<ItemChange['kind'], string> = {
+	new: 'new grades',
+	updated: 'grades updated',
+	removed: 'grades removed',
+	ungraded: 'grades no longer graded'
+};
+
 function whatHappened(e: GradeEvent): string {
 	const [first] = e.items;
 	if (e.items.length === 1 && first) {
+		if (first.kind === 'removed') return `${first.name} removed`;
+		if (first.kind === 'ungraded') return `${first.name} no longer graded`;
 		return first.previous
 			? `${first.name} re-scored ${score(first.previous.earned, first.previous.possible)} → ${score(first.earned, first.possible)}`
 			: `${score(first.earned, first.possible)} on ${first.name}`;
 	}
-	return e.items.every((i) => i.kind === 'updated') ? `${e.items.length} grades updated` : `${e.items.length} new grades`;
+	const n = e.items.length;
+	const kind = first?.kind ?? 'new';
+	if (!e.items.every((i) => i.kind === kind)) return `${n} grade changes`;
+	return `${n} ${MANY[kind]}`;
 }
 
 function missingLine(before: number, after: number): string {

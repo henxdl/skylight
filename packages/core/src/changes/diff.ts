@@ -16,7 +16,8 @@ export interface ItemChange {
 	earned: number;
 	possible: number;
 	previous: { earned: number; possible: number } | null;
-	kind: 'new' | 'updated';
+	// removed and ungraded carry the last score in earned/possible
+	kind: 'new' | 'updated' | 'removed' | 'ungraded';
 }
 
 export interface MessageChange {
@@ -110,6 +111,25 @@ export function diffSnapshots(prev: Snapshot, next: Snapshot): ChangeSet | null 
 						possible: a.possible,
 						previous: { earned: wasGraded.earned, possible: wasGraded.possible },
 						kind: 'updated'
+					});
+				}
+			}
+			// a run cut short by the budget can hold a period without all its rows, an empty one is more likely a bad read
+			if (op && !next.incomplete && np.assignments.length) {
+				const nowById = new Map(np.assignments.map((a) => [a.id, a]));
+				for (const was of op.assignments) {
+					if (!isGraded(was)) continue;
+					const now = nowById.get(was.id);
+					if (now && isGraded(now)) continue;
+					items.push({
+						id: was.id,
+						name: was.name,
+						category: was.category,
+						dueDate: was.dueDate,
+						earned: was.earned,
+						possible: was.possible,
+						previous: null,
+						kind: now ? 'ungraded' : 'removed'
 					});
 				}
 			}

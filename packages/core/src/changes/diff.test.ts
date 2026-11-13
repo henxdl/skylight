@@ -166,6 +166,25 @@ describe('diffSnapshots', () => {
 		]);
 	});
 
+	it('reports a graded assignment that was removed or lost its score, with the last score', () => {
+		const prev = snap([course('1', [a('a', 90), a('b', 60), a('c', 70)])]);
+		const next = snap([course('1', [a('a', 90), a('c', null, 100)])]);
+		const ev = diffSnapshots(prev, next)!.events[0]!;
+		if (ev.type !== 'grade') throw new Error('unreachable');
+		expect(ev.items.map((i) => [i.name, i.kind, i.earned])).toEqual([
+			['Task b', 'removed', 60],
+			['Task c', 'ungraded', 70]
+		]);
+		expect(ev.before).toBeCloseTo(73.33);
+		expect(ev.after).toBe(90);
+	});
+
+	it('reports no removals from an incomplete read or an emptied period', () => {
+		const prev = snap([course('1', [a('a', 90), a('b', 60)])]);
+		expect(diffSnapshots(prev, snap([course('1', [a('a', 90)])], { incomplete: true }))).toBeNull();
+		expect(diffSnapshots(prev, snap([course('1', [])]))).toBeNull();
+	});
+
 	it('never diffs against an incomplete baseline', () => {
 		const prev = snap([course('1', [a('a', 90)])], { incomplete: true });
 		const next = snap([course('1', [a('a', 90), a('b', 70)])]);

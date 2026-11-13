@@ -52,6 +52,15 @@ describe('briefEvent', () => {
 		expect(briefEvent(grade({ items: [fresh, { ...fresh, name: 'B' }, { ...fresh, name: 'C' }] })).line).toBe('3 new grades');
 	});
 
+	it('counts a mixed batch as grade changes and words removals plainly', () => {
+		const fresh = item();
+		const rescored = item({ name: 'HW', previous: { earned: 80, possible: 100 }, kind: 'updated' });
+		expect(briefEvent(grade({ items: [fresh, rescored] })).line).toBe('2 grade changes');
+		expect(briefEvent(grade({ items: [item({ kind: 'removed' })] })).line).toBe('Unit 2 Exam removed');
+		expect(briefEvent(grade({ items: [item({ kind: 'ungraded' })] })).line).toBe('Unit 2 Exam no longer graded');
+		expect(briefEvent(grade({ items: [item({ kind: 'removed' }), item({ name: 'B', kind: 'removed' })] })).line).toBe('2 grades removed');
+	});
+
 	it('leaves `before` null when the class had no grade yet, and still reports where it landed', () => {
 		const b = briefEvent(grade({ finalBefore: null }));
 		expect(b.before).toBeNull();

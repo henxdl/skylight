@@ -44,6 +44,12 @@ describe('dropSeen', () => {
 		expect(dropSeen(again, last)).toEqual(again);
 	});
 
+	it('does not mistake a removal for the grade it removes', () => {
+		const last = set(grade(item('Unit 2 Exam', 100)));
+		const gone = set(grade({ ...item('Unit 2 Exam', 100), kind: 'removed' }));
+		expect(dropSeen(gone, last)).toEqual(gone);
+	});
+
 	it('keys messages by id, so only an unseen one survives', () => {
 		const msg = (...ids: string[]): ChangeEvent => ({
 			type: 'message',
