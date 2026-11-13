@@ -44,17 +44,22 @@
 				way to see what I need on the next test, and a notification when a grade comes in.
 			</p>
 			<p use:rise={{ y: 18, delay: 0.08 }} use:seen>
+				Before that I was <mark>working out my GPA in a spreadsheet</mark> and typing long math
+				equations into the search bar to figure out what I needed to max a class. Skylight replaced
+				all of that.
+			</p>
+			<p use:rise={{ y: 18, delay: 0.16 }} use:seen>
 				It's <mark>free and open source</mark>. The code is on
 				<a class="u" href={REPO_URL} target="_blank" rel="noopener noreferrer">GitHub</a> under the PolyForm
 				Noncommercial license, so you can see exactly what it does with your login. It's built with SvelteKit
 				and TypeScript and runs on Cloudflare.
 			</p>
-			<p use:rise={{ y: 18, delay: 0.16 }} use:seen>
+			<p use:rise={{ y: 18, delay: 0.24 }} use:seen>
 				<mark>Skylight isn't made by Skyward or Plano ISD, and it's not an official record.</mark> It
 				reads Skyward's website, so if Skyward changes something, Skylight can break until I fix it. If
 				you find a problem, use the feedback button in the app or open an issue on GitHub.
 			</p>
-			<p class="sig" use:rise={{ y: 12, delay: 0.24 }} use:seen><span>henxdl</span></p>
+			<p class="sig" use:rise={{ y: 12, delay: 0.32 }} use:seen><span>henxdl</span></p>
 		</div>
 	</div>
 </section>
