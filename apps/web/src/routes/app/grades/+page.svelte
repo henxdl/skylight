@@ -7,7 +7,6 @@
 	import { fade } from 'svelte/transition';
 	import { openCourseSheet } from '$lib/components/ClassDetailSheet.svelte';
 	import OverallWhatIf from '$lib/components/OverallWhatIf.svelte';
-	import Select from '$lib/components/Select.svelte';
 	import { gradeColor, letter } from '$lib/color';
 	import { decoyPct } from '$lib/decoy';
 	import { courseGrade, coursePeriod, currentSemester, prettyCourse, visibleCourses } from '$lib/derive';
@@ -33,10 +32,23 @@
 		{ id: 'S2', label: 'Sem 2', sem: 2 },
 		{ id: 'FIN', label: 'Final', sem: 2 }
 	];
+	const BOTH_COLS: Col[] = [
+		{ id: 'S1', label: 'Sem 1', sem: 1 },
+		{ id: 'S2', label: 'Sem 2', sem: 2 },
+		{ id: 'FIN', label: 'Year', sem: 2 }
+	];
 	const FROM_GRID = new Set<ColId>(['SE1', 'SE2', 'FIN']);
 
 	type View = 's1' | 's2';
-	let view = $state<View>(currentSemester(app.snapshot!) === 'S2' ? 's2' : 's1');
+	type PView = View | 'both';
+	const VIEWS: ReadonlyArray<readonly [PView, string]> = [
+		['s1', 'Sem 1'],
+		['s2', 'Sem 2'],
+		['both', 'Both']
+	];
+	const sem0: View = currentSemester(app.snapshot!) === 'S2' ? 's2' : 's1';
+	let view = $state<View>(sem0);
+	let pview = $state<PView>(app.phoneGrade === 'year' ? 'both' : sem0);
 
 	const snap = $derived(app.snapshot!);
 
@@ -49,23 +61,13 @@
 		cs.filter((c) => (c.id === 'SE1' ? examGraded[1] : c.id === 'SE2' ? examGraded[2] : true));
 	const colsFor = (v: View) => graded(v === 's1' ? S1_COLS : S2_COLS);
 
+	// phones leave the final out of a semester view, "both" carries it as the year grade
+	const phoneColsFor = (v: PView) =>
+		v === 'both' ? BOTH_COLS : graded(v === 's1' ? S1_COLS : S2_COLS.filter((c) => c.id !== 'FIN'));
+
 	let phone = $state(typeof matchMedia !== 'undefined' && matchMedia('(max-width: 760px)').matches);
-	const phoneCols = $derived(graded([...S1_COLS, ...S2_COLS]));
-	let phoneSel = $state<ColId | null>(null);
-	const phoneDef = $derived.by((): ColId => {
-		const s2 = currentSemester(snap) === 'S2';
-		if (app.phoneGrade === 'year') return 'FIN';
-		if (app.phoneGrade === 'semester') return s2 ? 'S2' : 'S1';
-		const nw: ColId[] = s2 ? ['NW3', 'NW4'] : ['NW1', 'NW2'];
-		return nw.findLast((p) => snap.courses.some((c) => c.periods[p])) ?? nw[0]!;
-	});
-	const phoneCol = $derived(
-		phoneCols.find((c) => c.id === phoneSel) ?? phoneCols.find((c) => c.id === phoneDef) ?? phoneCols[0]!
-	);
-	const phoneOpts = $derived(
-		phoneCols.map((c) => ({ value: c.id, label: c.id.startsWith('SE') ? `Sem ${c.sem} exam` : c.label }))
-	);
-	const colsNow = () => (phone ? [phoneCol] : colsFor(view));
+	const views = $derived(phone ? VIEWS : VIEWS.slice(0, 2));
+	const colsNow = () => (phone ? phoneColsFor(pview) : colsFor(view));
 	// what the grid shows, on a switch these trail the selection while old columns slide out
 	let shown = $state<Col[]>(untrack(colsNow));
 	let tracks = $state(untrack(() => shown.length));
@@ -109,7 +111,7 @@
 	let avail = $state(0);
 	let headH = $state(34);
 	let narrow = $state(false);
-	// phone rows wrap names, so their content height varies, the sum of it is measured instead of assumed
+	// phone row content height varies, the sum of it is measured instead of assumed
 	let rowsH = $state(0);
 	// too many courses for the padding floor, rows drop to one line so they still fit
 	let tight = $state(false);
@@ -320,6 +322,8 @@
 	}
 	$effect(() => {
 		void view;
+		void pview;
+		void views;
 		void seg;
 		measurePill();
 		if (seg && !pillReady) requestAnimationFrame(() => (pillReady = true));
@@ -363,15 +367,24 @@
 	// columns slide through a width that briefly needs a horizontal bar, hold it off until they've landed
 	let switching = $state(false);
 	let switchTimer: ReturnType<typeof setTimeout> | undefined;
-	function setView(next: View) {
-		if (next === view) return;
-		view = next;
-		applyCols(colsFor(next));
-	}
-	function setCol(id: string) {
-		if (id === phoneCol.id) return;
-		phoneSel = id as ColId;
+	function setView(next: PView) {
+		if (phone) {
+			if (next === pview) return;
+			pview = next;
+		} else {
+			if (next === view || next === 'both') return;
+			view = next;
+		}
 		applyCols(colsNow());
+	}
+
+	// short names stay crisp, only one that actually overflows gets the fade
+	function fadeLong(node: HTMLElement) {
+		const check = () => node.classList.toggle('long', node.scrollWidth > node.clientWidth + 1);
+		const ro = new ResizeObserver(check);
+		ro.observe(node);
+		void document.fonts?.ready.then(check);
+		return { destroy: () => ro.disconnect() };
 	}
 	function applyCols(target: Col[]) {
 		switching = true;
@@ -446,14 +459,11 @@
 				style:width="{pill.w}px"
 				style:transform="translateX({pill.x}px)"
 			></span>
-			{#each [['s1', 'Sem 1'], ['s2', 'Sem 2']] as const as [v, label] (v)}
-				<button class="btn" role="radio" aria-checked={view === v} onclick={() => setView(v)}
+			{#each views as [v, label] (v)}
+				<button class="btn" role="radio" aria-checked={(phone ? pview : view) === v} onclick={() => setView(v)}
 					>{label}</button
 				>
 			{/each}
-		</div>
-		<div class="psel">
-			<Select value={phoneCol.id} options={phoneOpts} label="Grade column" onchange={setCol} />
 		</div>
 	</header>
 
@@ -522,7 +532,7 @@
 					>
 						<span class="per" title="Class period">{r.period ?? '·'}</span>
 						<span class="name">
-							{prettyCourse(r.c.name)}
+							<span class="nm" use:fadeLong>{prettyCourse(r.c.name)}</span>
 							{#if app.hasWhatIf(r.c.id)}<em class="tag">what-if</em>{/if}
 							{#if r.c.missingAssignments}<em class="tag miss">{r.c.missingAssignments} missing</em
 								>{/if}
@@ -816,9 +826,6 @@
 	.letter {
 		display: none;
 	}
-	.psel {
-		display: none;
-	}
 	/* drawn bar, not the "–" glyph, which sat low enough in its line box to read as an underscore */
 	.dash {
 		display: block;
@@ -894,12 +901,11 @@
 		.thead .r {
 			text-align: right;
 		}
-		/* the dropdown covers every column, so the sem switch goes */
 		.seg {
-			display: none;
+			gap: 4px;
 		}
-		.psel {
-			display: block;
+		.seg .btn {
+			padding: 6px 12px;
 		}
 		.trow:not(.incog):hover {
 			background: none;
@@ -949,14 +955,28 @@
 			flex: none;
 		}
 		.trow .name {
+			display: flex;
+			align-items: center;
 			min-width: 0;
 			font-size: 0.95rem;
-			white-space: normal;
+			text-overflow: clip;
+		}
+		.nm {
+			min-width: 0;
+			overflow: hidden;
+		}
+		.nm:global(.long) {
+			mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+		}
+		.trow .tag {
+			flex: none;
+			margin-left: 6px;
 		}
 		.thead .vals,
 		.trow .vals {
 			display: grid;
-			grid-template-columns: 64px;
+			grid-template-columns: repeat(var(--cols, 1), 42px);
+			column-gap: 6px;
 		}
 		.trow .chip {
 			display: flex;
@@ -971,11 +991,6 @@
 		}
 		.dc {
 			justify-content: flex-end;
-		}
-		.trow.tight .name {
-			white-space: nowrap;
-			overflow: hidden;
-			text-overflow: ellipsis;
 		}
 		.trow.tight .chip {
 			font-size: 0.95rem;
