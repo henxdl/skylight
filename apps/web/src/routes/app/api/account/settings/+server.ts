@@ -3,6 +3,7 @@ import { json } from '@sveltejs/kit';
 import { readNotifyPrefs } from '@skylight/core';
 import { api, enforce, requireSession, readJson } from '$lib/server/api';
 import { isDefaultGpa } from '$lib/defaultGpa';
+import { isHiddenCourses } from '$lib/hiddenCourses';
 import { isPhoneGrade } from '$lib/phoneGrade';
 import { isTheme } from '$lib/themes';
 
@@ -18,6 +19,7 @@ export const POST = api(async (event) => {
 		theme: unknown;
 		defaultGpa: unknown;
 		phoneGrade: unknown;
+		hiddenCourses: unknown;
 		notify: unknown;
 		phoneInstall: unknown;
 		whatIfSave: unknown;
@@ -29,6 +31,7 @@ export const POST = api(async (event) => {
 	if (isTheme(b.theme)) next.theme = b.theme;
 	if (isDefaultGpa(b.defaultGpa)) next.defaultGpa = b.defaultGpa;
 	if (isPhoneGrade(b.phoneGrade)) next.phoneGrade = b.phoneGrade;
+	if (isHiddenCourses(b.hiddenCourses)) next.hiddenCourses = b.hiddenCourses;
 	if (typeof b.notify === 'object' && b.notify !== null) next.notify = readNotifyPrefs(b.notify);
 	if (typeof b.whatIfSave === 'boolean') next.whatIfSave = b.whatIfSave;
 	if (b.phoneInstall === true) next.phoneInstall = Date.now() + PHONE_INSTALL_MS;

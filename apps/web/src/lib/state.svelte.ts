@@ -1,9 +1,10 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import { classYearOf, DEFAULT_NOTIFY, diffSnapshots, gpaConfigFor, hasWhatIfState, notifyFilter, readNotifyPrefs, readWhatIfState, schoolYearOf, type ChangeSet, type NotifyKind, type NotifyPrefs, type Snapshot, type SnapshotAssignment, type SyncProgress, type WhatIf, type WhatIfState } from '@skylight/core';
-import { latestPeriod, selectablePeriods, type CourseWhatIf, type ExtraCourse, type PeriodOverrides } from './derive';
+import { latestPeriod, prettyCourse, selectablePeriods, type CourseWhatIf, type ExtraCourse, type PeriodOverrides } from './derive';
 import { trackFeature } from './analytics';
 import { demoActivity, demoSnapshot } from './demo';
 import { isDefaultGpa, readDefaultGpa, writeDefaultGpa, type DefaultGpa } from './defaultGpa';
+import { isHiddenCourses, readHiddenCourses, writeHiddenCourses } from './hiddenCourses';
 import { isPhoneGrade, readPhoneGrade, writePhoneGrade, type PhoneGrade } from './phoneGrade';
 import { NO_MEMO, type InstallMemo } from './install';
 import { showDesktop } from './notify';
@@ -195,7 +196,13 @@ export function backAround(retryAt: number | null): string | null {
 }
 
 class AppState {
-	snapshot = $state<Snapshot | null>(null);
+	rawSnapshot = $state<Snapshot | null>(null);
+	hidden = $state<string[]>([]);
+	snapshot = $derived.by<Snapshot | null>(() => {
+		const s = this.rawSnapshot;
+		if (!s || !s.courses.some((c) => this.hidden.includes(c.id))) return s;
+		return { ...s, courses: s.courses.filter((c) => !this.hidden.includes(c.id)) };
+	});
 	period = $state<string>('NW1');
 	whatIf = $state<Record<string, CourseWhatIf>>({});
 	// typed-in nine-weeks and exam percents from the gpa what-if, by course id then period id
@@ -291,7 +298,7 @@ class AppState {
 
 	// which gpa rules apply, from skyward's grade level or else how many high school years the history shows
 	get classYear(): number | null {
-		return classYearOf(this.snapshot?.academicHistory, schoolYearOf(new Date().toISOString().slice(0, 10)), this.snapshot?.gradeLevel);
+		return classYearOf(this.rawSnapshot?.academicHistory, schoolYearOf(new Date().toISOString().slice(0, 10)), this.rawSnapshot?.gradeLevel);
 	}
 
 	get gpaCfg() {
@@ -383,14 +390,14 @@ class AppState {
 				}
 			}
 			// nothing synced yet, so read skyward now behind the skeleton; same tick as the finally so it never blinks empty
-			if (!this.snapshot && !this.syncError && !this.offline) void this.beginSync();
+			if (!this.rawSnapshot && !this.syncError && !this.offline) void this.beginSync();
 			// after the kick, otherwise the first check would start a second sync alongside it
 			this.#schedule();
 		} else {
 			if (this.remember) this.activity = read<ChangeSet[]>('local', K.activity) ?? [];
 			const s = read<Snapshot>('session', K.snap);
 			if (s && s.version === 3) {
-				this.snapshot = s;
+				this.rawSnapshot = s;
 				this.period = latestPeriod(s);
 				if (getRaw('session', K.demo) === '1') {
 					this.demo = true;
@@ -463,7 +470,7 @@ class AppState {
 			this.account = s.account;
 			this.#serverSettings = s.settings ?? null;
 		}
-		this.snapshot = s.snapshot;
+		this.rawSnapshot = s.snapshot;
 		this.period = latestPeriod(s.snapshot);
 		const a = c?.parts.activity;
 		this.activity = Array.isArray(a) ? (a as ChangeSet[]) : [];
@@ -503,7 +510,7 @@ class AppState {
 			if (!this.account) return this.signOut(true);
 			if (this.account.noStore || (await hashUsername(this.account.username)) !== was) {
 				void clearOffline();
-				this.snapshot = null;
+				this.rawSnapshot = null;
 				this.activity = [];
 				this.#setWi({ whatIf: {}, overall: {}, extra: [], order: [] });
 				this.#wiDirty = false;
@@ -517,11 +524,11 @@ class AppState {
 				if (this.account.noStore) await this.#loadDevice();
 				else await this.pull(false);
 			} catch (e) {
-				if (this.snapshot && unreachable(e)) return this.#setOffline(true, at);
+				if (this.rawSnapshot && unreachable(e)) return this.#setOffline(true, at);
 				this.syncError = e instanceof Error ? e.message : 'Load failed.';
 			}
 			if (this.#wiDirty) void this.#flushWi();
-			if (!this.snapshot && !this.syncError) void this.beginSync();
+			if (!this.rawSnapshot && !this.syncError) void this.beginSync();
 			this.#schedule();
 			await this.#refreshTutorialOpen();
 		} finally {
@@ -612,7 +619,7 @@ class AppState {
 
 	// only a load with data counts as a visit, the previous one is the "since last visit" cutoff
 	#openSession() {
-		if (!this.serverMode && !this.snapshot) return;
+		if (!this.serverMode && !this.rawSnapshot) return;
 		const prev = Date.parse(getRaw('local', K.session) ?? '');
 		write('local', K.session, new Date().toISOString());
 		if (!Number.isFinite(prev)) return;
@@ -660,6 +667,8 @@ class AppState {
 		this.defaultGpa = this.serverMode && isDefaultGpa(fromServer) ? fromServer : readDefaultGpa();
 		const grade = this.#serverSettings?.phoneGrade;
 		this.phoneGrade = this.serverMode && isPhoneGrade(grade) ? grade : readPhoneGrade();
+		const hid = this.#serverSettings?.hiddenCourses;
+		this.hidden = this.serverMode && isHiddenCourses(hid) ? hid : readHiddenCourses();
 	}
 
 	#applyWhatIfSave() {
@@ -678,10 +687,10 @@ class AppState {
 		const known = this.activity[0]?.at ?? '';
 		this.activity = d.activity;
 		if (d.snapshot && d.snapshot.version === 3) {
-			this.snapshot = d.snapshot;
-			this.period = this.snapshot && selectablePeriods(this.snapshot).includes(this.period) ? this.period : latestPeriod(d.snapshot);
+			this.rawSnapshot = d.snapshot;
+			this.period = this.rawSnapshot && selectablePeriods(this.rawSnapshot).includes(this.period) ? this.period : latestPeriod(d.snapshot);
 		}
-		if (this.snapshot && this.persistWhatIf && !this.#wiLoaded) await this.#loadWhatIf();
+		if (this.rawSnapshot && this.persistWhatIf && !this.#wiLoaded) await this.#loadWhatIf();
 		const fresh = d.activity[0];
 		if (announce && fresh && fresh.at > known) this.announce(fresh);
 		this.#saveOffline();
@@ -690,12 +699,12 @@ class AppState {
 	// guests and device-only accounts never get one, the server holds nothing for them to mirror
 	#saveOffline() {
 		const acct = this.account;
-		if (!acct || acct.noStore || this.offline || this.demo || !this.snapshot) return;
+		if (!acct || acct.noStore || this.offline || this.demo || !this.rawSnapshot) return;
 		const snap: OfflineSnap = {
-			at: this.snapshot.fetchedAt,
+			at: this.rawSnapshot.fetchedAt,
 			account: { ...acct },
 			settings: $state.snapshot(this.#serverSettings),
-			snapshot: $state.snapshot(this.snapshot),
+			snapshot: $state.snapshot(this.rawSnapshot),
 			wi: this.persistWhatIf ? this.#wiState() : null
 		};
 		void saveOffline(hashUsername(acct.username), { snap, activity: $state.snapshot(this.activity) });
@@ -715,7 +724,7 @@ class AppState {
 				this.announce(serverChanges);
 			}
 		} else {
-			const prev = this.snapshot ?? this.#remembered;
+			const prev = this.rawSnapshot ?? this.#remembered;
 			if (prev && prev.version === 3 && prev.districtId === next.districtId) {
 				const set = diffSnapshots(prev, next);
 				if (set) {
@@ -726,14 +735,14 @@ class AppState {
 			write('session', K.snap, next);
 			if (this.remember) this.persistRemembered(next);
 		}
-		this.snapshot = next;
+		this.rawSnapshot = next;
 		if (this.serverMode) this.#saveDevice();
 		if (!this.persistWhatIf) this.#setWi({ whatIf: {}, overall: {}, extra: [], order: [] });
 		else if (!next.incomplete) this.#pruneWi(next);
 		this.period = selectablePeriods(next).includes(this.period) ? this.period : latestPeriod(next);
 	}
 
-	private persistRemembered(snapshot: Snapshot | null = this.snapshot) {
+	private persistRemembered(snapshot: Snapshot | null = this.rawSnapshot) {
 		if (snapshot) write('local', K.last, snapshot);
 		write('local', K.activity, this.activity);
 	}
@@ -761,7 +770,7 @@ class AppState {
 			this.#remembered = owner ? this.#rememberedFor(owner) : null;
 			// a sync too big for one request budget comes back flagged incomplete, re-run with
 			// what we've got until it's whole or we hit MAX_SYNC_RUNS
-			let prev: Snapshot | null = this.snapshot ?? this.#remembered;
+			let prev: Snapshot | null = this.rawSnapshot ?? this.#remembered;
 			for (let run = 1; run <= MAX_SYNC_RUNS; run++) {
 				const r = await runSync(useStored ? { useStored: true, ...(local ?? {}) } : c!, tick, useStored && !this.account?.noStore ? null : prev, this.#resume);
 				this.#resume = r.resume;
@@ -867,6 +876,31 @@ class AppState {
 		if (this.serverMode) {
 			this.#serverSettings = { ...(this.#serverSettings ?? {}), defaultGpa: id };
 			apiCall('POST', '/app/api/account/settings', { defaultGpa: id }).catch(() => {});
+		}
+	}
+
+	get hiddenCourses(): { id: string; name: string }[] {
+		return (this.rawSnapshot?.courses ?? []).filter((c) => this.hidden.includes(c.id)).map((c) => ({ id: c.id, name: prettyCourse(c.name) }));
+	}
+
+	hideCourse(id: string) {
+		if (!this.hidden.includes(id)) this.#setHidden([...this.hidden, id]);
+	}
+
+	restoreCourse(id: string) {
+		this.#setHidden(this.hidden.filter((x) => x !== id));
+	}
+
+	restoreAll() {
+		this.#setHidden([]);
+	}
+
+	#setHidden(ids: string[]) {
+		this.hidden = ids;
+		writeHiddenCourses(ids);
+		if (this.serverMode) {
+			this.#serverSettings = { ...(this.#serverSettings ?? {}), hiddenCourses: ids };
+			apiCall('POST', '/app/api/account/settings', { hiddenCourses: ids }).catch(() => {});
 		}
 	}
 
@@ -997,14 +1031,14 @@ class AppState {
 		}
 		if (Array.isArray(a?.data)) this.activity = a.data;
 		if (s?.data?.version === 3) {
-			this.snapshot = s.data;
+			this.rawSnapshot = s.data;
 			this.period = latestPeriod(s.data);
 		}
 	}
 
 	#saveDevice() {
 		if (!this.account?.noStore || !this.#owner) return;
-		if (this.snapshot) write('local', K.acctSnap, { owner: this.#owner, data: this.snapshot });
+		if (this.rawSnapshot) write('local', K.acctSnap, { owner: this.#owner, data: this.rawSnapshot });
 		write('local', K.acctActivity, { owner: this.#owner, data: this.activity });
 	}
 
@@ -1147,7 +1181,7 @@ class AppState {
 			this.#resume = null;
 			this.hasCredentials = false;
 		} else {
-			this.snapshot = null;
+			this.rawSnapshot = null;
 			this.activity = [];
 		}
 		drop('session', K.snap);
@@ -1206,7 +1240,7 @@ class AppState {
 		this.signOut(false);
 		const snap = demoSnapshot();
 		this.demo = true;
-		this.snapshot = snap;
+		this.rawSnapshot = snap;
 		this.activity = demoActivity(snap);
 		this.period = latestPeriod(snap);
 		write('session', K.snap, snap);
@@ -1220,7 +1254,8 @@ class AppState {
 		this.forgetCredentials();
 		this.demo = false;
 		drop('session', K.demo);
-		this.snapshot = null;
+		this.rawSnapshot = null;
+		this.hidden = [];
 		this.#setWi({ whatIf: {}, overall: {}, extra: [], order: [] });
 		if (this.#wiTimer) clearTimeout(this.#wiTimer);
 		this.#wiTimer = null;
@@ -1269,8 +1304,8 @@ class AppState {
 		this.#wiLoaded = true;
 		try {
 			const r = await apiCall<{ state: unknown }>('GET', '/app/api/account/whatif');
-			if (this.#wiDirty || !r.state || !this.snapshot) return;
-			this.#setWi(readWhatIfState(r.state, new Set(this.snapshot.courses.map((c) => c.id))));
+			if (this.#wiDirty || !r.state || !this.rawSnapshot) return;
+			this.#setWi(readWhatIfState(r.state, new Set(this.rawSnapshot.courses.map((c) => c.id))));
 		} catch {
 			/* the saved copy is a convenience, start empty */
 		}
@@ -1320,7 +1355,7 @@ class AppState {
 
 	editScore(courseId: string, period: string, id: string, field: 'earned' | 'possible', val: number | null) {
 		// UI already disables no-count inputs; guard here too so an edit can't sneak onto one
-		const orig = this.snapshot?.courses.find((c) => c.id === courseId)?.periods[period]?.assignments.find((a) => a.id === id);
+		const orig = this.rawSnapshot?.courses.find((c) => c.id === courseId)?.periods[period]?.assignments.find((a) => a.id === id);
 		if (orig?.noCount) return;
 		trackFeature('whatif');
 		const wi = this.#wi(courseId, period);
