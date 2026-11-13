@@ -17,6 +17,7 @@
 	import Select from '$lib/components/Select.svelte';
 	import Toggle from '$lib/components/Toggle.svelte';
 	import { DEFAULT_GPAS, type DefaultGpa } from '$lib/defaultGpa';
+	import { prettyCourse } from '$lib/derive';
 	import { dopamine } from '$lib/dopamine.svelte';
 	import { bezier } from '$lib/marketing/phonePose';
 	import { MOTION_PREFS, motionPref, ms, reducedMotion, setMotionPref, type MotionPref } from '$lib/motion';
@@ -72,6 +73,7 @@
 		| 'delete'
 		| 'appearance'
 		| 'privacy'
+		| 'hidden'
 		| 'push'
 		| 'sync'
 		| 'help';
@@ -84,6 +86,7 @@
 					{ id: 'delete', label: 'Delete account' },
 					{ id: 'appearance', label: 'Appearance' },
 					{ id: 'privacy', label: 'Privacy' },
+					{ id: 'hidden', label: 'Hidden classes' },
 					{ id: 'push', label: 'Notifications' },
 					{ id: 'sync', label: 'Sync' },
 					{ id: 'help', label: 'Help' }
@@ -91,6 +94,7 @@
 			: [
 					{ id: 'appearance', label: 'Appearance' },
 					{ id: 'privacy', label: 'Privacy' },
+					{ id: 'hidden', label: 'Hidden classes' },
 					{ id: 'push', label: 'Notifications' },
 					{ id: 'sync', label: 'Sync' },
 					{ id: 'help', label: 'Help' }
@@ -368,6 +372,7 @@
 		delete: 'x',
 		appearance: 'sun',
 		privacy: 'eye',
+		hidden: 'eye',
 		push: 'bell',
 		sync: 'refresh',
 		help: 'info'
@@ -379,13 +384,14 @@
 		delete: 'Permanently delete your account',
 		appearance: 'Theme, animations and the phone home screen',
 		privacy: 'Incognito and your profile picture',
+		hidden: 'Classes you removed from Skylight',
 		push: 'Phone, browser and desktop alerts',
 		sync: "Remember your last sync, and what's new",
 		help: 'Install the app, replay the tour, or send feedback'
 	};
 	const GROUPS: ReadonlyArray<{ label: string; ids: readonly MenuId[] }> = [
 		{ label: 'Account', ids: ['logins', 'storage'] },
-		{ label: 'Appearance', ids: ['appearance', 'privacy'] },
+		{ label: 'Appearance', ids: ['appearance', 'privacy', 'hidden'] },
 		{ label: 'Alerts', ids: ['push', 'sync'] },
 		{ label: 'Support', ids: ['help'] },
 		{ label: 'Danger zone', ids: ['stopbg', 'delete'] }
@@ -1277,6 +1283,24 @@
 		</Toggle>
 	{/snippet}
 
+	{#snippet hiddenBody()}
+		{#if app.hiddenCourses.length}
+			<ul class="hlist">
+				{#each app.hiddenCourses as c (c.id)}
+					<li class="hrow">
+						<span class="hname">{prettyCourse(c.name)}</span>
+						<button class="btn" type="button" onclick={() => app.restoreCourse(c.id)}>Restore</button>
+					</li>
+				{/each}
+			</ul>
+			{#if app.hiddenCourses.length > 1}
+				<button class="btn" type="button" onclick={() => app.restoreAll()}>Restore all</button>
+			{/if}
+		{:else}
+			<p class="muted fine">No hidden classes.</p>
+		{/if}
+	{/snippet}
+
 	{#snippet installBody()}
 		<p class="muted fine">Skylight opens from your home screen or desktop like any other app.</p>
 		<button class="btn" type="button" onclick={() => (app.installAsked = true)}>Show me how</button>
@@ -1342,6 +1366,8 @@
 		{:else if id === 'privacy'}
 			{@render setting('decoys', 'Use decoys', 'Fake numbers in incognito instead of blurred real ones', decoysBody)}
 			{@render setting('hideavatar', 'Hide profile picture', 'Show your initial instead of your photo, everywhere in the app', hideAvatarBody)}
+		{:else if id === 'hidden'}
+			{@render setting('hidden', 'Hidden classes', 'Classes you removed show up nowhere else in Skylight', hiddenBody)}
 		{:else if id === 'push'}
 			{@render setting('notifications', 'Push notifications', pushDesc, pushBody)}
 			{@render setting(
@@ -1964,6 +1990,9 @@
 		border-radius: 12px;
 		background: var(--surface);
 	}
+	.hlist { display: flex; flex-direction: column; gap: 8px; margin: 0 0 12px; padding: 0; list-style: none; }
+	.hrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+	.hname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.mcatrow {
 		display: flex;
 		align-items: center;

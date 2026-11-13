@@ -19,6 +19,8 @@
 	import ToolPopup from '$lib/components/ToolPopup.svelte';
 	import { gradeColor, letter } from '$lib/color';
 	import { haptic } from '$lib/haptics';
+	import { gotoApp } from '$lib/navigate';
+	import { showToast } from '$lib/toast.svelte';
 	import { decoyHistory, decoyPct } from '$lib/decoy';
 	import { ms } from '$lib/motion';
 	import { scrollCues } from '$lib/scrollCues.svelte';
@@ -469,6 +471,14 @@
 
 	const tip = $derived(view && editable && !app.incognito ? improveTip(view.items, source?.weights ?? null) : null);
 
+	let removing = $state(false);
+	function remove() {
+		const name = prettyCourse(course?.name ?? '');
+		app.hideCourse(courseId);
+		showToast(`${name} hidden. Restore it in Settings.`);
+		if (embedded && history.length > 1) history.back();
+		else void gotoApp(location.hostname, '/app');
+	}
 	const empty = $derived(!!view && view.percent == null && view.items.length === 0);
 	const emptyMsg = $derived.by(() => {
 		const label = periodLabel(period);
@@ -823,6 +833,22 @@
 			{/key}
 		</div>
 
+		{#if !app.demo}
+			<div class="rm">
+				{#if removing}
+					<div class="rmask" role="group" aria-label="Remove class" transition:slide={{ duration: ms(200) }}>
+						<p class="small muted">Hide this class everywhere in Skylight? You can restore it in Settings.</p>
+						<div class="rmbtns">
+							<button type="button" class="btn" onclick={() => (removing = false)}>Cancel</button>
+							<button type="button" class="btn rmgo" onclick={remove}>Remove</button>
+						</div>
+					</div>
+				{:else}
+					<button type="button" class="rmbtn" onclick={() => (removing = true)}>Remove class</button>
+				{/if}
+			</div>
+		{/if}
+
 		{#if empty}
 			<!-- the tool buttons are gone with the pane, so no popups either -->
 		{:else if popup === 'hypo'}
@@ -928,6 +954,14 @@
 	/* label and value share one grid so the numbers line up in a column */
 	.gprows { display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; }
 	.gpnote { margin: 0; }
+	.rm { display: flex; justify-content: center; margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--border); }
+	.rmbtn { background: none; border: 0; padding: 6px 10px; cursor: pointer; font: inherit; font-size: var(--fs-sm); color: var(--text-3); transition: color 0.2s ease; }
+	.rmbtn:hover { color: var(--bad); }
+	.rmbtn:focus-visible { outline: 2px solid var(--bad); outline-offset: 2px; border-radius: 6px; }
+	.rmask { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+	.rmask p { margin: 0; }
+	.rmbtns { display: flex; gap: 8px; }
+	.rmgo { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, var(--border)); }
 	.tform { display: flex; flex-direction: column; gap: 12px; }
 	.tform label { display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; color: var(--text-2); }
 	.tform .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
