@@ -68,7 +68,7 @@
 			</p>
 
 			<div class="actions">
-				<a class="btn primary lg" href={appLink('/app/login')} use:magnetic={{ strength: 0.2 }}>
+				<a class="btn primary lg" href={appLink('/app/signup')} use:magnetic={{ strength: 0.2 }}>
 					Open Skylight <Icon name="arrow" size={18} />
 				</a>
 				<a class="btn lg ghost" href={appLink('/app/guest')}>Try as guest</a>
@@ -175,7 +175,7 @@
 		<div class="ctacard card">
 			<h2>See your own grades</h2>
 			<div class="actions">
-				<a class="btn primary lg" href={appLink('/app/login')} use:magnetic={{ strength: 0.2 }}>
+				<a class="btn primary lg" href={appLink('/app/signup')} use:magnetic={{ strength: 0.2 }}>
 					Open Skylight <Icon name="arrow" size={18} />
 				</a>
 				<a class="btn lg ghost" href={appLink('/app/guest')}>Try as guest</a>

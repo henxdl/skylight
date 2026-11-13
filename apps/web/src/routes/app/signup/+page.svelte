@@ -34,6 +34,11 @@
 	// a resubmit after a taken username reuses the check instead of signing in again
 	let proven: { key: string; proof: string } | null = null;
 
+	// marketing CTAs land here, someone already signed in goes straight to the app
+	$effect(() => {
+		if (app.ready && app.account && !form.busy && !form.done) void gotoApp(location.hostname, '/app', { replaceState: true });
+	});
+
 	let whyOpen = $state(false);
 	let whyEl = $state<HTMLDivElement | null>(null);
 	let whyBtn = $state<HTMLButtonElement>();

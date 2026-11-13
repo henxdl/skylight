@@ -7,7 +7,7 @@
 
 	let {
 		title = 'See your own grades',
-		body = 'Sign in with Skyward, or try it as a guest.'
+		body = 'Make an account with your Skyward login, or try it as a guest.'
 	}: { title?: string; body?: string } = $props();
 
 	const appLink = (path: string) => appHref(page.url.host, path);
@@ -19,7 +19,7 @@
 			<h2>{title}</h2>
 			<p class="lede">{body}</p>
 			<div class="actions">
-				<a class="btn primary lg" href={appLink('/app/login')} use:magnetic={{ strength: 0.22 }}>
+				<a class="btn primary lg" href={appLink('/app/signup')} use:magnetic={{ strength: 0.22 }}>
 					Open Skylight <Icon name="arrow" size={18} />
 				</a>
 				<a class="btn lg ghost" href={appLink('/app/guest')}>Try as guest</a>

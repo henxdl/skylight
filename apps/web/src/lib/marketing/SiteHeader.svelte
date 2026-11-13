@@ -144,7 +144,7 @@
 				<Icon name="github" size={16} />
 			</a>
 
-			<a class="btn primary cta-desktop" href={appLink('/app/login')}>Open Skylight</a>
+			<a class="btn primary cta-desktop" href={appLink('/app/signup')}>Open Skylight</a>
 
 			<button
 				class="iconbtn menubtn"
@@ -184,7 +184,7 @@
 				<li><a href={REPO_URL} target="_blank" rel="noopener noreferrer">GitHub</a></li>
 			</ul>
 			<div class="drawer-cta">
-				<a class="btn primary block" href={appLink('/app/login')}>Open Skylight</a>
+				<a class="btn primary block" href={appLink('/app/signup')}>Open Skylight</a>
 				<a class="btn block" href={appLink('/app/guest')}>Try as guest</a>
 			</div>
 		</div>
