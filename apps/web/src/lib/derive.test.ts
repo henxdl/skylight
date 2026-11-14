@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { countsInGpa, gpaConfigFor } from '@skylight/core';
-import { courseGrade, extraCourse, inOrder, moveId, type ExtraCourse } from './derive';
+import type { SnapshotCourse } from '@skylight/core';
+import { courseGrade, extraCourse, fmtDelta, gridGrade, inOrder, moveId, type ExtraCourse } from './derive';
 
 const x = (id: string, more: Partial<ExtraCourse> = {}): ExtraCourse => ({ id, label: '', level: 'regular', ...more });
 const rows = (...ids: string[]) => ids.map((id) => ({ id }));
@@ -41,5 +42,48 @@ describe('extraCourse', () => {
 		expect(cfg.classify(extraCourse(x('n1', { label: 'Physics', level: 'ap' })).name)).toBe('ap');
 		expect(cfg.classify(extraCourse(x('n1', { label: 'Physics', level: 'honors' })).name)).toBe('honors');
 		expect(countsInGpa(extraCourse(x('n1')), cfg)).toBe(true);
+	});
+});
+
+const nw = (period: string, earned: number) => ({
+	period,
+	term: period,
+	termStart: null,
+	termEnd: null,
+	skywardPercent: earned,
+	weights: [{ category: 'Major Grades', weight: 100 }],
+	assignments: [{ id: `${period}-a`, name: 'Test', category: 'Major Grades', dueDate: '2026-09-01', earned, possible: 100 }]
+});
+const cell = (percent: number) => ({ raw: String(percent), percent });
+const COURSE: SnapshotCourse = {
+	...extraCourse(x('c1', { label: 'Calculus' })),
+	grid: { NW1: cell(90), NW2: cell(90), SE1: cell(90), S1: cell(90), NW3: cell(90), NW4: cell(90), SE2: cell(90), S2: cell(90), FIN: cell(91) },
+	periods: { NW1: nw('NW1', 90), NW2: nw('NW2', 90), NW3: nw('NW3', 90), NW4: nw('NW4', 90) }
+};
+
+describe('gridGrade', () => {
+	it("keeps skyward's own final when nothing is edited", () => {
+		expect(gridGrade(COURSE, 'FIN')).toBe(91);
+		expect(gridGrade(COURSE, 'FIN', {}, {})).toBe(91);
+	});
+
+	it('rolls the final up from the what-if semesters once an assignment is edited', () => {
+		const wi = { NW1: { edits: { 'NW1-a': { earned: 50 } } } };
+		expect(gridGrade(COURSE, 'S1', wi)).toBe(74);
+		expect(gridGrade(COURSE, 'FIN', wi)).toBe(82);
+		expect(gridGrade(COURSE, 'SE1', wi)).toBe(90);
+	});
+
+	it('uses a typed exam over the grid', () => {
+		expect(gridGrade(COURSE, 'SE2', undefined, { SE2: 70 })).toBe(70);
+		expect(gridGrade(COURSE, 'FIN', undefined, { SE2: 70 })).toBe(88);
+	});
+});
+
+describe('fmtDelta', () => {
+	it('uses a real minus sign and whole percents by default', () => {
+		expect(fmtDelta(2.4)).toBe('+2');
+		expect(fmtDelta(-1.6)).toBe('−2');
+		expect(fmtDelta(-0.25, 1)).toBe('−0.3');
 	});
 });

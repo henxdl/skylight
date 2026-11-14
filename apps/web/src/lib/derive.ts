@@ -113,6 +113,19 @@ export function courseGrade(course: SnapshotCourse, period: string, wi?: CourseW
 	return periodView(course, period, wi, ov).percent;
 }
 
+export const wiEdited = (wi?: CourseWhatIf | null): boolean =>
+	!!wi && Object.values(wi).some((p) => !!p && (Object.keys(p.edits ?? {}).length > 0 || !!p.deleted?.length || !!p.added?.length));
+export const ovEdited = (ov?: PeriodOverrides | null): boolean => !!ov && Object.keys(ov).length > 0;
+
+const FROM_GRID = new Set(['SE1', 'SE2', 'FIN']);
+
+// exams and the final are skyward's own until a what-if touches the class, then the final rolls up from the what-if semesters
+export function gridGrade(course: SnapshotCourse, col: string, wi?: CourseWhatIf, ov?: PeriodOverrides): number | null {
+	if (/^SE\d$/.test(col)) return ov?.[col] ?? course.grid[col]?.percent ?? null;
+	if (FROM_GRID.has(col) && !wiEdited(wi) && !ovEdited(ov)) return course.grid[col]?.percent ?? null;
+	return courseGrade(course, col, wi, ov);
+}
+
 // plano is on central time, so "today" has to be the district's date, not wherever the browser is
 const DISTRICT_TZ = 'America/Chicago';
 export const isoToday = () => new Date().toLocaleDateString('en-CA', { timeZone: DISTRICT_TZ });
@@ -138,11 +151,17 @@ export function fmtDate(iso: string | null): string {
 }
 export const fmtPct = (n: number | null | undefined, dp = 1) => (n == null ? '–' : `${n.toFixed(dp)}%`);
 export const fmtPts = (n: number | null) => (n == null ? '–' : String(Math.round(n * 100) / 100));
+// one rounding for a class's period grade everywhere it shows, the grades table's whole percents
+export const GRADE_DP = 0;
+export const fmtGrade = (n: number | null | undefined) => fmtPct(n, GRADE_DP);
+export const fmtDelta = (d: number, dp = GRADE_DP) => `${d > 0 ? '+' : d < 0 ? '−' : '±'}${Math.abs(d).toFixed(dp)}`;
 
 export function periodLabel(p: string): string {
 	if (/^NW\d/.test(p)) return `Nine weeks ${p.slice(2)}`;
-	return { S1: 'Semester 1', S2: 'Semester 2', FIN: 'Final grade' }[p] ?? p;
+	return { S1: 'Sem 1', S2: 'Sem 2', FIN: 'Final grade' }[p] ?? p;
 }
+// labels say Sem 1, sentences spell it out
+export const periodName = (p: string): string => ({ S1: 'Semester 1', S2: 'Semester 2', FIN: 'the final grade' })[p] ?? periodLabel(p);
 
 export function prettyCourse(name: string): string {
 	// study hall style periods can come through with no course name at all
@@ -164,8 +183,8 @@ export const hasSemesterData = (snap: Snapshot, sem: Semester): boolean =>
 	snap.courses.some((c) => (sem === 'S1' ? c.periods.NW1 || c.periods.NW2 : c.periods.NW3 || c.periods.NW4));
 
 export const SEMESTER_COLUMNS: Record<Semester, { nw: [string, string]; exam: string; label: string }> = {
-	S1: { nw: ['NW1', 'NW2'], exam: 'SE1', label: 'Semester 1' },
-	S2: { nw: ['NW3', 'NW4'], exam: 'SE2', label: 'Semester 2' }
+	S1: { nw: ['NW1', 'NW2'], exam: 'SE1', label: 'Sem 1' },
+	S2: { nw: ['NW3', 'NW4'], exam: 'SE2', label: 'Sem 2' }
 };
 
 // from the grid's class label, 'Period 3 - Year' -> '3'

@@ -1,13 +1,17 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import type { SyncProgress } from '@skylight/core';
+import { ApiError } from './state.svelte';
 import { SyncTally } from './sync';
 import { showToast } from './toast.svelte';
+
+export const codeOf = (err: unknown): string | undefined => (err instanceof ApiError ? err.code : undefined);
 
 export class AuthForm {
 	busy = $state(false);
 	message = $state('');
 	progress = $state(0);
 	done = $state(false);
+	err = $state<{ on: string; msg: string } | null>(null);
 
 	tally = new SyncTally();
 
@@ -25,16 +29,30 @@ export class AuthForm {
 		return { tally: this.tally, onProgress: this.show };
 	}
 
-	async run(fn: () => Promise<void>): Promise<void> {
+	errOn = (on: string): string => (this.err?.on === on ? this.err.msg : '');
+
+	clear = (on: string): void => {
+		if (this.err?.on === on) this.err = null;
+	};
+
+	fail = (on: string, msg: string): void => {
+		this.err = { on, msg };
+	};
+
+	async run(fn: () => Promise<void>, where?: (err: unknown) => string | null | undefined): Promise<void> {
 		if (this.busy) return;
 		this.busy = true;
 		this.message = '';
 		this.progress = 0;
+		this.err = null;
 		this.tally = new SyncTally();
 		try {
 			await fn();
 		} catch (err) {
-			showToast(err instanceof Error ? err.message : 'Something went wrong.', 'error');
+			const msg = err instanceof Error ? err.message : 'Something went wrong.';
+			const on = where?.(err);
+			if (on) this.err = { on, msg };
+			else showToast(msg, 'error');
 			this.done = false;
 		} finally {
 			this.busy = false;
