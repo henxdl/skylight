@@ -1,6 +1,6 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { onDestroy, tick } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { fade, fly, slide } from 'svelte/transition';
@@ -13,6 +13,7 @@
 	import Toggle from '$lib/components/Toggle.svelte';
 	import { gradeColor } from '$lib/color';
 	import { decoyPct } from '$lib/decoy';
+	import { layer } from '$lib/layers';
 	import { ms } from '$lib/motion';
 	import { isPeek } from '$lib/peek';
 	import { scrollCues } from '$lib/scrollCues.svelte';
@@ -39,21 +40,31 @@
 	const today = isoToday();
 	const schoolYear = schoolYearOf(today);
 
-	type Row = GpaCourse & { sem: 'S1' | 'S2' };
+	type Row = GpaCourse & { sem: 'S1' | 'S2'; wi: 'what-if' | 'added' | null };
 
-	const rowsOf = (wi: boolean): Row[] =>
-		[...(snap?.courses ?? []), ...(wi ? app.extra.map(extraCourse) : [])].flatMap((c) =>
+	const rowsOf = (wi: boolean): Row[] => {
+		const extras = wi ? app.extra.map(extraCourse) : [];
+		const added = new Set(extras.map((c) => c.id));
+		return [...(snap?.courses ?? []), ...extras].flatMap((c) =>
 			(['S1', 'S2'] as const)
-				.map((sem) => ({
-					name: c.name,
-					sem,
-					percent: wi ? courseGrade(c, sem, app.whatIf[c.id], app.overall[c.id]) : courseGrade(c, sem, undefined),
-					credit: 0.5,
-					finished: semesterFinished(c, sem, today)
-				}))
+				.map((sem): Row => {
+					const real = courseGrade(c, sem, undefined);
+					const percent = wi ? courseGrade(c, sem, app.whatIf[c.id], app.overall[c.id]) : real;
+					return {
+						name: c.name,
+						sem,
+						percent,
+						credit: 0.5,
+						finished: semesterFinished(c, sem, today),
+						wi: added.has(c.id) ? 'added' : percent !== real ? 'what-if' : null
+					};
+				})
 				.filter((x) => x.percent != null)
 		);
+	};
 	const current = $derived(rowsOf(true));
+	const curWi = $derived(current.some((r) => r.wi));
+	const hiddenN = $derived(app.hiddenCourses.length);
 	// what-if grades typed into the year popups, memory only so leaving the page drops them
 	// key is year id + period + course name, the course name is what mergeSections() merges on
 	const wiKey = (yid: string, p: string, name: string) => `${yid}\u0000${p}\u0000${name}`;
@@ -64,6 +75,7 @@
 	function setHwi(key: string, v: number | null, base: number) {
 		if (v == null || v === base) delete hwi[key];
 		else hwi[key] = v;
+		undoHwi = null;
 	}
 	// history with the typed grades laid over it, so priorGpaCourses() and computeGpaReport() do the math
 	const wiHistory = $derived.by(() => {
@@ -135,7 +147,7 @@
 		rank: boolean;
 		counted: boolean;
 		percent: number;
-		weighted: number;
+		pts: number | null;
 		key: string | null; // set on rows whose grade can be edited
 		base: number; // the real grade, what reset goes back to
 		edited: boolean;
@@ -157,25 +169,26 @@
 		semesters: AccSem[];
 	}
 	type Entry = { name: string; percent: number; school?: string; key?: string; base?: number };
+	// the year and semester figures follow the GPA picked as the default in settings
+	const gpaKind = $derived(app.defaultGpa);
+	const gpaKindLabel = $derived(DEFAULT_GPAS.find((g) => g.id === gpaKind)?.label ?? 'Cumulative');
+	const inPool = (c: Pick<Entry, 'name' | 'school'>) => countsInGpa(c, CFG) && (gpaKind !== 'ranked' || CFG.countsForRank(c.name));
+	const kindPts = (name: string, pct: number) => (gpaKind === 'unweighted' ? basePoints(pct, CFG) : weightedPoints(name, pct, CFG));
+	function semGpa(courses: readonly Entry[]): number | null {
+		const vals = courses.filter(inPool).map((c) => kindPts(c.name, c.percent));
+		return vals.length ? vals.reduce((s, v) => s + v, 0) / vals.length : null;
+	}
 	const toAccCourse = (e: Entry): AccCourse => ({
 		name: e.name,
 		level: levelLabel(e.name),
 		rank: CFG.countsForRank(e.name),
 		counted: countsInGpa(e, CFG),
 		percent: e.percent,
-		weighted: weightedPoints(e.name, e.percent, CFG),
+		pts: inPool(e) ? kindPts(e.name, e.percent) : null,
 		key: e.key ?? null,
 		base: e.base ?? e.percent,
 		edited: e.key != null && e.key in hwi
 	});
-	// the year and semester figures follow the GPA picked as the default in settings
-	const gpaKind = $derived(app.defaultGpa);
-	const gpaKindLabel = $derived(DEFAULT_GPAS.find((g) => g.id === gpaKind)?.label ?? 'Cumulative');
-	function semGpa(courses: readonly Entry[]): number | null {
-		const pool = courses.filter((c) => countsInGpa(c, CFG) && (gpaKind !== 'ranked' || CFG.countsForRank(c.name)));
-		const vals = pool.map((c) => (gpaKind === 'unweighted' ? basePoints(c.percent, CFG) : weightedPoints(c.name, c.percent, CFG)));
-		return vals.length ? vals.reduce((s, v) => s + v, 0) / vals.length : null;
-	}
 
 	// decoy figures come from the seeds alone, so a what-if edit can't move them
 	const decoyOn = $derived(app.decoys !== false);
@@ -245,10 +258,9 @@
 		historyOpener?.focus();
 		historyOpener = null;
 	}
-	function onKeydown(e: KeyboardEvent) {
-		if (e.key !== 'Escape') return;
-		if (historyYear) closeYear();
-	}
+	$effect(() => {
+		if (historyId) return layer(closeYear);
+	});
 
 	const phone = new MediaQuery('(max-width: 760px)', false);
 	let semOpen = $state<Record<string, boolean>>({});
@@ -269,18 +281,25 @@
 		document.addEventListener('pointerdown', away, true);
 		return () => document.removeEventListener('pointerdown', away, true);
 	});
-
-	// accuracy note is behind an info button by the title, same popover as the rank one
-	let noteOpen = $state(false);
-	let noteWrap = $state<HTMLSpanElement | null>(null);
 	$effect(() => {
-		if (!noteOpen) return;
-		const away = (e: PointerEvent) => {
-			if (!noteWrap?.contains(e.target as Node)) noteOpen = false;
-		};
-		document.addEventListener('pointerdown', away, true);
-		return () => document.removeEventListener('pointerdown', away, true);
+		if (infoOpen) return layer(() => (infoOpen = false));
 	});
+
+	const UNDO_MS = 8000;
+	let undoHwi = $state<Record<string, number> | null>(null);
+	let undoT: ReturnType<typeof setTimeout> | undefined;
+	function resetAll() {
+		undoHwi = hwi;
+		hwi = {};
+		clearTimeout(undoT);
+		undoT = setTimeout(() => (undoHwi = null), UNDO_MS);
+	}
+	function undoReset() {
+		if (undoHwi) hwi = undoHwi;
+		undoHwi = null;
+		clearTimeout(undoT);
+	}
+	onDestroy(() => clearTimeout(undoT));
 
 	// the past classes scroll inside .hscroll while the header and tiles stay put, cues read that element's own scroll
 	let scroller = $state<HTMLDivElement | null>(null);
@@ -422,7 +441,6 @@
 </script>
 
 <svelte:head><title>GPA · Skylight</title></svelte:head>
-<svelte:window onkeydown={onKeydown} />
 
 <div class="gpapage">
 <div class="gpahead">
@@ -430,48 +448,53 @@
 		<h1 class="gpatitle">
 			GPA
 			<span class="sysbadge" class:post={post2030}>{post2030 ? 'Post-2030' : 'Pre-2030'}</span>
-			<span
-				class="info"
-				role="group"
-				bind:this={noteWrap}
-				onmouseenter={() => (noteOpen = true)}
-				onmouseleave={() => (noteOpen = false)}
-			>
+			<span class="info" bind:this={infoWrap}>
 				<button
 					class="infobtn"
 					type="button"
-					aria-expanded={noteOpen}
-					aria-label="About these figures"
-					onclick={() => (noteOpen = !noteOpen)}
-					onfocus={() => (noteOpen = true)}
-					onblur={() => (noteOpen = false)}><Icon name="info" size={16} /></button
+					aria-expanded={infoOpen}
+					aria-controls="gpa-rules"
+					aria-label="What counts toward GPA and rank"
+					onclick={() => (infoOpen = !infoOpen)}><Icon name="info" size={16} /></button
 				>
-				{#if noteOpen}
+				{#if infoOpen}
 					<span
+						id="gpa-rules"
 						class="infopop notepop popup-surface"
 						role="note"
 						in:fly={{ y: 6, duration: ms(160), easing: cubicOut }}
 						out:fade={{ duration: ms(100) }}
 					>
-						Skylight carries no liability if these figures are ever wrong. They have been
-						independently reported to be accurate.
+						{#if post2030}
+							Since you are in the class of 2030 or later, CBE/eSchools, online and elective initial
+							credit classes are counted. Advisory, aide and non-high school credit middle school
+							classes are not. The ranked GPA averages your best 8 semesters of each core subject.
+						{:else}
+							Since you are in the class of 2029 or earlier, CBE/eSchools, online and elective initial credit
+							classes are not counted, along with advisory and non-high school credit middle school
+							classes. Core classes factor into the ranked GPA.
+						{/if}
 					</span>
 				{/if}
 			</span>
 			<OverallWhatIf />
 		</h1>
 	</div>
-	<p class="muted faint small subnote">The smaller number counts finished semesters only.</p>
+	{#if hiddenN}
+		<p class="muted faint small subnote">
+			{hiddenN} removed {hiddenN === 1 ? 'class is' : 'classes are'} left out. <a href="/app/settings">Restore</a>
+		</p>
+	{/if}
 </div>
 
 <div class="tiles stagger" class:dcon={decoyOn}>
 	{#each tiles as t (t.label)}
 		<div class="card tile" class:incog={app.incognito} title={t.hint}>
-			<span class="tyline faint num">This year <b><CountUp value={t.thisYear} decimals={2} /></b></span>
+			<span class="tyline faint num">This year <b><CountUp value={t.thisYear} decimals={2} /></b>{#if curWi}<em class="wimark">what-if</em>{/if}</span>
 			<strong class="num"><CountUp value={t.big} decimals={2} /></strong>
 			<span class="label">{t.label}</span>
 			{#if t.delta != null}<span class="delta num" class:up={t.delta > 0} title="Change from your real GPA" transition:grow>{t.delta > 0 ? '+' : ''}<CountUp value={t.delta} decimals={2} /></span>{/if}
-			<span class="companion num"><CountUp value={t.small} decimals={2} /></span>
+			<span class="companion num" title="Finished semesters only">Finished only <b><CountUp value={t.small} decimals={2} /></b></span>
 		</div>
 	{/each}
 </div>
@@ -489,46 +512,7 @@
 				<tr
 					><th>Course</th><th>Level</th><th>Semester</th><th class="r">Grade</th><th class="r"
 						>Unweighted</th
-					><th class="r">Weighted</th><th class="c">
-						<span class="rankhead">
-							Rank
-							<span
-								class="info"
-								role="group"
-								bind:this={infoWrap}
-								onmouseenter={() => (infoOpen = true)}
-								onmouseleave={() => (infoOpen = false)}
-							>
-								<button
-									class="infobtn"
-									type="button"
-									aria-expanded={infoOpen}
-									aria-label="What counts toward GPA and rank"
-									onclick={() => (infoOpen = !infoOpen)}
-									onfocus={() => (infoOpen = true)}
-									onblur={() => (infoOpen = false)}><Icon name="info" size={15} /></button
-								>
-								{#if infoOpen}
-									<span
-										class="infopop popup-surface"
-										role="note"
-										in:fly={{ y: 6, duration: ms(160), easing: cubicOut }}
-										out:fade={{ duration: ms(100) }}
-									>
-										{#if post2030}
-											Since you are in the class of 2030 or later, CBE/eSchools, online and elective initial
-											credit classes are counted. Advisory, aide and non-high school credit middle school
-											classes are not. The ranked GPA averages your best 8 semesters of each core subject.
-										{:else}
-											Since you are in the class of 2029 or earlier, CBE/eSchools, online and elective initial credit
-											classes are not counted, along with advisory and non-high school credit middle school
-											classes. Core classes factor into the ranked GPA.
-										{/if}
-									</span>
-								{/if}
-							</span>
-						</span>
-					</th></tr
+					><th class="r">Weighted</th><th class="c">Rank</th></tr
 				>
 			</thead>
 			<tbody>
@@ -539,11 +523,11 @@
 						<td>{first ? prettyCourse(c.name) : ''}</td>
 						<td class="muted">{first ? levelLabel(c.name) : ''}</td>
 						<td class="muted"
-							>{c.sem}{#if c.finished === false}<em class="tag">in progress</em>{/if}</td
+							>{c.sem === 'S1' ? 'Sem 1' : 'Sem 2'}{#if c.finished === false}<em class="tag">in progress</em>{/if}{#if c.wi}<em class="tag">{c.wi}</em>{/if}</td
 						>
 						<td class="r num gcell" style:color={gradeColor(c.percent)}><Incog seed="gpa|{c.name}|{c.sem}" has={c.percent != null}>{fmtPct(c.percent)}</Incog></td>
-						<td class="r num">{basePoints(c.percent!, CFG).toFixed(1)}</td>
-						<td class="r num">{weightedPoints(c.name, c.percent!, CFG).toFixed(1)}</td>
+						<td class="r num">{fmt(basePoints(c.percent!, CFG))}</td>
+						<td class="r num">{fmt(weightedPoints(c.name, c.percent!, CFG))}</td>
 						<td class="c">{first && CFG.countsForRank(c.name) ? '✓' : ''}</td>
 					</tr>
 				{/each}
@@ -556,7 +540,12 @@
 	{#if hasHwi}
 		<div class="wibar" transition:slide={{ duration: ms(220) }}>
 			<span class="faint small">History what-if is on, GPA figures include your edits.</span>
-			<button class="btn" type="button" onclick={() => (hwi = {})}>Reset all</button>
+			<button class="btn" type="button" onclick={resetAll}>Reset all</button>
+		</div>
+	{:else if undoHwi}
+		<div class="wibar" transition:slide={{ duration: ms(220) }}>
+			<span class="faint small" role="status">History what-ifs cleared.</span>
+			<button class="btn" type="button" onclick={undoReset}>Undo</button>
 		</div>
 	{/if}
 {/snippet}
@@ -571,7 +560,7 @@
 					{#if y.current}In progress{:else if y.school}{y.school}{/if}
 				</span>
 			</span>
-			<span class="ygpa"><span class="num">{fmt(y.gpa)}</span><span class="faint">GPA</span></span>
+			<span class="ygpa"><span class="num">{fmt(y.gpa)}</span><span class="faint">{gpaKindLabel}</span></span>
 			<span class="chev"><Icon name="arrow" size={15} /></span>
 		</button>
 	{/each}
@@ -626,7 +615,7 @@
 				</p>
 			</div>
 			<div class="pbtns">
-					{#if hasHwi}<button class="btn" type="button" transition:fly={{ x: 16, duration: ms(260), easing: cubicOut }} onclick={() => (hwi = {})}>Reset all</button>{/if}
+					{#if hasHwi}<button class="btn" type="button" transition:fly={{ x: 16, duration: ms(260), easing: cubicOut }} onclick={resetAll}>Reset all</button>{:else if undoHwi}<button class="btn" type="button" transition:fly={{ x: 16, duration: ms(260), easing: cubicOut }} onclick={undoReset}>Undo reset</button>{/if}
 				<button class="close" type="button" onclick={closeYear} aria-label="Close"
 					><Icon name="x" size={18} /></button
 				>
@@ -661,7 +650,7 @@
 					{#if on}
 						<div class="sbody" id="sem-body-{si}" transition:slide={{ duration: ms(220), easing: cubicOut }} onintroend={recue} onoutroend={recue}>
 							<div class="chead">
-								<span>Course</span><span class="c">Rk</span><span class="r">Grade</span><span class="r">Pts</span>
+								<span>Course</span><span class="c"><abbr title="Counts toward rank">Rk</abbr></span><span class="r">Grade</span><span class="r"><abbr title="{gpaKindLabel} points">Pts</abbr></span>
 							</div>
 					{#each s.courses as c (c.name)}
 						{@const ds = dseed(historyYear.id, s.id, c.name)}
@@ -683,7 +672,7 @@
 								{:else}
 									<span class="r num faint gcell"><Incog seed={ds} has={c.percent != null}>{fmtPct(c.percent)}</Incog></span>
 								{/if}
-							<span class="r num">{@render fig(c.counted ? c.weighted : null, c.counted ? weightedPoints(c.name, dpct, CFG) : null, c.counted ? gradeColor(c.percent) : undefined, gradeColor(dpct))}</span>
+							<span class="r num">{@render fig(c.pts, c.pts != null ? kindPts(c.name, dpct) : null, c.pts != null ? gradeColor(c.percent) : undefined, gradeColor(dpct))}</span>
 						</div>
 					{/each}
 						</div>
@@ -785,6 +774,16 @@
 		color: var(--text-3);
 		font-size: 0.8rem;
 		margin-top: 6px;
+		text-align: center;
+	}
+	.tile .companion b {
+		font-weight: 700;
+		color: var(--text-2);
+	}
+	.wimark {
+		margin-left: 6px;
+		font-style: normal;
+		color: var(--warn);
 	}
 	.sect {
 		margin: 24px 0 12px;
@@ -797,16 +796,12 @@
 	td.c {
 		text-align: center;
 	}
-	.rankhead {
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-	}
 	.info {
 		position: relative;
 		display: inline-flex;
 	}
 	.infobtn {
+		position: relative;
 		display: grid;
 		place-items: center;
 		width: 20px;
@@ -820,6 +815,11 @@
 		font-weight: 400;
 		text-transform: none;
 		letter-spacing: 0;
+	}
+	.infobtn::after {
+		content: '';
+		position: absolute;
+		inset: -12px;
 	}
 	.infobtn:hover {
 		color: var(--text);
@@ -840,15 +840,6 @@
 		color: var(--text-2);
 		line-height: 1.45;
 	}
-	@media (max-width: 700px) {
-		.infopop {
-			right: auto;
-			left: -180px;
-		}
-		.infopop.notepop {
-			left: -8px;
-		}
-	}
 	.tag {
 		font-style: normal;
 		font-size: 0.7rem;
@@ -862,7 +853,7 @@
 	.mobile-only {
 		display: none;
 	}
-	@media (max-width: 700px) {
+	@media (max-width: 760px) {
 		.gpahead {
 			flex-direction: column;
 			align-items: stretch;
@@ -1080,7 +1071,7 @@
 	}
 	.levelchip {
 		font-style: normal;
-		font-size: 9px;
+		font-size: 11px;
 		font-weight: 800;
 		letter-spacing: 0.02em;
 		padding: 2px 5px;
@@ -1114,6 +1105,7 @@
 		justify-content: flex-end;
 	}
 	.rs {
+		position: relative;
 		display: grid;
 		place-items: center;
 		width: 18px;
@@ -1127,6 +1119,12 @@
 		opacity: 0;
 		pointer-events: none;
 		transition: opacity 0.2s ease;
+	}
+	/* hit area grows up, down and right, not left over the grade field */
+	.rs::after {
+		content: '';
+		position: absolute;
+		inset: -13px -22px -13px -4px;
 	}
 	.crow.edited .pcw.on .rs { opacity: 1; pointer-events: auto; }
 	.pcw {
@@ -1337,16 +1335,11 @@
 			scroll-margin-block: 44px;
 		}
 		.rs {
-			position: relative;
 			width: 22px;
 			height: 40px;
 			border-radius: 8px;
 		}
-		.rs::after {
-			content: '';
-			position: absolute;
-			inset: 0 -6px;
-		}
+		.rs::after { inset: -2px -19px -2px -3px; }
 	}
 	@media (max-width: 760px) {
 		:global(:root[data-motion='reduce']) .scroll,
@@ -1376,14 +1369,14 @@
 	.hscroll > * { flex: none; }
 	/* the year list takes what the table leaves so its rows can grow (capped by .acc), and pushes past it when there are
 	   many (the area scrolls). breakpoints match the desktop-only/mobile-only switch, display here would beat its none */
-	@media (min-width: 701px) {
+	@media (min-width: 761px) {
 		.hscroll > .histbox {
 			flex: 1 0 auto;
 			display: flex;
 			flex-direction: column;
 		}
 	}
-	@media (max-width: 700px) {
+	@media (max-width: 760px) {
 		.hscroll > .mobile-only {
 			flex: 1 0 auto;
 			display: flex;

@@ -4,7 +4,7 @@
 	import AuthShell from '$lib/components/AuthShell.svelte';
 	import Field from '$lib/components/Field.svelte';
 	import Progress from '$lib/components/Progress.svelte';
-	import { AuthForm } from '$lib/authform.svelte';
+	import { AuthForm, codeOf } from '$lib/authform.svelte';
 	import { loginName } from '@skylight/core';
 	import { app, apiCall, type Account } from '$lib/state.svelte';
 
@@ -15,24 +15,31 @@
 	let password = $state('');
 	let confirm = $state('');
 	const form = new AuthForm();
+	const FIELD_OF: Record<string, string> = {
+		'skyward-required': 'skyUser',
+		'no-account': 'skyUser',
+		'skyward-mismatch': 'skyUser',
+		'skyward-rejected': 'skyPw',
+		'weak-password': 'password'
+	};
 
 	const submit = (e: SubmitEvent) => {
 		e.preventDefault();
 		skyUser = loginName(skyUser);
+		if (password !== confirm) return form.fail('confirm', 'The passwords do not match.');
 		return form.run(async () => {
-			if (password !== confirm) throw new Error('The passwords do not match.');
 			form.message = 'Checking your Skyward login…';
 			form.progress = 0.1;
 			const body = { skyward: { username: skyUser, password: skyPw }, newPassword: password };
-			skyPw = password = confirm = '';
 			const r = await apiCall<{ user: Account }>('POST', '/app/api/auth/reset', body);
+			skyPw = password = confirm = '';
 			await app.adoptAccount(r.user);
 			// a reset wipes the stored copy at the lower tier, so reload it from skyward
 			if (!app.snapshot) void app.beginSync();
 			form.done = true;
 			await shell.playSuccess(submitBtn);
 			await gotoApp(location.hostname, '/app');
-		});
+		}, (err) => FIELD_OF[codeOf(err) ?? '']);
 	};
 </script>
 
@@ -45,10 +52,10 @@
 			<p class="auth-sub">Sign in with Skyward to prove it's you, then choose a new password.</p>
 		</div>
 
-		<Field label="PISD username" placeholder="first.last.1" bind:value={skyUser} autocomplete="username" disabled={form.busy} />
-		<Field label="PISD password" type="password" bind:value={skyPw} autocomplete="current-password" disabled={form.busy} />
-		<Field label="New Skylight password" type="password" bind:value={password} autocomplete="new-password" hint="8+ characters" minlength={8} disabled={form.busy} />
-		<Field label="Confirm new password" type="password" bind:value={confirm} autocomplete="new-password" disabled={form.busy} />
+		<Field label="PISD username" placeholder="first.last.1" bind:value={skyUser} autocomplete="section-pisd username" error={form.errOn('skyUser')} oninput={() => form.clear('skyUser')} disabled={form.busy} />
+		<Field label="PISD password" type="password" bind:value={skyPw} autocomplete="section-pisd current-password" error={form.errOn('skyPw')} oninput={() => form.clear('skyPw')} disabled={form.busy} />
+		<Field label="New Skylight password" type="password" bind:value={password} autocomplete="new-password" hint="8+ characters" minlength={8} error={form.errOn('password')} oninput={() => form.clear('password')} disabled={form.busy} />
+		<Field label="Confirm new password" type="password" bind:value={confirm} autocomplete="new-password" error={form.errOn('confirm')} oninput={() => form.clear('confirm')} disabled={form.busy} />
 
 		<p class="fine">
 			Your saved grades were locked with your old password, so they get reloaded from Skyward and your activity

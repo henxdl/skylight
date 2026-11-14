@@ -3,7 +3,7 @@
 	import { gotoApp } from '$lib/navigate';
 	import AuthShell from '$lib/components/AuthShell.svelte';
 	import Field from '$lib/components/Field.svelte';
-	import { AuthForm } from '$lib/authform.svelte';
+	import { AuthForm, codeOf } from '$lib/authform.svelte';
 	import { loginName } from '@skylight/core';
 	import { app, apiCall, ApiError, type Account } from '$lib/state.svelte';
 
@@ -12,6 +12,7 @@
 	let username = $state('');
 	let password = $state('');
 	const form = new AuthForm();
+	const FIELD_OF: Record<string, string> = { 'invalid-credentials': 'password', 'bad-username': 'username' };
 
 	const submit = (e: SubmitEvent) => {
 		e.preventDefault();
@@ -35,7 +36,7 @@
 			if (!app.snapshot) void app.beginSync();
 			await shell.playSuccess(submitBtn);
 			await gotoApp(location.hostname, '/app');
-		});
+		}, (err) => FIELD_OF[codeOf(err) ?? '']);
 	};
 
 	let demoBtn = $state<HTMLButtonElement>();
@@ -54,8 +55,8 @@
 			<h1 class="auth-title">Sign in</h1>
 		</div>
 
-		<Field label="Skylight username" bind:value={username} autocomplete="username" placeholder="first.last.1" hint="your PISD username, unless you changed it" disabled={form.busy} />
-		<Field label="Password" type="password" bind:value={password} autocomplete="current-password" disabled={form.busy} />
+		<Field label="Skylight username" bind:value={username} autocomplete="username" placeholder="first.last.1" hint="your PISD username, unless you changed it" error={form.errOn('username')} oninput={() => form.clear('username')} disabled={form.busy} />
+		<Field label="Password" type="password" bind:value={password} autocomplete="current-password" error={form.errOn('password')} oninput={() => form.clear('password')} disabled={form.busy} />
 
 		<button bind:this={submitBtn} class="btn primary block" type="submit" disabled={form.busy || form.done}>
 			{#if form.busy}<span class="spinner"></span> Signing in…{:else}Sign in{/if}

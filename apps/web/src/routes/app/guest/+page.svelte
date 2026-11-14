@@ -43,7 +43,7 @@
 			form.done = true;
 			await shell.playSuccess(submitBtn);
 			await gotoApp(location.hostname, '/app');
-		});
+		}, (err) => (err instanceof Error && /username or password/i.test(err.message) ? 'password' : null));
 	};
 </script>
 
@@ -56,8 +56,8 @@
 			<p class="auth-sub">See your grades without an account. Nothing is saved on the server.</p>
 		</div>
 
-		<Field label="PISD username" placeholder="first.last.1" bind:value={username} autocomplete="username" disabled={form.busy} />
-		<Field label="PISD password" type="password" bind:value={password} autocomplete="current-password" disabled={form.busy} />
+		<Field label="PISD username" placeholder="first.last.1" bind:value={username} autocomplete="section-pisd username" disabled={form.busy} />
+		<Field label="PISD password" type="password" bind:value={password} autocomplete="section-pisd current-password" error={form.errOn('password')} oninput={() => form.clear('password')} disabled={form.busy} />
 		{#if form.busy}<Progress value={form.progress} label={form.message || 'Connecting…'} />{/if}
 
 		<button bind:this={submitBtn} class="btn primary block" type="submit" disabled={form.busy || form.done}>

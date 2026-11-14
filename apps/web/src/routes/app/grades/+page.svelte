@@ -1,6 +1,6 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
-	// nine-weeks/semester grades are what-if aware, exams and final come straight off skyward's grid instead
+	// every column is what-if aware, gridGrade decides when exams and the final stay skyward's own
 	import type { SnapshotCourse } from '@skylight/core';
 	import { tick, untrack } from 'svelte';
 	import { backOut, cubicOut } from 'svelte/easing';
@@ -9,7 +9,7 @@
 	import OverallWhatIf from '$lib/components/OverallWhatIf.svelte';
 	import { gradeColor, letter } from '$lib/color';
 	import { decoyPct } from '$lib/decoy';
-	import { courseGrade, coursePeriod, currentSemester, prettyCourse, visibleCourses } from '$lib/derive';
+	import { GRADE_DP, coursePeriod, currentSemester, gridGrade, ovEdited, prettyCourse, visibleCourses, wiEdited } from '$lib/derive';
 	import { ms, reducedMotion } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
 
@@ -37,7 +37,6 @@
 		{ id: 'S2', label: 'Sem 2', sem: 2 },
 		{ id: 'FIN', label: 'Year', sem: 2 }
 	];
-	const FROM_GRID = new Set<ColId>(['SE1', 'SE2', 'FIN']);
 
 	type View = 's1' | 's2';
 	type PView = View | 'both';
@@ -72,12 +71,17 @@
 	let shown = $state<Col[]>(untrack(colsNow));
 	let tracks = $state(untrack(() => shown.length));
 
-	function valueFor(course: SnapshotCourse, col: ColId): number | null {
-		const ov = app.overall[course.id];
-		// exams and final are skyward's own unless an overall what-if is typed for this class
-		if (FROM_GRID.has(col) && !ov) return course.grid[col]?.percent ?? null;
-		if (col.startsWith('SE')) return ov?.[col] ?? course.grid[col]?.percent ?? null;
-		return courseGrade(course, col, app.whatIf[course.id], ov);
+	const valueFor = (course: SnapshotCourse, col: ColId): number | null =>
+		gridGrade(course, col, app.whatIf[course.id], app.overall[course.id]);
+	const isWhatIf = (id: string): boolean => wiEdited(app.whatIf[id]) || ovEdited(app.overall[id]);
+	const fmtV = (v: number): string => v.toFixed(GRADE_DP);
+	function rowLabel(c: SnapshotCourse, period: string | null): string {
+		const vals = shown.map((col) => {
+			const v = valueFor(c, col.id);
+			return `${col.label} ${v == null ? 'no grade' : fmtV(v)}`;
+		});
+		const miss = c.missingAssignments ? `${c.missingAssignments} missing` : '';
+		return [prettyCourse(c.name), period ? `period ${period}` : '', isWhatIf(c.id) ? 'what-if' : '', miss, ...vals].filter(Boolean).join(', ');
 	}
 
 	const rows = $derived(
@@ -291,7 +295,7 @@
 	const SLIDE = 28;
 	type ColParams = { sem: 1 | 2; delay?: number; pop?: boolean };
 	function colIn(node: Element, { sem, delay = 0, pop = false }: ColParams) {
-		if (reducedMotion()) return fade(node, { duration: 160 });
+		if (reducedMotion()) return fade(node, { duration: ms(160) });
 		const dx = (sem === 2 ? 1 : -1) * SLIDE;
 		return {
 			delay,
@@ -302,7 +306,7 @@
 		};
 	}
 	function colOut(node: Element, { sem }: { sem: 1 | 2 }) {
-		if (reducedMotion()) return fade(node, { duration: 120 });
+		if (reducedMotion()) return fade(node, { duration: ms(120) });
 		const dx = (sem === 2 ? 1 : -1) * SLIDE;
 		return {
 			duration: ms(170),
@@ -471,6 +475,7 @@
 		<div class="scroll" class:switching bind:this={scrollEl}>
 			<div
 				class="thead"
+				aria-hidden="true"
 				bind:this={theadEl}
 				style:grid-template-columns={rowTemplate}
 				style:min-width="{rowMinWidth}px"
@@ -522,6 +527,7 @@
 						class:nodecoy={app.decoys === false}
 						href="/app/courses/{r.c.id}"
 						data-sheet-link
+						aria-label={rowLabel(r.c, r.period)}
 						onclick={(e) => openRow(e, r.c.id)}
 						style:grid-template-columns={rowTemplate}
 						style:min-width="{rowMinWidth}px"
@@ -530,10 +536,10 @@
 						style:--rpad="{phone ? phonePad : rowPad}px"
 							style:--ri={Math.min(ri, 12)}
 					>
-						<span class="per" title="Class period">{r.period ?? '·'}</span>
+						<span class="per" title="Class period">{r.period ?? '–'}</span>
 						<span class="name">
 							<span class="nm" use:fadeLong>{prettyCourse(r.c.name)}</span>
-							{#if app.hasWhatIf(r.c.id)}<em class="tag">what-if</em>{/if}
+							{#if isWhatIf(r.c.id)}<em class="tag">what-if</em>{/if}
 							{#if r.c.missingAssignments}<em class="tag miss">{r.c.missingAssignments} missing</em
 								>{/if}
 						</span>
@@ -545,7 +551,6 @@
 									class="chip"
 									class:empty={v == null}
 									style:color={gradeColor(v)}
-									aria-label={v == null ? 'No grade' : undefined}
 									in:colIn={{ sem: col.sem, delay: Math.min(ri * 7 + ci * 24, 180), pop: true }}
 									onoutroend={outroEnded}
 									out:colOut={{ sem: col.sem }}
@@ -554,10 +559,8 @@
 									data-col={col.id}
 									>
 										<span class="rv"
-											>{#if v == null}<i class="dash" aria-hidden="true"></i>{:else}<b class="letter">{letter(v)}</b>{Math.round(
-													v
-												)}{/if}</span
-										>{#if v != null && app.decoys !== false}<span class="dc" aria-hidden="true" style:color={gradeColor(dv)}>{Math.round(dv)}</span>{/if}
+											>{#if v == null}<i class="dash" aria-hidden="true"></i>{:else}<b class="letter">{letter(v)}</b>{fmtV(v)}{/if}</span
+										>{#if v != null && app.decoys !== false}<span class="dc" aria-hidden="true" style:color={gradeColor(dv)}>{fmtV(dv)}</span>{/if}
 									</span
 								>
 							{/each}
@@ -782,14 +785,16 @@
 		font-variant-numeric: tabular-nums;
 	}
 	.name {
+		display: flex;
+		align-items: center;
 		min-width: 0;
 		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
 		font-size: 1.05rem;
 		font-weight: 600;
 	}
+	.nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 	.tag {
+		flex: none;
 		font-style: normal;
 		font-size: 0.7rem;
 		margin-left: 8px;
@@ -962,8 +967,7 @@
 			text-overflow: clip;
 		}
 		.nm {
-			min-width: 0;
-			overflow: hidden;
+			text-overflow: clip;
 		}
 		.nm:global(.long) {
 			mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);

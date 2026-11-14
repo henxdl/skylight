@@ -58,7 +58,18 @@
 	const snap = $derived(app.snapshot!);
 	// which gpa rules apply depends on the graduating class
 	const CFG = $derived(app.gpaCfg);
-	const today = isoToday();
+	const peek = isPeek();
+	// per second only near the end of a class, minutes and relative times are fine at 15s
+	let clock = $state(Date.now());
+	$effect(() => {
+		if (peek) return;
+		const t = setInterval(() => (clock = Date.now()), closing ? 1000 : 15_000);
+		return () => clearInterval(t);
+	});
+	const today = $derived.by(() => {
+		void clock;
+		return isoToday();
+	});
 	const profile = $derived(snap.profile ?? null);
 	const fname = $derived(profile ? `${profile.firstName} ${profile.lastName}`.trim() : '');
 
@@ -68,7 +79,8 @@
 	const mPeriod = $derived(cols.nw.findLast((p) => snap.courses.some((c) => c.periods[p])) ?? cols.nw[0]!);
 	const mKey = $derived(app.phoneGrade === 'nineweeks' ? mPeriod : app.phoneGrade === 'year' ? 'FIN' : sem);
 	const YEAR_NW = [...SEMESTER_COLUMNS.S1.nw, ...SEMESTER_COLUMNS.S2.nw];
-	const mHead = $derived(app.phoneGrade === 'nineweeks' ? periodLabel(mPeriod) : app.phoneGrade === 'year' ? 'Year' : cols.label);
+	const semLab = $derived(cols.label.replace('Semester', 'Sem'));
+	const mHead = $derived(app.phoneGrade === 'nineweeks' ? periodLabel(mPeriod) : app.phoneGrade === 'year' ? 'Year' : semLab);
 
 	// skyward's final when it has one, else the mean of the graded semesters
 	function yearGrade(c: SnapshotCourse): number | null {
@@ -92,13 +104,18 @@
 			.sort((a, b) => (a.period ? Number(a.period.split('/')[0]) : 99) - (b.period ? Number(b.period.split('/')[0]) : 99))
 	);
 
-	// opens in the real grades tab instead of the sheet, so there's one canonical place courses open from
-	async function openInGrades(e: MouseEvent, id: string) {
+	// sheet over home, so back closes it and lands here instead of on grades
+	function openSheet(e: MouseEvent, id: string) {
 		if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
 		e.preventDefault();
-		await gotoApp(location.hostname, '/app/grades');
 		openCourseSheet(id);
 	}
+	const rowLabel = (r: (typeof rows)[number]): string => {
+		const g = (lab: string, v: number | null) => `${lab} ${v == null ? 'no grade' : fmtPct(v)}`;
+		const parts = [prettyCourse(r.c.name), ...cols.nw.map((p, i) => g(p, r.nw[i] ?? null)), ...(hasExam ? [g('Exam', r.exam)] : []), g(semLab, r.sem)];
+		if (r.period) parts.unshift(`Period ${r.period}`);
+		return parts.join(', ');
+	};
 
 	// right after a rollover the classes are listed but nothing in the new semester is graded yet
 	const awaiting = $derived(rows.length > 0 && rows.every((r) => r.sem == null && r.exam == null));
@@ -113,7 +130,7 @@
 	const ranked = $derived(mean(rankedRows.map((r) => r.sem!)));
 	const cumulative = $derived(mean(graded.map((r) => r.sem!)));
 	const headline = $derived(ranked ?? cumulative);
-	const headlineLabel = $derived(ranked == null ? 'Cumulative average' : `Ranked classes · ${cols.label}`);
+	const headlineLabel = $derived(ranked == null ? 'Cumulative average' : `Ranked classes · ${semLab}`);
 
 	// same blend as the semester headline, for the latest nine-weeks column (mobile hero)
 	const nwLatest = (r: (typeof rows)[number]) => r.nw.at(-1) ?? null;
@@ -172,7 +189,6 @@
 			return;
 		}
 		if (!row.courseId) return;
-		await gotoApp(location.hostname, '/app/grades');
 		openCourseSheet(row.courseId, row.period ? { period: row.period, assignmentIds: row.assignmentIds } : undefined);
 	}
 	function onRowClick(ev: MouseEvent, row: Row) {
@@ -235,7 +251,7 @@
 	$effect(() => {
 		const el = previewEl;
 		void recentPreview;
-		if (!el || scrolls) {
+		if (!el || scrolls || peek) {
 			tabbable = Infinity;
 			return;
 		}
@@ -368,24 +384,22 @@
 
 	let status = $state('');
 	$effect(() => {
-		if (!app.syncing) {
+		if (!app.syncing || peek) {
 			status = '';
 			return;
 		}
 		return rotateStatus((line) => (status = line));
 	});
 
-	// rolled once per visit, not reactive, so the greeting doesn't change while you look at it
-	const now = new Date();
-	// per second only near the end, minutes and the next-sync label are fine at 15s
-	let clock = $state(Date.now());
-	$effect(() => {
-		const t = setInterval(() => (clock = Date.now()), closing ? 1000 : 15_000);
-		return () => clearInterval(t);
-	});
 	const nextSync = $derived(app.autoCheck && app.nextCheckAt ? untilLabel(app.nextCheckAt, clock) : '');
 	// null outside class time, which also turns the class greeting off
 	const bell = $derived(bellNow(snap, new Date(clock)));
+	// moves only when the hour or class changes, so the greeting holds still while you look at it
+	const era = $derived(`${new Date(clock).getHours()}:${bell?.period ?? ''}:${pass?.period ?? ''}`);
+	const now = $derived.by(() => {
+		void era;
+		return untrack(() => new Date(clock));
+	});
 	const inClass = $derived(bellNow(snap, now));
 	const walking = $derived(passingNow(snap, now));
 	const opens = isBurst() ? recentOpens(BURST_MS) : null;
@@ -403,7 +417,6 @@
 		)
 	);
 
-	const peek = isPeek();
 	let said = $state(untrack(() => (peek ? hello : carried || hello)));
 	$effect(() => {
 		said = hello;
@@ -561,7 +574,7 @@
 	$effect(() => {
 		const el = cascadeEl;
 		const sc = el;
-		if (!el || !sc) return;
+		if (!el || !sc || peek) return;
 		void rows;
 		const ro = new ResizeObserver(() => untrack(retarget));
 		ro.observe(el);
@@ -576,7 +589,7 @@
 	});
 	$effect(() => {
 		const root = homeEl;
-		if (!root || (typeof matchMedia !== 'undefined' && !matchMedia('(hover: hover)').matches)) return;
+		if (!root || peek || (typeof matchMedia !== 'undefined' && !matchMedia('(hover: hover)').matches)) return;
 		let raf = 0;
 		let px = 0;
 		let py = 0;
@@ -602,21 +615,28 @@
 		function paint() {
 			raf = 0;
 			const next = new Set<HTMLElement>();
-			for (const card of root!.querySelectorAll<HTMLElement>('.card')) {
+			// every rect read before any write, so a frame costs one layout instead of one per card
+			const near = [...root!.querySelectorAll<HTMLElement>('.card')].flatMap((card) => {
 				const r = card.getBoundingClientRect();
 				// distance from the pointer to the card's box, 0 when inside it
 				const dx = Math.max(r.left - px, 0, px - r.right);
 				const dy = Math.max(r.top - py, 0, py - r.bottom);
-				if (Math.hypot(dx, dy) > SPOT_REACH) continue;
-				next.add(card);
+				return Math.hypot(dx, dy) > SPOT_REACH ? [] : [{ card, r, dx, dy }];
+			});
+			let fresh = false;
+			for (const { card } of near) {
 				if (fading.has(card)) {
 					clearTimeout(fading.get(card));
 					fading.delete(card);
 				} else if (!card.classList.contains('spotlit')) {
 					card.classList.add('spotlit');
-					// commit the faded-out state first so the fade in actually transitions
-					void card.offsetWidth;
+					fresh = true;
 				}
+			}
+			// commit the faded-out state first so the fade in actually transitions
+			if (fresh) void root!.offsetWidth;
+			for (const { card, r, dx, dy } of near) {
+				next.add(card);
 				card.classList.add('spot-on');
 				const x = ((px - r.left) / r.width) * 100;
 				const y = ((py - r.top) / r.height) * 100;
@@ -665,19 +685,23 @@
 	<header class="rise">
 		<Avatar photo={profile?.photo ?? null} name={fname} size={56} />
 		<div class="who">
-			<h1>{#key said}<span in:sayIn out:sayOut>{said}</span>{/key}</h1>
+			<h1 class="sr">Home</h1>
+			<p class="hello">{#key said}<span in:sayIn out:sayOut>{said}</span>{/key}</p>
 			<p class="muted sub">
 				{#if app.offline}
-					{cols.label} · Offline · grades from {timeAgo(app.cachedAt || snap.fetchedAt)}
+					{semLab} · Offline · grades from {timeAgo(app.cachedAt || snap.fetchedAt, clock)}
 				{:else}
-					{cols.label} · synced {timeAgo(app.lastChecked || snap.fetchedAt)}{#if nextSync} · next sync {nextSync}{/if} ·
-					{#if app.canRefresh}
-						<button class="link" onclick={refresh} disabled={app.syncing}>{#if app.syncing}<span class="spinner"></span> refreshing{:else}refresh{/if}</button>
+					{semLab} · synced {timeAgo(app.lastChecked || snap.fetchedAt, clock)}{#if nextSync} · next sync {nextSync}{/if} ·
+					{#if app.canRefresh && app.syncError && !app.syncing}
+						<span class="failed">Couldn't refresh</span> ·
+						<button class="link refbtn" onclick={refresh}><Icon name="refresh" size={14} />Try again</button>
+					{:else if app.canRefresh}
+						<button class="link refbtn" onclick={refresh} disabled={app.syncing}>{#if app.syncing}<span class="spinner"></span> refreshing{:else}<Icon name="refresh" size={14} />refresh{/if}</button>
 					{:else if app.demo}<a class="link" href="/app/login">sign in</a>
-					{:else}<a class="link" href="/app/guest">refresh</a>{/if}
+					{:else}<a class="link" href="/app/guest">sign in to refresh</a>{/if}
 				{/if}
 			</p>
-			{#if app.syncing}<div class="bar" in:barIn out:barOut><Progress value={app.loadFraction} label={status} /></div>{/if}
+			{#if app.syncing}<div class="bar" aria-hidden="true" in:barIn out:barOut><Progress value={app.loadFraction} label={status} /></div>{/if}
 		</div>
 		{#if tmr}
 			<div class="tleft" class:away={app.syncing} role="timer" aria-label={tmr.aria} aria-hidden={app.syncing}>
@@ -765,11 +789,11 @@
 	<section class="cols stagger">
 		<div class="card grades">
 			<div class="row">
-				<h2><span class="desk">{cols.label} grades</span><span class="mobile-only">{mHead} grades</span></h2>
+				<h2><span class="desk">{semLab} grades</span><span class="mobile-only">{mHead} grades</span></h2>
 				<a class="faint small desk" href="/app/grades">Every grading period <Icon name="arrow" size={13} /></a>
 			</div>
-			<div class="table" role="table" aria-label="Grades by class period">
-				<div class="thead" role="row" class:no-exam={!hasExam}>
+			<div class="table">
+				<div class="thead" aria-hidden="true" class:no-exam={!hasExam}>
 					<span></span><span>Class</span><span class="r">{cols.nw[0]}</span><span class="r">{cols.nw[1]}</span>{#if hasExam}<span class="r">Exam</span>{/if}<span class="r">Sem</span><span></span>
 				</div>
 				<div class="cascade" role="presentation" bind:this={cascadeEl} onpointerover={onHover} onpointermove={onHover} onpointerleave={onLeave} onfocusin={onFocusIn} onfocusout={onFocusOut}>
@@ -777,8 +801,8 @@
 						<div class="rowhi" class:on={hi.on} class:snap={hi.snap} bind:this={hiEl} style:transform="translateY({hi.top}px)" style:height="{hi.height}px" aria-hidden="true">{#key hi.n}<i class="bar"></i>{/key}</div>
 					{/if}
 					{#each rows as r, ri (r.c.id)}
-						<a class="trow" class:no-exam={!hasExam} class:incog={app.incognito} style:--i={ri} href="/app/courses/{r.c.id}" role="row" data-sheet-link onclick={(e) => openInGrades(e, r.c.id)}>
-							<span class="per" title="Class period">{r.period ?? '·'}</span>
+						<a class="trow" class:no-exam={!hasExam} class:incog={app.incognito} style:--i={ri} href="/app/courses/{r.c.id}" aria-label={rowLabel(r)} data-sheet-link onclick={(e) => openSheet(e, r.c.id)}>
+							<span class="per" title="Class period">{r.period ?? '–'}</span>
 							<span class="name">
 								{prettyCourse(r.c.name)}
 								{#if app.hasWhatIf(r.c.id)}<em class="tag">what-if</em>{/if}
@@ -803,8 +827,8 @@
 					{@const trend = last != null && first != null && last !== first ? Math.round(last - first) : null}
 					{@const shown = app.phoneGrade === 'nineweeks' ? r.cur : app.phoneGrade === 'year' ? r.year : r.sem}
 					{@const pending = shown == null && filling && (app.phoneGrade === 'nineweeks' ? !!r.c.grid[mPeriod] : (app.phoneGrade === 'year' ? YEAR_NW : cols.nw).some((p) => r.c.grid[p]))}
-					<a class="mrow" class:incog={app.incognito} style:--i={ri} href="/app/courses/{r.c.id}" data-sheet-link onclick={(e) => openInGrades(e, r.c.id)}>
-						<span class="per" title="Class period">{r.period ?? '·'}</span>
+					<a class="mrow" class:incog={app.incognito} style:--i={ri} href="/app/courses/{r.c.id}" aria-label="{r.period ? `Period ${r.period}, ` : ''}{prettyCourse(r.c.name)}, {mHead} {shown == null ? 'no grade' : fmtPct(shown)}" data-sheet-link onclick={(e) => openSheet(e, r.c.id)}>
+						<span class="per" title="Class period">{r.period ?? '–'}</span>
 						<span class="mname">
 							<span class="mtitle">{prettyCourse(r.c.name)}</span>
 						</span>
@@ -813,7 +837,7 @@
 							{#if decoyOn && shown != null}<small class="alt" aria-hidden="true"><span class="num">{fmtDecoy(`${r.c.id}:${mKey}`)}%</span></small>{/if}
 						</span>
 						<span class="mtrend num" class:dc={trend != null} data-decoy={decoyOn ? `+${Math.max(1, Math.round(dnudge(`${r.c.id}:trend`)))}` : undefined} style:--dc="var(--text-3)" style:color={trend == null ? 'var(--text-3)' : trend > 0 ? 'var(--good)' : trend < 0 ? 'var(--bad)' : 'var(--text-3)'}>
-							{trend == null ? '' : trend > 0 ? `+${trend}` : trend}
+							{trend == null ? '' : trend > 0 ? `+${trend}` : trend < 0 ? `−${-trend}` : '±0'}
 						</span>
 					</a>
 				{/each}
@@ -874,7 +898,7 @@
 								<span class="dot" class:up={(n.delta ?? 0) > 0.004} class:down={(n.delta ?? 0) < -0.004}></span>
 								<span class="t"><strong>{n.title}</strong><span class="line">{#each dr.parts as g, gi (gi)}{#if g.n}<span class="blr dc" class:long={n.kind === 'missing'} data-decoy={decoyOn ? g.d : undefined} style:--dc="var(--text-2)">{g.t}</span>{:else}{g.t}{/if}{/each}</span></span>
 								<span class="chipcell">{#if moved(n)}<em class="chip dc" class:up={(n.delta ?? 0) > 0.004} class:down={(n.delta ?? 0) < -0.004} data-decoy={decoyOn ? (dr.chip ?? undefined) : undefined} style:--dc="var(--text-2)">{signed(n.delta)}</em>{/if}</span>
-								<span class="when faint">{timeAgo(n.at)}</span>
+								<span class="when faint">{timeAgo(n.at, clock)}</span>
 							</li>
 						{/each}
 					</ul>

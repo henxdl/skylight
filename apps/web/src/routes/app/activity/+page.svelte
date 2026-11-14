@@ -1,8 +1,18 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { fade } from 'svelte/transition';
-	import { briefEvent, buildHistory, type ChangeEvent, type ReplyView } from '@skylight/core';
+	import {
+		DEFAULT_DISTRICT,
+		briefEvent,
+		buildHistory,
+		codeMeaning,
+		type AttendanceMark,
+		type Brief,
+		type ChangeEvent,
+		type ReplyView
+	} from '@skylight/core';
+	import type { Snapshot } from '@sveltejs/kit';
 	import { aimAttendance } from '$lib/attendanceTarget';
 	import { gotoApp } from '$lib/navigate';
 	import { openCourseSheet } from '$lib/components/ClassDetailSheet.svelte';
@@ -10,6 +20,7 @@
 	import { gradeColor } from '$lib/color';
 	import { ms } from '$lib/motion';
 	import { isPeek } from '$lib/peek';
+	import { layer } from '$lib/layers';
 	import { app } from '$lib/state.svelte';
 	import { loadReplies } from '$lib/feedbackReplies';
 	import { dayLabel, districtDate, fmtPct, fmtPts, periodLabel } from '$lib/derive';
@@ -36,7 +47,7 @@
 			// iOS ignores overflow on the root for touch, this stops the rubber band pushing the whole page up
 			root.style.overscrollBehavior = phone() ? 'none' : prevOver;
 		};
-		const feed = () => document.querySelector<HTMLElement>('.mfeed');
+		const feed = () => feedEl;
 		// a vertical drag that starts anywhere but inside the feed (the gap under it, the nav, the header) moves the feed instead of the page
 		let startX = 0;
 		let vertical = false;
@@ -46,7 +57,7 @@
 			lastY = null;
 			vertical = false;
 			if (!f || !t || !phone() || e.touches.length !== 1) return;
-			if ((e.target as Element | null)?.closest('.mfeed, [role="dialog"], .popup-surface, input, textarea')) return;
+			if ((e.target as Element | null)?.closest('.feed, [role="dialog"], .popup-surface, input, textarea')) return;
 			lastY = t.clientY;
 			startX = t.clientX;
 		};
@@ -111,17 +122,6 @@
 		hist: boolean;
 	}
 
-	// one of these closes the feed, picked after mount so the server render and the client agree
-	const END_NOTES = [
-		"That's everything. Go touch some grass.",
-		"That's the lot. Go do something that isn't refreshing grades.",
-		"Nothing older than this. Go outside, it's still there."
-	];
-	let endNote = $state('');
-	onMount(() => {
-		endNote = END_NOTES[Math.floor(Math.random() * END_NOTES.length)]!;
-	});
-
 	// older days load in batches so a year of records doesn't render at once
 	const DAYS_AT_ONCE = 90;
 	let shownDays = $state(DAYS_AT_ONCE);
@@ -132,6 +132,20 @@
 		shownDays += DAYS_AT_ONCE;
 	};
 	const batchDelay = (i: number): string | undefined => (i >= batchFrom ? `${Math.min(i - batchFrom, 10) * 55}ms` : undefined);
+
+	// back to this page puts the feed where it was, with the same days loaded
+	let restoreTop: number | null = null;
+	export const snapshot: Snapshot<{ top: number; shown: number }> = {
+		capture: () => ({ top: feedEl?.scrollTop ?? 0, shown: shownDays }),
+		restore: (v) => {
+			shownDays = Math.max(DAYS_AT_ONCE, v.shown);
+			restoreTop = v.top;
+			void tick().then(() => {
+				if (feedEl && restoreTop != null) feedEl.scrollTop = restoreTop;
+				restoreTop = null;
+			});
+		}
+	};
 
 	// what skyward already knows from before we were watching, minus anything a stored set covers
 	const history = $derived(app.snapshot ? buildHistory(app.snapshot, app.activity) : []);
@@ -167,8 +181,15 @@
 	const groups = $derived(allGroups.slice(0, shownDays));
 	const hasMore = $derived(allGroups.length > shownDays);
 
-	const when = (iso: string) =>
-		new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+	const timeOf = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { timeStyle: 'short' });
+	const fmtDay = (d: string) =>
+		new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+	const meaning = (code: string) => codeMeaning(code, app.snapshot?.attendance?.legend ?? null, DEFAULT_DISTRICT);
+	function markText(mk: AttendanceMark): string {
+		const what = meaning(mk.type) ?? meaning(mk.code) ?? mk.code;
+		const why = mk.reason ? (meaning(mk.reason) ?? mk.reason) : null;
+		return `Period ${mk.period}: ${what}${why && why !== what ? ` (${why})` : ''}`;
+	}
 	const isNew = (at: string) => at > seenBefore;
 	const hasNew = (g: (typeof groups)[number]) =>
 		g.sets.some((s) => (s.reply ? !s.reply.seen : !s.hist && isNew(s.at)));
@@ -205,6 +226,11 @@
 		e.type === 'grade' || e.type === 'missing';
 
 	const opensPage = (e: ChangeEvent): boolean => opensCourse(e) || e.type === 'attendance' || e.type === 'message';
+	const hrefOf = (e: ChangeEvent): string =>
+		e.type === 'message' ? '/app/inbox' : e.type === 'attendance' ? '/app/attendance' : opensCourse(e) ? `/app/courses/${e.courseId}` : '/app';
+
+	const gradeLab = (e: ChangeEvent): string =>
+		e.type !== 'grade' ? '' : e.finalBefore != null || e.finalAfter != null ? periodLabel('FIN') : periodLabel(e.period);
 
 	async function goToEvent(e: ChangeEvent) {
 		if (e.type === 'message') {
@@ -236,11 +262,6 @@
 			ev.altKey
 		)
 			return;
-		ev.preventDefault();
-		void goToEvent(e);
-	}
-	function onEventKeydown(ev: KeyboardEvent, e: ChangeEvent) {
-		if (!opensPage(e) || (ev.key !== 'Enter' && ev.key !== ' ')) return;
 		ev.preventDefault();
 		void goToEvent(e);
 	}
@@ -298,9 +319,8 @@
 	}
 	// day picker jumps within one continuous feed, side timeline on desktop, sticky date header + jump sheet on a phone
 	function scrollToDay(key: string) {
-		// both feeds render every day under one id, only the displayed copy can be measured
-		const sc = [feedEl, mfeedEl].find((x) => x && x.offsetParent !== null);
-		const el = sc?.querySelector<HTMLElement>(`[data-day="${key}"]`) ?? document.getElementById(`day-${key}`);
+		const sc = feedEl;
+		const el = document.getElementById(`day-${key}`);
 		if (el && sc) glideTo(el, sc);
 		else el?.scrollIntoView({ block: 'start' });
 		// animate() instead of a class, dropping a class would hand .stagger's rise back to the day and replay it
@@ -330,6 +350,9 @@
 	let jumpOpen = $state(false);
 	let jumpWrap = $state<HTMLDivElement | null>(null);
 	$effect(() => {
+		if (jumpOpen) return layer(() => (jumpOpen = false));
+	});
+	$effect(() => {
 		if (!jumpOpen) return;
 		const away = (e: PointerEvent) => {
 			if (!jumpWrap?.contains(e.target as Node)) jumpOpen = false;
@@ -341,7 +364,6 @@
 	// timeline tracks the day section in view, rootMargin pulls the trigger line near the top so it flips as that day's header crosses
 	let activeKey = $state<string | null>(null);
 	let feedEl = $state<HTMLDivElement | null>(null);
-	let mfeedEl = $state<HTMLDivElement | null>(null);
 	$effect(() => {
 		const el = feedEl;
 		if (!el || groups.length === 0) return;
@@ -362,27 +384,24 @@
 	});
 
 	// top and bottom scroll cues, the feed scrolls inside a fixed-height .wrap so read its scroll, not window.scrollY
-	// only one of the desktop/phone feeds is displayed
 	let scrolledPastTop = $state(false);
 	let pageOverflowing = $state(false);
 	$effect(() => {
 		void groups;
-		const els = [feedEl, mfeedEl].filter((x): x is HTMLDivElement => x != null);
-		if (!els.length) return;
+		const el = feedEl;
+		if (!el) return;
 		const check = () => {
-			const el = els.find((x) => x.offsetParent !== null);
-			if (!el) return;
 			scrolledPastTop = el.scrollTop > 16;
 			pageOverflowing =
 				el.scrollHeight > el.clientHeight + 1 && el.scrollTop + el.clientHeight < el.scrollHeight - 1;
 		};
 		check();
-		for (const el of els) el.addEventListener('scroll', check, { passive: true });
+		el.addEventListener('scroll', check, { passive: true });
 		window.addEventListener('resize', check);
 		const ro = new ResizeObserver(check);
-		for (const el of els) ro.observe(el);
+		ro.observe(el);
 		return () => {
-			for (const el of els) el.removeEventListener('scroll', check);
+			el.removeEventListener('scroll', check);
 			window.removeEventListener('resize', check);
 			ro.disconnect();
 		};
@@ -425,14 +444,86 @@
 			{#if app.hasCredentials}<p class="faint">Auto-check is on, every 5 minutes.</p>{/if}
 		</div>
 	{:else}
+		{#snippet eventBody(e: ChangeEvent, b: Brief, multi: boolean)}
+			<div class="head">
+				<div class="t">
+					<strong
+						>{#if e.type === 'message'}<span class="ico"><Icon name="message" size={14} /></span>{/if}{b.title}</strong
+					>
+					{#if e.type === 'grade'}<span class="line"
+							>{#each lineParts(multi ? `${e.items.length} grades` : b.line, e.items.length === 1 ? e.items[0]?.name : undefined) as p, k (k)}{#if p.n}<span
+										class="gv">{p.t}</span
+									>{:else}{p.t}{/if}{/each}</span
+						>{:else if e.type === 'missing' || e.type === 'message'}<span class="line">{b.line}</span>{/if}
+				</div>
+				{#if moved(b)}
+					<span class="move num">
+						<span class="mlab faint">{gradeLab(e)}</span>
+						<span class="faint gv">{fmtPct(b.before)}</span>
+						<Icon name="arrow" size={14} />
+						<b class="gv" style:color={gradeColor(b.after)}>{fmtPct(b.after)}</b>
+						<em class="chip gv" class:up={(b.delta ?? 0) > 0.004} class:down={(b.delta ?? 0) < -0.004}
+							>{signed(b.before, b.after)}</em
+						>
+					</span>
+				{/if}
+			</div>
+
+			{#if e.type === 'grade'}
+				<ul class="items">
+					{#each e.items as it, j (j)}
+						{@const gone = it.kind === 'removed' || it.kind === 'ungraded'}
+						<li>
+							<span class="nm">{it.name} <span class="faint">· {it.category}</span></span>
+							{#if gone}
+								<span class="num"
+									><span class="faint">{it.kind === 'removed' ? 'Removed' : 'No longer graded'}</span>
+									<s class="gv faint">{fmtPts(it.earned)}/{fmtPts(it.possible)}</s></span
+								>
+							{:else}
+								<span class="num gv" style:color={gradeColor((it.earned / it.possible) * 100)}>
+									{#if it.previous}{fmtPts(it.previous.earned)}/{fmtPts(it.previous.possible)} →
+									{/if}{fmtPts(it.earned)}/{fmtPts(it.possible)}
+								</span>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+				{#if e.finalAfter != null && e.before != null && e.after != null}
+					<p class="foot num">
+						{periodLabel(e.period)}
+						<span class="gv">{fmtPct(e.before, 2)} → {fmtPct(e.after, 2)}</span>
+						<span class="gv" style:color={tone(e.before, e.after)}>({signed(e.before, e.after)})</span>
+					</p>
+				{/if}
+			{:else if e.type === 'attendance'}
+				<ul class="items">
+					{#each e.days as d (d.id)}<li>
+							<span class="nm">{fmtDay(d.date)}</span><span>{d.marks.map(markText).join(', ') || 'Recorded'}</span>
+						</li>{/each}
+				</ul>
+			{:else if e.type === 'message' && e.messages.length > 1}
+				<ul class="items">
+					{#each e.messages as m (m.id)}<li>
+							<span class="nm">{m.subject} <span class="faint">· {m.from}</span></span>
+						</li>{/each}
+				</ul>
+			{:else if e.type === 'schedule'}
+				<ul class="items">
+					{#each e.added as a (a)}<li><span class="nm">+ {a}</span></li>{/each}
+					{#each e.removed as r (r)}<li><span class="nm">− {r}</span></li>{/each}
+				</ul>
+			{/if}
+		{/snippet}
+
 		{#snippet daySection(sets: Row[])}
 			{#each sets as row (row.reply ? `r${row.reply.id}` : row.hist ? `h${row.day}` : row.at)}
 				{#if row.reply}
 					<section class="card" class:new={!row.reply.seen}>
 						<header>
-							<h2>
-								{when(row.at)}{#if !row.reply.seen}<em class="tag">new</em>{/if}
-							</h2>
+							<h3>
+								{timeOf(row.at)}{#if !row.reply.seen}<i class="newdot" aria-hidden="true"></i><span class="vh">, new</span>{/if}
+							</h3>
 						</header>
 						<div class="reply">
 							<strong>The Skylight team has responded to your feedback</strong>
@@ -452,9 +543,9 @@
 				{@const fresh = !row.hist && isNew(set.at)}
 				<section class="card" class:new={fresh} class:incog={app.incognito} class:dcon={app.decoys !== false}>
 					<header>
-						<h2>
-							{#if row.hist}<span class="faint">From Skyward</span>{:else}{when(set.at)}{#if fresh}<em class="tag">new</em>{/if}{/if}
-						</h2>
+						<h3>
+							{#if row.hist}<span class="faint">From Skyward</span>{:else}{timeOf(set.at)}{#if fresh}<i class="newdot" aria-hidden="true"></i><span class="vh">, new</span>{/if}{/if}
+						</h3>
 						{#if set.gpaBefore != null && set.gpaAfter != null && Math.abs(set.gpaAfter - set.gpaBefore) >= 0.0005}
 							<span class="num small" style:color={tone(set.gpaBefore, set.gpaAfter)}
 								><span class="gv gw">GPA</span> <span class="gv"
@@ -469,83 +560,11 @@
 							{@const b = briefEvent(e)}
 								{@const multi = row.hist && e.type === 'grade' && e.items.length > 1}
 							{@const clickable = opensPage(e)}
-							<!-- svelte-ignore a11y_no_noninteractive_tabindex -- role/tabindex/keydown all toggle together, the linter just can't see that from a dynamic role -->
-							<li
-								class:clickable
-								role={clickable ? 'link' : undefined}
-								tabindex={clickable ? 0 : undefined}
-								onclick={clickable ? (ev: MouseEvent) => onEventClick(ev, e) : undefined}
-								onkeydown={clickable ? (ev: KeyboardEvent) => onEventKeydown(ev, e) : undefined}
-							>
-								<div class="head">
-									<div class="t">
-										<strong
-											>{#if e.type === 'message'}<span class="ico"><Icon name="message" size={14} /></span>{/if}{b.title}</strong
-										>
-										{#if e.type === 'grade'}<span class="line"
-												>{#each lineParts(multi ? `${e.items.length} grades` : b.line, e.items.length === 1 ? e.items[0]?.name : undefined) as p, k (k)}{#if p.n}<span
-															class="gv">{p.t}</span
-														>{:else}{p.t}{/if}{/each}</span
-											>{:else if e.type === 'missing' || e.type === 'message'}<span class="line">{b.line}</span>{/if}
-									</div>
-									{#if moved(b)}
-										<span class="move num">
-											<span class="faint gv">{fmtPct(b.before)}</span>
-											<Icon name="arrow" size={14} />
-											<b class="gv" style:color={gradeColor(b.after)}>{fmtPct(b.after)}</b>
-											<em
-												class="chip gv"
-												class:up={(b.delta ?? 0) > 0.004}
-												class:down={(b.delta ?? 0) < -0.004}>{signed(b.before, b.after)}</em
-											>
-										</span>
-									{/if}
-								</div>
-
-								{#if e.type === 'grade'}
-									<ul class="items">
-										{#each e.items as it, j (j)}
-											<li>
-												<span class="nm">{it.name} <span class="faint">· {it.category}</span></span>
-												<span class="num gv" style:color={gradeColor((it.earned / it.possible) * 100)}>
-													{#if it.previous}{fmtPts(it.previous.earned)}/{fmtPts(
-															it.previous.possible
-														)} →
-													{/if}{fmtPts(it.earned)}/{fmtPts(it.possible)}
-												</span>
-											</li>
-										{/each}
-									</ul>
-									{#if e.finalAfter != null && e.before != null && e.after != null}
-										<p class="foot num">
-											{periodLabel(e.period)}
-											<span class="gv">{fmtPct(e.before, 2)} → {fmtPct(e.after, 2)}</span>
-											<span class="gv" style:color={tone(e.before, e.after)}
-												>({signed(e.before, e.after)})</span
-											>
-										</p>
-									{/if}
-								{:else if e.type === 'attendance'}
-									<ul class="items">
-										{#each e.days as d (d.id)}<li>
-												<span class="nm">{d.date} <span class="faint">{d.weekday}</span></span
-												><span
-													>{d.marks.map((mk) => `P${mk.period} ${mk.code}`).join(', ') ||
-														'recorded'}</span
-												>
-											</li>{/each}
-									</ul>
-								{:else if e.type === 'message' && e.messages.length > 1}
-									<ul class="items">
-										{#each e.messages as m (m.id)}<li>
-												<span class="nm">{m.subject} <span class="faint">· {m.from}</span></span>
-											</li>{/each}
-									</ul>
-								{:else if e.type === 'schedule'}
-									<ul class="items">
-										{#each e.added as a (a)}<li><span class="nm">+ {a}</span></li>{/each}
-										{#each e.removed as r (r)}<li><span class="nm">− {r}</span></li>{/each}
-									</ul>
+							<li>
+								{#if clickable}
+									<a class="row" href={hrefOf(e)} data-sheet-link onclick={(ev) => onEventClick(ev, e)}>{@render eventBody(e, b, multi)}</a>
+								{:else}
+									{@render eventBody(e, b, multi)}
 								{/if}
 							</li>
 						{/each}

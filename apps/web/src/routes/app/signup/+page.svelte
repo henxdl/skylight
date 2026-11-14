@@ -1,6 +1,5 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
-	import { showToast } from '$lib/toast.svelte';
 	import { gotoApp } from '$lib/navigate';
 	import { tick } from 'svelte';
 	import { fade, fly, slide } from 'svelte/transition';
@@ -10,11 +9,12 @@
 	import Sheet from '$lib/components/Sheet.svelte';
 	import Progress from '$lib/components/Progress.svelte';
 	import Toggle from '$lib/components/Toggle.svelte';
-	import { AuthForm } from '$lib/authform.svelte';
+	import { AuthForm, codeOf } from '$lib/authform.svelte';
+	import { layer } from '$lib/layers';
 	import { REPO_URL } from '$lib/marketing/nav';
 	import { ms } from '$lib/motion';
 	import { loginName } from '@skylight/core';
-	import { app, apiCall, checkSkyward, ApiError, type Account } from '$lib/state.svelte';
+	import { app, apiCall, checkSkyward, type Account } from '$lib/state.svelte';
 
 	let shell: AuthShell;
 	let submitBtn = $state<HTMLButtonElement>();
@@ -43,6 +43,10 @@
 	let whyEl = $state<HTMLDivElement | null>(null);
 	let whyBtn = $state<HTMLButtonElement>();
 
+	$effect(() => {
+		if (whyOpen) return layer(closeWhy);
+	});
+
 	async function openWhy() {
 		whyOpen = true;
 		await tick();
@@ -68,6 +72,14 @@
 		'bad-username': 1,
 		'weak-password': 1
 	};
+	const FIELD_OF: Record<string, string> = {
+		'skyward-required': 'skyUser',
+		'skyward-rejected': 'skyPw',
+		'skyward-taken': 'skyUser',
+		'username-taken': 'username',
+		'bad-username': 'username',
+		'weak-password': 'password'
+	};
 
 	const reusable = $derived(skyPw.length >= MIN_PW);
 	const reuse = $derived(samePw && reusable);
@@ -76,24 +88,18 @@
 		dir = to > step ? 1 : -1;
 		step = to;
 		await tick();
-		stepEl?.querySelector<HTMLElement>('input')?.focus();
-	}
-
-	function next() {
-		if (step === 0) skyUser = loginName(skyUser);
-		if (step === 1) {
-			username = loginName(username);
-			if (!reuse && password !== confirm) {
-				showToast('The passwords do not match.', 'error');
-				return;
-			}
-		}
-		void go(step + 1);
+		stepEl?.querySelector<HTMLElement>('input:not(.pm)')?.focus();
 	}
 
 	const submit = (e: SubmitEvent) => {
 		e.preventDefault();
-		if (step < STEPS.length - 1) return next();
+		if (step === 0) {
+			skyUser = loginName(skyUser);
+			if (!customName) username = skyUser;
+			return void go(1);
+		}
+		username = loginName(username);
+		if (!reuse && password !== confirm) return form.fail('confirm', 'The passwords do not match.');
 		return form.run(async () => {
 			const pw = reuse ? skyPw : password;
 			const body = { username: username.trim() || skyUser.trim(), password: pw, tier: 1, skyward: { username: skyUser, password: skyPw } };
@@ -111,7 +117,9 @@
 				}
 				r = await apiCall<{ user: Account }>('POST', '/app/api/auth/signup', { ...body, proof: proven.proof });
 			} catch (err) {
-				const to = err instanceof ApiError && err.code ? STEP_OF[err.code] : undefined;
+				const code = codeOf(err) ?? '';
+				const to = STEP_OF[code];
+				if (FIELD_OF[code] === 'username') editName = true;
 				// form.run sets the error after this rethrow, so it shows on the step we land on
 				if (to != null) await go(to);
 				throw err;
@@ -126,12 +134,11 @@
 			form.done = true;
 			await shell.playSuccess(submitBtn);
 			await gotoApp(location.hostname, '/app');
-		});
+		}, (err) => FIELD_OF[codeOf(err) ?? '']);
 	};
 </script>
 
 <svelte:head><title>Create account · Skylight</title></svelte:head>
-<svelte:window onkeydown={(e) => { if (whyOpen && e.key === 'Escape') closeWhy(); }} />
 
 <AuthShell bind:this={shell}>
 	<form class="auth-form stagger" onsubmit={submit}>
@@ -152,15 +159,17 @@
 					<legend><span class="n" aria-live="polite">Step {step + 1} of {STEPS.length}</span>{STEPS[step]}</legend>
 
 					{#if step === 0}
-						<Field label="PISD username" placeholder="first.last.1" bind:value={skyUser} oninput={() => { if (!customName) username = skyUser; }} autocomplete="off" disabled={form.busy} />
-						<Field label="PISD password" type="password" bind:value={skyPw} autocomplete="off" disabled={form.busy} />
+						<Field label="PISD username" placeholder="first.last.1" bind:value={skyUser} oninput={() => { if (!customName) username = skyUser; form.clear('skyUser'); }} autocomplete="section-pisd username" error={form.errOn('skyUser')} disabled={form.busy} />
+						<Field label="PISD password" type="password" bind:value={skyPw} autocomplete="section-pisd current-password" error={form.errOn('skyPw')} oninput={() => form.clear('skyPw')} disabled={form.busy} />
 						<p class="note">Used to sign in to Skyward for you, and stored encrypted. <button bind:this={whyBtn} class="linkbtn why" type="button" onclick={openWhy}>Why do you need my password?</button></p>
 					{:else if step === 1}
 						{#if editName}
 							<div class="rev" in:slide={{ duration: ms(260) }}>
-								<Field label="Skylight username" bind:value={username} autocomplete="off" oninput={() => (customName = true)} disabled={form.busy} />
+								<Field label="Skylight username" bind:value={username} autocomplete="username" error={form.errOn('username')} oninput={() => { customName = true; form.clear('username'); }} disabled={form.busy} />
 							</div>
 						{:else}
+							<!-- password managers pair the new password with a username field -->
+							<input class="pm" type="text" value={username || skyUser} autocomplete="username" tabindex="-1" aria-hidden="true" readonly />
 							<p class="row">
 								<span>Username <strong>{username || skyUser}</strong></span>
 								<button class="linkbtn" type="button" onclick={() => (editName = true)}>Change</button>
@@ -178,8 +187,8 @@
 						{#if !reuse}
 							<div class="rev" transition:slide={{ duration: ms(260) }}>
 								<div class="revin" transition:fade={{ duration: ms(200) }}>
-									<Field label="Skylight password" type="password" bind:value={password} autocomplete="new-password" hint="{MIN_PW}+ characters" minlength={MIN_PW} disabled={form.busy} />
-									<Field label="Confirm password" type="password" bind:value={confirm} autocomplete="new-password" disabled={form.busy} />
+									<Field label="Skylight password" type="password" bind:value={password} autocomplete="new-password" hint="{MIN_PW}+ characters" minlength={MIN_PW} error={form.errOn('password')} oninput={() => form.clear('password')} disabled={form.busy} />
+									<Field label="Confirm password" type="password" bind:value={confirm} autocomplete="new-password" error={form.errOn('confirm')} oninput={() => form.clear('confirm')} disabled={form.busy} />
 								</div>
 							</div>
 						{/if}
@@ -235,6 +244,7 @@
 	.note { margin: 0; font-size: 0.8rem; color: var(--text-3); line-height: 1.45; }
 	.row { margin: 0; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 0.88rem; color: var(--text-2); }
 	.row strong { color: var(--text); font-weight: 600; margin-left: 4px; overflow-wrap: anywhere; }
+	.pm { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
 
 
 	.nav { display: flex; gap: 10px; }
