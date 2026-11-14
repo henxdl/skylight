@@ -44,10 +44,11 @@
 
 <div class="tgl" class:off={disabled}>
 	<span class="txt">
-		<span class="lab" id="{uid}-l">{label}</span>
+		<label class="lab" id="{uid}-l" for={uid}>{label}</label>
 		{#if children}<em class="desc" id="{uid}-d">{@render children()}</em>{/if}
 	</span>
 	<button
+		id={uid}
 		type="button"
 		role="switch"
 		class="sw"
@@ -75,8 +76,8 @@
 		min-width: 0;
 	}
 	.txt { display: block; min-width: 0; }
-	.lab { display: block; font-size: 0.92rem; color: var(--text); }
-	.off .lab { color: var(--text-2); }
+	.lab { display: block; font-size: 0.92rem; color: var(--text); cursor: pointer; }
+	.off .lab { color: var(--text-2); cursor: default; }
 	.desc {
 		display: block;
 		margin-top: 3px;

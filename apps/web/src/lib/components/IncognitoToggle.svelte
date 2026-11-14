@@ -219,8 +219,6 @@
 	onpointerleave={leave}
 	class:hot
 	aria-pressed={app.incognito}
-	aria-label={app.incognito ? 'Turn off incognito' : 'Turn on incognito'}
-	title={app.incognito ? 'Turn off incognito' : 'Turn on incognito'}
 >
 	<!-- keyed so the hat drops on when turning on and lifts back when turning off, instead of snapping -->
 	{#key app.incognito}
@@ -312,11 +310,14 @@
 		margin-left: 6px;
 		opacity: 1;
 	}
-	@media (max-width: 700px) {
+	@media (max-width: 760px) {
 		.trigger {
 			top: 104px;
 			right: 10px;
 		}
+	}
+	@media (pointer: coarse) {
+		.trigger { height: 44px; padding: 0 13px; }
 	}
 	@keyframes -global-incog-hold {
 		from, to { opacity: 1; }

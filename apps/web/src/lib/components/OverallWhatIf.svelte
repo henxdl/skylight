@@ -14,6 +14,7 @@
 	import Sheet from '$lib/components/Sheet.svelte';
 	import { gradeColor } from '$lib/color';
 	import { courseGrade, extraCourse, fmtPct, inOrder, moveId, prettyCourse, type ExtraCourse, type ExtraLevel } from '$lib/derive';
+	import { layer } from '$lib/layers';
 	import { ms } from '$lib/motion';
 	import { scrollCues } from '$lib/scrollCues.svelte';
 	import { app } from '$lib/state.svelte';
@@ -22,6 +23,8 @@
 
 	let panel = $state<HTMLDivElement | null>(null);
 	let opener: HTMLElement | null = null;
+	let confirming = $state(false);
+	let said = $state('');
 	function show(e: MouseEvent) {
 		opener = e.currentTarget as HTMLElement;
 		open = true;
@@ -29,11 +32,22 @@
 	}
 	function close() {
 		open = false;
+		confirming = false;
 		opener?.focus();
 		opener = null;
 	}
-	function onKeydown(e: KeyboardEvent) {
-		if (open && e.key === 'Escape') close();
+	$effect(() => {
+		if (open) return layer(close);
+	});
+	function resetAll() {
+		confirming = false;
+		app.resetOverall();
+		said = 'Every what-if grade and added course is cleared.';
+	}
+	function edit(c: SnapshotCourse, id: string, p: number | null) {
+		app.setOverall(c.id, id, p);
+		const name = prettyCourse(c.name) || 'New course';
+		said = `${name}: Sem 1 ${fmtPct(semOf(c, 'S1'))}, Sem 2 ${fmtPct(semOf(c, 'S2'))}`;
 	}
 	// a sticky or transformed header would trap the fixed popup in its stacking context, so move it to body
 	function portal(node: HTMLElement) {
@@ -44,10 +58,11 @@
 	const WI_COLS = ['NW1', 'NW2', 'SE1', 'S1', 'NW3', 'NW4', 'SE2', 'S2'] as const;
 	// phones get a dropdown per class with its two semesters, the 9-column table doesn't fit
 	const HALVES = [
-		{ label: 'Fall', sem: 'S1', ids: ['NW1', 'NW2', 'SE1'] },
-		{ label: 'Spring', sem: 'S2', ids: ['NW3', 'NW4', 'SE2'] }
+		{ label: 'Sem 1', sem: 'S1', ids: ['NW1', 'NW2', 'SE1'] },
+		{ label: 'Sem 2', sem: 'S2', ids: ['NW3', 'NW4', 'SE2'] }
 	] as const;
 	const colLabel = (id: string): string => (id.startsWith('SE') ? 'Exam' : id);
+	const colName = (id: string): string => (id === 'SE1' ? 'Sem 1 exam' : id === 'SE2' ? 'Sem 2 exam' : id);
 	const isSem = (id: string): boolean => id === 'S1' || id === 'S2';
 	const LEVEL_TAG: Readonly<Record<string, string>> = { honors: 'Honors', ap: 'AP' };
 	function tagOf(r: { c: SnapshotCourse; x: ExtraCourse | null }): string | null {
@@ -217,6 +232,7 @@
 		await tick();
 		visible(`[data-grip="${id}"]`)?.focus();
 	}
+	const focusNow = (node: HTMLElement) => node.focus();
 	const semOf = (c: SnapshotCourse, id: 'S1' | 'S2') => courseGrade(c, id, app.whatIf[c.id], app.overall[c.id]);
 
 	let expanded = $state<Record<string, boolean>>({});
@@ -268,8 +284,6 @@
 	</span>
 {/snippet}
 
-<svelte:window onkeydown={onKeydown} />
-
 <button class="btn wibtn" type="button" onclick={show}>
 	What-if{#if app.hasOverall()}<i class="wion" aria-hidden="true" transition:scale={{ start: 0.4, duration: ms(200) }}></i>{/if}
 </button>
@@ -281,7 +295,7 @@
 				<div>
 					<h2 id="wi-popup-title">What-if</h2>
 					<p class="faint small sub">
-						Type a nine-weeks or exam grade and the semester grades and GPA update. Add course tries out a class you don't have. Nothing is saved.
+						Type a nine-weeks or exam grade and the semester grades and GPA update. Add course tries out a class you don't have. {app.persistWhatIf ? 'Saved to your account until you reset it.' : 'Not saved, it clears when you leave or your grades refresh.'}
 					</p>
 				</div>
 				<button class="close" type="button" onclick={close} aria-label="Close"><Icon name="x" size={18} /></button>
@@ -321,7 +335,7 @@
 								<div class="wibody" id="wi-{r.c.id}" transition:slide={{ duration: r.x ? 0 : ms(220), easing: cubicOut }} onintroend={recue} onoutroend={recue}>
 									{#each HALVES as half (half.sem)}
 										{@const v = semOf(r.c, half.sem)}
-										{@const was = courseGrade(r.c, half.sem, app.whatIf[r.c.id])}
+										{@const was = courseGrade(r.c, half.sem)}
 										{@const mv = moved(v, was)}
 										<div class="wihalf">
 											<div class="wihl" data-ig class:incog={app.incognito}>
@@ -338,9 +352,9 @@
 														<span class="wicl">{colLabel(id)}</span>
 														<Incog seed="{r.c.id}|{id}" has={val != null} boxed>
 															<PctInput
-																label="{prettyCourse(r.c.name)} {id}"
+																label="{r.x ? r.x.label || 'New course' : prettyCourse(r.c.name)} {colName(id)} percent"
 																value={val}
-																onchange={(p) => app.setOverall(r.c.id, id, p)}
+																onchange={(p) => edit(r.c, id, p)}
 															/>
 														</Incog>
 													</div>
@@ -377,7 +391,7 @@
 								{#each WI_COLS as id (id)}
 									{#if id === 'S1' || id === 'S2'}
 										{@const v = courseGrade(r.c, id, app.whatIf[r.c.id], app.overall[r.c.id])}
-										{@const was = courseGrade(r.c, id, app.whatIf[r.c.id])}
+										{@const was = courseGrade(r.c, id)}
 										<td class="r num sem">
 											<span class="semv">
 												<strong style:color={gradeColor(v)}><Incog seed="{r.c.id}|{id}" has={v != null}><CountUp value={v} suffix="%" /></Incog></strong>
@@ -389,9 +403,9 @@
 										<td class="r in" class:chg={chg(r.c.id, id)} class:fh={id === 'NW3'}>
 											<Incog seed="{r.c.id}|{id}" has={val != null} boxed>
 												<PctInput
-													label="{prettyCourse(r.c.name)} {id}"
+													label="{r.x ? r.x.label || 'New course' : prettyCourse(r.c.name)} {colName(id)} percent"
 													value={val}
-													onchange={(v) => app.setOverall(r.c.id, id, v)}
+													onchange={(v) => edit(r.c, id, v)}
 												/>
 											</Incog>
 										</td>
@@ -405,8 +419,17 @@
 					</tbody>
 				</table>
 			</div>
+			<p class="vh" aria-live="polite">{said}</p>
 			<div class="wifoot">
-				<button class="btn" type="button" disabled={!app.hasOverall() && !app.wiOrder.length} onclick={() => app.resetOverall()}><Icon name="reset" size={15} />Reset</button>
+				{#if confirming}
+					<div class="wiconfirm" role="group" aria-label="Reset what-if">
+						<span class="small muted">Clear every what-if grade and added course?</span>
+						<button class="btn" type="button" use:focusNow onclick={() => (confirming = false)}>Cancel</button>
+						<button class="btn wigo" type="button" onclick={resetAll}>Reset</button>
+					</div>
+				{:else}
+					<button class="btn" type="button" disabled={!app.hasOverall() && !app.wiOrder.length} onclick={() => (confirming = true)}><Icon name="reset" size={15} />Reset</button>
+				{/if}
 			</div>
 		</Sheet>
 	</div>
@@ -654,6 +677,9 @@
 		justify-content: flex-end;
 		padding-top: 12px;
 	}
+	.wiconfirm { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+	.wiconfirm .small { font-size: 0.8rem; }
+	.wigo { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, var(--border)); }
 	.wilist {
 		display: none;
 	}

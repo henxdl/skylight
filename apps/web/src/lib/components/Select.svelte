@@ -64,7 +64,8 @@
 		const r = btn.getBoundingClientRect();
 		const below = window.innerHeight - r.bottom - 12;
 		const above = r.top - 12;
-		const want = Math.min(280, opts.length * 38 + 8);
+		const row = matchMedia('(pointer: coarse)').matches ? 44 : 38;
+		const want = Math.min(280, opts.length * row + 8);
 		const up = below < want && above > below;
 		pos = {
 			left: r.left,
@@ -284,6 +285,9 @@
 	/* a hair of delay coming in so sweeping the pointer across rows doesn't strobe */
 	.opt.act { background: var(--surface-2); color: var(--text); transition-delay: 35ms; }
 	.opt.on { color: var(--text); font-weight: 600; }
+	@media (pointer: coarse) {
+		.opt { min-height: 44px; }
+	}
 	@keyframes optin {
 		from { opacity: 0; transform: translateY(-4px); }
 	}

@@ -6,12 +6,16 @@
 	import { fade, fly } from 'svelte/transition';
 	import Avatar from '$lib/components/Avatar.svelte';
 	import Icon from '$lib/components/Icon.svelte';
+	import { readGuestToken } from '$lib/guestToken';
+	import { layer } from '$lib/layers';
 	import { ms } from '$lib/motion';
 	import { gotoApp } from '$lib/navigate';
 	import { app } from '$lib/state.svelte';
 
 	let open = $state(false);
 	let busy = $state(false);
+	let confirming = $state(false);
+	let confBtn = $state<HTMLButtonElement | null>(null);
 	let wrap = $state<HTMLDivElement | null>(null);
 	let btn = $state<HTMLButtonElement | null>(null);
 	let pop = $state<HTMLDivElement | null>(null);
@@ -22,8 +26,18 @@
 	const name = $derived(fullName || app.account?.username || 'Your account');
 	const sub = $derived(app.account ? app.account.username : 'Guest session');
 	const n = $derived(app.account ? 4 : 3);
+	// guests and device-only accounts keep the only copy in this browser, and signing out erases it
+	const outLoss = $derived.by(() => {
+		if (app.demo || (app.account && !app.account.noStore)) return null;
+		const parts = ['grade history', 'activity', 'what-ifs'];
+		if (!app.account && readGuestToken()) parts.push('feedback replies');
+		return `Signing out erases your ${parts.slice(0, -1).join(', ')} and ${parts.at(-1)} from this browser.`;
+	});
 
-	afterNavigate(() => (open = false));
+	afterNavigate(() => {
+		open = false;
+		confirming = false;
+	});
 
 	$effect(() => {
 		const mq = matchMedia('(max-width: 760px)');
@@ -67,12 +81,13 @@
 	function close(back = false) {
 		if (!open) return;
 		open = false;
+		confirming = false;
 		if (back) btn?.focus();
 	}
 
-	function onKeydown(e: KeyboardEvent) {
-		if (open && e.key === 'Escape') close(true);
-	}
+	$effect(() => {
+		if (open) return layer(() => close(true));
+	});
 
 	function onFocusOut(e: FocusEvent) {
 		const nxt = e.relatedTarget as Node | null;
@@ -88,6 +103,13 @@
 		return () => document.removeEventListener('pointerdown', away, true);
 	});
 
+	async function askOut() {
+		if (!outLoss) return signOut();
+		confirming = true;
+		await tick();
+		confBtn?.focus();
+	}
+
 	async function signOut() {
 		if (busy) return;
 		busy = true;
@@ -101,8 +123,6 @@
 		}
 	}
 </script>
-
-<svelte:window onkeydown={onKeydown} />
 
 {#if open && narrow}
 	<!-- outside .wrap so tapping it reads as an outside press and eats the click -->

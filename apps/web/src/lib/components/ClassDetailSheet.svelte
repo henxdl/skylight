@@ -12,8 +12,11 @@
 		assignmentIds: readonly string[];
 	}
 
+	let opener: { el: Element | null; id: string } | null = null;
+
 	// from an activity entry: open on that period and highlight the changed rows, plain opens always land on the latest
 	export function openCourseSheet(id: string, highlight?: CourseHighlight): void {
+		if (!page.state?.courseId) opener = { el: document.activeElement, id };
 		const href = appHref(location.hostname, `/app/courses/${id}`);
 		const state = {
 			courseId: id,
@@ -29,12 +32,16 @@
 	import { tick } from 'svelte';
 	import ClassDetail from '$lib/components/ClassDetail.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
+	import { prettyCourse } from '$lib/derive';
 	import { haptic } from '$lib/haptics';
+	import { layer } from '$lib/layers';
 	import { incogWave } from '$lib/sheetGesture.svelte';
+	import { app } from '$lib/state.svelte';
 
 	const courseId = $derived(page.state?.courseId ?? null);
 	const highlightIds = $derived(page.state?.highlightIds ?? null);
 	const highlightPeriod = $derived(page.state?.highlightPeriod ?? null);
+	const course = $derived(courseId ? app.snapshot?.courses.find((c) => c.id === courseId) : null);
 
 	let panel = $state<HTMLDivElement | null>(null);
 	let openedAt = $state<string | null>(null);
@@ -49,8 +56,17 @@
 		else void gotoApp(location.hostname, '/app');
 	}
 
-	function onKeydown(e: KeyboardEvent) {
-		if (courseId && e.key === 'Escape') close();
+	$effect(() => {
+		if (courseId) return layer(close);
+	});
+
+	// safari doesn't focus a clicked link, so fall back to the row for the class that was open
+	function restoreFocus() {
+		const o = opener;
+		opener = null;
+		if (!o) return;
+		const el = o.el instanceof HTMLElement && o.el !== document.body && o.el.isConnected ? o.el : document.querySelector<HTMLElement>(`[data-sheet-link][href$="/courses/${CSS.escape(o.id)}"]`);
+		el?.focus({ preventScroll: true });
 	}
 
 	$effect(() => {
@@ -69,6 +85,7 @@
 	$effect(() => {
 		closing = false;
 		if (!courseId) {
+			if (openedAt) void tick().then(restoreFocus);
 			openedAt = null;
 			return;
 		}
@@ -87,8 +104,6 @@
 	});
 </script>
 
-<svelte:window onkeydown={onKeydown} />
-
 {#if courseId}
 	<Sheet
 		bind:panel
@@ -96,7 +111,7 @@
 		fill
 		outside={false}
 		onclose={close}
-		label="Class detail"
+		label={course ? prettyCourse(course.name) || 'Class' : 'Class'}
 		z={41}
 		width="1040px"
 		height="min(88vh, 900px)"

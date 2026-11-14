@@ -1,4 +1,8 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
+<script module lang="ts">
+	let seq = 0;
+</script>
+
 <script lang="ts">
 	import type { HTMLInputAttributes } from 'svelte/elements';
 	import Icon from '$lib/components/Icon.svelte';
@@ -9,6 +13,7 @@
 		type = 'text',
 		autocomplete = 'off',
 		hint = '',
+		error = '',
 		placeholder,
 		required = true,
 		disabled = false,
@@ -21,6 +26,7 @@
 		type?: 'text' | 'password';
 		autocomplete?: HTMLInputAttributes['autocomplete'];
 		hint?: string;
+		error?: string;
 		placeholder?: string;
 		required?: boolean;
 		disabled?: boolean;
@@ -29,14 +35,22 @@
 		oninput?: () => void;
 	} = $props();
 
+	const id = `fld-${++seq}`;
+	let input = $state<HTMLInputElement>();
 	let shown = $state(false);
 	let focused = $state(false);
+
+	$effect(() => {
+		if (error) input?.focus();
+	});
 </script>
 
-<label class="field" class:focused>
-	<span class="l">{label}{#if hint}<em>{hint}</em>{/if}</span>
+<div class="field" class:focused class:bad={!!error}>
+	<label class="l" for={id}>{label}{#if hint}<em>{hint}</em>{/if}</label>
 	<span class="box">
 		<input
+			{id}
+			bind:this={input}
 			bind:value
 			type={type === 'password' && shown ? 'text' : type}
 			{autocomplete}
@@ -46,18 +60,21 @@
 			{minlength}
 			{inputmode}
 			{oninput}
+			aria-invalid={error ? true : undefined}
+			aria-describedby={error ? `${id}-e` : undefined}
 			autocapitalize="none"
 			spellcheck="false"
 			onfocus={() => (focused = true)}
 			onblur={() => (focused = false)}
 		/>
 		{#if type === 'password'}
-			<button type="button" class="eye" tabindex="-1" aria-label={shown ? 'Hide password' : 'Show password'} onclick={() => (shown = !shown)}>
+			<button type="button" class="eye" aria-label="Show password" aria-pressed={shown} aria-controls={id} {disabled} onclick={() => (shown = !shown)}>
 				<Icon name={shown ? 'eyeoff' : 'eye'} size={18} />
 			</button>
 		{/if}
 	</span>
-</label>
+	{#if error}<span class="err" id="{id}-e">{error}</span>{/if}
+</div>
 
 <style>
 	input::placeholder { color: var(--text-3); }
@@ -66,8 +83,12 @@
 	.l em { font-style: normal; color: var(--text-3); margin-left: 6px; }
 	.focused .l { color: var(--text); }
 	.box { position: relative; display: block; }
-	input { width: 100%; padding: 12px 14px; border-radius: 12px; font-size: 1rem; }
-	input[type='password'], input[type='text'] { padding-right: 44px; }
-	.eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: none; border: 0; color: var(--text-3); cursor: pointer; padding: 6px; border-radius: 8px; display: grid; }
-	.eye:hover { color: var(--text); background: var(--surface-2); }
+	input { width: 100%; padding: 12px 14px; border-radius: 12px; font-size: max(1rem, 16px); }
+	input[type='password'], input[type='text'] { padding-right: 48px; }
+	.bad input { border-color: var(--bad); }
+	.err { font-size: 0.82rem; line-height: 1.4; color: var(--bad); }
+	.eye { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; background: none; border: 0; color: var(--text-3); cursor: pointer; padding: 0; border-radius: 10px; display: grid; place-items: center; }
+	.eye:hover:not(:disabled) { color: var(--text); background: var(--surface-2); }
+	.eye:focus-visible { outline: 2px solid var(--text-3); outline-offset: -2px; }
+	.eye:disabled { cursor: default; }
 </style>

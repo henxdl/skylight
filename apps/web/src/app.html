@@ -18,7 +18,9 @@
 				// same ids and bar colors as lib/themes.ts, so the first paint has the right theme
 				var bars = { light: '#e4e7ec', contrast: '#000000', paper: '#f1ebdd', night: '#0b1426', forest: '#0c1812', sunset: '#1a1210', rose: '#fbeef0', slate: '#13161a', oled: '#000000', indigo: '#0d0b1d', plum: '#190d1c', teal: '#081716', cocoa: '#170f0b', mist: '#e7eaed', sky: '#dceaf7', lilac: '#f0eaf7', berry: '#f7e9ef', flamingo: '#1c0c14', peony: '#fde7f1', snow: '#ffffff' };
 				var t = localStorage.getItem('skylight:theme');
-				if (bars.hasOwnProperty(t)) {
+				// the marketing site is dark only, a stored theme belongs to the app
+				var inApp = location.hostname.indexOf('app.') === 0 || /^\/app(\/|$)/.test(location.pathname);
+				if (inApp && bars.hasOwnProperty(t)) {
 					document.documentElement.dataset.theme = t;
 					document.querySelector('meta[name="theme-color"]').setAttribute('content', bars[t]);
 				}

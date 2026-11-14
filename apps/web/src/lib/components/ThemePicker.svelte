@@ -24,11 +24,27 @@
 		{ id: 'dark', label: 'More dark' },
 		{ id: 'light', label: 'More light' }
 	] as const;
+	const ORDER = GROUPS.flatMap((g) => THEMES.filter((t) => t.group === g.id).map((t) => t.id));
+	const CLIP_IDS = CLIPS.map((c) => c.id);
+	const tabTheme = $derived(ORDER.includes(current) ? current : ORDER[0]);
+	const tabClip = $derived(CLIP_IDS.includes(dopamine.clip) ? dopamine.clip : CLIP_IDS[0]);
 
 	function pick(t: Theme) {
 		current = t;
 		app.setTheme(t);
 		onpick?.(t);
+	}
+
+	function rove<T extends string>(e: KeyboardEvent, ids: readonly T[], at: T, go: (id: T) => void) {
+		const i = Math.max(0, ids.indexOf(at));
+		const n = ids.length;
+		const k = e.key;
+		const to = k === 'ArrowRight' || k === 'ArrowDown' ? (i + 1) % n : k === 'ArrowLeft' || k === 'ArrowUp' ? (i - 1 + n) % n : k === 'Home' ? 0 : k === 'End' ? n - 1 : -1;
+		if (to < 0) return;
+		e.preventDefault();
+		const id = ids[to]!;
+		go(id);
+		(e.currentTarget as HTMLElement).closest('[role="radiogroup"]')?.querySelector<HTMLElement>(`[data-id="${id}"]`)?.focus();
 	}
 </script>
 
@@ -45,7 +61,10 @@
 						type="button"
 						role="radio"
 						aria-checked={current === t.id}
+						tabindex={t.id === tabTheme ? 0 : -1}
+						data-id={t.id}
 						onclick={() => pick(t.id)}
+						onkeydown={(e) => rove(e, ORDER, current, pick)}
 					>
 						<span class="pv" style:background={t.swatch[0]} aria-hidden="true">
 							<i style:background={t.swatch[1]}></i>
@@ -72,7 +91,10 @@
 					type="button"
 					role="radio"
 					aria-checked={dopamine.clip === c.id}
-					onclick={() => pickClip(c.id)}>{c.label}</button
+					tabindex={c.id === tabClip ? 0 : -1}
+					data-id={c.id}
+					onclick={() => pickClip(c.id)}
+					onkeydown={(e) => rove(e, CLIP_IDS, dopamine.clip, pickClip)}>{c.label}</button
 				>
 			{/each}
 		</div>

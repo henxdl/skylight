@@ -7,6 +7,7 @@
 	import { fade, fly, type TransitionConfig } from 'svelte/transition';
 	import Icon from '$lib/components/Icon.svelte';
 	import { haptic } from '$lib/haptics';
+	import { layer, trap } from '$lib/layers';
 	import { ms } from '$lib/motion';
 	import { incogWave, SheetGesture } from '$lib/sheetGesture.svelte';
 
@@ -112,7 +113,25 @@
 	$effect(() => {
 		if (bodyEl && sheet) return g.bind(bodyEl, desktop);
 	});
-	$effect(() => () => g.destroy());
+
+	const opener = typeof document === 'undefined' ? null : (document.activeElement as HTMLElement | null);
+	$effect(() =>
+		layer(() => {
+			if (!locked) onclose();
+		})
+	);
+	$effect(() => {
+		const el = panel;
+		if (!el) return;
+		const off = trap(el);
+		if (!el.contains(document.activeElement)) el.focus({ preventScroll: true });
+		return off;
+	});
+	$effect(() => () => {
+		g.destroy();
+		const at = document.activeElement;
+		if (opener?.isConnected && (!at || at === document.body)) opener.focus({ preventScroll: true });
+	});
 
 	function slide(node: Element): TransitionConfig {
 		const h = phone.current ? ((node.firstElementChild as HTMLElement | null)?.offsetHeight ?? 0) : 0;
