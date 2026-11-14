@@ -1156,11 +1156,10 @@
 
 	{#snippet pushBody()}
 		<PushDevices bind:this={pushDev} onneedbg={askBg} />
-		<div class="kinds" role="group" aria-labelledby="notify-kinds">
-			<span class="slabel" id="notify-kinds">Notify me about</span>
-			<p class="muted fine">
-				Applies to push, desktop and in-app alerts. Activity still lists everything.
-			</p>
+	{/snippet}
+
+	{#snippet kindsBody()}
+		<div class="kinds">
 			{#each notifyKinds as k (k.id)}
 				<Toggle label={k.label} checked={app.notify[k.id]} onchange={(on) => toggleNotify(k.id, on)} />
 			{/each}
@@ -1285,6 +1284,7 @@
 			{@render setting('hidden', 'Hidden classes', 'Classes you removed show up nowhere else in Skylight', hiddenBody)}
 		{:else if id === 'push'}
 			{@render setting('notifications', 'Push notifications', pushDesc, pushBody)}
+			{@render setting('kinds', 'Notify me about', 'Applies to push, desktop and in-app alerts. Activity still lists everything.', kindsBody)}
 			{#if !mobileOs}
 				{@render setting('desktop', 'Desktop notifications', 'Shown when a check finds changes in the background', desktopBody, false, true)}
 			{/if}

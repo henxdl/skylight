@@ -183,17 +183,15 @@
 	<p class="faint fine">This browser can't receive push notifications.</p>
 {:else}
 	<Toggle
-		label="Push notifications"
+		label="Notify this device"
 		checked={thisOn}
 		busy={busy === 'push' || (bgReady && st === null)}
 		disabled={!!busy}
 		onchange={setPush}
 	>
-		{#if bgReady}{thisOn
-				? 'This device is getting notifications.'
-				: "This device isn't getting notifications."} Sent when a background check finds a new grade,
-			even with Skylight closed. Encrypted so the push service can't read it.{:else}Alerts you even
-			when Skylight is closed. Turning it on adds a server key so the server can check for you.{/if}
+			{#if bgReady}{thisOn
+				? 'Sent when a background check finds a new grade, even with Skylight closed.'
+				: 'Off. This device will not get alerts.'}{:else}Alerts you even when Skylight is closed. Turning it on adds a server key so the server can check for you.{/if}
 	</Toggle>
 {/if}
 
@@ -239,21 +237,10 @@
 
 <!-- the ios steps above already cover iphones that still need installing -->
 {#if bgReady && app.features.pushPublicKey && !homeScreen}
-	<div class="phone">
-		<p class="plabel">Notifications on your phone</p>
-		{#if isAndroid}
-			<p>
-				It works right in Chrome. Turn on push above and allow notifications when asked. Installing
-				Skylight from the browser menu is optional.
-			</p>
-		{:else if !isIos}
-			<p>Open this site on your phone to set up notifications.</p>
-		{/if}
-		<p class="faint">
-			Skylight checks for new grades about every 15 minutes and notifies your phone when it finds
-			one, even with the browser closed.
-		</p>
-	</div>
+	<p class="fine faint note">
+		Skylight checks for new grades about every 15 minutes, even with the browser closed.{#if !isAndroid && !isIos}
+			Open this site on your phone to get alerts there too.{/if}
+	</p>
 {/if}
 
 <style>
@@ -305,15 +292,6 @@
 	}
 	.rm { flex: none; min-width: 44px; min-height: 44px; }
 
-	.phone {
-		margin-top: 12px;
-		padding-top: 10px;
-		border-top: 1px solid var(--border);
-		font-size: 0.84rem;
-		line-height: 1.5;
-		color: var(--text-2);
-	}
-	.phone .plabel { margin: 0; color: var(--text); font-weight: 500; }
-	.phone p { margin: 8px 0 0; }
+	.note { margin-top: 12px; }
 	.fine a { color: var(--text); text-decoration: underline; }
 </style>
