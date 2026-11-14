@@ -122,6 +122,17 @@
 		hist: boolean;
 	}
 
+	// one of these closes the feed, picked after mount so the server render and the client agree
+	const END_NOTES = [
+		"That's everything. Go touch some grass.",
+		"That's the lot. Go do something that isn't refreshing grades.",
+		"Nothing older than this. Go outside, it's still there."
+	];
+	let endNote = $state('');
+	onMount(() => {
+		endNote = END_NOTES[Math.floor(Math.random() * END_NOTES.length)]!;
+	});
+
 	// older days load in batches so a year of records doesn't render at once
 	const DAYS_AT_ONCE = 90;
 	let shownDays = $state(DAYS_AT_ONCE);
@@ -319,8 +330,9 @@
 	}
 	// day picker jumps within one continuous feed, side timeline on desktop, sticky date header + jump sheet on a phone
 	function scrollToDay(key: string) {
-		const sc = feedEl;
-		const el = document.getElementById(`day-${key}`);
+		// both feeds render every day under one id, only the displayed copy can be measured
+		const sc = [feedEl, mfeedEl].find((x) => x && x.offsetParent !== null);
+		const el = sc?.querySelector<HTMLElement>(`[data-day="${key}"]`) ?? document.getElementById(`day-${key}`);
 		if (el && sc) glideTo(el, sc);
 		else el?.scrollIntoView({ block: 'start' });
 		// animate() instead of a class, dropping a class would hand .stagger's rise back to the day and replay it
@@ -364,6 +376,7 @@
 	// timeline tracks the day section in view, rootMargin pulls the trigger line near the top so it flips as that day's header crosses
 	let activeKey = $state<string | null>(null);
 	let feedEl = $state<HTMLDivElement | null>(null);
+	let mfeedEl = $state<HTMLDivElement | null>(null);
 	$effect(() => {
 		const el = feedEl;
 		if (!el || groups.length === 0) return;
@@ -388,20 +401,22 @@
 	let pageOverflowing = $state(false);
 	$effect(() => {
 		void groups;
-		const el = feedEl;
-		if (!el) return;
+		const els = [feedEl, mfeedEl].filter((x): x is HTMLDivElement => x != null);
+		if (!els.length) return;
 		const check = () => {
+			const el = els.find((x) => x.offsetParent !== null);
+			if (!el) return;
 			scrolledPastTop = el.scrollTop > 16;
 			pageOverflowing =
 				el.scrollHeight > el.clientHeight + 1 && el.scrollTop + el.clientHeight < el.scrollHeight - 1;
 		};
 		check();
-		el.addEventListener('scroll', check, { passive: true });
+		for (const el of els) el.addEventListener('scroll', check, { passive: true });
 		window.addEventListener('resize', check);
 		const ro = new ResizeObserver(check);
-		ro.observe(el);
+		for (const el of els) ro.observe(el);
 		return () => {
-			el.removeEventListener('scroll', check);
+			for (const el of els) el.removeEventListener('scroll', check);
 			window.removeEventListener('resize', check);
 			ro.disconnect();
 		};

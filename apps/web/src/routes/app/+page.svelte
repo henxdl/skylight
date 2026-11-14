@@ -394,6 +394,7 @@
 	const nextSync = $derived(app.autoCheck && app.nextCheckAt ? untilLabel(app.nextCheckAt, clock) : '');
 	// null outside class time, which also turns the class greeting off
 	const bell = $derived(bellNow(snap, new Date(clock)));
+	const pass = $derived(passingNow(snap, new Date(clock)));
 	// moves only when the hour or class changes, so the greeting holds still while you look at it
 	const era = $derived(`${new Date(clock).getHours()}:${bell?.period ?? ''}:${pass?.period ?? ''}`);
 	const now = $derived.by(() => {
@@ -456,7 +457,6 @@
 		return { duration: ms(260), easing: cubicOut, css: (t) => `opacity: ${t}; scale: 1 ${t.toFixed(3)}` };
 	}
 
-	const pass = $derived(passingNow(snap, new Date(clock)));
 	const closing = $derived((bell?.secs ?? pass?.secs ?? Infinity) <= 75);
 	const tmr = $derived.by(() => {
 		if (bell) {
