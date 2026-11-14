@@ -114,7 +114,7 @@ export function diffSnapshots(prev: Snapshot, next: Snapshot): ChangeSet | null 
 					});
 				}
 			}
-			// a run cut short by the budget can hold a period without all its rows, an empty one is more likely a bad read
+			// a cut-short run can miss rows, and an emptied period is more likely a bad read
 			if (op && !next.incomplete && np.assignments.length) {
 				const nowById = new Map(np.assignments.map((a) => [a.id, a]));
 				for (const was of op.assignments) {
