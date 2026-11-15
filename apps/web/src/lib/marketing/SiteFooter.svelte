@@ -145,7 +145,7 @@
 		text-underline-offset: 3px;
 	}
 	.col a:focus-visible {
-		outline: 2px solid var(--text-2);
+		outline: 2px solid var(--ring);
 		outline-offset: 3px;
 		border-radius: 4px;
 	}

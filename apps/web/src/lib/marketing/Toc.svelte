@@ -41,8 +41,6 @@
 	onMount(() => {
 		const els = sections.map((s) => document.getElementById(s.id)).filter((e) => e != null);
 		if (!els.length) return;
-		// room under the sticky header and the phone chip bar, so a section counts once its heading clears them
-		for (const el of els) el.style.scrollMarginTop = '128px';
 		active = els[0]!.id;
 		const seen = new Set<string>();
 		const io = new IntersectionObserver(
@@ -138,7 +136,7 @@
 		transform: scaleY(1);
 	}
 	a:focus-visible {
-		outline: 2px solid var(--text-3);
+		outline: 2px solid var(--ring);
 		outline-offset: 1px;
 	}
 

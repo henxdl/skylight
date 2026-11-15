@@ -80,9 +80,6 @@
 					<li><Icon name="check" size={16} /> {g}</li>
 				{/each}
 			</ul>
-			<p class="small">
-				Try the what-if calculator on the <a class="u" href="/#what-if">home page</a>.
-			</p>
 		</div>
 		<div use:rise={{ x: 24, y: 0 }}><MockCourse /></div>
 	</div>
@@ -138,20 +135,19 @@
 		<div class="copy" use:rise>
 			<h2>Incognito mode</h2>
 			<p class="lede">
-				Blurs every grade in the app, so you can open Skylight around other people. Hover over a
-				row to see just that one.
+				Blurs every grade in the app, so you can open Skylight around other people. Hover over or
+				tap a row to see just that one.
 			</p>
 			<p class="small">
-				Turn it on with the eye button at the top right. It only changes what's on your screen, and
-				the setting stays in your browser.
+				Turn it on with the eye button at the top right. It only changes what's on your screen.
 			</p>
 		</div>
 		<div class="demowrap" use:rise={{ x: 24, y: 0 }}>
 			<div class="grs card">
 				{#each CHIPS as c (c.name)}
-					<!-- focusable so keyboard users can reveal a row, same as hover -->
+					<!-- focusable so a tap or tab reveals a row, same as hover -->
 					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-					<div class="gr" class:blurred tabindex="0" role="group" aria-label="{c.name}, hover or focus to reveal">
+					<div class="gr" class:blurred tabindex="0" role="group" aria-label="{c.name}, sample grade">
 						<span>{c.name}</span>
 						<b class="num">{c.pct}</b>
 					</div>
@@ -233,9 +229,9 @@
 		transition: filter 0.2s ease;
 	}
 	.gr.blurred b { filter: blur(7px); user-select: none; }
-	/* hover or focus reveals one row, same as in the app */
-	.gr.blurred:hover b, .gr.blurred:focus-visible b { filter: none; user-select: auto; }
-	.gr:focus-visible { outline: 2px solid var(--text-2); outline-offset: 2px; border-radius: 6px; }
+	/* hover, tap or focus reveals one row */
+	.gr.blurred:hover b, .gr.blurred:focus b { filter: none; user-select: auto; }
+	.gr:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 6px; }
 	.demowrap { display: grid; gap: 14px; justify-items: start; }
 	.demowrap .grs { width: 100%; }
 	.phone { display: flex; justify-content: center; min-width: 0; }

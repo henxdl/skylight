@@ -114,7 +114,7 @@
 	}
 	.tab:hover { color: var(--text); border-color: var(--text-3); }
 	.tab.on { background: var(--text); color: var(--bg); border-color: var(--text); }
-	.tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+	.tab:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 	.panel {
 		display: grid;
 		gap: 22px;

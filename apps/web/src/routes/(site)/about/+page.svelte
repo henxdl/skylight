@@ -29,7 +29,7 @@
 
 <Seo
 	title="About · Skylight"
-	description="Why Skylight exists, who made it, and what it isn't: a free, open-source grade app for Plano ISD students, not made by Skyward or the district."
+	description="Why Skylight exists, who made it, and what it isn't: a free, source-available grade app for Plano ISD students, not made by Skyward or the district."
 	path="/about"
 />
 
@@ -49,7 +49,7 @@
 				all of that.
 			</p>
 			<p use:rise={{ y: 18, delay: 0.16 }} use:seen>
-				It's <mark>free and open source</mark>. The code is on
+				It's <mark>free and source-available</mark>. The code is on
 				<a class="u" href={REPO_URL} target="_blank" rel="noopener noreferrer">GitHub</a> under the PolyForm
 				Noncommercial license, so you can see exactly what it does with your login. It's built with SvelteKit
 				and TypeScript and runs on Cloudflare.

@@ -9,23 +9,24 @@
 	import Icon from '$lib/components/Icon.svelte';
 
 	let {
+		id,
 		title,
 		good = false,
 		open = $bindable(true),
 		children
-	}: { title: string; good?: boolean; open?: boolean; children?: Snippet } = $props();
+	}: { id?: string; title: string; good?: boolean; open?: boolean; children?: Snippet } = $props();
 
-	const id = `fold-${++seq}`;
+	const bid = `fold-${++seq}`;
 </script>
 
 <div class="fold" class:open class:good>
-	<h2>
-		<button type="button" aria-expanded={open} aria-controls={id} onclick={() => (open = !open)}>
+	<h2 {id}>
+		<button type="button" aria-expanded={open} aria-controls={bid} onclick={() => (open = !open)}>
 			<span class="t">{title}</span>
 			<span class="ic" aria-hidden="true"><Icon name="plus" size={18} /></span>
 		</button>
 	</h2>
-	<div class="body" {id} inert={!open}>
+	<div class="body" id={bid} inert={!open}>
 		<div class="in prose">{@render children?.()}</div>
 	</div>
 </div>
@@ -58,7 +59,7 @@
 	.t { font-size: 1.15rem; font-weight: 700; letter-spacing: var(--ls-md); }
 	.ic { flex: none; display: grid; color: var(--text-3); transition: rotate 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
 	.open .ic { rotate: 45deg; }
-	button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+	button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 	/* grid rows 0fr -> 1fr animates height without measuring */
 	.body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
 	.open .body { grid-template-rows: 1fr; }

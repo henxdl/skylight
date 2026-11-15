@@ -90,5 +90,5 @@
 		text-align: left;
 		cursor: pointer;
 	}
-	button:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+	button:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; border-radius: 4px; }
 </style>

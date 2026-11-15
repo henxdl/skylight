@@ -5,7 +5,7 @@
 	let { crumb, children }: { crumb: string; children: Snippet } = $props();
 </script>
 
-<div class="card frame" data-nosnippet>
+<div class="card frame" data-nosnippet role="img" aria-label="Sample screen: {crumb}">
 	<div class="top">
 		<span class="lamp"></span><span class="lamp"></span><span class="lamp"></span>
 		<span class="crumb">{crumb}</span>

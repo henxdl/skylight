@@ -6,7 +6,16 @@
 	import SecToc from '$lib/marketing/SecToc.svelte';
 	import Seo from '$lib/marketing/Seo.svelte';
 
-	let root = $state<HTMLElement>();
+	const SECTIONS = [
+		{ id: 'what-s-stored', label: "What's stored" },
+		{ id: 'feedback', label: 'Feedback' },
+		{ id: 'what-s-never-collected', label: "What's never collected" },
+		{ id: 'who-else-is-involved', label: 'Who else is involved' },
+		{ id: 'usage-counts', label: 'Usage counts' },
+		{ id: 'how-your-account-is-linked-to-you', label: 'How your account is linked to you' },
+		{ id: 'deleting-your-data', label: 'Deleting your data' },
+		{ id: 'changes', label: 'Changes' }
+	];
 </script>
 
 <Seo
@@ -19,11 +28,11 @@
 
 <section class="band plain">
 	<div class="wrap lay">
-		<SecToc {root} />
+		<SecToc items={SECTIONS} />
 
-		<div class="col" bind:this={root}>
+		<div class="col">
 			<div use:rise={{ y: 18 }}>
-				<SecFold title="What's stored">
+				<SecFold id="what-s-stored" title="What's stored">
 					<p>With an account, Skylight stores:</p>
 					<ul>
 						<li>your Skylight username and settings</li>
@@ -56,7 +65,7 @@
 			</div>
 
 			<section class="prose" use:rise={{ y: 18 }}>
-				<h2>Feedback</h2>
+				<h2 id="feedback">Feedback</h2>
 				<p>
 					Feedback sent without an account includes your Skyward username so it can be answered. Images
 					attached to feedback are kept with the message and only the Skylight team can see them.
@@ -64,7 +73,7 @@
 			</section>
 
 			<div use:rise={{ y: 18 }}>
-				<SecFold title="What's never collected" good>
+				<SecFold id="what-s-never-collected" title="What's never collected" good>
 					<ul>
 						<li>an email address</li>
 						<li>payment details</li>
@@ -74,7 +83,7 @@
 			</div>
 
 			<section class="prose" use:rise={{ y: 18 }}>
-				<h2>Who else is involved</h2>
+				<h2 id="who-else-is-involved">Who else is involved</h2>
 				<p>
 					Cloudflare hosts Skylight and runs the optional AI overview. The AI overview is sent your
 					course names and grades only, and neither the request nor the answer is kept. Push
@@ -84,7 +93,7 @@
 			</section>
 
 			<section class="prose" use:rise={{ y: 18 }}>
-				<h2>Usage counts</h2>
+				<h2 id="usage-counts">Usage counts</h2>
 				<p>
 					Skylight keeps daily totals of page views and feature use. To count unique visitors
 					without knowing who they are, each visitor becomes a random code under a key that's
@@ -99,7 +108,7 @@
 			</section>
 
 			<section class="prose" use:rise={{ y: 18 }}>
-				<h2>How your account is linked to you</h2>
+				<h2 id="how-your-account-is-linked-to-you">How your account is linked to you</h2>
 				<p>
 					Your account is tied to you by a keyed one-way hash of your Skyward username, so the
 					username is never stored in readable form. That's what lets you reset a forgotten password
@@ -108,7 +117,7 @@
 			</section>
 
 			<section class="prose" use:rise={{ y: 18 }}>
-				<h2>Deleting your data</h2>
+				<h2 id="deleting-your-data">Deleting your data</h2>
 				<p>
 					Settings has a Delete everything button. It removes your account, keys, encrypted data,
 					settings, sessions and audit log, and none of it can be recovered.
@@ -116,7 +125,7 @@
 			</section>
 
 			<section class="prose" use:rise={{ y: 18 }}>
-				<h2>Changes</h2>
+				<h2 id="changes">Changes</h2>
 				<p>
 					If what Skylight stores changes, this page will be updated. New kinds of storage start
 					switched off.

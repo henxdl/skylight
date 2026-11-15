@@ -5,7 +5,7 @@
 	let { title, description, path }: { title: string; description: string; path: string } = $props();
 
 	const SITE_DESCRIPTION =
-		'Skylight is a free, open-source grade app for Plano ISD Skyward: every class on one screen, what-if scores, GPA, attendance and grade alerts.';
+		'Skylight is a free, source-available grade app for Plano ISD Skyward: every class on one screen, what-if scores, GPA, attendance and grade alerts.';
 	// ?v busts scrapers that cached the old image with the pages.dev link on it
 	const IMAGE = `${SITE_URL}/og.png?v=2`;
 	const IMAGE_ALT = 'Skylight: a better window for Skyward, with a sample course grade chart';

@@ -3,6 +3,16 @@
 import type { Action } from 'svelte/action';
 import { reducedMotion } from '$lib/motion';
 
+// the site honours the os setting even though the app defaults to full motion
+const still = (): boolean =>
+	reducedMotion() ||
+	(typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+const onScreen = (el: Element): boolean => {
+	const r = el.getBoundingClientRect();
+	return r.bottom > 0 && r.top < innerHeight;
+};
+
 async function importMotion() {
 	const [core, plugin] = await Promise.all([import('gsap'), import('gsap/ScrollTrigger')]);
 	core.gsap.registerPlugin(plugin.ScrollTrigger);
@@ -14,7 +24,7 @@ export type Motion = Awaited<ReturnType<typeof importMotion>>;
 let cached: Promise<Motion | null> | null = null;
 
 export function loadMotion(): Promise<Motion | null> {
-	if (reducedMotion()) return Promise.resolve(null);
+	if (still()) return Promise.resolve(null);
 	cached ??= importMotion().catch(() => null);
 	return cached;
 }
@@ -31,8 +41,9 @@ export type RiseParams = {
 };
 
 // hides synchronously on mount so there's no flash of the finished state, un-hides if gsap never loads
+// ssr already painted what's on screen at hydrate, hiding it would flash and delay lcp
 export const rise: Action<HTMLElement, RiseParams | undefined> = (node, params) => {
-	if (reducedMotion()) return;
+	if (still() || onScreen(node)) return;
 	const p: RiseParams = params ?? {};
 	const targets = (): Element[] => (p.children ? Array.from(node.children) : [node]);
 
@@ -88,7 +99,7 @@ export const rise: Action<HTMLElement, RiseParams | undefined> = (node, params) 
 };
 
 export const parallax: Action<HTMLElement, { distance?: number } | undefined> = (node, params) => {
-	if (reducedMotion()) return;
+	if (still()) return;
 	let dead = false;
 	let revert: (() => void) | null = null;
 
@@ -117,7 +128,7 @@ export const parallax: Action<HTMLElement, { distance?: number } | undefined> = 
 };
 
 export const magnetic: Action<HTMLElement, { strength?: number } | undefined> = (node, params) => {
-	if (reducedMotion() || !matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+	if (still() || !matchMedia('(hover: hover) and (pointer: fine)').matches) return;
 	const strength = params?.strength ?? 0.32;
 	let dead = false;
 	let cleanup: (() => void) | null = null;
@@ -153,7 +164,7 @@ export const magnetic: Action<HTMLElement, { strength?: number } | undefined> = 
 };
 
 export const tilt: Action<HTMLElement, { max?: number } | undefined> = (node, params) => {
-	if (reducedMotion() || !matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+	if (still() || !matchMedia('(hover: hover) and (pointer: fine)').matches) return;
 	const max = params?.max ?? 5;
 	let dead = false;
 	let cleanup: (() => void) | null = null;

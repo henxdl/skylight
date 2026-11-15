@@ -1,37 +1,20 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
-	// table of contents built from the h2s inside root, sidebar on wide screens, chip bar on phones
+	// table of contents for the page's h2 ids, sidebar on wide screens, chip bar on phones
 	import { reducedMotion } from '$lib/motion';
 
-	interface Item {
+	interface TocItem {
 		id: string;
 		label: string;
 	}
 
-	let { root }: { root?: HTMLElement | undefined } = $props();
+	let { items }: { items: readonly TocItem[] } = $props();
 
-	let items = $state<Item[]>([]);
 	let cur = $state('');
 	let nav = $state<HTMLElement>();
 
-	const slug = (s: string): string =>
-		s
-			.toLowerCase()
-			.replace(/[^a-z0-9]+/g, '-')
-			.replace(/^-|-$/g, '');
-
 	$effect(() => {
-		if (!root) return;
-		const hs = Array.from(root.querySelectorAll('h2'));
-		const seen = new Set<string>();
-		items = hs.map((h) => {
-			const label = h.textContent?.trim() ?? '';
-			let id = h.id || slug(label);
-			while (seen.has(id)) id += '-2';
-			seen.add(id);
-			h.id = id;
-			return { id, label };
-		});
+		const hs = items.map((it) => document.getElementById(it.id)).filter((h) => h != null);
 		cur = hs[0]?.id ?? '';
 
 		// the heading band is near the top, the current section is the last heading that has passed it
@@ -58,22 +41,20 @@
 	});
 </script>
 
-{#if items.length}
-	<nav bind:this={nav} aria-label="On this page">
-		<ul>
-			{#each items as it (it.id)}
-				<li>
-					<a
-						href="#{it.id}"
-						class:on={cur === it.id}
-						aria-current={cur === it.id ? 'true' : undefined}
-						onclick={() => (cur = it.id)}>{it.label}</a
-					>
-				</li>
-			{/each}
-		</ul>
-	</nav>
-{/if}
+<nav bind:this={nav} aria-label="On this page">
+	<ul>
+		{#each items as it (it.id)}
+			<li>
+				<a
+					href="#{it.id}"
+					class:on={cur === it.id}
+					aria-current={cur === it.id ? 'true' : undefined}
+					onclick={() => (cur = it.id)}>{it.label}</a
+				>
+			</li>
+		{/each}
+	</ul>
+</nav>
 
 <style>
 	nav {
@@ -106,7 +87,7 @@
 	}
 	a:hover { color: var(--text); border-color: var(--text-3); }
 	a.on { background: var(--text); border-color: var(--text); color: var(--bg); }
-	a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+	a:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 	@media (min-width: 900px) {
 		nav {
 			top: 92px;
