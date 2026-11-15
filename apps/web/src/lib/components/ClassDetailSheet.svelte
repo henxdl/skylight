@@ -34,7 +34,6 @@
 	import Sheet from '$lib/components/Sheet.svelte';
 	import { prettyCourse } from '$lib/derive';
 	import { haptic } from '$lib/haptics';
-	import { layer } from '$lib/layers';
 	import { incogWave } from '$lib/sheetGesture.svelte';
 	import { app } from '$lib/state.svelte';
 
@@ -55,10 +54,6 @@
 		if (typeof history !== 'undefined' && history.length > 1) history.back();
 		else void gotoApp(location.hostname, '/app');
 	}
-
-	$effect(() => {
-		if (courseId) return layer(close);
-	});
 
 	// safari doesn't focus a clicked link, so fall back to the row for the class that was open
 	function restoreFocus() {

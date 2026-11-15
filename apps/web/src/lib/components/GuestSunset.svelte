@@ -4,6 +4,7 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
 	import { dropGuestToken, readGuestToken } from '$lib/guestToken';
+	import { layer } from '$lib/layers';
 	import { apiCall, app, ApiError, type Account } from '$lib/state.svelte';
 	import { showToast } from '$lib/toast.svelte';
 
@@ -27,7 +28,11 @@
 			app.guestCredentials() != null &&
 			readGuestToken() != null
 	);
-	const open = $derived(eligible && !app.tutorialOpen && !app.whatsNewOpen);
+	const open = $derived(eligible && app.popup === 'sunset');
+	$effect(() => {
+		if (eligible && app.popup !== 'sunset') app.claimPopup('sunset');
+		else if (!eligible) app.releasePopup('sunset');
+	});
 
 	let panel = $state<HTMLDivElement | null>(null);
 	let pwEl = $state<HTMLInputElement | null>(null);
@@ -101,9 +106,9 @@
 		}
 	}
 
-	function onKeydown(e: KeyboardEvent) {
-		if (open && e.key === 'Escape') close();
-	}
+	$effect(() => {
+		if (open) return layer(() => close());
+	});
 
 	$effect(() => {
 		if (!open) return;
@@ -117,8 +122,6 @@
 		void tick().then(() => panel?.focus());
 	});
 </script>
-
-<svelte:window onkeydown={onKeydown} />
 
 {#if open}
 	<Sheet
@@ -135,9 +138,10 @@
 			>
 		</div>
 		<p class="muted" id="sunset-desc">
-			Guest mode asks for your Skyward login every visit, can't send grade alerts, and your history
-			doesn't follow you to other devices. An account with browser-only login is just as private,
-			since your Skyward login stays only in this browser.
+			Guest mode asks for your Skyward login every visit, and your history doesn't follow you to
+			other devices. An account with browser-only login is just as private, since your Skyward login
+			stays only in this browser. Grade alerts need the server to keep your login, which you can
+			switch on later in Settings.
 		</p>
 		<form
 			onsubmit={(e) => {
@@ -219,6 +223,8 @@
 	.pw span {
 		color: var(--text-2);
 	}
+	/* ios safari zooms into any input under 16px */
+	.pw input { font-size: max(16px, 1rem); }
 	.err {
 		margin: 10px 0 0;
 		font-size: 0.85rem;

@@ -3,7 +3,7 @@
 	import { backOut, cubicOut } from 'svelte/easing';
 	import Icon from '$lib/components/Icon.svelte';
 	import { ms } from '$lib/motion';
-	import { closeToast, toast } from '$lib/toast.svelte';
+	import { closeToast, pauseToast, resumeToast, toast, toastLeft } from '$lib/toast.svelte';
 
 	function drop(_node: Element) {
 		return {
@@ -41,11 +41,9 @@
 		const step = (now: number) => {
 			// the frame timestamp can predate performance.now() above, a negative elapsed with no fill divided by zero and froze the bar
 			const el = Math.max(0, now - start);
-			remaining =
-				fill > 0 && el < fill
-					? from + (1 - from) * cubicOut(el / fill)
-					: Math.max(0, 1 - (el - fill) / (life - fill));
-			if (remaining > 0) raf = requestAnimationFrame(step);
+			const to = toastLeft() / life;
+			remaining = fill > 0 && el < fill ? from + (to - from) * cubicOut(el / fill) : to;
+			if (remaining > 0 || toast.paused) raf = requestAnimationFrame(step);
 		};
 		remaining = from;
 		raf = requestAnimationFrame(step);
@@ -53,12 +51,12 @@
 	});
 </script>
 
-<div class="layer">
+<div class="layer" style:transform={toast.offset ? `translateY(${toast.offset}px)` : null}>
 	{#if toast.current}
 		<!-- local intros only play when their own block re-ran: wrapper on the first toast, inner box on a replacement -->
 		<div class="wrap" in:drop out:dropOut>
 			{#key toast.current.id}
-				<div class="toast popup-surface" class:warn={toast.current.kind === 'warn'} class:error={toast.current.kind === 'error'} role={toast.current.kind === 'ok' ? 'status' : 'alert'} aria-live="polite" in:drop>
+				<div class="toast popup-surface" class:warn={toast.current.kind === 'warn'} class:error={toast.current.kind === 'error'} role={toast.current.kind === 'error' ? 'alert' : 'status'} in:drop onpointerenter={pauseToast} onpointerleave={resumeToast} onfocusin={pauseToast} onfocusout={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) resumeToast(); }}>
 					<div class="msg">
 						<Icon name={toast.current.kind === 'ok' ? 'check' : 'info'} size={16} />
 						<span>{toast.current.text}</span>
@@ -80,19 +78,21 @@
 <style>
 	.layer {
 		position: fixed;
-		top: 16px;
+		top: calc(16px + env(safe-area-inset-top, 0px));
 		left: 0;
 		right: 0;
 		z-index: 110;
 		display: flex;
 		justify-content: center;
 		pointer-events: none;
+		transition: transform 0.3s cubic-bezier(0.32, 0.72, 0, 1);
 	}
 	.wrap { display: flex; justify-content: center; }
 	.toast {
 		min-width: 170px;
 		max-width: calc(100vw - 32px);
 		overflow: hidden;
+		pointer-events: auto;
 	}
 	.msg {
 		display: flex;
@@ -102,11 +102,12 @@
 		font-size: 0.92rem;
 	}
 	.msg span { flex: 1; min-width: 0; }
-	.x { flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin: -4px -10px -4px 2px; padding: 0; background: none; border: 0; border-radius: 6px; color: var(--text-3); cursor: pointer; pointer-events: auto; transition: color 0.2s ease, background-color 0.2s ease; }
+	/* 44px hit area, the negative margin keeps the toast as short as before */
+	.x { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin: -14px -18px -14px -8px; padding: 0; background: none; border: 0; border-radius: 999px; color: var(--text-3); cursor: pointer; transition: color 0.2s ease; }
 	.act { flex: none; padding: 4px 8px; margin: -4px 0; background: none; border: 0; border-radius: 6px; font: inherit; font-size: var(--fs-sm); font-weight: 600; color: var(--text); cursor: pointer; pointer-events: auto; transition: background-color 0.2s ease; }
 	.act:hover { background: var(--surface-2); }
 	.act:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-	.x:hover { color: var(--text); background: var(--surface-2); }
+	.x:hover { color: var(--text); }
 	.x:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 	.toast.warn .msg > :global(svg) { color: var(--warn); flex: none; }
 	.toast.warn .track span { background: var(--warn); }

@@ -179,18 +179,30 @@
 
 			<div class="sep" role="separator"></div>
 
-			<button
-				class="row out"
-				type="button"
-				onclick={signOut}
-				disabled={busy}
-				in:item|global={{ i: n + (app.features.admin ? 2 : 1) }}
-			>
-				<span class="slide">
-					<i class="oi"><Icon name="arrow" size={16} /></i>
-					<span class="ul">{busy ? 'Signing out…' : 'Sign out'}</span>
-				</span>
-			</button>
+			{#if confirming}
+				<div class="conf" role="group" aria-labelledby="out-conf">
+					<p id="out-conf">{outLoss}</p>
+					<div class="cacts">
+						<button class="btn" type="button" onclick={() => (confirming = false)} disabled={busy}>Cancel</button>
+						<button class="btn fire" type="button" bind:this={confBtn} onclick={signOut} disabled={busy}
+							>{busy ? 'Signing out…' : 'Sign out'}</button
+						>
+					</div>
+				</div>
+			{:else}
+				<button
+					class="row out"
+					type="button"
+					onclick={askOut}
+					disabled={busy}
+					in:item|global={{ i: n + (app.features.admin ? 2 : 1) }}
+				>
+					<span class="slide">
+						<i class="oi"><Icon name="arrow" size={16} /></i>
+						<span class="ul">{busy ? 'Signing out…' : 'Sign out'}</span>
+					</span>
+				</button>
+			{/if}
 		</div>
 	{/if}
 </div>
@@ -250,13 +262,18 @@
 
 	:global(:root[data-motion='reduce']) .row, :global(:root[data-motion='reduce']) .who, :global(:root[data-motion='reduce']) .slide, :global(:root[data-motion='reduce']) .ul::after { transition: none; }
 
+	.conf { padding: 8px 10px; }
+	.conf p { margin: 0; font-size: 0.82rem; line-height: 1.45; color: var(--text-2); }
+	.cacts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+	.btn.fire { background: var(--bad); color: var(--accent-text); border-color: var(--bad); }
+
 	.ic { display: none; }
 	.oi { display: contents; }
 	.scrim { position: fixed; inset: 0; z-index: 29; background: var(--scrim); opacity: 0.6; }
 
 	@media (max-width: 760px) {
 		.trigger { width: 44px; height: 44px; }
-		.menu-panel { position: fixed; left: 16px; right: 16px; bottom: 74px; width: auto; max-height: calc(100dvh - 90px); padding: 8px; }
+		.menu-panel { position: fixed; left: max(16px, env(safe-area-inset-left, 0px)); right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(74px + env(safe-area-inset-bottom, 0px)); width: auto; max-height: calc(100dvh - 90px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); padding: 8px; }
 		.who { gap: 12px; padding: 10px; }
 		.who strong { font-size: 1rem; }
 		.sep { margin: 6px; }

@@ -14,7 +14,6 @@
 	import Sheet from '$lib/components/Sheet.svelte';
 	import { gradeColor } from '$lib/color';
 	import { courseGrade, extraCourse, fmtPct, inOrder, moveId, prettyCourse, type ExtraCourse, type ExtraLevel } from '$lib/derive';
-	import { layer } from '$lib/layers';
 	import { ms } from '$lib/motion';
 	import { scrollCues } from '$lib/scrollCues.svelte';
 	import { app } from '$lib/state.svelte';
@@ -36,9 +35,6 @@
 		opener?.focus();
 		opener = null;
 	}
-	$effect(() => {
-		if (open) return layer(close);
-	});
 	function resetAll() {
 		confirming = false;
 		app.resetOverall();

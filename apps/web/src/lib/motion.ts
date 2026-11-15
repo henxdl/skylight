@@ -26,9 +26,14 @@ function readPref(): MotionPref {
 export const motionPref = (): MotionPref =>
 	typeof document === 'undefined' ? 'full' : (pref ??= readPref());
 
+// marketing visitors can't reach the setting, so the site follows the device
+const onSite = (): boolean =>
+	typeof location !== 'undefined' && !location.hostname.toLowerCase().startsWith('app.') && !/^\/app(\/|$)/.test(location.pathname);
+
 export const reducedMotion = (): boolean => {
 	const p = motionPref();
-	return p === 'reduce' || (p === 'system' && typeof matchMedia !== 'undefined' && matchMedia(OS_REDUCE).matches);
+	if (p === 'reduce') return true;
+	return (p === 'system' || onSite()) && typeof matchMedia !== 'undefined' && matchMedia(OS_REDUCE).matches;
 };
 
 export const ms = (n: number): number => (reducedMotion() ? 0 : n);

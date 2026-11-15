@@ -14,6 +14,7 @@
 	import Toggle from '$lib/components/Toggle.svelte';
 	import { DEFAULT_GPAS, type DefaultGpa } from '$lib/defaultGpa';
 	import { trackTour, type TourExit } from '$lib/analytics';
+	import { layer } from '$lib/layers';
 	import { ms } from '$lib/motion';
 	import { SheetGesture } from '$lib/sheetGesture.svelte';
 	import { disablePush, enablePush, pushSupported } from '$lib/push';
@@ -52,6 +53,8 @@
 		)
 	);
 
+	const phone = new MediaQuery('(max-width: 760px)', false);
+
 	const steps = $derived.by<Step[]>(() => {
 		return [
 			{
@@ -67,7 +70,7 @@
 				title: 'Navigation',
 				anchor: 'nav[aria-label="Main"] .links',
 				path: '/app',
-				body: 'Grades, GPA, attendance and activity live here.'
+				body: phone.current ? 'Grades, activity and GPA live here.' : 'Grades, GPA, attendance and activity live here.'
 			},
 			{
 				title: 'At a glance',
@@ -109,14 +112,15 @@
 			},
 			{
 				title: 'Settings',
-				anchor: 'a[aria-label="Settings"]',
+				// the settings link is hidden on phones, settings opens from the account menu there
+				anchor: phone.current ? 'nav[aria-label="Main"] [aria-controls="account-menu"]' : 'a[aria-label="Settings"]',
 				path: '/app/settings',
-				body: 'Replay this tour here any time.'
+				body: phone.current ? 'Settings are in the account menu. Replay this tour there any time.' : 'Replay this tour here any time.'
 			},
 			{
 				title: 'Done',
 				path: '/app',
-				body: guestMode ? 'An account syncs devices and unlocks alerts.' : 'Go check your grades!'
+				body: guestMode ? 'An account syncs devices and unlocks alerts.' : 'Go check your grades.'
 			}
 		];
 	});
@@ -138,9 +142,12 @@
 	// px off the bottom edge, for a target the docked sheet would cover
 	let lift = $state(0);
 
-	const phone = new MediaQuery('(max-width: 760px)', false);
+	// dragging the card away only moves on a step, a stray swipe shouldn't end the whole tour
 	const g = new SheetGesture(
-		() => skip(),
+		() => {
+			if (index < steps.length - 1) g.reset();
+			next();
+		},
 		() => navigating
 	);
 	const move = $derived.by(() => {
@@ -343,9 +350,10 @@
 
 	function onKeydown(e: KeyboardEvent) {
 		if (!app.tutorialOpen) return;
-		if (e.key === 'Escape') skip();
-		else if (e.key === 'ArrowRight') next();
-		else if (e.key === 'ArrowLeft') back();
+		const t = e.target as Element | null;
+		const field = !!t?.closest?.('input, textarea, select, [role="listbox"], [role="combobox"], [aria-haspopup], [role="radiogroup"], [contenteditable="true"]');
+		if (e.key === 'ArrowRight' && !field) next();
+		else if (e.key === 'ArrowLeft' && !field) back();
 		else if (e.key === 'Tab' && panel) {
 			// keep focus inside the tour, Escape is the way out
 			const items = [
@@ -368,6 +376,13 @@
 	}
 
 	const abandon = () => leave('hide');
+
+	$effect(() => {
+		app.tourOpen = app.tutorialOpen;
+	});
+	$effect(() => {
+		if (app.tutorialOpen) return layer(skip);
+	});
 
 	$effect(() => {
 		if (!app.tutorialOpen) return;
@@ -457,7 +472,7 @@
 	>
 		{#if phone.current}
 			<div class="chrome" onpointerdown={g.grab} role="presentation">
-				<i class="grabber" aria-hidden="true" title="Drag down to skip the tour"></i>
+				<i class="grabber" aria-hidden="true" title="Drag down for the next step"></i>
 			</div>
 		{/if}
 		<div class="tbody" bind:this={bodyEl}>

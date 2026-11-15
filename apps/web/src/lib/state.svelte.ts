@@ -13,6 +13,7 @@ import { dropGuestToken } from './guestToken';
 import { clearOffline, loadOffline, saveOffline } from './offlineCache';
 import { applyTheme, paintTheme } from './theme';
 import { isTheme, type Theme } from './themes';
+import { showToast } from './toast.svelte';
 
 // signed in: state lives server-side. guest: sessionStorage, localStorage only if "remember" is on
 const K = {
@@ -37,7 +38,8 @@ const K = {
 	notify: 'skylight:notify',
 	localLogin: 'skylight:local-login',
 	acctSnap: 'skylight:acct-snapshot',
-	acctActivity: 'skylight:acct-activity'
+	acctActivity: 'skylight:acct-activity',
+	popup: 'skylight:popup' // set once this tab session has shown its one unprompted popup
 } as const;
 
 const LOCAL_MISSING = 'Your Skyward login lives in this browser. Sign in again or turn the setting off.';
@@ -58,6 +60,9 @@ const MAX_ACTIVITY = 500;
 const MAX_SYNC_RUNS = 4;
 // bump to re-show the tour once more for everyone
 const TUTORIAL_VERSION = 1;
+const CLOCK_MS = 30 * 1000;
+
+export type PopupKind = 'whatsnew' | 'release' | 'reply' | 'notify' | 'install' | 'sunset';
 
 type Store = 'session' | 'local';
 const store = (w: Store) => (w === 'session' ? sessionStorage : localStorage);
@@ -141,8 +146,28 @@ export class ApiError extends Error {
 // any reply, even a 5xx, means the server is reachable
 const unreachable = (e: unknown): boolean => !(e instanceof ApiError) && (e instanceof TypeError || !navigator.onLine);
 
+const offlineText = (): string =>
+	typeof navigator !== 'undefined' && !navigator.onLine
+		? "You're offline. Check your connection and try again."
+		: "Couldn't reach Skylight. Check your connection and try again.";
+
+// a failed fetch is a bare TypeError ("Failed to fetch"), never shown as is
+export function errText(e: unknown, fallback: string): string {
+	if (unreachable(e)) return offlineText();
+	return e instanceof Error && e.message ? e.message : fallback;
+}
+
+async function send(path: string, init: RequestInit): Promise<Response> {
+	try {
+		return await fetch(path, init);
+	} catch (e) {
+		if (e instanceof TypeError || !navigator.onLine) throw new TypeError(offlineText());
+		throw e;
+	}
+}
+
 export async function apiCall<T = Record<string, unknown>>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
-	const res = await fetch(path, {
+	const res = await send(path, {
 		method,
 		headers: body === undefined ? {} : { 'content-type': 'application/json' },
 		...(body === undefined ? {} : { body: JSON.stringify(body) })
@@ -155,7 +180,7 @@ export async function apiCall<T = Record<string, unknown>>(method: 'GET' | 'POST
 }
 
 export async function checkSkyward(body: unknown, onProgress: (p: SyncProgress) => void): Promise<string> {
-	const res = await fetch('/app/api/auth/verify', {
+	const res = await send('/app/api/auth/verify', {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
 		body: JSON.stringify(body)
@@ -270,6 +295,12 @@ class AppState {
 
 	// async guest hash lookup means this can't be a plain $derived, see #refreshTutorialOpen
 	tutorialOpen = $state(false);
+	tourOpen = $state(false); // set by TutorialOverlay while the tour is on screen
+	popup = $state<PopupKind | null>(null);
+	popupSpent = $state(false);
+	clock = $state(Date.now());
+	#clockTimer: ReturnType<typeof setInterval> | null = null;
+	#wiFailed = false;
 
 	#creds: Credentials | null = null;
 	// sealed sign-in checkpoint from the last sync, memory only so it dies with the tab or on sign-out
@@ -308,6 +339,34 @@ class AppState {
 	get unread(): number {
 		return this.unseen.length;
 	}
+
+	get popupFree(): boolean {
+		return this.ready && !this.popup && !this.popupSpent && !this.tourOpen && !this.tutorialOpen;
+	}
+
+	// one unprompted popup per tab session, the rest come back next time
+	claimPopup(kind: PopupKind): boolean {
+		if (this.popup === kind) return true;
+		if (!this.popupFree) return false;
+		this.popup = kind;
+		this.popupSpent = true;
+		write('session', K.popup, '1');
+		return true;
+	}
+
+	releasePopup(kind: PopupKind) {
+		if (this.popup === kind) this.popup = null;
+	}
+
+	#tickClock = () => {
+		if (document.visibilityState !== 'visible') {
+			if (this.#clockTimer) clearInterval(this.#clockTimer);
+			this.#clockTimer = null;
+			return;
+		}
+		this.clock = Date.now();
+		this.#clockTimer ??= setInterval(this.#tickClock, CLOCK_MS);
+	};
 
 	installMemo(): InstallMemo {
 		return { ...NO_MEMO, ...read<Partial<InstallMemo>>('local', K.install) };
@@ -348,6 +407,9 @@ class AppState {
 	}
 
 	async #load() {
+		this.popupSpent = getRaw('session', K.popup) === '1';
+		this.#tickClock();
+		document.addEventListener('visibilitychange', this.#tickClock);
 		this.remember = getRaw('local', K.remember) === '1';
 		this.desktopAlerts =
 			getRaw('local', K.desktop) === '1' && typeof Notification !== 'undefined' && Notification.permission === 'granted';
@@ -384,7 +446,7 @@ class AppState {
 					else await this.pull(false);
 				} catch (e) {
 					const off = !this.account?.noStore && unreachable(e) && (await this.#goOffline(await hashUsername(this.account!.username)));
-					if (!off) this.syncError = e instanceof Error ? e.message : 'Load failed.';
+					if (!off) this.syncError = errText(e, 'Load failed.');
 				} finally {
 					this.signingIn = false;
 				}
@@ -525,7 +587,7 @@ class AppState {
 				else await this.pull(false);
 			} catch (e) {
 				if (this.rawSnapshot && unreachable(e)) return this.#setOffline(true, at);
-				this.syncError = e instanceof Error ? e.message : 'Load failed.';
+				this.syncError = errText(e, 'Load failed.');
 			}
 			if (this.#wiDirty) void this.#flushWi();
 			if (!this.rawSnapshot && !this.syncError) void this.beginSync();
@@ -629,6 +691,7 @@ class AppState {
 
 	closeWhatsNew() {
 		this.whatsNewOpen = false;
+		this.releasePopup('whatsnew');
 	}
 
 	async refreshMe(): Promise<void> {
@@ -808,7 +871,8 @@ class AppState {
 
 	// resolves as soon as skyward accepts the login, rest of the sync runs behind a skeleton
 	beginSync(creds?: Credentials, after?: () => void, via?: { tally: SyncTally; onProgress: () => void }): Promise<void> {
-		this.syncError = '';
+		// a retry keeps the old error up until it succeeds, a fresh sign-in starts clean
+		if (creds) this.syncError = '';
 		return new Promise<void>((resolve, reject) => {
 			let verified = false;
 			const verify = () => {
@@ -827,7 +891,7 @@ class AppState {
 					after?.();
 				})
 				.catch((e) => {
-					const msg = e instanceof Error ? e.message : 'Sign-in failed.';
+					const msg = errText(e, 'Sign-in failed.');
 					if (verified) this.syncError = msg;
 					else reject(new Error(msg));
 				})
@@ -985,13 +1049,23 @@ class AppState {
 			else await this.sync();
 			this.#markChecked();
 			this.#failures = 0;
+			this.syncError = '';
 		} catch (e) {
 			this.#failures++;
 			if (!navigator.onLine) return this.#scheduleNext();
-			this.syncError = e instanceof Error ? e.message : 'Auto-check failed.';
+			this.syncError = errText(e, 'Auto-check failed.');
 			// bad password won't fix itself, stop instead of hammering the school's login
 			if (/username or password/i.test(this.syncError)) this.forgetCredentials();
 			this.#scheduleNext();
+		}
+	}
+
+	async retrySync(): Promise<void> {
+		if (this.syncing) return;
+		try {
+			await this.sync();
+		} catch (e) {
+			this.syncError = errText(e, 'Refresh failed.');
 		}
 	}
 
@@ -1326,9 +1400,15 @@ class AppState {
 		this.#wiDirty = false;
 		const w = this.#wiState();
 		await apiCall('POST', '/app/api/account/whatif', { state: hasWhatIfState(w) ? w : null }).then(
-			() => this.#saveOffline(),
+			() => {
+				this.#wiFailed = false;
+				this.#saveOffline();
+			},
 			() => {
 				this.#wiDirty = true;
+				// once per failing streak, every later edit retries and would repeat it
+				if (!this.#wiFailed) showToast("Couldn't save your what-ifs.", 'error');
+				this.#wiFailed = true;
 			}
 		);
 	}
@@ -1446,9 +1526,14 @@ class AppState {
 		this.#touchWi();
 	}
 
-	hasWhatIf(courseId: string): boolean {
+	// assignment what-ifs only, the part the course sheet's reset clears
+	hasEdits(courseId: string): boolean {
 		const w = this.whatIf[courseId];
 		return !!w && Object.values(w).some((p) => p && (Object.keys(p.edits ?? {}).length || p.deleted?.length || p.added?.length));
+	}
+
+	hasWhatIf(courseId: string): boolean {
+		return this.hasEdits(courseId) || Object.keys(this.overall[courseId] ?? {}).length > 0;
 	}
 }
 

@@ -45,11 +45,9 @@
 	let native = $state.raw<InstallPromptEvent | null>((window as Stash).__skylightInstall ?? null);
 	let open = $state(false);
 	let manual = $state(false);
-	let panel = $state<HTMLDivElement | null>(null);
 	let sent = $state<'flag' | 'addr' | null>(null);
 	let sending = $state(false);
 	let sentEl = $state<HTMLParagraphElement | null>(null);
-	let opener: HTMLElement | null = null;
 
 	const alerts = $derived(!app.demo && app.serverMode && app.features.backgroundSync && !!app.features.pushPublicKey);
 	const guide = $derived(installGuide(plat, !!native, alerts));
@@ -61,8 +59,7 @@
 		`4px 20px calc(${arrow?.edge === 'bottom' ? 76 : 20}px + env(safe-area-inset-bottom, 0px))`
 	);
 
-	const busy = (): boolean =>
-		app.tutorialOpen || app.whatsNewOpen || !!document.querySelector('[role="dialog"][aria-modal="true"]');
+	const busy = (): boolean => !!document.querySelector('[role="dialog"][aria-modal="true"]');
 	const due = (): boolean => installAuto(plat) && installDue(app.installMemo(), Date.now(), mobile, app.phoneInstallUntil);
 
 	function phoneAddr(): string {
@@ -95,9 +92,7 @@
 	function show(asked = false) {
 		manual = asked;
 		sent = null;
-		opener = document.activeElement as HTMLElement | null;
 		open = true;
-		void tick().then(() => panel?.focus());
 	}
 
 	$effect(() => {
@@ -111,8 +106,8 @@
 		if (!ready || open || isInstalled() || !due()) return;
 		let waited = false;
 		let t = setTimeout(function check() {
-			if (!due()) return;
-			if (busy()) {
+			if (!due() || app.popupSpent) return;
+			if (busy() || !app.popupFree) {
 				waited = true;
 				t = setTimeout(check, RETRY_MS);
 				return;
@@ -122,6 +117,7 @@
 				t = setTimeout(check, DELAY_MS);
 				return;
 			}
+			if (!app.claimPopup('install')) return;
 			app.saveInstallMemo({ ...app.installMemo(), at: Date.now() });
 			if (mobile && app.phoneInstallUntil != null) app.setPhoneInstall(false).catch(() => {});
 			show();
@@ -138,15 +134,11 @@
 	function close() {
 		if (!open) return;
 		open = false;
-		opener?.focus();
-		opener = null;
+		app.releasePopup('install');
 	}
 	function never() {
 		app.saveInstallMemo({ ...app.installMemo(), done: true });
 		close();
-	}
-	function onKeydown(e: KeyboardEvent) {
-		if (open && e.key === 'Escape') close();
 	}
 
 	async function install() {
@@ -208,13 +200,11 @@
 	}
 </script>
 
-<svelte:window onkeydown={onKeydown} />
-
 {#if open}
-	<Sheet bind:panel onclose={close} labelledby="inst-title" describedby="inst-lede" z={41} backMs={240} gap="14px" enter={pop} leave={away} {phonePad}>
+	<Sheet onclose={close} labelledby="inst-title" describedby="inst-lede" z={41} backMs={240} gap="14px" enter={pop} leave={away} {phonePad}>
 		<div class="head">
 			<img class="logo" src="/app/icons/icon-192.png" alt="" width="40" height="40" />
-			<h2 id="inst-title">Did you know Skylight has a desktop and a mobile app?</h2>
+			<h2 id="inst-title">Install Skylight as an app</h2>
 			<button class="close" type="button" onclick={close} aria-label="Close"><Icon name="x" size={18} /></button>
 		</div>
 		<ul class="perks" id="inst-lede">
@@ -259,10 +249,7 @@
 			<button class={['btn', !actionable && (mobile || sent) && 'primary']} type="button" onclick={close}>{manual ? 'Close' : 'Remind me later'}</button>
 		</div>
 		{#if !manual}
-			<details class="more">
-				<summary>More options</summary>
-				<button class="never" type="button" onclick={never}>Don't remind me again</button>
-			</details>
+			<button class="never" type="button" onclick={never}>Don't remind me again</button>
 		{/if}
 	</Sheet>
 	{#if arrow && (phone.current || arrow.edge === 'top')}
@@ -324,15 +311,15 @@
 	.note { margin: 0; font-size: 0.85rem; line-height: 1.5; }
 	.actions { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
 	.actions .btn { width: 100%; padding: 13px 16px; font-size: 1rem; }
-	.more { text-align: center; color: var(--text-3); font-size: var(--fs-xs); }
-	.more summary { cursor: pointer; width: fit-content; margin: 0 auto; padding: 2px 6px; }
 	.never {
-		margin-top: 4px;
-		padding: 2px 6px;
+		align-self: center;
+		min-height: 44px;
+		padding: 0 12px;
 		background: none;
 		border: 0;
 		color: var(--text-2);
 		font: inherit;
+		font-size: var(--fs-sm);
 		text-decoration: underline;
 		cursor: pointer;
 	}

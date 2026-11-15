@@ -5,7 +5,7 @@
 
 	let {
 		value,
-		label = 'Percent',
+		label = 'Score in percent',
 		disabled = false,
 		color,
 		ghost = false,

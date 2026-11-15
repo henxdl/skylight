@@ -6,52 +6,17 @@ import { reducedMotion } from '$lib/motion';
 const TAU = 60;
 
 // by x only, the hover target is "which date" so the whole plot width is live
-// y follows the drawn curve (catmull-rom, same control points as OverallChart's smooth())
-function lineAt(
-	xs: readonly number[],
-	ys: readonly number[],
-	px: number,
-	curve: boolean
-): { x: number; y: number } {
-	const n = xs.length;
-	const x = Math.min(Math.max(px, xs[0]!), xs[n - 1]!);
-	if (n === 1) return { x, y: ys[0] ?? 0 };
-	let i = 0;
-	while (i < n - 2 && x > xs[i + 1]!) i++;
-	const x1 = xs[i]!;
-	const x2 = xs[i + 1]!;
-	const y1 = ys[i] ?? 0;
-	const y2 = ys[i + 1] ?? 0;
-	if (x2 === x1) return { x, y: y2 };
-	if (!curve || n < 3) return { x, y: y1 + ((x - x1) / (x2 - x1)) * (y2 - y1) };
-	const x0 = xs[i - 1] ?? x1;
-	const x3 = xs[i + 2] ?? x2;
-	const y0 = ys[i - 1] ?? y1;
-	const y3 = ys[i + 2] ?? y2;
-	const cx1 = x1 + (x2 - x0) / 6;
-	const cx2 = x2 - (x3 - x1) / 6;
-	const cy1 = y1 + (y2 - y0) / 6;
-	const cy2 = y2 - (y3 - y1) / 6;
-	const bez = (a: number, b: number, c: number, d: number, t: number): number => {
-		const u = 1 - t;
-		return u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d;
-	};
-	// x(t) is monotone here, so bisect for the t that lands on the pointer's x
-	let lo = 0;
-	let hi = 1;
-	for (let k = 0; k < 20; k++) {
-		const mid = (lo + hi) / 2;
-		if (bez(x1, cx1, cx2, x2, mid) < x) lo = mid;
-		else hi = mid;
-	}
-	return { x, y: bez(y1, cy1, cy2, y2, (lo + hi) / 2) };
+function nearest(xs: readonly number[], px: number): number {
+	let best = 0;
+	for (let i = 1; i < xs.length; i++) if (Math.abs(xs[i]! - px) < Math.abs(xs[best]! - px)) best = i;
+	return best;
 }
 
 // the svg letterboxes when the box ratio doesn't match the viewBox, so find the rendered rect
 // to keep pointer math and the tooltip position on the drawn shapes
 export class ChartHover {
 	svg = $state<SVGSVGElement | null>(null);
-	// nearest point to the shown position, for labels, null when not hovering
+	// the real point the cursor is on, null when not hovering
 	idx = $state<number | null>(null);
 	// shown position in viewBox units, eases toward the pointer so the guide and tooltip trail it
 	u = $state(0);
@@ -71,26 +36,28 @@ export class ChartHover {
 	#ty = 0;
 	#raf = 0;
 	#last = 0;
+	#pin: ((e: PointerEvent) => void) | null = null;
 
 	constructor(w: number, h: number) {
 		this.#w = w;
 		this.#h = h;
 	}
 
-	move = (e: PointerEvent, xs: readonly number[], ys: readonly number[], curve = false): void => {
+	move = (e: PointerEvent, xs: readonly number[], ys: readonly number[]): void => {
 		if (!this.svg || xs.length === 0) return;
 		const rect = this.svg.getBoundingClientRect();
 		const k = Math.min(rect.width / this.#w, rect.height / this.#h);
 		this.#k = k;
 		this.#offX = (rect.width - this.#w * k) / 2;
 		this.#offY = (rect.height - this.#h * k) / 2;
-		const at = lineAt(xs, ys, (e.clientX - rect.left - this.#offX) / k, curve);
+		const i = nearest(xs, (e.clientX - rect.left - this.#offX) / k);
 		this.#xs = xs;
-		this.#tx = at.x;
-		this.#ty = at.y;
-		// first move after entering, or no motion wanted: land on the pointer, nothing to trail
+		this.#tx = xs[i]!;
+		this.#ty = ys[i] ?? 0;
+		if (e.pointerType === 'touch') this.#pinTouch();
+		// first move after entering, or no motion wanted: land on the point, nothing to trail
 		if (this.idx == null || reducedMotion()) {
-			this.#show(at.x, at.y);
+			this.#show(this.#tx, this.#ty, i);
 			return;
 		}
 		if (!this.#raf) {
@@ -99,28 +66,35 @@ export class ChartHover {
 		}
 	};
 
-	leave = (): void => {
+	// a lifting finger fires pointerleave too, the tip stays until a tap elsewhere
+	leave = (e?: PointerEvent): void => {
+		if (e?.pointerType === 'touch' && e.type === 'pointerleave') return;
+		this.#hide();
+	};
+
+	#hide(): void {
 		cancelAnimationFrame(this.#raf);
 		this.#raf = 0;
 		this.idx = null;
-	};
+		if (this.#pin) document.removeEventListener('pointerdown', this.#pin, true);
+		this.#pin = null;
+	}
 
-	#show(u: number, v: number): void {
+	#pinTouch(): void {
+		if (this.#pin) return;
+		this.#pin = (e: PointerEvent) => {
+			if (!this.svg?.contains(e.target as Node)) this.#hide();
+		};
+		document.addEventListener('pointerdown', this.#pin, true);
+	}
+
+	#show(u: number, v: number, at?: number): void {
 		this.u = u;
 		this.v = v;
 		this.x = u * this.#k + this.#offX;
 		this.y = v * this.#k + this.#offY;
 		this.flip = u > this.#w * 0.65;
-		let best = 0;
-		let bestDist = Infinity;
-		for (let i = 0; i < this.#xs.length; i++) {
-			const d = Math.abs(this.#xs[i]! - u);
-			if (d < bestDist) {
-				bestDist = d;
-				best = i;
-			}
-		}
-		this.idx = best;
+		this.idx = at ?? nearest(this.#xs, u);
 	}
 
 	#tick = (now: number): void => {
@@ -130,7 +104,7 @@ export class ChartHover {
 		const dv = this.#ty - this.v;
 		// close enough, stop the loop until the pointer moves again
 		if (Math.abs(du) < 0.02 && Math.abs(dv) < 0.02) {
-			this.#show(this.#tx, this.#ty);
+			this.#show(this.#tx, this.#ty, nearest(this.#xs, this.#tx));
 			this.#raf = 0;
 			return;
 		}

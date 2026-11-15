@@ -1,6 +1,7 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	import Icon from '$lib/components/Icon.svelte';
+	import { isPeek } from '$lib/peek';
 	import { app, apiCall, ApiError } from '$lib/state.svelte';
 
 	let { digest }: { digest: string } = $props();
@@ -9,6 +10,7 @@
 	let busy = $state(false);
 	let err = $state('');
 	const cache = new Map<string, string>();
+	const peek = isPeek();
 	const KEY = 'skylight:overview';
 	const remembered = (): { digest: string; text: string } | null => {
 		try {
@@ -52,6 +54,7 @@
 			busy = false;
 			return;
 		}
+		if (peek) return;
 		// skeleton shows right away, not only once the debounced call starts
 		text = '';
 		err = '';

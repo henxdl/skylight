@@ -18,17 +18,28 @@ export interface ToastOpts {
 
 let seq = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
+let left = 0;
+let since = 0;
 
-export const toast = $state<{ current: Toast | null }>({ current: null });
+export const toast = $state<{ current: Toast | null; paused: boolean; offset: number }>({ current: null, paused: false, offset: 0 });
+
+function arm(ms: number): void {
+	clearTimeout(timer);
+	left = ms;
+	since = performance.now();
+	timer = setTimeout(() => (toast.current = null), ms);
+}
+
+export const toastLeft = (): number => (toast.paused ? left : Math.max(0, left - (performance.now() - since)));
 
 // reuses the live id because Toast.svelte keys its entrance off it
 export function closeToast(): void {
 	clearTimeout(timer);
 	toast.current = null;
+	toast.paused = false;
 }
 
 export function showToast(text: string, kind: Toast['kind'] = 'ok', opts: ToastOpts = {}): void {
-	clearTimeout(timer);
 	haptic(kind === 'ok' ? 'tap' : 'warn');
 	const life = opts.life ?? (kind === 'error' ? ERROR_TOAST_MS : TOAST_MS);
 	toast.current = {
@@ -38,5 +49,20 @@ export function showToast(text: string, kind: Toast['kind'] = 'ok', opts: ToastO
 		life,
 		...(opts.action ? { action: opts.action } : {})
 	};
-	timer = setTimeout(() => (toast.current = null), life);
+	if (!toast.paused) return arm(life);
+	clearTimeout(timer);
+	left = life;
+}
+
+export function pauseToast(): void {
+	if (!toast.current || toast.paused) return;
+	clearTimeout(timer);
+	left = toastLeft();
+	toast.paused = true;
+}
+
+export function resumeToast(): void {
+	if (!toast.paused) return;
+	toast.paused = false;
+	if (toast.current) arm(Math.max(left, 1500));
 }

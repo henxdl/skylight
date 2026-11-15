@@ -5,7 +5,7 @@
 
 <script lang="ts">
 	// asks about phone notifications a while after the tour was skipped, since the tour's notifications step never got seen
-	import { onMount, tick } from 'svelte';
+	import { onMount } from 'svelte';
 	import { backOut, cubicIn } from 'svelte/easing';
 	import Icon from '$lib/components/Icon.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
@@ -53,8 +53,6 @@
 	});
 
 	let open = $state(false);
-	let panel = $state<HTMLDivElement | null>(null);
-	let opener: HTMLElement | null = null;
 
 	const guest = $derived(!app.serverMode);
 	// phone alerts need the server's background check, without it there's nothing to point anyone at
@@ -63,21 +61,18 @@
 		app.ready && app.meChecked && !!app.snapshot && !app.demo && !app.signingIn && canPush && app.pushDevices === 0
 	);
 
-	// another popup or the tour already has the screen, this one waits its turn
-	const busy = (): boolean =>
-		app.tutorialOpen || app.whatsNewOpen || !!document.querySelector('[role="dialog"][aria-modal="true"]');
+	// a sheet the user opened has the screen, this one waits its turn
+	const busy = (): boolean => !!document.querySelector('[role="dialog"][aria-modal="true"]');
 
 	$effect(() => {
 		if (!ready || open || !due()) return;
 		let t = setTimeout(function check() {
-			if (!due()) return;
-			if (busy()) {
+			if (!due() || app.popupSpent) return;
+			if (busy() || !app.claimPopup('notify')) {
 				t = setTimeout(check, RETRY_MS);
 				return;
 			}
-			opener = document.activeElement as HTMLElement | null;
 			open = true;
-			void tick().then(() => panel?.focus());
 		}, DELAY_MS);
 		return () => clearTimeout(t);
 	});
@@ -86,11 +81,7 @@
 		if (!open) return;
 		open = false;
 		write(K.asked, '1');
-		opener?.focus();
-		opener = null;
-	}
-	function onKeydown(e: KeyboardEvent) {
-		if (open && e.key === 'Escape') close();
+		app.releasePopup('notify');
 	}
 
 	// same pop as the release alert
@@ -110,10 +101,8 @@
 	}
 </script>
 
-<svelte:window onkeydown={onKeydown} />
-
 {#if open}
-	<Sheet bind:panel onclose={close} labelledby="ntf-title" describedby="ntf-body" z={41} backMs={240} gap="14px" enter={pop} leave={away}>
+	<Sheet onclose={close} labelledby="ntf-title" describedby="ntf-body" z={41} backMs={240} gap="14px" enter={pop} leave={away}>
 		<div class="head">
 			<span class="badge" aria-hidden="true"><Icon name="bell" size={18} /></span>
 			<h2 id="ntf-title">Get new grades on your phone</h2>

@@ -14,7 +14,7 @@
 	import { readGuestToken } from '$lib/guestToken';
 	import { ms, reducedMotion } from '$lib/motion';
 	import { appPath } from '$lib/site';
-	import { app, apiCall } from '$lib/state.svelte';
+	import { app, apiCall, errText } from '$lib/state.svelte';
 
 	// app shell has nothing in the top-right so the trigger sits at the corner,
 	// (site) pages keep it lower to clear the sticky header
@@ -54,6 +54,8 @@
 	let text = $state('');
 	let busy = $state(false);
 	let sent = $state(false);
+	let signedOut = $state(false);
+	let doneBtn = $state<HTMLButtonElement | null>(null);
 	// each carries a key so the thumbnails animate individually
 	let images = $state<(PreparedImage & { key: number })[]>([]);
 	let prepping = $state(0);
@@ -64,7 +66,7 @@
 	const note = $derived(
 		(app.account
 			? 'Kept with your account.'
-			: 'Sent with your Skyward username so the Skylight team can reply, and replies show up here in guest mode. No IP address is saved.') +
+			: 'Sent with your Skyward username so the Skylight team can reply. Replies show up in Activity. No IP address is saved.') +
 			' Images attached to feedback are kept with the message and only the Skylight team can see them.'
 	);
 
@@ -137,6 +139,8 @@
 		open = true;
 		sent = false;
 		dragging = false;
+		// guests prove who they are with the token from their last sync
+		signedOut = !app.account && !readGuestToken();
 		void tick().then(() => panel?.focus());
 	}
 	function close() {
@@ -144,15 +148,11 @@
 		opener?.focus();
 		opener = null;
 	}
-	function onKeydown(e: KeyboardEvent) {
-		if (open && e.key === 'Escape') close();
-	}
 
 	async function send() {
 		if (!canSend) return;
 		busy = true;
 		try {
-			// guests prove who they are with the token from their last sync, no token means no guest sign-in yet
 			const guestToken = app.account ? null : readGuestToken();
 			if (!app.account && !guestToken) throw new Error('Sign in, or sign in as a guest, to send feedback.');
 			await apiCall('POST', '/app/api/feedback', {
@@ -165,15 +165,15 @@
 			images = [];
 			category = 'idea';
 			await showSent();
+			await tick();
+			doneBtn?.focus();
 		} catch (e) {
-			showToast(e instanceof Error ? e.message : 'Could not send feedback. Try again.', 'error');
+			showToast(errText(e, 'Could not send feedback. Try again.'), 'error');
 		} finally {
 			busy = false;
 		}
 	}
 </script>
-
-<svelte:window onkeydown={onKeydown} />
 
 <button
 	class="trigger"
@@ -193,13 +193,14 @@
 		<div class="head">
 			<div>
 				<h2 id="feedback-popup-title">Send feedback</h2>
-				<p class="muted">A bug, an idea, or anything else you want the admin to read.</p>
+				<p class="muted">A bug, an idea, or anything else you want the Skylight team to read.</p>
 			</div>
 			<button class="close" type="button" onclick={close} aria-label="Close"
 				><Icon name="x" size={18} /></button
 			>
 		</div>
 
+		<p class="vh" role="status">{sent ? 'Your feedback was sent.' : ''}</p>
 		<div
 			class="swap"
 			bind:this={swap}
@@ -210,7 +211,15 @@
 		{#if sent}
 			<div class="pane" bind:this={sentEl} in:fade={{ duration: ms(240), delay: ms(140) }} out:paneOut>
 				<p class="sent">Thanks, your feedback was sent.</p>
-				<div class="actions"><button class="btn primary" type="button" onclick={close}>Close</button></div>
+				<div class="actions"><button class="btn primary" type="button" onclick={close} bind:this={doneBtn}>Close</button></div>
+			</div>
+		{:else if signedOut}
+			<div class="pane" out:paneOut>
+				<p class="sent">Sign in, or continue as a guest, to send feedback. The Skylight team needs to know who to reply to.</p>
+				<div class="actions">
+					<a class="btn" href="/app/guest" onclick={close}>Continue as a guest</a>
+					<a class="btn primary" href="/app/login" onclick={close}>Sign in</a>
+				</div>
 			</div>
 		{:else}
 			<form
@@ -346,7 +355,7 @@
 		margin-left: 6px;
 		opacity: 1;
 	}
-	@media (max-width: 700px) {
+	@media (max-width: 760px) {
 		.trigger {
 			top: 60px;
 			right: 10px;
@@ -459,6 +468,16 @@
 		cursor: pointer;
 	}
 	.rm:hover:not(:disabled) { color: var(--text); }
+	/* 44px hit area around the small visible circle */
+	.rm::before { content: ''; position: absolute; inset: -12px; }
+	.vh {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
 	.cnt { margin-left: auto; }
 	.note {
 		margin: -4px 0 0;

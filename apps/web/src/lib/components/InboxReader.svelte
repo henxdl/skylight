@@ -1,7 +1,7 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	import { showToast } from '$lib/toast.svelte';
-	import { tick } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { fade, fly } from 'svelte/transition';
 	import type { BodyBlock, MessageAttachment, MessageDetail, SkywardMessage } from '@skylight/core';
 	import Avatar from '$lib/components/Avatar.svelte';
@@ -19,7 +19,8 @@
 		scroll = true,
 		onretry,
 		onclose,
-		fail
+		fail,
+		focus = false
 	}: {
 		head: SkywardMessage;
 		detail?: MessageDetail | null;
@@ -28,12 +29,17 @@
 		onretry: () => void;
 		onclose?: () => void;
 		fail: (e: unknown) => string;
+		focus?: boolean;
 	} = $props();
 
 	const PUSH = bezier(0.32, 0.72, 0, 1);
 	const WHO_LINE = 40;
 
 	let el = $state<HTMLDivElement | null>(null);
+	let title = $state<HTMLHeadingElement | null>(null);
+	onMount(() => {
+		if (focus) title?.focus({ preventScroll: true });
+	});
 	const cues = scrollCues(() => el);
 
 	let showWho = $state(false);
@@ -81,7 +87,8 @@
 			await downloadAttachment(a);
 			if (!saved.includes(a.id)) saved.push(a.id);
 		} catch (e) {
-			showToast(fail(e), 'error');
+			const txt = fail(e);
+			if (txt) showToast(txt, 'error');
 		} finally {
 			fetching = null;
 		}
@@ -117,7 +124,7 @@
 
 {#snippet letter()}
 	<article class="msg" aria-label={head.subject || 'Message'}>
-		<h2>{head.subject || 'No subject'}</h2>
+		<h2 tabindex="-1" bind:this={title}>{head.subject || 'No subject'}</h2>
 		{#if head.highPriority}<p class="tag">High priority</p>{/if}
 		<div class="hdr">
 			<Avatar name={plainName(head.from)} size={36} />
@@ -223,6 +230,8 @@
 	.fade.bottom { bottom: 0; height: 36px; background: linear-gradient(to bottom, transparent, var(--surface)); }
 
 	.msg { max-width: 65ch; margin: 0 auto; font-size: var(--fs-base); }
+	h2:focus { outline: none; }
+	h2:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 	h2 { margin: 0; padding-right: 32px; font-size: var(--fs-lg); font-weight: 650; line-height: 1.3; letter-spacing: var(--ls-lg); overflow-wrap: anywhere; }
 	.tag { display: inline-block; margin: 8px 0 0; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); font-size: var(--fs-xs); }
 

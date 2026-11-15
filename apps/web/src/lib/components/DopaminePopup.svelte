@@ -1,6 +1,5 @@
 <script lang="ts">
 	// shows right after the word unlocks dopamine mode, picks which video plays
-	import { tick } from 'svelte';
 	import { scale } from 'svelte/transition';
 	import Icon from '$lib/components/Icon.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
@@ -11,35 +10,18 @@
 
 	const pop = (node: Element) => scale(node, { start: 0.94, duration: ms(260) });
 
-	let panel = $state<HTMLDivElement | null>(null);
-	let opener: HTMLElement | null = null;
-
 	function close() {
 		closePicker();
-		opener?.focus();
-		opener = null;
 	}
 
 	function pick(c: Clip) {
 		pickClip(c);
 		close();
 	}
-
-	function onKeydown(e: KeyboardEvent) {
-		if (open && e.key === 'Escape') close();
-	}
-
-	$effect(() => {
-		if (!open) return;
-		opener = document.activeElement as HTMLElement | null;
-		void tick().then(() => panel?.focus());
-	});
 </script>
 
-<svelte:window onkeydown={onKeydown} />
-
 {#if open}
-	<Sheet bind:panel onclose={close} labelledby="dop-title" describedby="dop-desc" backMs={240} enter={pop} leave={pop}>
+	<Sheet onclose={close} labelledby="dop-title" describedby="dop-desc" backMs={240} enter={pop} leave={pop}>
 		<div class="head">
 			<div>
 				<h2 id="dop-title">Dopamine mode activated</h2>

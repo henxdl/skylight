@@ -1,7 +1,6 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	// popup for the latest release note, fetches its own and marks it seen server-side on close
-	import { tick } from 'svelte';
 	import { backOut, cubicIn } from 'svelte/easing';
 	import type { ReleaseView } from '@skylight/core';
 	import Icon from '$lib/components/Icon.svelte';
@@ -11,8 +10,8 @@
 
 	const fmtDay = (ms: number): string => new Date(ms).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
 
-	let cur = $state<ReleaseView | null>(null);
-	let panel = $state<HTMLDivElement | null>(null);
+	let got = $state<ReleaseView | null>(null);
+	const cur = $derived(got && app.popup === 'release' ? got : null);
 	let checkedFor: string | null = null;
 
 	// once per sign-in, a guest or signed-out state has nothing to fetch
@@ -20,19 +19,23 @@
 		const id = app.account?.username ?? null;
 		if (!id) {
 			checkedFor = null;
-			cur = null;
+			got = null;
 			return;
 		}
 		if (checkedFor === id) return;
 		checkedFor = id;
 		apiCall<{ release: ReleaseView | null }>('GET', '/app/api/releases')
 			.then((r) => {
-				cur = r.release;
-				if (cur) void tick().then(() => panel?.focus());
+				got = r.release;
 			})
 			.catch(() => {
 				/* best-effort, it still shows on the next load */
 			});
+	});
+
+	// unseen server-side until closed, so a session that can't show it shows it next time
+	$effect(() => {
+		if (got && app.popup !== 'release') app.claimPopup('release');
 	});
 
 	function pop(_node: Element) {
@@ -52,19 +55,15 @@
 
 	function close() {
 		if (!cur) return;
-		cur = null;
+		got = null;
+		app.releasePopup('release');
 		// fire and forget, if it fails the popup just comes back next load
 		apiCall('POST', '/app/api/releases/seen').catch(() => {});
 	}
-	function onKeydown(e: KeyboardEvent) {
-		if (cur && e.key === 'Escape') close();
-	}
 </script>
 
-<svelte:window onkeydown={onKeydown} />
-
 {#if cur}
-	<Sheet bind:panel onclose={close} labelledby="rel-title" z={41} backMs={240} gap="14px" enter={pop} leave={away}>
+	<Sheet onclose={close} labelledby="rel-title" z={41} backMs={240} gap="14px" enter={pop} leave={away}>
 		<div class="head">
 			<span class="badge" aria-hidden="true"><Icon name="message" size={18} /></span>
 			<div class="ttl">

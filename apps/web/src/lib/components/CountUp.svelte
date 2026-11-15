@@ -1,14 +1,31 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
+<script module lang="ts">
+	// last value per id this session, a remount starts there so only a change animates
+	const seen = new Map<string, number>();
+</script>
+
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { Tween } from 'svelte/motion';
 	import { cubicOut } from 'svelte/easing';
 	import { ms } from '$lib/motion';
+	import { isPeek } from '$lib/peek';
 
-	let { value, decimals = 1, suffix = '', fallback = '–' }: { value: number | null | undefined; decimals?: number; suffix?: string; fallback?: string } = $props();
+	let {
+		value,
+		decimals = 1,
+		suffix = '',
+		fallback = '–',
+		id
+	}: { value: number | null | undefined; decimals?: number; suffix?: string; fallback?: string; id?: string } = $props();
 
-	const t = new Tween(0, { duration: ms(800), easing: cubicOut });
+	const peek = isPeek();
+	const start = untrack(() => (id ? (seen.get(id) ?? (peek ? value : null)) : null) ?? 0);
+	const t = new Tween(start, { duration: ms(800), easing: cubicOut });
 	$effect(() => {
-		if (value != null) t.target = value;
+		if (value == null) return;
+		t.target = value;
+		if (id) seen.set(id, value);
 	});
 </script>
 

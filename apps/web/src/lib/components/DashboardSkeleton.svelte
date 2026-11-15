@@ -9,10 +9,14 @@
 	let { failed = null }: { failed?: Snippet | null } = $props();
 
 	let status = $state('');
-	$effect(() => rotateStatus((line) => (status = line)));
+	$effect(() => {
+		if (!failed) return rotateStatus((line) => (status = line));
+	});
 </script>
 
-<div class="sk" role="status" aria-live="polite" aria-label="Loading your grades">
+<div class="sk">
+	<!-- one polite line, the rotating flavour text below would re-announce every few seconds -->
+	<p class="sr" role="status">{failed ? '' : 'Loading your grades'}</p>
 	<header class="rise">
 		<i class="skeleton avatar"></i>
 		<div class="who">
@@ -25,8 +29,10 @@
 		{#if failed}
 			{@render failed()}
 		{:else}
-			<Progress value={app.loadFraction} label={app.loadText} />
-			<p class="flavor faint">{status}</p>
+			<div aria-hidden="true">
+				<Progress value={app.loadFraction} label={app.loadText} />
+				<p class="flavor faint">{status}</p>
+			</div>
 		{/if}
 	</div>
 
@@ -58,6 +64,7 @@
 
 <style>
 	.sk { display: flex; flex-direction: column; gap: 14px; }
+	.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 	header { display: flex; align-items: center; gap: 14px; }
 	.who { display: flex; flex-direction: column; gap: 8px; flex: 1; }
 	.load { max-width: 420px; }
@@ -87,5 +94,5 @@
 	.semcell { width: 76px; height: 20px; }
 
 	@media (max-width: 1100px) { .top, .cols { grid-template-columns: 1fr; } }
-	@media (max-width: 700px) { .cell:nth-of-type(n + 3) { display: none; } }
+	@media (max-width: 760px) { .cell:nth-of-type(n + 3) { display: none; } }
 </style>

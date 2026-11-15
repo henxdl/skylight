@@ -22,11 +22,11 @@
 	import { gotoApp } from '$lib/navigate';
 	import { showToast } from '$lib/toast.svelte';
 	import { decoyHistory, decoyPct } from '$lib/decoy';
-	import { ms } from '$lib/motion';
+	import { ms, reducedMotion } from '$lib/motion';
 	import { scrollCues } from '$lib/scrollCues.svelte';
 	import { app } from '$lib/state.svelte';
 	import { trackFeature } from '$lib/analytics';
-	import { courseGrade, fmtDate, fmtPct, isNineWeeks, latestPeriod, periodLabel, periodView, prettyCourse, selectablePeriods } from '$lib/derive';
+	import { GRADE_DP, courseGrade, fmtDate, fmtDelta, fmtGrade, fmtPct, isNineWeeks, latestPeriod, periodLabel, periodName, periodView, prettyCourse, selectablePeriods, wiEdited } from '$lib/derive';
 	import { PLANO_PERIOD_RULES, basePoints, countsInGpa, improveTip, neededScore, round, weightedPoints, type HistoryPoint, type SnapshotAssignment } from '@skylight/core';
 
 	let { courseId, highlightIds = null, highlightPeriod = null, embedded = false }: { courseId: string; highlightIds?: readonly string[] | null; highlightPeriod?: string | null; embedded?: boolean } = $props();
@@ -49,7 +49,7 @@
 			for (const id of ids) {
 				const row = [...document.querySelectorAll<HTMLElement>(`[data-assignment-id="${CSS.escape(id)}"]`)].find((el) => el.offsetParent);
 				if (row) {
-					row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+					row.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'center' });
 					break;
 				}
 			}
@@ -209,7 +209,7 @@
 	}
 	// the phone sheet sizes to its content, a held reserve would stop it shrinking on collapse
 	function loosen(d: number) {
-		if (!matchMedia('(max-width: 700px)').matches) return;
+		if (!matchMedia('(max-width: 760px)').matches) return;
 		reserve = 0;
 		if (loose) clearTimeout(loose);
 		loose = setTimeout(() => {
@@ -223,8 +223,16 @@
 	const wi = $derived(course ? (app.whatIf[course.id]?.[period] ?? null) : null);
 	const view = $derived(course ? periodView(course, period, app.whatIf[course.id]) : null);
 	const base = $derived(course ? periodView(course, period, {}) : null);
-	const dirty = $derived(course ? app.hasWhatIf(course.id) : false);
-	const delta = $derived(view?.percent != null && base?.percent != null ? view.percent - base.percent : null);
+	const dirty = $derived(course ? wiEdited(app.whatIf[course.id]) : false);
+	// from the shown whole percents, so the delta always matches the two numbers on screen
+	const delta = $derived(view?.percent != null && base?.percent != null ? round(view.percent, GRADE_DP) - round(base.percent, GRADE_DP) : null);
+	const said = $derived(dirty && view ? `What-if grade ${fmtGrade(view.percent)}, actual ${fmtGrade(base?.percent)}` : '');
+	let confirmReset = $state(false);
+	function resetAll() {
+		confirmReset = false;
+		if (course) app.resetWhatIf(course.id);
+	}
+	const focusNow = (node: HTMLElement) => node.focus();
 	// same seed as the Incog total, so the decoy letter, line and percent all tell one story
 	const decoyOn = $derived(app.decoys !== false);
 	const dseed = $derived(`${courseId}|${period}|total`);
@@ -424,6 +432,7 @@
 		void courseId;
 		void period;
 		whatIfMode = false;
+		confirmReset = false;
 		popup = null;
 		openSec = untrack(arrivedSec);
 	});
@@ -484,8 +493,8 @@
 	}
 	const empty = $derived(!!view && view.percent == null && view.items.length === 0);
 	const emptyMsg = $derived.by(() => {
-		const label = periodLabel(period);
-		if (!editable) return `${label} fills in once the nine weeks under it are graded.`;
+		const label = periodName(period);
+		if (!editable) return `${label[0]!.toUpperCase()}${label.slice(1)} fills in once the nine weeks under it are graded.`;
 		if (source) return 'Scores land here as your teacher enters them.';
 		return 'Skyward has no gradebook for this class in that term yet.';
 	});
@@ -497,6 +506,7 @@
 	<p class="muted">Course not found. <a class="link" href="/app">Back to dashboard</a></p>
 {:else}
 	<i class="tfade" class:on={cues.past} aria-hidden="true"></i>
+	<p class="vh" aria-live="polite">{said}</p>
 	<header class:embedded>
 		<div class="identity">
 			{#if !embedded}<a class="back" href="/app"><Icon name="arrow" size={15} />Classes</a>{/if}
@@ -514,7 +524,7 @@
 		{#if tip}
 			<p class="tip small" transition:slide={{ duration: ms(200) }}>
 				<strong>{tip.category}</strong> is taking the most off this grade, about {round(tip.lost, 1)} points.
-				{#if tip.score != null}You'd need {tip.score} or better on your next {tip.category} assignment to reach {tip.target}.{/if}
+				{#if tip.score != null}You'd need {tip.score}% or better on your next {tip.category} assignment to reach {tip.target}%.{/if}
 			</p>
 		{/if}
 	{/snippet}
@@ -523,7 +533,7 @@
 			{#if gp}
 				<div class="card gpacard" data-ig class:incog={app.incognito}>
 					<div class="gphead">
-						<h2>Class GPA</h2>
+						<h2>Class GPA{#if dirty}<em class="tag">what-if</em>{/if}</h2>
 						{#if gp.counted}<span class="tag lvl">{gp.level}</span>{/if}
 					</div>
 					{#if gp.counted}
@@ -543,6 +553,18 @@
 						<p class="muted small">This class isn't counted in your GPA.</p>
 					{/if}
 				</div>
+			{/if}
+		{/snippet}
+
+		{#snippet resetCtl()}
+			{#if confirmReset}
+				<span class="rsask" role="group" aria-label="Reset what-ifs">
+					<span class="small muted">Clear what-ifs in every grading period?</span>
+					<button class="btn" type="button" use:focusNow onclick={() => (confirmReset = false)}>Cancel</button>
+					<button class="btn rmgo" type="button" onclick={resetAll}>Reset</button>
+				</span>
+			{:else}
+				<button class="btn" type="button" transition:fly={{ x: 16, duration: ms(260), easing: cubicOut }} onclick={() => (confirmReset = true)}><Icon name="reset" size={14} />Reset</button>
 			{/if}
 		{/snippet}
 
@@ -568,7 +590,7 @@
 			<div class="pane" in:enter={{ dir, from: swipeFrom }} out:leave={{ dir, from: swipeFrom }}>
 			{#if empty}
 				<div class="card blank">
-					<h2>No grades in {periodLabel(period)} yet.</h2>
+					<h2>No grades in {periodName(period)} yet.</h2>
 					<p class="muted">{emptyMsg}</p>
 				</div>
 			{:else}
@@ -582,10 +604,10 @@
 						{#if decoyOn && view.percent != null}<span class="dc" aria-hidden="true" style:color={gradeColor(dpct)}>{letter(dpct)}</span>{/if}
 					</strong>
 					<span class="num grade" style:color={gradeColor(view.percent)}>
-						<Incog seed="{courseId}|{period}|total" dp={2} has={view.percent != null}><CountUp value={view.percent} decimals={2} suffix="%" /></Incog>
+						<Incog seed="{courseId}|{period}|total" dp={GRADE_DP} has={view.percent != null}><CountUp value={view.percent} decimals={GRADE_DP} suffix="%" /></Incog>
 					</span>
-					{#if dirty && delta != null && Math.abs(delta) >= 0.005}
-						<span class="delta num ib" class:gs={decoyOn} class:up={delta > 0}>{delta > 0 ? '+' : ''}{delta.toFixed(2)} vs. actual</span>
+					{#if dirty && delta}
+						<span class="delta num ib" class:gs={decoyOn} class:up={delta > 0}>{fmtDelta(delta)} vs. actual</span>
 					{/if}
 					<span class="faint small per">{periodLabel(period)}</span>
 				</div>
@@ -607,7 +629,7 @@
 
 			<div class="side">
 			<div class="card summary" data-ig class:incog={app.incognito}>
-				<h2>Summary</h2>
+				<h2>Summary{#if dirty}<em class="tag">what-if</em>{/if}</h2>
 				{#if view.term}
 					<table>
 						<thead><tr><th>Category</th><th class="r">Grade</th><th class="r">Counts</th></tr></thead>
@@ -619,7 +641,7 @@
 									<td class="r num">{c.adjustedWeight == null ? '–' : `${round(c.adjustedWeight, 1)}%`}</td>
 								</tr>
 							{/each}
-							<tr class="total"><td>Total</td><td class="r num"><Incog seed="{courseId}|{period}|total" dp={2} has={view.percent != null}>{fmtPct(view.percent, 2)}</Incog></td><td class="r num">100%</td></tr>
+							<tr class="total"><td>Total</td><td class="r num"><Incog seed="{courseId}|{period}|total" dp={GRADE_DP} has={view.percent != null}>{fmtGrade(view.percent)}</Incog></td><td class="r num">100%</td></tr>
 						</tbody>
 					</table>
 					{#if view.term.unweightedCategories.length}
@@ -633,11 +655,11 @@
 							{#each parts as pt (pt.id)}
 								<tr>
 									<td>{pt.label}</td>
-									<td class="r num" style:color={gradeColor(pt.percent)}><Incog seed="{courseId}|{pt.id}|total" has={pt.percent != null}>{fmtPct(pt.percent)}</Incog></td>
+									<td class="r num" style:color={gradeColor(pt.percent)}><Incog seed="{courseId}|{pt.id}|total" dp={GRADE_DP} has={pt.percent != null}>{fmtGrade(pt.percent)}</Incog></td>
 									<td class="r num">{pt.weight == null ? '–' : `${round(pt.weight, 1)}%`}</td>
 								</tr>
 							{/each}
-							<tr class="total"><td>Total</td><td class="r num"><Incog seed="{courseId}|{period}|total" dp={2} has={view.percent != null}>{fmtPct(view.percent, 2)}</Incog></td><td class="r num">100%</td></tr>
+							<tr class="total"><td>Total</td><td class="r num"><Incog seed="{courseId}|{period}|total" dp={GRADE_DP} has={view.percent != null}>{fmtGrade(view.percent)}</Incog></td><td class="r num">100%</td></tr>
 						</tbody>
 					</table>
 				{/if}
@@ -651,7 +673,7 @@
 				<h2>Assignments</h2>
 				<div class="aacts">
 					<!-- slides in from the toggle's side -->
-					{#if dirty}<button class="btn" transition:fly={{ x: 16, duration: ms(260), easing: cubicOut }} onclick={() => app.resetWhatIf(course.id)}><Icon name="reset" size={14} />Reset</button>{/if}
+					{#if dirty}{@render resetCtl()}{/if}
 					{#if editable}<Toggle checked={whatIfMode} label="Try different scores" onchange={(v) => (whatIfMode = v)} />{/if}
 				</div>
 			</div>
@@ -659,6 +681,7 @@
 			<table class="at" class:split={sections.length > 1}>
 				<!-- widths only, the column titles are gone but the fixed layout still needs them from somewhere -->
 				<colgroup><col /><col class="cdue" /><col class="cpct" /><col class="cact" /></colgroup>
+				<thead class="vh"><tr><th scope="col">Assignment</th><th scope="col">Due</th><th scope="col">Score</th><th scope="col">Actions</th></tr></thead>
 				{#each sections as sec, si (sec.key)}
 					{#if si > 0}
 						<tbody class="secdiv" aria-hidden="true"><tr><td colspan="4"></td></tr></tbody>
@@ -681,15 +704,15 @@
 								<td class="muted num">{fmtDate(r.item.dueDate)}</td>
 								<td class="r pc">
 									<span class="pcw" class:on>
-										<Incog seed="{courseId}|{r.item.id}" has={pct != null} boxed={on} off={r.deleted || r.item.noCount}><PctInput ghost={!on} value={pct} color={gradeColor(pct)} disabled={r.deleted || r.item.noCount} onchange={(p) => setPct(r.item, p, !r.original)} /></Incog>
-										<button class="xb" type="button" tabindex={on ? 0 : -1} aria-hidden={!on} title={r.original ? (r.deleted ? 'Restore' : 'Exclude from grade') : 'Remove'} aria-label={r.original ? (r.deleted ? 'Restore' : 'Exclude from grade') : 'Remove'} onclick={() => (r.original ? app.toggleDelete(course.id, period, r.item.id) : app.removeHypothetical(course.id, period, r.item.id))}>
+										<Incog seed="{courseId}|{r.item.id}" has={pct != null} boxed={on} off={r.deleted || r.item.noCount}><PctInput ghost={!on} label="{r.item.name} percent" value={pct} color={gradeColor(pct)} disabled={r.deleted || r.item.noCount} onchange={(p) => setPct(r.item, p, !r.original)} /></Incog>
+										<button class="xb" type="button" tabindex={on ? 0 : -1} aria-hidden={!on} title={r.original ? (r.deleted ? 'Restore' : 'Exclude from grade') : 'Remove'} aria-label="{r.original ? (r.deleted ? 'Restore' : 'Exclude from grade') : 'Remove'} {r.item.name}" onclick={() => (r.original ? app.toggleDelete(course.id, period, r.item.id) : app.removeHypothetical(course.id, period, r.item.id))}>
 											<Icon name={r.deleted ? 'plus' : 'x'} size={14} />
 										</button>
 									</span>
 								</td>
 								<td class="r acts">
 									{#if r.edited && editable && whatIfMode && r.original}
-										<button class="ico" title="Revert to actual" aria-label="Revert to actual" onclick={() => app.revertEdit(course.id, period, r.item.id)}><Icon name="reset" size={16} /></button>
+										<button class="ico" title="Revert to actual" aria-label="Revert {r.item.name} to actual" onclick={() => app.revertEdit(course.id, period, r.item.id)}><Icon name="reset" size={16} /></button>
 									{/if}
 								</td>
 							</tr>
@@ -709,10 +732,10 @@
 				{#if editable}<Toggle checked={whatIfMode} label="Try different scores" onchange={(v) => (whatIfMode = v)} />{/if}
 				<span class="mgrade" data-ig class:incog={app.incognito}>
 					<span class="num mpct" style:color={gradeColor(view.percent)}
-						><Incog seed="{courseId}|{period}|total" has={view.percent != null}><CountUp value={view.percent} decimals={1} suffix="%" /></Incog></span
+						><Incog seed="{courseId}|{period}|total" dp={GRADE_DP} has={view.percent != null}><CountUp value={view.percent} decimals={GRADE_DP} suffix="%" /></Incog></span
 					>
-					{#if dirty && delta != null && Math.abs(delta) >= 0.005}
-						<span class="num mdelta ib" class:gs={decoyOn} class:up={delta > 0}>{delta > 0 ? '+' : ''}{delta.toFixed(1)} vs. actual</span
+					{#if dirty && delta}
+						<span class="num mdelta ib" class:gs={decoyOn} class:up={delta > 0}>{fmtDelta(delta)} vs. actual</span
 						>
 					{/if}
 				</span>
@@ -723,8 +746,8 @@
 					<div class="card mhypo" data-ig class:incog={app.incognito}>
 						<span class="muted small">Hypothetical grade</span>
 						<div class="mhyporow">
-							<span class="num" style:color={gradeColor(view.percent)}><Incog seed="{courseId}|{period}|total" has={view.percent != null}>{fmtPct(view.percent)}</Incog></span>
-							<button class="btn" type="button" onclick={() => app.resetWhatIf(course.id)}>Reset</button>
+							<span class="num" style:color={gradeColor(view.percent)}><Incog seed="{courseId}|{period}|total" dp={GRADE_DP} has={view.percent != null}>{fmtGrade(view.percent)}</Incog></span>
+							{@render resetCtl()}
 						</div>
 					</div>
 				{/if}
@@ -755,6 +778,7 @@
 					<div class="mitems">
 						{#each g.items as r (r.item.id)}
 							{@const pct = pctOf(r.item)}
+							{@const was = r.original ? pctOf(r.original) : null}
 							<div
 								class="card mitem"
 								in:rowIn
@@ -764,6 +788,7 @@
 								data-ig
 								class:incog={app.incognito}
 								class:deleted={r.deleted}
+								class:edited={r.edited && editable && !!r.original}
 								class:hyp={!r.original}
 								class:pulsing={pulsing(r.original?.id)}
 								onanimationend={(e) => pulseEnd(e, r.original?.id)}
@@ -776,13 +801,24 @@
 												>no count</em
 											>{/if}</span
 									>
-									<span class="faint small">{fmtDate(r.item.dueDate)}</span>
+									<span class="faint small"
+										>{fmtDate(r.item.dueDate)}{#if r.edited && editable && r.original && !r.deleted}<span class="mwas"
+												>, was <Incog seed="{courseId}|{r.item.id}|was" has={was != null}>{fmtPct(was)}</Incog></span
+											>{/if}</span
+									>
 								</div>
 								{#if editable && (whatIfMode || !r.original) && !r.deleted && !r.item.noCount}
-									<Incog seed="{courseId}|{r.item.id}" has={pct != null} boxed><PctInput value={pct} color={gradeColor(pct)} onchange={(p) => setPct(r.item, p, !r.original)} /></Incog>
-									{#if !r.original}<button class="xb mx" type="button" title="Remove" aria-label="Remove" onclick={() => app.removeHypothetical(course.id, period, r.item.id)}><Icon name="x" size={16} /></button>{/if}
+									<Incog seed="{courseId}|{r.item.id}" has={pct != null} boxed><PctInput label="{r.item.name} percent" value={pct} color={gradeColor(pct)} onchange={(p) => setPct(r.item, p, !r.original)} /></Incog>
 								{:else}
 									<div class="num mitemstatic" style:color={gradeColor(pct)}><Incog seed="{courseId}|{r.item.id}" has={pct != null}>{fmtPct(pct)}</Incog></div>
+								{/if}
+								{#if editable && whatIfMode && r.original && r.edited}
+									<button class="xb mx" type="button" title="Revert to actual" aria-label="Revert {r.item.name} to actual" onclick={() => app.revertEdit(course.id, period, r.item.id)}><Icon name="reset" size={16} /></button>
+								{/if}
+								{#if editable && whatIfMode && r.original && !r.item.noCount}
+									<button class="xb mx" type="button" title={r.deleted ? 'Restore' : 'Exclude from grade'} aria-label="{r.deleted ? 'Restore' : 'Exclude from grade'} {r.item.name}" onclick={() => app.toggleDelete(course.id, period, r.item.id)}><Icon name={r.deleted ? 'plus' : 'x'} size={16} /></button>
+								{:else if editable && !r.original}
+									<button class="xb mx" type="button" title="Remove" aria-label="Remove {r.item.name}" onclick={() => app.removeHypothetical(course.id, period, r.item.id)}><Icon name="x" size={16} /></button>
 								{/if}
 							</div>
 						{/each}
@@ -796,7 +832,7 @@
 			{#if tableRows.length === 0}<p class="muted">No assignments in this grading period.</p>{/if}
 
 			<div class="msummary">
-				<h2 class="small">Summary</h2>
+				<h2 class="small">Summary{#if dirty}<em class="tag">what-if</em>{/if}</h2>
 				<div class="card" data-ig class:incog={app.incognito}>
 					{#if view.term}
 						{#each view.term.categories as c (c.category)}
@@ -808,7 +844,7 @@
 						{/each}
 						<div class="msumrow total">
 							<span class="mname">Total</span>
-							<span class="num mgrade" style:color={gradeColor(view.percent)}><Incog seed="{courseId}|{period}|total" has={view.percent != null}>{fmtPct(view.percent, 1)}</Incog></span>
+							<span class="num mgrade" style:color={gradeColor(view.percent)}><Incog seed="{courseId}|{period}|total" dp={GRADE_DP} has={view.percent != null}>{fmtGrade(view.percent)}</Incog></span>
 							<span class="num faint mcounts">100%</span>
 						</div>
 						{@render improve()}
@@ -816,13 +852,13 @@
 						{#each parts as pt (pt.id)}
 							<div class="msumrow">
 								<span class="mname">{pt.label}</span>
-								<span class="num mgrade" style:color={gradeColor(pt.percent)}><Incog seed="{courseId}|{pt.id}|total" has={pt.percent != null}>{fmtPct(pt.percent)}</Incog></span>
+								<span class="num mgrade" style:color={gradeColor(pt.percent)}><Incog seed="{courseId}|{pt.id}|total" dp={GRADE_DP} has={pt.percent != null}>{fmtGrade(pt.percent)}</Incog></span>
 								<span class="num faint mcounts">{pt.weight == null ? '–' : `${round(pt.weight, 1)}%`}</span>
 							</div>
 						{/each}
 						<div class="msumrow total">
 							<span class="mname">Total</span>
-							<span class="num mgrade" style:color={gradeColor(view.percent)}><Incog seed="{courseId}|{period}|total" has={view.percent != null}>{fmtPct(view.percent, 1)}</Incog></span>
+							<span class="num mgrade" style:color={gradeColor(view.percent)}><Incog seed="{courseId}|{period}|total" dp={GRADE_DP} has={view.percent != null}>{fmtGrade(view.percent)}</Incog></span>
 							<span class="num faint mcounts">100%</span>
 						</div>
 					{/if}
@@ -876,6 +912,7 @@
 						<Select bind:value={needCat} options={categories} label="Category" />
 					</label>
 					<label>Worth (points)<input type="number" min="1" step="1" bind:value={needPossible} oninput={() => trackFeature('solver')} /></label>
+					<div aria-live="polite">
 					{#if need}
 						<p class="result">
 							{#if need.status === 'already-met'}
@@ -887,6 +924,7 @@
 							{/if}
 						</p>
 					{/if}
+					</div>
 				</div>
 			</ToolPopup>
 		{/if}
@@ -1072,6 +1110,11 @@
 	.ico { background: none; border: 0; color: var(--text-3); cursor: pointer; padding: 4px; border-radius: 6px; opacity: 0.6; transition: opacity 0.2s ease, color 0.2s ease; }
 	tr:hover .ico, .ico:focus-visible { opacity: 1; }
 	.ico:hover { color: var(--text); background: var(--surface-2); }
+	h2 .tag { vertical-align: 2px; font-weight: 500; }
+	.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+	.rsask { display: inline-flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+	.mitem.edited { box-shadow: inset 2px 0 0 var(--text-3); }
+	.mwas { white-space: nowrap; }
 	.tag { font-style: normal; font-size: 0.7rem; margin-left: 8px; padding: 2px 7px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border); }
 
 	@media (max-width: 760px) {
@@ -1114,7 +1157,7 @@
 	.mgrade { width: 52px; text-align: right; font-weight: 700; }
 	.mcounts { width: 40px; text-align: right; }
 
-	@media (max-width: 700px) {
+	@media (max-width: 760px) {
 		/* zero height so it takes no room, the gradient hangs below it over the scrolling content */
 		.tfade { display: block; position: sticky; top: 0; z-index: 3; height: 0; pointer-events: none; }
 		.tfade::after { content: ''; position: absolute; left: -16px; right: -16px; top: -4px; height: 32px; background: linear-gradient(to bottom, var(--surface), color-mix(in srgb, var(--surface) 0%, transparent)); opacity: 0; transition: opacity 0.2s ease; }

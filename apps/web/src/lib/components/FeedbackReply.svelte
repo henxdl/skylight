@@ -16,11 +16,14 @@
 	const fmtDay = (ms: number): string => new Date(ms).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
 
 	let queue = $state<ReplyView[]>([]);
+	$effect(() => {
+		if (queue.length && app.popup !== 'reply') app.claimPopup('reply');
+	});
 	const pop = (node: Element) => scale(node, { start: 0.94, duration: ms(260) });
 
 	let panel = $state<HTMLDivElement | null>(null);
 	let sheet = $state<Sheet | null>(null);
-	const cur = $derived(queue[0] ?? null);
+	const cur = $derived(app.popup === 'reply' ? (queue[0] ?? null) : null);
 	let checkedFor: string | null = null;
 
 	// once per sign-in; a guest is known by the token from its last sync, which lands with the first snapshot
@@ -38,7 +41,6 @@
 		loadReplies(signedIn)
 			.then((r) => {
 				queue = r.filter((x) => !x.seen);
-				if (queue.length) void tick().then(() => panel?.focus());
 			})
 			.catch(() => {
 				/* best-effort, the reply still shows on the next load */
@@ -51,16 +53,11 @@
 		queue = queue.slice(1);
 		// fire and forget, if it fails the popup just comes back next load
 		markReplySeen(r.id, !!app.account).catch(() => {});
-		if (!queue.length) return;
+		if (!queue.length) return app.releasePopup('reply');
 		sheet?.reset();
 		void tick().then(() => panel?.focus());
 	}
-	function onKeydown(e: KeyboardEvent) {
-		if (cur && e.key === 'Escape') close();
-	}
 </script>
-
-<svelte:window onkeydown={onKeydown} />
 
 {#if cur}
 	<Sheet bind:this={sheet} bind:panel onclose={close} labelledby="fbr-title" backMs={240} enter={pop} leave={pop}>

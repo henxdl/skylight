@@ -24,8 +24,11 @@
 					document.documentElement.dataset.theme = t;
 					document.querySelector('meta[name="theme-color"]').setAttribute('content', bars[t]);
 				}
+				// the app pads itself with the safe-area insets, the marketing pages don't
+				if (inApp) document.querySelector('meta[name="viewport"]').setAttribute('content', 'width=device-width, initial-scale=1, viewport-fit=cover');
+				// the site has no motion setting to reach, so it follows the device
 				var m = localStorage.getItem('skylight:motion');
-				if (m === 'reduce' || (m === 'system' && matchMedia('(prefers-reduced-motion: reduce)').matches)) document.documentElement.dataset.motion = 'reduce';
+				if (m === 'reduce' || ((m === 'system' || !inApp) && matchMedia('(prefers-reduced-motion: reduce)').matches)) document.documentElement.dataset.motion = 'reduce';
 			} catch (e) {}
 			// can fire before hydration and won't refire, marketing pages keep the default
 			if (location.hostname.indexOf('app.') === 0 || /^\/app(\/|$)/.test(location.pathname)) {
