@@ -16,13 +16,20 @@
 	});
 	// tabs are ordered left to right, so slide content in from whichever side it moved toward
 	const order = { usage: 0, feedback: 1, releases: 2 } as const;
+	let last = -1;
+	const dir = $derived.by(() => {
+		const n = order[current];
+		const d = n < last ? -1 : 1;
+		last = n;
+		return d;
+	});
 </script>
 
 <div class="wrap">
 	{#if app.features.admin}<AdminTabs {current} />{/if}
 	{#key current}
 		<!-- local, or it also plays when the whole admin page fades in and the two animations fight -->
-		<div class="view" in:fly|local={{ x: (order[current] === 0 ? -1 : 1) * 18, duration: ms(220), easing: cubicOut }}>
+		<div class="view" in:fly|local={{ x: dir * 18, duration: ms(220), easing: cubicOut }}>
 			{@render children()}
 		</div>
 	{/key}

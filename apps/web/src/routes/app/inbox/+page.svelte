@@ -16,7 +16,8 @@
 	import { gotoApp } from '$lib/navigate';
 	import { isPeek } from '$lib/peek';
 	import { scrollCues } from '$lib/scrollCues.svelte';
-	import { ApiError, app } from '$lib/state.svelte';
+	import { layer } from '$lib/layers';
+	import { ApiError, app, errText } from '$lib/state.svelte';
 
 	const PUSH = bezier(0.32, 0.72, 0, 1);
 	const RAPID_MS = 220;
@@ -51,6 +52,8 @@
 	let loading = $state(false);
 	let more = $state(false);
 	let listError = $state('');
+	// the page cursor of the call that failed, so a retry repeats it instead of moving on
+	let failedAfter: string | null = null;
 	let gate = $state<'signin' | 'settings' | null>(null);
 
 	let pick = $state<SkywardMessage | null>(null);
@@ -104,7 +107,7 @@
 			gate = 'settings';
 			return '';
 		}
-		return e instanceof Error ? e.message : 'Something went wrong. Please try again.';
+		return errText(e, 'Something went wrong. Please try again.');
 	}
 
 	async function load(after: string | null = null) {
@@ -116,6 +119,7 @@
 			live = r.rows.map((m) => ({ ...m }));
 			next = r.next;
 		} catch (e) {
+			failedAfter = after;
 			listError = failure(e);
 		} finally {
 			loading = more = false;
@@ -244,14 +248,7 @@
 	});
 
 	$effect(() => {
-		if (peek) return;
-		const onKey = (e: KeyboardEvent) => {
-			if (e.key !== 'Escape' || phone.current || !pick || e.defaultPrevented) return;
-			if (document.querySelector('[role="dialog"]')) return;
-			closePane();
-		};
-		window.addEventListener('keydown', onKey);
-		return () => window.removeEventListener('keydown', onKey);
+		if (!peek && !phone.current && pick) return layer(closePane);
 	});
 
 	$effect(() => {
@@ -403,7 +400,7 @@
 		{#if listError}
 			<div class="banner" role="alert" transition:fade={{ duration: ms(160) }}>
 				<span>{listError}</span>
-				<button type="button" class="link" onclick={() => load(next && live ? next : null)}>Try again</button>
+				<button type="button" class="link" onclick={() => load(failedAfter)}>Try again</button>
 			</div>
 		{/if}
 		<div class="mail" class:dragging bind:clientWidth={mailW}>
@@ -477,7 +474,7 @@
 					<div class="card pane" style:width="{paneW}px" transition:rise>
 						{#each [pick] as p (p.id)}
 							<div class="page" in:paneIn out:paneOut>
-								<InboxReader head={p} detail={detail?.id === p.id ? detail : cachedMessage(p.id)} error={openError?.id === p.id ? openError.text : ''} onretry={() => open(p)} onclose={closePane} fail={failure} />
+								<InboxReader head={p} detail={detail?.id === p.id ? detail : cachedMessage(p.id)} error={openError?.id === p.id ? openError.text : ''} onretry={() => open(p)} onclose={closePane} fail={failure} focus />
 							</div>
 						{/each}
 					</div>
@@ -498,7 +495,7 @@
 	.inbox { display: flex; flex-direction: column; height: max(calc(100dvh - 78px), 420px); min-height: 0; overflow: clip; }
 	.pghead { position: sticky; top: 22px; z-index: 5; flex: none; display: flex; align-items: center; gap: 12px; padding-bottom: 16px; min-height: 2.2rem; background: var(--bg); box-shadow: 0 -22px 0 var(--bg); }
 	h1 { margin: 0; font-size: 1.75rem; font-weight: 700; letter-spacing: -0.02em; }
-	.back { display: grid; place-items: center; width: 36px; height: 36px; margin: 0 -6px 0 -8px; padding: 0; border: 0; border-radius: 999px; background: none; color: var(--text); cursor: pointer; transition: background-color 0.2s ease; }
+	.back { display: grid; place-items: center; width: 44px; height: 44px; margin: -4px -10px -4px -12px; padding: 0; border: 0; border-radius: 999px; background: none; color: var(--text); cursor: pointer; transition: background-color 0.2s ease; }
 	.back:active { background: var(--surface-2); }
 	.back:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 	.count { font-size: var(--fs-sm); }

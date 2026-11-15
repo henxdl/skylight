@@ -6,7 +6,7 @@
 	import { RELEASE_BODY_MAX, RELEASE_TITLE_MAX, type ReleaseAdminView } from '@skylight/core';
 	import { ms } from '$lib/motion';
 	import { scrollCues } from '$lib/scrollCues.svelte';
-	import { apiCall, ApiError } from '$lib/state.svelte';
+	import { apiCall, ApiError, errText } from '$lib/state.svelte';
 	import { showToast } from '$lib/toast.svelte';
 
 	let scroller = $state<HTMLDivElement | null>(null);
@@ -16,6 +16,7 @@
 	let denied = $state(false);
 	let busy = $state(false);
 	let confirmDel = $state(false);
+	let confirmPub = $state(false);
 	let title = $state('');
 	let body = $state('');
 
@@ -24,7 +25,7 @@
 			data = await apiCall<ReleaseAdminView>('GET', '/app/api/admin/releases');
 		} catch (e) {
 			if (e instanceof ApiError && (e.status === 404 || e.status === 401)) denied = true;
-			else showToast(e instanceof Error ? e.message : 'Could not load releases.', 'error');
+			else showToast(errText(e, 'Could not load releases.'), 'error');
 		} finally {
 			loading = false;
 		}
@@ -39,12 +40,13 @@
 		busy = true;
 		try {
 			await apiCall('POST', '/app/api/admin/releases', { title, body });
+			confirmPub = false;
 			title = '';
 			body = '';
 			await load();
 			showToast('Release published.');
 		} catch (e) {
-			showToast(e instanceof Error ? e.message : 'Could not publish that release.', 'error');
+			showToast(errText(e, 'Could not publish that release.'), 'error');
 		} finally {
 			busy = false;
 		}
@@ -59,7 +61,7 @@
 			await load();
 			showToast('Release deleted.');
 		} catch (e) {
-			showToast(e instanceof Error ? e.message : 'Could not delete that release.', 'error');
+			showToast(errText(e, 'Could not delete that release.'), 'error');
 		} finally {
 			busy = false;
 		}
@@ -89,14 +91,21 @@
 				class="card form"
 				onsubmit={(e) => {
 					e.preventDefault();
-					void publish();
+					if (confirmPub) void publish();
+					else confirmPub = true;
 				}}
 			>
 				<h2>New release{data ? ` · v${data.latest + 1}` : ''}</h2>
 				<input bind:value={title} maxlength={RELEASE_TITLE_MAX} required disabled={busy} placeholder="Title" aria-label="Title" />
 				<textarea bind:value={body} rows="5" maxlength={RELEASE_BODY_MAX} required disabled={busy} placeholder="Message" aria-label="Message"></textarea>
 				<div class="acts">
-					<button class="btn primary" type="submit" disabled={busy || !title.trim() || !body.trim()}>{busy ? 'Working…' : 'Publish'}</button>
+					{#if confirmPub}
+						<span class="small" role="status">Every signed-in user will see this once. Publish it?</span>
+						<button class="btn primary" type="submit" disabled={busy || !title.trim() || !body.trim()}>{busy ? 'Working…' : 'Yes, publish'}</button>
+						<button class="btn" type="button" disabled={busy} onclick={() => (confirmPub = false)}>Cancel</button>
+					{:else}
+						<button class="btn primary" type="submit" disabled={busy || !title.trim() || !body.trim()}>Publish</button>
+					{/if}
 				</div>
 			</form>
 
@@ -185,6 +194,9 @@
 		color: var(--text);
 		font: inherit;
 		resize: vertical;
+	}
+	@media (max-width: 760px) {
+		.form input, .form textarea { font-size: 1rem; }
 	}
 	.acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 	.rows { list-style: none; margin: 0; padding: 0; }

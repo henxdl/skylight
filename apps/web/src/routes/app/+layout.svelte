@@ -1,6 +1,6 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
-	import { showToast } from '$lib/toast.svelte';
+	import { showToast, toast } from '$lib/toast.svelte';
 	import { dev } from '$app/environment';
 	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -28,7 +28,7 @@
 	import StatusBanner from '$lib/components/StatusBanner.svelte';
 	import { bellNow, shortLeft } from '$lib/bell';
 	import { haptic } from '$lib/haptics';
-	import { ms, reducedMotion } from '$lib/motion';
+	import { applyMotion, ms, reducedMotion } from '$lib/motion';
 	import { handoff } from '$lib/peek';
 	import { app } from '$lib/state.svelte';
 	import { trackPageview } from '$lib/analytics';
@@ -103,6 +103,18 @@
 		document.documentElement.classList.add('app-scale');
 		return () => document.documentElement.classList.remove('app-scale');
 	});
+	// app.html only sets these on a full load, a client-side hop from the site needs them too
+	onMount(() => {
+		const vp = document.querySelector('meta[name="viewport"]');
+		const was = vp?.getAttribute('content') ?? null;
+		vp?.setAttribute('content', 'width=device-width, initial-scale=1, viewport-fit=cover');
+		applyMotion();
+		return () => {
+			if (was !== null) vp?.setAttribute('content', was);
+			// the url has moved on by the next task, so the site's own motion rule applies
+			setTimeout(applyMotion);
+		};
+	});
 	const onActivity = $derived(appPath(page.url).startsWith('/app/activity'));
 	// usage/feedback share one key so switching them doesn't replay the page transition
 	const pageKey = $derived(onAdmin ? '/app/admin' : appPath(page.url));
@@ -172,6 +184,11 @@
 	// a block that is already there at hydration never plays its intro, so the banner waits for mount
 	let mounted = $state(false);
 	onMount(() => (mounted = true));
+	let bannerH = $state(0);
+	$effect(() => {
+		toast.offset = banner && mounted && bannerH ? bannerH + 8 : 0;
+	});
+	$effect(() => () => (toast.offset = 0));
 	// it used to stay until dismissed, now it leaves by itself, later on desktop where it is easier to catch
 	const BANNER_MS = $derived(narrow ? 6000 : 20_000);
 	$effect(() => {
@@ -805,7 +822,7 @@
 		if (caught || performance.now() - lastMoveAt > VELOCITY_IDLE_MS) velocity = 0;
 		if (offTab && swipeX > 0 && (swipeX > window.innerWidth * COMMIT_FRACTION || velocity > FLICK_VELOCITY)) {
 			haptic('select');
-			await tween(swipeX, window.innerWidth, 200, cubicOut, (v) => (swipeX = v), settling);
+			await tween(swipeX, window.innerWidth, ms(200), cubicOut, (v) => (swipeX = v), settling);
 			await finishBack();
 			return;
 		}
@@ -915,7 +932,7 @@
 						href={n.href}
 						class:active={tabTarget ? i === litIdx : active(n.href)}
 						aria-current={active(n.href) ? 'page' : undefined}
-						aria-label={n.label}
+						aria-label={n.href === '/app/activity' && app.unread > 0 ? `${n.label}, ${app.unread} unread` : n.label}
 						title={n.label}
 						data-tab
 						onclick={(e) => void onTabClick(e, n, i)}
@@ -924,7 +941,7 @@
 						<span class="navlabel">{n.label}</span>
 						{#if n.href === '/app/activity' && app.unread > 0}<i
 								class="badge"
-								aria-label="{app.unread} unread">{app.unread}</i
+								aria-hidden="true">{app.unread}</i
 							>{/if}
 					</a>
 				{/each}
@@ -952,6 +969,7 @@
 				<div
 					class="banner popup-surface"
 					role="status"
+					bind:offsetHeight={bannerH}
 					in:drop
 					out:fly={{ y: -32, duration: ms(300), easing: cubicOut }}
 				>
@@ -1060,21 +1078,26 @@
 	}
 	.bootspin { width: 22px; height: 22px; border-width: 2.5px; }
 	.cantreach { display: grid; place-items: center; min-height: 100dvh; padding: 16px; }
-	:global(:root[data-motion='reduce']) .bootspin { animation-duration: 2.4s; }
+	/* beats the global reduce rule, a frozen spinner reads as a hang */
+	:global(:root[data-motion='reduce']) .bootspin { animation: spin 2.4s linear infinite !important; }
 	:global(:root[data-motion='reduce']) .syncline::after { width: 100%; animation: none; opacity: 0.5; }
 	.shell {
+		--st: env(safe-area-inset-top, 0px);
+		--sr: env(safe-area-inset-right, 0px);
+		--sb: env(safe-area-inset-bottom, 0px);
+		--sl: env(safe-area-inset-left, 0px);
 		display: grid;
 		grid-template-columns: 76px 1fr;
 		min-height: 100vh;
 		gap: 16px;
-		padding: 16px;
+		padding: max(16px, var(--st)) max(16px, var(--sr)) max(16px, var(--sb)) max(16px, var(--sl));
 	}
 	/* z-index needed or animated page cards paint on top of the sticky nav's menus */
 	nav {
 		position: sticky;
-		top: 16px;
+		top: max(16px, var(--st));
 		align-self: start;
-		height: calc(100vh - 32px);
+		height: calc(100vh - max(16px, var(--st)) - max(16px, var(--sb)));
 		z-index: 20;
 		display: flex;
 		flex-direction: column;
@@ -1177,7 +1200,7 @@
 		border-radius: 999px;
 		background: var(--accent);
 		color: var(--accent-text);
-		font: 600 0.65rem/16px system-ui;
+		font: 600 0.65rem/16px var(--font);
 		font-style: normal;
 		text-align: center;
 		animation: pop 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
@@ -1258,7 +1281,7 @@
 	/* overlay like the settings toasts, out of flow, wrapper because fly owns the banner's transform */
 	.bannerlayer {
 		position: fixed;
-		top: 16px;
+		top: calc(16px + env(safe-area-inset-top, 0px));
 		left: 0;
 		right: 0;
 		z-index: 60;
@@ -1287,11 +1310,17 @@
 		font-size: 0.85rem;
 	}
 	.x {
+		display: grid;
+		place-items: center;
+		flex: none;
+		width: 44px;
+		height: 44px;
+		margin: -10px -12px -10px -6px;
+		padding: 0;
 		background: none;
 		border: 0;
 		color: var(--text-3);
 		cursor: pointer;
-		padding: 4px;
 	}
 
 	/* between phone and desktop the rail stays but the gaps tighten, otherwise the content column gets squeezed */
@@ -1299,7 +1328,7 @@
 		.shell {
 			grid-template-columns: 68px 1fr;
 			gap: 10px;
-			padding: 12px;
+			padding: max(12px, var(--st)) max(12px, var(--sr)) max(12px, var(--sb)) max(12px, var(--sl));
 		}
 		main {
 			padding: 4px 2px 32px;
@@ -1308,7 +1337,7 @@
 	@media (max-width: 760px) {
 		.shell {
 			grid-template-columns: 1fr;
-			padding: 12px 12px 84px;
+			padding: max(12px, var(--st)) max(12px, var(--sr)) calc(84px + var(--sb)) max(12px, var(--sl));
 			gap: 0;
 		}
 		nav {
@@ -1320,7 +1349,7 @@
 			gap: 0;
 			border-radius: 0;
 			border-width: 1px 0 0;
-			padding: 6px 4px;
+			padding: 6px max(4px, var(--sr)) calc(6px + var(--sb)) max(4px, var(--sl));
 			z-index: 20;
 		}
 		.me {

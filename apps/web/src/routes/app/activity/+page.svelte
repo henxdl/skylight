@@ -122,17 +122,6 @@
 		hist: boolean;
 	}
 
-	// one of these closes the feed, picked after mount so the server render and the client agree
-	const END_NOTES = [
-		"That's everything. Go touch some grass.",
-		"That's the lot. Go do something that isn't refreshing grades.",
-		"Nothing older than this. Go outside, it's still there."
-	];
-	let endNote = $state('');
-	onMount(() => {
-		endNote = END_NOTES[Math.floor(Math.random() * END_NOTES.length)]!;
-	});
-
 	// older days load in batches so a year of records doesn't render at once
 	const DAYS_AT_ONCE = 90;
 	let shownDays = $state(DAYS_AT_ONCE);
@@ -330,9 +319,8 @@
 	}
 	// day picker jumps within one continuous feed, side timeline on desktop, sticky date header + jump sheet on a phone
 	function scrollToDay(key: string) {
-		// both feeds render every day under one id, only the displayed copy can be measured
-		const sc = [feedEl, mfeedEl].find((x) => x && x.offsetParent !== null);
-		const el = sc?.querySelector<HTMLElement>(`[data-day="${key}"]`) ?? document.getElementById(`day-${key}`);
+		const sc = feedEl;
+		const el = document.getElementById(`day-${key}`);
 		if (el && sc) glideTo(el, sc);
 		else el?.scrollIntoView({ block: 'start' });
 		// animate() instead of a class, dropping a class would hand .stagger's rise back to the day and replay it
@@ -376,7 +364,6 @@
 	// timeline tracks the day section in view, rootMargin pulls the trigger line near the top so it flips as that day's header crosses
 	let activeKey = $state<string | null>(null);
 	let feedEl = $state<HTMLDivElement | null>(null);
-	let mfeedEl = $state<HTMLDivElement | null>(null);
 	$effect(() => {
 		const el = feedEl;
 		if (!el || groups.length === 0) return;
@@ -401,22 +388,20 @@
 	let pageOverflowing = $state(false);
 	$effect(() => {
 		void groups;
-		const els = [feedEl, mfeedEl].filter((x): x is HTMLDivElement => x != null);
-		if (!els.length) return;
+		const el = feedEl;
+		if (!el) return;
 		const check = () => {
-			const el = els.find((x) => x.offsetParent !== null);
-			if (!el) return;
 			scrolledPastTop = el.scrollTop > 16;
 			pageOverflowing =
 				el.scrollHeight > el.clientHeight + 1 && el.scrollTop + el.clientHeight < el.scrollHeight - 1;
 		};
 		check();
-		for (const el of els) el.addEventListener('scroll', check, { passive: true });
+		el.addEventListener('scroll', check, { passive: true });
 		window.addEventListener('resize', check);
 		const ro = new ResizeObserver(check);
-		for (const el of els) ro.observe(el);
+		ro.observe(el);
 		return () => {
-			for (const el of els) el.removeEventListener('scroll', check);
+			el.removeEventListener('scroll', check);
 			window.removeEventListener('resize', check);
 			ro.disconnect();
 		};
@@ -589,24 +574,9 @@
 			{/each}
 		{/snippet}
 
-		<!-- shared by the desktop timeline and the phone feed, every day stacked with an id/data-day the pickers jump to -->
-		<!-- the label sticks on a phone (mobile-only css below) so it shows which day you're on -->
-		{#snippet feedAll()}
-			{#each groups as g, gi (g.key)}
-				<div id="day-{g.key}" data-day={g.key} class="daygroup" style:animation-delay={batchDelay(gi)}>
-					<div class="muted daylabel">{g.label}</div>
-					{@render daySection(g.sets)}
-				</div>
-			{/each}
-			{#if hasMore}<button type="button" class="older" onclick={loadMore}
-					><span>Load more</span><span class="left faint">{allGroups.length - shownDays} more {allGroups.length - shownDays === 1 ? 'day' : 'days'}</span><Icon name="arrow" size={15} /></button
-				>{/if}
-			{#if !hasMore && groups.length && endNote}<p class="endnote faint">{endNote}</p>{/if}
-		{/snippet}
-
-		<!-- desktop: timeline down the left, the whole feed on the right, the timeline only jumps the feed -->
-		<div class="desktop-only dlayout">
-			<nav class="timeline edges" class:fdt={tlPastTop} class:fdb={tlOverflowing} aria-label="Jump to day" bind:this={tlEl}>
+		<!-- the label sticks on a phone (css below) so it shows which day you're on -->
+		<div class="dlayout">
+			<nav class="timeline edges desktop-only" class:fdt={tlPastTop} class:fdb={tlOverflowing} aria-label="Jump to day" bind:this={tlEl}>
 				<i class="fade top pgfade" class:on={tlPastTop} aria-hidden="true"></i>
 				{#each groups as g, gi (g.key)}
 					<button
@@ -619,25 +589,28 @@
 					>
 						<i class="tldot" aria-hidden="true"></i>
 						<span class="tllabel">{g.label}</span>
-						{#if hasNew(g)}<i class="tlnew" aria-label="New"></i>{/if}
+						{#if hasNew(g)}<i class="tlnew" aria-hidden="true"></i><span class="vh">, new</span>{/if}
 					</button>
 				{/each}
 				<i class="fade bottom pgfade" class:on={tlOverflowing} aria-hidden="true"></i>
 			</nav>
-			<div class="dfeed stagger edges" class:fdt={scrolledPastTop} class:fdb={pageOverflowing} bind:this={feedEl}>
+			<div class="feed stagger edges" class:fdt={scrolledPastTop} class:fdb={pageOverflowing} bind:this={feedEl}>
 				<i class="fade top pgfade" class:on={scrolledPastTop} aria-hidden="true"></i>
-				{@render feedAll()}
+				{#each groups as g, gi (g.key)}
+					<div id="day-{g.key}" data-day={g.key} class="daygroup" style:animation-delay={batchDelay(gi)}>
+						<h2 class="muted daylabel">{g.label}</h2>
+						{@render daySection(g.sets)}
+					</div>
+				{/each}
+				{#if hasMore}<button type="button" class="older" onclick={loadMore}
+						><span>Load more</span><span class="left faint">{allGroups.length - shownDays} more {allGroups.length - shownDays === 1 ? 'day' : 'days'}</span><Icon name="arrow" size={15} /></button
+					>{/if}
+				{#if !hasMore && groups.length}<p class="endnote faint">Nothing older than this.</p>{/if}
 				<i class="fade bottom pgfade" class:on={pageOverflowing} aria-hidden="true"></i>
 			</div>
 		</div>
 
-		<div class="mfeed mobile-only stagger edges" class:fdt={scrolledPastTop} class:fdb={pageOverflowing} bind:this={mfeedEl}>
-			<i class="fade top pgfade" class:on={scrolledPastTop} aria-hidden="true"></i>
-			{@render feedAll()}
-			<i class="fade bottom pgfade" class:on={pageOverflowing} aria-hidden="true"></i>
-		</div>
-
-		<!-- phone-only: on-demand jump control, see feedAll for the sticky dates -->
+		<!-- phone-only: on-demand jump control -->
 		<div class="mobile-only jumpwrap" bind:this={jumpWrap}>
 			<button
 				type="button"
@@ -649,11 +622,11 @@
 				<Icon name="calendar" size={18} />
 			</button>
 			{#if jumpOpen}
-				<div class="jumplist popup-surface" role="menu" transition:fade={{ duration: ms(140) }}>
+				<div class="jumplist popup-surface" id="jumplist" transition:fade={{ duration: ms(140) }}>
 					{#each groups as gd (gd.key)}
-						<button type="button" role="menuitem" onclick={() => scrollToDay(gd.key)}>
+						<button type="button" onclick={() => scrollToDay(gd.key)}>
 							{gd.label}
-							{#if hasNew(gd)}<i class="jumpdot" aria-hidden="true"></i>{/if}
+							{#if hasNew(gd)}<i class="jumpdot" aria-hidden="true"></i><span class="vh">, new</span>{/if}
 						</button>
 					{/each}
 				</div>
@@ -829,7 +802,7 @@
 	}
 	/* structured rows, not prose, so no narrow reading width like .sub */
 	/* overflow-x:hidden with overflow-y:auto is deliberate, a lone non-visible axis makes the other compute to auto and draws a stray scrollbar */
-	.dfeed {
+	.feed {
 		display: flex;
 		flex-direction: column;
 		gap: 4px;
@@ -862,11 +835,9 @@
 		top: 0;
 	}
 	/* cancels the desktop feed's flex gap so the anchors add no height */
-	.dfeed .fade.top {
-		margin-bottom: -4px;
-	}
-	.dfeed .fade.bottom {
-		margin-top: -4px;
+	@media (min-width: 761px) {
+		.feed .fade.top { margin-bottom: -4px; }
+		.feed .fade.bottom { margin-top: -4px; }
 	}
 	.timeline .fade.top {
 		margin-bottom: -2px;
@@ -887,13 +858,8 @@
 		height: 36px;
 		background: linear-gradient(to bottom, transparent, var(--bg));
 	}
-	/* below the sticky day label on a phone, which paints its own opaque bg */
-	.mfeed .fade.top::before {
-		top: 38px;
-	}
 	/* dopamine mode masks the scrollers' edges instead (.edges in app.css), same sizes and offset as the overlays */
-	.timeline, .dfeed, .mfeed { --fd-bh: 36px; }
-	.mfeed { --fd-a: 38px; }
+	.timeline, .feed { --fd-bh: 36px; }
 	.daygroup {
 		margin-bottom: 20px;
 	}
@@ -904,7 +870,7 @@
 	.daylabel {
 		font-size: 0.85rem;
 		font-weight: 600;
-		margin-bottom: 8px;
+		margin: 0 0 8px;
 	}
 	.daygroup .card + .card {
 		margin-top: 14px;
@@ -919,8 +885,9 @@
 		align-items: baseline;
 		margin-bottom: 8px;
 	}
-	h2 {
+	h3 {
 		font-size: 0.95rem;
+		margin: 0;
 	}
 	.reply {
 		display: flex;
@@ -964,12 +931,10 @@
 	@media (min-width: 761px) {
 		section > ul > li:last-child { padding-bottom: 0; }
 	}
-	section > ul > li.clickable {
-		cursor: pointer;
-	}
-	section > ul > li.clickable:focus-visible {
+	.row { display: block; color: inherit; text-decoration: none; border-radius: 6px; }
+	.row:focus-visible {
 		outline: 2px solid var(--text-3);
-		outline-offset: -2px;
+		outline-offset: 2px;
 	}
 
 	.head {
@@ -995,6 +960,7 @@
 		white-space: nowrap;
 		flex: none;
 	}
+	.mlab { font-size: 0.78rem; }
 	.move b {
 		font-weight: 650;
 	}
@@ -1122,16 +1088,22 @@
 	.older:hover :global(svg) { transform: rotate(90deg) translateX(3px); }
 	.older:active { transform: scale(0.99); }
 	.older:focus-visible { outline: 2px solid var(--text-3); outline-offset: 2px; }
-	.tag {
-		font-style: normal;
-		font-size: 0.7rem;
+	.newdot {
+		display: inline-block;
+		width: 7px;
+		height: 7px;
 		margin-left: 8px;
-		padding: 2px 7px;
-		border-radius: 999px;
-		background: var(--surface-2);
-		color: var(--text-2);
-		border: 1px solid var(--border);
-		font-weight: 400;
+		border-radius: 50%;
+		background: var(--good);
+		vertical-align: 1px;
+	}
+	.vh {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
 	}
 
 	.mobile-only {
@@ -1178,6 +1150,7 @@
 		display: flex;
 		align-items: center;
 		gap: 8px;
+		min-height: 44px;
 		padding: 9px 10px;
 		border-radius: 8px;
 		border: 0;
@@ -1200,26 +1173,6 @@
 		background: var(--good);
 		flex: none;
 	}
-	/* no display here, .mfeed has .mobile-only, redeclaring it would win by source order */
-	.mfeed {
-		flex-direction: column;
-		gap: 4px;
-		flex: 1;
-		min-height: 0;
-		overflow-y: auto;
-		overflow-x: hidden;
-		/* a flick at the end of the feed shouldn't hand the scroll to the page */
-		overscroll-behavior: contain;
-	}
-	/* needs its own opaque bg since content scrolls under it once pinned */
-	.mfeed .daylabel {
-		position: sticky;
-		top: 0;
-		z-index: 2;
-		background: var(--bg);
-		padding: 10px 0;
-		margin-bottom: 0;
-	}
 
 	@media (max-width: 560px) {
 		.head {
@@ -1228,15 +1181,37 @@
 			gap: 6px;
 		}
 	}
-	@media (max-width: 700px) {
+	@media (max-width: 760px) {
 		.desktop-only {
 			display: none;
 		}
 		.mobile-only {
 			display: flex;
 		}
-		.mfeed {
+		.dlayout {
+			display: flex;
+			flex-direction: column;
+		}
+		.feed {
 			display: block;
+			flex: 1;
+			padding-right: 0;
+			/* a flick at the end of the feed shouldn't hand the scroll to the page */
+			overscroll-behavior: contain;
+			--fd-a: 38px;
+		}
+		/* needs its own opaque bg since content scrolls under it once pinned */
+		.feed .daylabel {
+			position: sticky;
+			top: 0;
+			z-index: 2;
+			background: var(--bg);
+			padding: 10px 0;
+			margin-bottom: 0;
+		}
+		/* below the sticky day label, which paints its own opaque bg */
+		.feed .fade.top::before {
+			top: 38px;
 		}
 		/* bordered/padded card per event instead of a hairline row, like the other mobile lists */
 		section > ul > li {

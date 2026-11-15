@@ -10,7 +10,8 @@
 	import Sheet from '$lib/components/Sheet.svelte';
 	import { ms } from '$lib/motion';
 	import { scrollCues } from '$lib/scrollCues.svelte';
-	import { apiCall, ApiError } from '$lib/state.svelte';
+	import { layer } from '$lib/layers';
+	import { apiCall, ApiError, errText } from '$lib/state.svelte';
 	import { showToast } from '$lib/toast.svelte';
 
 	let scroller = $state<HTMLDivElement | null>(null);
@@ -55,7 +56,7 @@
 			feedbackCache.items = items;
 		} catch (e) {
 			if (e instanceof ApiError && (e.status === 404 || e.status === 401)) denied = true;
-			else if (!cached) showToast(e instanceof Error ? e.message : 'Could not load feedback.', 'error');
+			else if (!cached) showToast(errText(e, 'Could not load feedback.'), 'error');
 		} finally {
 			loading = false;
 		}
@@ -73,7 +74,7 @@
 			items = items.map((x) => (x.id === f.id ? { ...x, status } : x));
 			feedbackCache.items = items;
 		} catch (e) {
-			showToast(e instanceof Error ? e.message : 'Could not update that entry.', 'error');
+			showToast(errText(e, 'Could not update that entry.'), 'error');
 		} finally {
 			busy = '';
 		}
@@ -96,7 +97,7 @@
 			replyId = null;
 			showToast('Reply sent.');
 		} catch (e) {
-			showToast(e instanceof Error ? e.message : 'Could not send that reply.', 'error');
+			showToast(errText(e, 'Could not send that reply.'), 'error');
 		} finally {
 			busy = '';
 		}
@@ -112,7 +113,7 @@
 			confirmId = null;
 			showToast('Feedback deleted.');
 		} catch (e) {
-			showToast(e instanceof Error ? e.message : 'Could not delete that entry.', 'error');
+			showToast(errText(e, 'Could not delete that entry.'), 'error');
 		} finally {
 			busy = '';
 		}
@@ -125,9 +126,9 @@
 	// unknown is a deleted account or a guest entry from before guests were identified
 	const sender = (f: FeedbackView) => (f.from === 'unknown' ? 'unknown (deleted account or old guest entry)' : f.from === 'guest' ? `guest: ${f.username}` : f.username);
 
-	function onKeydown(e: KeyboardEvent) {
-		if (shown && e.key === 'Escape') shown = null;
-	}
+	$effect(() => {
+		if (shown && !phone.current) return layer(() => (shown = null));
+	});
 
 	$effect(() => {
 		if (!lbPanel) return;
@@ -137,7 +138,6 @@
 	});
 </script>
 
-<svelte:window onkeydown={onKeydown} />
 
 {#snippet entry(f: FeedbackView)}
 	<div class="top">
@@ -299,7 +299,7 @@
 		<img class="lbimg" src={shown} alt="Attachment" />
 	</Sheet>
 {:else if shown}
-	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -- escape closes it from the window keydown -->
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -- escape closes it through layers -->
 	<div class="lb" role="dialog" aria-modal="true" aria-label="Image" tabindex="-1" onclick={(e) => e.target !== e.currentTarget || (shown = null)} transition:fade={{ duration: ms(200) }}>
 		<img src={shown} alt="Attachment" in:scale={{ start: 0.92, duration: ms(260), easing: cubicOut }} />
 		<button class="lbx btn" type="button" aria-label="Close" onclick={() => (shown = null)}>Close</button>
@@ -507,6 +507,9 @@
 		color: var(--text);
 		font: inherit;
 		resize: vertical;
+	}
+	@media (max-width: 760px) {
+		.rform textarea { font-size: 1rem; }
 	}
 	.acts {
 		display: flex;

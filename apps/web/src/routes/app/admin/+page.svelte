@@ -7,7 +7,7 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
 	import { scrollCues } from '$lib/scrollCues.svelte';
-	import { apiCall, ApiError } from '$lib/state.svelte';
+	import { apiCall, ApiError, errText } from '$lib/state.svelte';
 	import { isTheme, themeInfo } from '$lib/themes';
 
 	let scroller = $state<HTMLDivElement | null>(null);
@@ -30,7 +30,7 @@
 			}
 		} catch (e) {
 			if (e instanceof ApiError && (e.status === 404 || e.status === 401)) denied = true;
-			else if (d === days && !analyticsCache.has(d)) showToast(e instanceof Error ? e.message : 'Could not load usage.', 'error');
+			else if (d === days && !analyticsCache.has(d)) showToast(errText(e, 'Could not load usage.'), 'error');
 		} finally {
 			if (d === days) loading = false;
 		}
@@ -222,6 +222,19 @@
 		if (hover != null) lastHover = hover;
 	});
 	const tipDay = $derived(chartDays[Math.min(lastHover, chartDays.length - 1)]);
+	// one tab stop for the whole chart, arrows walk the days
+	let cur = $state<number | null>(null);
+	const tabAt = $derived(Math.min(cur ?? chartDays.length - 1, chartDays.length - 1));
+	function onBarKey(e: KeyboardEvent, i: number) {
+		const n = chartDays.length;
+		const to =
+			e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : null;
+		if (to == null) return;
+		e.preventDefault();
+		const j = Math.max(0, Math.min(n - 1, to));
+		cur = j;
+		((e.currentTarget as HTMLElement).parentElement?.children[j] as HTMLElement | undefined)?.focus();
+	}
 
 	// cards preview a few rows, "View all" opens the table in a popup so the page stays one screen
 	type Full = 'days' | 'months' | 'pages' | 'features' | 'themes';
@@ -252,9 +265,6 @@
 		opener?.focus();
 		opener = null;
 	}
-	function onKeydown(e: KeyboardEvent) {
-		if (full && e.key === 'Escape') closeFull();
-	}
 </script>
 
 {#snippet themeTable(rows: typeof themes)}
@@ -272,8 +282,6 @@
 	<title>Usage · Skylight</title>
 	<meta name="robots" content="noindex" />
 </svelte:head>
-
-<svelte:window onkeydown={onKeydown} />
 
 {#if denied}
 	<p class="muted">Not found.</p>
@@ -404,12 +412,12 @@
 					</div>
 					<div
 						class="chart"
-						role="img"
+						role="group"
 						aria-label={metric === 'students'
-							? 'Unique students per day. The same numbers are in the day by day table.'
+							? 'Unique students per day, use the arrow keys to move between days. The same numbers are in the day by day table.'
 							: metric === 'signups'
-								? 'New accounts per day.'
-								: 'Unique guests without an account per day.'}
+								? 'New accounts per day, use the arrow keys to move between days.'
+								: 'Unique guests without an account per day, use the arrow keys to move between days.'}
 					>
 						<div class="peakline" aria-hidden="true"><span class="num">{fig(peak)}</span></div>
 						{#key `${days}:${metric}`}
@@ -419,6 +427,8 @@
 									class="slot"
 									class:today={d.day === report.live.day}
 									aria-label="{dayLabel(d.day)}: {d[metric]} {UNITS[metric]}"
+									tabindex={i === tabAt ? 0 : -1}
+									onkeydown={(e) => onBarKey(e, i)}
 									onpointerenter={() => (hover = i)}
 									onpointerleave={() => (hover = null)}
 									onfocus={() => (hover = i)}
@@ -430,7 +440,7 @@
 						</div>
 					{/key}
 						{#if tipDay}
-							<div class="tip" class:on={!!shown} role="status" style:--x={lastHover / Math.max(1, chartDays.length - 1)}>
+							<div class="tip" class:on={!!shown} aria-hidden="true" style:--x={lastHover / Math.max(1, chartDays.length - 1)}>
 								{#if metric === 'students'}
 									<strong class="num">{tipDay.students}</strong> students
 									<span class="faint">· {tipDay.visitors} visitors · {dayLabel(tipDay.day)}</span>
@@ -833,7 +843,7 @@
 		gap: 6px;
 	}
 	.cmeta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
-	.seg.mini .btn { padding: 3px 10px; font-size: var(--fs-xs); }
+	.seg.mini .btn { padding: 6px 12px; font-size: var(--fs-xs); }
 	.body {
 		display: flex;
 		flex-direction: column;
@@ -1110,7 +1120,8 @@
 			grid-row: auto;
 		}
 	}
-	@media (max-width: 700px) {
+	@media (max-width: 760px) {
+		.seg .btn, .seg.mini .btn { min-height: 44px; }
 		.kpis {
 			grid-template-columns: repeat(2, 1fr);
 		}
@@ -1183,15 +1194,14 @@
 		display: none;
 		align-items: center;
 		justify-content: center;
-		width: 28px;
-		height: 28px;
-		margin-left: -6px;
-		margin-top: 2px;
+		width: 44px;
+		height: 44px;
+		margin: -6px -8px 0 -14px;
 		color: var(--text-2);
 		flex: none;
 	}
 
-	@media (max-width: 700px) {
+	@media (max-width: 760px) {
 		.mobile-only {
 			display: flex;
 		}

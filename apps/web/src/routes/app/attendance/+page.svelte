@@ -1,15 +1,25 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	import { onDestroy, tick } from 'svelte';
-	import { DEFAULT_DISTRICT, classAttendanceSummaries, codeMeaning, excusalOf } from '@skylight/core';
+	import {
+		ATTENDANCE_EXEMPTION_CONFIG,
+		DEFAULT_DISTRICT,
+		classAttendanceSummaries,
+		codeMeaning,
+		countsAgainstExemption,
+		excusalOf,
+		schoolYearOf,
+		type AttendanceMark
+	} from '@skylight/core';
 	import Icon from '$lib/components/Icon.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
 	import { takeAttendanceAim } from '$lib/attendanceTarget';
+	import { layer } from '$lib/layers';
 	import { ms, reducedMotion } from '$lib/motion';
 	import { isPeek } from '$lib/peek';
 	import { scrollCues } from '$lib/scrollCues.svelte';
 	import { app } from '$lib/state.svelte';
-	import { classIn, fmtDate, prettyCourse } from '$lib/derive';
+	import { classIn, fmtDate, isoToday, prettyCourse } from '$lib/derive';
 
 	const att = $derived(app.snapshot?.attendance ?? null);
 
@@ -22,12 +32,20 @@
 	const meaning = (code: string) => codeMeaning(code, att?.legend ?? null, DEFAULT_DISTRICT);
 	const reason = (code: string | null) => (code ? (codeMeaning(code, att?.legend ?? null, DEFAULT_DISTRICT) ?? code) : null);
 	const fmt = (n: number | null) => (n == null ? '–' : String(n));
+	const LIMIT = ATTENDANCE_EXEMPTION_CONFIG.absenceThreshold;
+	const EXCLUDED = [...ATTENDANCE_EXEMPTION_CONFIG.excludedTypes].join(', ');
+	function tagOf(m: AttendanceMark): { txt: string; bad: boolean } | null {
+		const kind = excusalOf(m, att!.legend);
+		if (kind === 'unexcused') return { txt: 'Unexcused', bad: true };
+		if (kind === 'excused') return { txt: 'Excused', bad: false };
+		return m.reason ? { txt: reason(m.reason)!, bad: false } : null;
+	}
 
 	// only ap/math/english count for exemption, so `covered` filters the rest out, not just unmarks them
 	// sorted by period so the table reads like a schedule
 	const classRows = $derived(
 		att
-			? classAttendanceSummaries(att, app.snapshot?.courses ?? [])
+			? classAttendanceSummaries(att, app.snapshot?.courses ?? [], ATTENDANCE_EXEMPTION_CONFIG, schoolYearOf(isoToday()))
 					.filter((r) => r.covered)
 					.sort((a, b) => Number(a.periods[0] ?? 0) - Number(b.periods[0] ?? 0))
 			: []
@@ -93,9 +111,9 @@
 		opener?.focus();
 		opener = null;
 	}
-	function onKeydown(e: KeyboardEvent) {
-		if (allOpen && e.key === 'Escape') closeAll();
-	}
+	$effect(() => {
+		if (allOpen) return layer(closeAll);
+	});
 
 	// days trimmed to this class's marks, newest first
 	const shownDays = $derived.by(() => {
@@ -140,7 +158,7 @@
 	}
 	async function arrive(ids: readonly string[]) {
 		// phone lists only render marks, so a bare day has no row there
-		const phone = matchMedia('(max-width: 700px)').matches;
+		const phone = matchMedia('(max-width: 760px)').matches;
 		const days = att?.days.filter((d) => ids.includes(d.id) && (d.marks.length > 0 || !phone));
 		if (!days?.length) return;
 		const want = new Set(days.map((d) => d.id));
@@ -176,21 +194,19 @@
 		clearTimeout(pulseT);
 	});
 
-	// phone-only: glance tiles and card lists instead of the tables
-	const mTiles = $derived(
+	const tiles = $derived(
 		att
 			? [
-					{ label: 'Absences', value: att.totals.daysAbsent, color: att.totals.daysAbsent ? 'var(--warn)' : undefined },
-					{ label: 'Tardies', value: att.totals.tardies, color: undefined },
-					{ label: 'Unexcused', value: att.totals.daysUnexcused, color: att.totals.daysUnexcused ? 'var(--bad)' : undefined }
+					{ label: 'Days absent', value: att.totals.daysAbsent, bad: false },
+					{ label: 'Days excused', value: att.totals.daysExcused, bad: false },
+					{ label: 'Days unexcused', value: att.totals.daysUnexcused, bad: !!att.totals.daysUnexcused },
+					{ label: 'Tardies', value: att.totals.tardies, bad: false }
 				]
 			: []
 	);
 </script>
 
 <svelte:head><title>Attendance · Skylight</title></svelte:head>
-
-<svelte:window onkeydown={onKeydown} />
 
 <!-- same table inline (first few days) and in the popup (all) -->
 {#snippet entriesTable(days: NonNullable<typeof att>['days'], link = false, noClass = false)}
@@ -200,6 +216,7 @@
 			{#each days as d (d.id)}
 				{#each d.marks as m, i (m.period)}
 					{@const cn = classFor(d.date, m.period)}
+					{@const tag = tagOf(m)}
 					<tr class:first={i === 0} class:pulsing={isPulsing(d.id)} data-day-id={d.id}>
 						<td data-label="Date"
 							>{#if i === 0}{fmtDate(d.date)} <span class="faint">{d.weekday}</span>{/if}</td
@@ -216,9 +233,9 @@
 							<div class="entry">
 								<span class="code">{m.type}</span>
 								<span class="muted"
-									>{meaning(m.type) ?? ''}{#if m.reason}<span class="faint">
-											· {reason(m.reason)}</span
-										>{/if}</span
+									>{meaning(m.type) ?? ''}{#if tag}<span class="faint" class:badtxt={tag.bad}>
+											· {tag.txt}</span
+										>{/if}{#if !countsAgainstExemption(m)}<span class="faint"> · not counted</span>{/if}</span
 								>
 							</div>
 						</td>
@@ -236,19 +253,20 @@
 
 <!-- phone row, a button inline and plain in the popup -->
 {#snippet mrow(d: NonNullable<typeof att>['days'][number], m: NonNullable<typeof att>['days'][number]['marks'][number], link: boolean, noClass = false)}
-	{@const kind = excusalOf(m, att!.legend)}
+	{@const tag = tagOf(m)}
 	{@const cn = classFor(d.date, m.period)}
+	{@const off = !countsAgainstExemption(m)}
 	{#if link && cn}
 		<button class="mrow" class:pulsing={isPulsing(d.id)} data-day-id={d.id} type="button" onclick={(e) => openClass(e, cn)}>
-			<span class="mdate faint">{d.date.slice(5).replace('-', '/')}</span>
-			<span class="mname mtitle">{meaning(m.type) ?? m.type} · {cn}</span>
-			<span class="mtag" class:bad={kind === 'unexcused'}>{kind === 'unexcused' ? 'Unexcused' : kind === 'excused' ? 'Excused' : m.reason ? reason(m.reason) : m.type}</span>
+			<span class="mdate faint">{fmtDate(d.date)}</span>
+			<span class="mname mtitle">{meaning(m.type) ?? m.type} · {cn}{#if off}<span class="faint"> · not counted</span>{/if}</span>
+			{#if tag}<span class="mtag" class:bad={tag.bad}>{tag.txt}</span>{/if}
 		</button>
 	{:else}
 		<div class="mrow" class:pulsing={isPulsing(d.id)} data-day-id={d.id}>
-			<span class="mdate faint">{d.date.slice(5).replace('-', '/')}</span>
-			<span class="mname mtitle">{meaning(m.type) ?? m.type}{noClass ? '' : ` · ${cn ?? '–'}`}</span>
-			<span class="mtag" class:bad={kind === 'unexcused'}>{kind === 'unexcused' ? 'Unexcused' : kind === 'excused' ? 'Excused' : m.reason ? reason(m.reason) : m.type}</span>
+			<span class="mdate faint">{fmtDate(d.date)}</span>
+			<span class="mname mtitle">{meaning(m.type) ?? m.type}{noClass ? '' : ` · ${cn ?? '–'}`}{#if off}<span class="faint"> · not counted</span>{/if}</span>
+			{#if tag}<span class="mtag" class:bad={tag.bad}>{tag.txt}</span>{/if}
 		</div>
 	{/if}
 {/snippet}
@@ -261,35 +279,28 @@
 </div>
 
 {#if !att}
-	<div class="card">
-		<p class="muted">
-			Attendance couldn't be read from Skyward on the last sync. Try syncing again.
-		</p>
+	<div class="card failcard">
+		<p class="muted">Attendance couldn't be read from Skyward on the last sync.</p>
+		<button class="btn" type="button" disabled={app.syncing} onclick={() => void app.beginSync().catch(() => {})}
+			>{app.syncing ? 'Syncing' : 'Sync again'}</button
+		>
 	</div>
 {:else}
+	{#if !Object.values(att.totals).some((v) => v != null)}
+		<p class="faint small">
+			Skyward isn't showing year-to-date totals right now, so here are the entries themselves.
+		</p>
+	{:else}
+		<div class="tiles stagger">
+			{#each tiles as t (t.label)}
+				<div class="card tile">
+					<strong class="num" style:color={t.bad ? 'var(--bad)' : undefined}>{fmt(t.value)}</strong><span>{t.label}</span>
+				</div>
+			{/each}
+		</div>
+	{/if}
+
 	<div class="desktop-only dpage">
-		{#if !Object.values(att.totals).some((v) => v != null)}
-			<p class="faint small">
-				Skyward isn't showing year-to-date totals right now, so here are the entries themselves.
-			</p>
-		{:else}
-			<div class="tiles stagger">
-				<div class="card tile">
-					<strong class="num">{fmt(att.totals.daysAbsent)}</strong><span>Days absent</span>
-				</div>
-				<div class="card tile">
-					<strong class="num">{fmt(att.totals.daysExcused)}</strong><span>Excused</span>
-				</div>
-				<div class="card tile">
-					<strong class="num" style:color={att.totals.daysUnexcused ? 'var(--bad)' : undefined}
-						>{fmt(att.totals.daysUnexcused)}</strong
-					><span>Unexcused</span>
-				</div>
-				<div class="card tile">
-					<strong class="num">{fmt(att.totals.tardies)}</strong><span>Tardies</span>
-				</div>
-			</div>
-		{/if}
 
 		<div class="cols" class:solo={classRows.length === 0}>
 		<div class="card entries">
@@ -317,12 +328,13 @@
 
 		{#if classRows.length > 0}
 			<div class="card class-card">
-				<h2>Each class</h2>
+				<h2>Exam exemption</h2>
+				<p class="faint rule">Up to {LIMIT} periods absent in a class this school year keeps you eligible. {EXCLUDED} marks don't count.</p>
 				<div class="cscroll">
 				<table>
 					<thead
 						><tr
-							><th>Class</th><th>Period</th><th class="num">Absences</th><th class="num">Tardies</th
+							><th>Class</th><th>Period</th><th class="num">Periods absent</th><th class="num">Tardies</th
 							><th class="c"></th></tr
 						></thead
 					>
@@ -334,11 +346,11 @@
 									><button class="cname" type="button">{prettyCourse(r.course)}</button></td
 								>
 								<td class="num muted" data-label="Period">{r.periods.join('/')}</td>
-								<td class="num" data-label="Absences">{r.absences}</td>
+								<td class="num" data-label="Periods absent">{r.absences}<span class="faint of"> of {LIMIT}</span></td>
 								<td class="num muted" data-label="Tardies">{r.tardies}</td>
 								<td class="c" data-label="Status"
 									><span class="status" class:ok={r.exempt} class:bad={!r.exempt}
-										>{r.exempt ? 'Exempt' : 'Not exempt'}</span
+										>{r.exempt ? 'Eligible' : 'Over the limit'}</span
 									></td
 								>
 							</tr>
@@ -353,27 +365,17 @@
 
 	<!-- phone-only: card lists, no column headers to cram in -->
 	<div class="mobile-only">
-		{#if mTiles.length}
-			<div class="mtiles stagger">
-				{#each mTiles as t (t.label)}
-					<div class="card mtile">
-						<strong class="num" style:color={t.color}>{fmt(t.value)}</strong>
-						<span>{t.label}</span>
-					</div>
-				{/each}
-			</div>
-		{/if}
-
 		{#if classRows.length > 0}
-			<h2 class="msect">Exam exemption eligibility</h2>
+			<h2 class="msect">Exam exemption</h2>
+			<p class="faint rule">Up to {LIMIT} periods absent in a class this school year keeps you eligible. {EXCLUDED} marks don't count.</p>
 			<div class="card mlist">
 				{#each classRows as r (r.course)}
 					<button class="mrow" type="button" onclick={(e) => openClass(e, prettyCourse(r.course))}>
 						<span class="mname">
 							<span class="mtitle">{prettyCourse(r.course)}</span>
-							<span class="faint mcap">{r.absences} absence{r.absences === 1 ? '' : 's'} this semester</span>
+							<span class="faint mcap">{r.absences} of {LIMIT} periods absent this school year</span>
 						</span>
-						<span class="mchip" class:ok={r.exempt} class:bad={!r.exempt}>{r.exempt ? 'Eligible' : 'Not exempt'}</span>
+						<span class="mchip" class:ok={r.exempt} class:bad={!r.exempt}>{r.exempt ? 'Eligible' : 'Over the limit'}</span>
 						</button>
 				{/each}
 			</div>
@@ -645,29 +647,17 @@
 		flex: none;
 	}
 
-	.mtiles {
-		display: grid;
-		grid-template-columns: repeat(3, 1fr);
-		gap: 10px;
-	}
-	.mtile {
-		padding: 22px 10px 20px;
+	.rule { font-size: 0.78rem; margin: -4px 0 8px; }
+	.of { font-size: 0.75rem; font-weight: 500; }
+	.badtxt { color: var(--bad); }
+	.failcard {
 		display: flex;
-		flex-direction: column;
 		align-items: center;
-		text-align: center;
+		justify-content: space-between;
+		gap: 12px;
+		flex-wrap: wrap;
 	}
-	.mtile strong {
-		font-size: 1.9rem;
-		font-weight: 800;
-		line-height: 1;
-		letter-spacing: -0.02em;
-	}
-	.mtile span {
-		font-size: 11px;
-		margin-top: 9px;
-		color: var(--text-3);
-	}
+	.failcard p { margin: 0; }
 	.msect {
 		font-size: 0.9375rem;
 		font-weight: 600;
@@ -713,8 +703,8 @@
 		background: color-mix(in srgb, var(--good) 14%, transparent);
 	}
 	.mchip.bad {
-		color: var(--warn);
-		background: color-mix(in srgb, var(--warn) 16%, transparent);
+		color: var(--bad);
+		background: color-mix(in srgb, var(--bad) 15%, transparent);
 	}
 	/* real buttons so the rows are keyboard reachable, reset to read like the plain rows */
 	.mlist button.mrow {
@@ -764,7 +754,7 @@
 	}
 	.mdate {
 		flex: none;
-		width: 42px;
+		width: 72px;
 		font-size: 0.75rem;
 		font-weight: 700;
 	}
@@ -878,7 +868,7 @@
 	.scroll.fdt { --fd-t: 28px; }
 	.scroll.fdb { --fd-b: 36px; }
 	:global(:root[data-motion='reduce']) .scroll { transition: none; }
-	@media (min-width: 701px) {
+	@media (min-width: 761px) {
 		/* 78px = shell + page padding from +layout.svelte */
 		.page {
 			display: flex;
@@ -966,7 +956,7 @@
 			margin-top: 8px;
 		}
 	}
-	@media (min-width: 701px) and (max-width: 900px) {
+	@media (min-width: 761px) and (max-width: 900px) {
 		.cols {
 			grid-template-columns: 1fr;
 			grid-auto-rows: minmax(0, 1fr);
@@ -975,7 +965,11 @@
 	@media (max-width: 760px) {
 		.close { display: none; }
 	}
-	@media (max-width: 700px) {
+	@media (max-width: 760px) {
+		.tiles { gap: 8px; margin-bottom: 0; }
+		.tile { min-height: 0; padding: 18px 6px 16px; text-align: center; }
+		.tile strong { font-size: 1.6rem; font-weight: 800; line-height: 1; }
+		.tile span { font-size: 11px; color: var(--text-3); }
 		/* same sizing as the gpa tab */
 		h1 {
 			font-size: 1.75rem;

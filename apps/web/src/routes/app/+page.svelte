@@ -59,13 +59,14 @@
 	// which gpa rules apply depends on the graduating class
 	const CFG = $derived(app.gpaCfg);
 	const peek = isPeek();
-	// per second only near the end of a class, minutes and relative times are fine at 15s
-	let clock = $state(Date.now());
+	// the class timer wants 15s, per second near the end; the app clock also wakes it on resume
+	let ticked = $state(Date.now());
 	$effect(() => {
 		if (peek) return;
-		const t = setInterval(() => (clock = Date.now()), closing ? 1000 : 15_000);
+		const t = setInterval(() => (ticked = Date.now()), closing ? 1000 : 15_000);
 		return () => clearInterval(t);
 	});
+	const clock = $derived(Math.max(ticked, app.clock));
 	const today = $derived.by(() => {
 		void clock;
 		return isoToday();
@@ -497,13 +498,7 @@
 		return { duration: ticking ? ms(280) : 0, easing: cubicOut, css: (t, u) => `opacity: ${t}; transform: translateY(${(dir * u * 70).toFixed(1)}%)` };
 	}
 
-	async function refresh() {
-		try {
-			await app.sync();
-		} catch (e) {
-			app.syncError = e instanceof Error ? e.message : 'Refresh failed.';
-		}
-	}
+	const refresh = () => app.retrySync();
 
 	// cursor spotlight + tiny tilt for home's cards, read by the .card rules below
 	// every card within SPOT_REACH glows so it spills into neighbours, listener is on document to follow the pointer in the margins
@@ -727,19 +722,19 @@
 				<div class="avg grp">
 					<!-- phone-only: room to show the current nine weeks beside the semester figure -->
 					<div class="nwfig">
-						<strong class="num" class:dc={nwHeadline != null} style:--i="0" style:--dc={dcol('nw')} data-decoy={dt('nw')} style:color={gradeColor(nwHeadline)}><CountUp value={nwHeadline} suffix="%" /></strong>
+						<strong class="num" class:dc={nwHeadline != null} style:--i="0" style:--dc={dcol('nw')} data-decoy={dt('nw')} style:color={gradeColor(nwHeadline)}><CountUp value={nwHeadline} suffix="%" id="home:nw" /></strong>
 						<span class="avgtext"><span class="cap">{nwLabel}</span></span>
 					</div>
-					{#if filling}<i class="skeleton avgsk"></i>{:else}<strong class="num" class:dc={headline != null} style:--i="0" style:--dc={gradeColor(headDecoy)} data-decoy={decoyOn ? `${headDecoy.toFixed(1)}%` : undefined} style:color={gradeColor(headline)}><CountUp value={headline} suffix="%" /></strong>{/if}
+					{#if filling}<i class="skeleton avgsk"></i>{:else}<strong class="num" class:dc={headline != null} style:--i="0" style:--dc={gradeColor(headDecoy)} data-decoy={decoyOn ? `${headDecoy.toFixed(1)}%` : undefined} style:color={gradeColor(headline)}><CountUp value={headline} suffix="%" id="home:headline" /></strong>{/if}
 					<span class="avgtext">
 						<span class="cap">{headlineLabel}</span>
 						{#if ranked != null && cumulative != null}<span class="second num">Cumulative <span class="dc" style:--i="1" style:--dc="var(--text-3)" data-decoy={decoyOn ? `${cumDecoy.toFixed(1)}%` : undefined}>{fmtPct(cumulative)}</span></span>{/if}
 					</span>
 				</div>
 				<div class="mini">
-					<div class="grp">{#if filling}<i class="skeleton minisk"></i>{:else}<b class="num" class:dc={weekAvg != null} style:--i="2" style:--dc={dcol('week')} data-decoy={dt('week')} style:color={gradeColor(weekAvg)}><CountUp value={weekAvg} suffix="%" /></b>{/if}<span>This week</span></div>
-					<div>{#if filling}<i class="skeleton minisk"></i>{:else}<b class="num"><CountUp value={week.length} decimals={0} /></b>{/if}<span>Graded</span></div>
-					<div><b class="num"><CountUp value={daysLeft} decimals={0} fallback="–" /></b><span>Days left</span></div>
+					<div class="grp">{#if filling}<i class="skeleton minisk"></i>{:else}<b class="num" class:dc={weekAvg != null} style:--i="2" style:--dc={dcol('week')} data-decoy={dt('week')} style:color={gradeColor(weekAvg)}><CountUp value={weekAvg} suffix="%" id="home:week" /></b>{/if}<span>This week</span></div>
+					<div>{#if filling}<i class="skeleton minisk"></i>{:else}<b class="num"><CountUp value={week.length} decimals={0} id="home:graded" /></b>{/if}<span>Graded</span></div>
+					<div><b class="num"><CountUp value={daysLeft} decimals={0} fallback="–" id="home:days" /></b><span>Days left</span></div>
 				</div>
 				<div class="summary-ai" class:incog={app.incognito}><AiOverview {digest} /></div>
 				<!-- phone-only: replaces .mini and .trendfull, see heroDelta/heroSpark -->
@@ -849,9 +844,9 @@
 			<div class="card compact" class:incog={app.incognito}>
 				<div class="row"><h2>GPA</h2><a class="faint small" href="/app/gpa">Details</a></div>
 				<div class="gpas">
-					<div><b class="num"><CountUp value={(gpa.ranked.withCurrent ?? gpa.ranked.finished)} decimals={2} /></b><span>Ranked</span></div>
-					<div><b class="num"><CountUp value={gpa.cumulative.withCurrent} decimals={2} /></b><span>Cumulative</span></div>
-					<div><b class="num"><CountUp value={gpa.unweighted.withCurrent} decimals={2} /></b><span>Unweighted</span></div>
+					<div><b class="num"><CountUp value={gpa.ranked.withCurrent ?? gpa.ranked.finished} decimals={2} id="home:ranked" /></b><span>Ranked</span></div>
+					<div><b class="num"><CountUp value={gpa.cumulative.withCurrent} decimals={2} id="home:cumulative" /></b><span>Cumulative</span></div>
+					<div><b class="num"><CountUp value={gpa.unweighted.withCurrent} decimals={2} id="home:unweighted" /></b><span>Unweighted</span></div>
 				</div>
 			</div>
 
@@ -920,12 +915,15 @@
 	/* the avatar's ring is a box-shadow 3px outside its box, .home's overflow (and the shell's clip on a phone) cut it at the top and left edges */
 	header > :global(.avatar) { margin: 3px; }
 	.who { flex: 1; min-width: 0; }
-	h1 { position: relative; font-size: 1.4rem; }
-	h1 span { display: block; }
+	.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+	.hello { position: relative; margin: 0; font-size: 1.4rem; font-weight: 600; line-height: 1.2; letter-spacing: var(--ls-xl); text-wrap: balance; }
+	.hello span { display: block; }
 	.sub { margin: 3px 0 0; font-size: 0.85rem; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 	/* out of flow so starting a refresh never pushes the cards down */
 	.bar { position: absolute; top: 50%; right: 44px; width: min(260px, 40%); transform: translateY(-50%); transition: translate 0.6s cubic-bezier(0.34, 1.7, 0.5, 1); }
 	.link { background: none; border: 0; padding: 0; cursor: pointer; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 2px; display: inline-flex; gap: 6px; align-items: center; }
+	.refbtn :global(svg) { display: none; }
+	.failed { color: var(--warn); }
 	.small { font-size: 0.8rem; }
 	/* desktop only, hidden on a phone below */
 	/* clears the collapsed corner buttons, 37px wide at 14px inset */
@@ -1031,7 +1029,6 @@
 	.summary-ai { transition: filter 0.2s ease; }
 	.summary-ai.incog:not(:is(:hover, :focus-within)) { filter: blur(7px); }
 	.summary-ai :global(.ai) { margin-top: 0; padding-top: 6px; }
-	.summary-ai :global(.out span) { -webkit-line-clamp: 1; line-clamp: 1; }
 	.trendfull { flex: 1; min-width: 0; max-width: 420px; display: flex; flex-direction: column; border-left: 1px solid var(--border); padding-left: 22px; }
 	.trendfull .row { margin-bottom: 4px; }
 		.trendfull .chart { flex: 1; min-height: 0; }
@@ -1226,7 +1223,7 @@
 	.spark { display: block; width: 64px; height: 22px; margin-left: auto; flex: none; }
 	.spark svg { display: block; }
 
-	@media (max-width: 700px) {
+	@media (max-width: 760px) {
 		.att-card { display: none; }
 		.tleft { display: none; }
 		.side > .compact { display: none; }
@@ -1243,6 +1240,10 @@
 		/* dense table gives way to .mclasses, like the grades tab dropping its switcher here */
 		.table { display: none; }
 		header { flex-wrap: wrap; }
+		/* pull-to-refresh is off (overscroll-behavior), so this is the phone's refresh control */
+		.refbtn { position: relative; padding: 4px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-2); color: var(--text); text-decoration: none; }
+		.refbtn::after { content: ''; position: absolute; inset: -8px -4px; }
+		.refbtn :global(svg) { display: block; }
 		/* no empty side on a phone, so it hugs the header's bottom edge, label dropped */
 		.bar { top: auto; bottom: -8px; left: 0; right: 0; width: auto; transform: none; transform-origin: left; }
 		.bar :global(.label) { display: none; }
