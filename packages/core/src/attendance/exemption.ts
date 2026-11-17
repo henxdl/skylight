@@ -13,6 +13,8 @@ export interface AttendanceExemptionConfig {
 	covered(courseName: string): boolean;
 	// skyward logs these as marks but they do not count toward exemption, type or reason
 	excludedTypes: Set<string>;
+	// matched against the reason code and its legend text, as whole words
+	excludedReason: RegExp;
 }
 
 export const ATTENDANCE_EXEMPTION_CONFIG: AttendanceExemptionConfig = {
@@ -21,7 +23,8 @@ export const ATTENDANCE_EXEMPTION_CONFIG: AttendanceExemptionConfig = {
 		PLANO_GPA_CONFIG.classify(name) === 'ap' ||
 		MATH_SUBJECT.test(name.toUpperCase()) ||
 		ENGLISH_SUBJECT.test(name.toUpperCase()),
-	excludedTypes: new Set(['ATH', 'BC', 'OC', 'ADN', 'AID'])
+	excludedTypes: new Set(['ATH', 'BC', 'OC', 'ADN', 'AID']),
+	excludedReason: /\b(ft|field trip)\b/i
 };
 
 export interface ClassAttendanceSummary {
@@ -36,8 +39,14 @@ export interface ClassAttendanceSummary {
 	exempt: boolean;
 }
 
-export function countsAgainstExemption(mark: AttendanceMark, config: AttendanceExemptionConfig = ATTENDANCE_EXEMPTION_CONFIG): boolean {
-	return ![mark.type, mark.reason].some((c) => c && config.excludedTypes.has(c.toUpperCase()));
+export function countsAgainstExemption(
+	mark: AttendanceMark,
+	config: AttendanceExemptionConfig = ATTENDANCE_EXEMPTION_CONFIG,
+	legend?: AttendanceLegend
+): boolean {
+	if ([mark.type, mark.reason].some((c) => c && config.excludedTypes.has(c.toUpperCase()))) return false;
+	const text = `${mark.reason ?? ''} ${(mark.reason && legend?.reasons[mark.reason]) || ''}`;
+	return !config.excludedReason.test(text);
 }
 
 function isTardyMark(mark: AttendanceMark, legend: AttendanceLegend): boolean {
@@ -115,7 +124,7 @@ export function classAttendanceSummaries(
 				bucket.tardies++;
 				continue;
 			}
-			if (!countsAgainstExemption(mark, config)) continue;
+			if (!countsAgainstExemption(mark, config, attendance.legend)) continue;
 			bucket.absences++;
 			const kind = excusalOf(mark, attendance.legend);
 			if (kind === 'excused') bucket.excused++;

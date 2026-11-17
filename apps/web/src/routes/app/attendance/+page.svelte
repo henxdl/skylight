@@ -212,7 +212,7 @@
 <!-- same table inline (first few days) and in the popup (all) -->
 {#snippet entriesTable(days: NonNullable<typeof att>['days'], link = false, noClass = false)}
 	<table>
-		<thead><tr><th>Date</th><th>Period</th>{#if !noClass}<th>Class</th>{/if}<th>Code</th></tr></thead>
+		<thead><tr><th>Date</th><th>Period</th>{#if !noClass}<th class="cls">Class</th>{/if}<th>Code</th></tr></thead>
 		<tbody class="cascade">
 			{#each days as d (d.id)}
 				{#each d.marks as m, i (m.period)}
@@ -224,7 +224,7 @@
 						>
 						<td class="num" data-label="Period">{m.period}</td>
 						{#if !noClass}
-							<td class="muted" data-label="Class"
+							<td class="muted cls" data-label="Class"
 								>{#if link && cn}<button class="cname" type="button" onclick={(e) => openClass(e, cn)}
 										>{cn}</button
 									>{:else}{cn ?? '–'}{/if}</td
@@ -236,7 +236,7 @@
 								<span class="muted"
 									>{meaning(m.type) ?? ''}{#if tag}<span class="faint" class:badtxt={tag.bad}>
 											· {tag.txt}</span
-										>{/if}{#if !countsAgainstExemption(m)}<span class="faint"> · not counted</span>{/if}</span
+										>{/if}{#if !countsAgainstExemption(m, undefined, att?.legend)}<span class="faint"> · not counted</span>{/if}</span
 								>
 							</div>
 						</td>
@@ -256,7 +256,7 @@
 {#snippet mrow(d: NonNullable<typeof att>['days'][number], m: NonNullable<typeof att>['days'][number]['marks'][number], link: boolean, noClass = false)}
 	{@const tag = tagOf(m)}
 	{@const cn = classFor(d.date, m.period)}
-	{@const off = !countsAgainstExemption(m)}
+	{@const off = !countsAgainstExemption(m, undefined, att?.legend)}
 	{#if link && cn}
 		<button class="mrow" class:pulsing={isPulsing(d.id)} data-day-id={d.id} type="button" onclick={(e) => openClass(e, cn)}>
 			<span class="mdate faint">{fmtDate(d.date)}</span>
@@ -741,6 +741,10 @@
 	.mlist button.mrow:focus-visible {
 		outline: 2px solid var(--text-3);
 		outline-offset: -2px;
+	}
+	.entries th.cls,
+	.entries td.cls {
+		width: 42%;
 	}
 	.cname {
 		padding: 0;

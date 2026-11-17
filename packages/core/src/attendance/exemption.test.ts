@@ -155,6 +155,30 @@ describe('classAttendanceSummaries', () => {
 	});
 });
 
+describe('field trips', () => {
+	const m = (reason: string | null) => ({ period: '2', code: `O - ${reason}`, type: 'O', reason });
+	const legend = { types: { O: 'Other' }, reasons: { FT: 'Field Trip', X1: 'Class field trip day', SOFT: 'Soft launch', LEFT: 'Left early' } };
+
+	it('does not count an FT reason or a field trip reason description', () => {
+		expect(countsAgainstExemption(m('FT'))).toBe(false);
+		expect(countsAgainstExemption(m('ft'))).toBe(false);
+		expect(countsAgainstExemption(m('X1'), ATTENDANCE_EXEMPTION_CONFIG, legend)).toBe(false);
+	});
+
+	it('does not match words that merely contain the letters', () => {
+		expect(countsAgainstExemption(m('SOFT'), ATTENDANCE_EXEMPTION_CONFIG, legend)).toBe(true);
+		expect(countsAgainstExemption(m('LEFT'), ATTENDANCE_EXEMPTION_CONFIG, legend)).toBe(true);
+	});
+
+	it('leaves a field trip absence out of the class tally', () => {
+		const marked: AttendanceData = {
+			...ATTENDANCE,
+			days: [...ATTENDANCE.days, day('908', '2026-10-20', 'Tuesday', [{ period: '2', code: 'O - FT', type: 'O', reason: 'FT' }])]
+		};
+		expect(classAttendanceSummaries(marked, COURSES).find((r) => r.course === 'MATH')!.absences).toBe(1);
+	});
+});
+
 describe('countsAgainstExemption', () => {
 	const m = (type: string, reason: string | null) => ({ period: '1', code: type, type, reason });
 
