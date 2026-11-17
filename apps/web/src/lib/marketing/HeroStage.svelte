@@ -246,6 +246,8 @@
 		border-radius: 50%;
 		background: radial-gradient(closest-side, var(--m-aura, color-mix(in srgb, var(--good) 34%, transparent)), transparent);
 		filter: blur(50px);
+		/* own layer so the fade doesn't repaint the blur every frame */
+		will-change: opacity;
 	}
 
 	.mock {

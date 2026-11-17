@@ -142,8 +142,10 @@
 	}
 
 	const DEG = Math.PI / 180;
-	// quickest the pinned sequence will play, however fast the page is scrolled
-	const PLAY_S = 3.2;
+	// time constant for the turn to catch up with the scroll, just enough to smooth wheel steps
+	const CATCH_S = 0.12;
+	// scrolled back above this share of the pin, the finished sequence rewinds
+	const RESET_AT = 0.9;
 	const clamp = (v: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
 
 	function face(p: PhonePose): void {
@@ -385,28 +387,22 @@
 						shot.style.transformOrigin = `${f.l + first!.offsetWidth / 2}px ${f.t + first!.offsetHeight / 2}px`;
 						shot.style.transform = `scale(${0.9 + 0.1 * open.p})`;
 					};
-					const tl = gsap.timeline({ paused: true, defaults: { ease: 'power2.out' } });
-					tl.to(turn, { t: 1, duration: 1.2, ease: 'power2.inOut', onUpdate: render });
+					const seq = gsap.timeline({ paused: true, defaults: { ease: 'power2.out' } });
 					// oldest first, so the newest lands last on top like a real stack
 					[...pushes]
 						.reverse()
 						.forEach((el, i) =>
-							tl.fromTo(
+							seq.fromTo(
 								el,
 								{ autoAlpha: 0, y: -14, scale: 0.94 },
 								{ autoAlpha: 1, y: 0, scale: 1, duration: 0.5, ease: 'back.out(1.6)' },
-								1.25 + i * 0.4
+								0.1 + i * 0.4
 							)
 						);
-					const tap = 3.1;
-					tl.to(first!, { scale: 0.96, duration: 0.12 }, tap)
+					const tap = 1.9;
+					seq.to(first!, { scale: 0.96, duration: 0.12 }, tap)
 						.set(win, { autoAlpha: 1 }, tap + 0.12)
-						.fromTo(
-							open,
-							{ p: 0 },
-							{ p: 1, duration: 0.62, ease: 'expo.out', onUpdate: grow },
-							tap + 0.12
-						)
+						.fromTo(open, { p: 0 }, { p: 1, duration: 0.62, ease: 'expo.out', onUpdate: grow }, tap + 0.12)
 						.to(first!, { autoAlpha: 0, duration: 0.14 }, tap + 0.12)
 						.to(
 							[q('.lock'), q('.dock'), rest, q('.wall')].flat(),
@@ -415,61 +411,46 @@
 						)
 						.to({}, { duration: 0.5 });
 
-					// scrubbed but rate capped: a flick waits at the pin's end until it has played
-					let played = reducedMotion();
-					let locked = false;
-					const KEYS = new Set(['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'End', 'Home', ' ']);
-					const block = (e: Event) => {
-						if (!locked) return;
-						if (e instanceof KeyboardEvent && !KEYS.has(e.key)) return;
-						e.preventDefault();
-					};
-					const opts = { passive: false } as const;
-					addEventListener('wheel', block, opts);
-					addEventListener('touchmove', block, opts);
-					addEventListener('keydown', block);
-					const release = () => {
-						locked = false;
-						played = true;
-					};
+					// scroll only turns the phone, the rest plays on its own clock once it's round
+					const still = reducedMotion();
 					const pin = ScrollTrigger.create({
 						trigger: band,
 						start: at,
-						end: () => `+=${Math.round(innerHeight * 1.8)}`,
+						end: () => `+=${Math.round(innerHeight * 1.2)}`,
 						pin: band,
 						anticipatePin: 1,
-						invalidateOnRefresh: true,
-						onLeave: (st) => {
-							if (played || tl.progress() > 0.97) return;
-							st.scroll(st.end - 2);
-							locked = true;
-							// in case the tab sleeps mid-run and the loop never gets it to the end
-							gsap.delayedCall(PLAY_S * 3, release);
-						}
+						invalidateOnRefresh: true
 					});
 					// its own frame loop reading the scroll directly: gsap's ticker sleeps when idle
 					let last = performance.now();
 					let loop = 0;
+					let played = false;
 					const follow = (now: number) => {
 						loop = requestAnimationFrame(follow);
-						const step = Math.max(0, Math.min(now - last, 50)) / 1000 / PLAY_S;
+						const dt = Math.max(0, Math.min(now - last, 50)) / 1000;
 						last = now;
-						if (locked && Math.abs(pin.scroll() - (pin.end - 2)) > 3) pin.scroll(pin.end - 2);
-						const want = locked ? 1 : clamp((pin.scroll() - pin.start) / (pin.end - pin.start));
-						const cur = tl.progress();
-						if (cur === want) return;
-						// back out three times quicker than in, nobody waits to watch it rewind
-						const next = want > cur ? Math.min(want, cur + step) : Math.max(want, cur - step * 3);
-						tl.progress(next);
-						if (next >= 1) release();
+						const want = clamp((pin.scroll() - pin.start) / (pin.end - pin.start));
+						// offscreen or reduced motion just lands, there is nothing to watch
+						const live = seen && !still;
+						if (turn.t !== want) {
+							const k = live ? 1 - Math.exp(-dt / CATCH_S) : 1;
+							turn.t += (want - turn.t) * k;
+							if (Math.abs(want - turn.t) < 0.001) turn.t = want;
+							render();
+						}
+						if (!played && turn.t >= 1) {
+							played = true;
+							if (live) seq.timeScale(1).play();
+							else seq.progress(1);
+						} else if (played && want < RESET_AT) {
+							played = false;
+							// the window shrinks back into the notification, quicker than it came
+							if (live) seq.timeScale(2).reverse();
+							else seq.progress(0);
+						}
 					};
 					loop = requestAnimationFrame(follow);
-					return () => {
-						removeEventListener('wheel', block);
-						removeEventListener('touchmove', block);
-						removeEventListener('keydown', block);
-						cancelAnimationFrame(loop);
-					};
+					return () => cancelAnimationFrame(loop);
 				});
 			mm.add(band ? '(max-width: 899.98px)' : 'all', () => {
 				const prog = { t: 0 };

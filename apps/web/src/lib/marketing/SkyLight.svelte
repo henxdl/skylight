@@ -117,7 +117,7 @@
 		overflow: visible;
 		transform: skewX(var(--skew));
 		filter: blur(var(--soft));
-		will-change: translate, rotate, opacity;
+		will-change: translate, rotate, scale, opacity;
 		animation:
 			settle 2.6s 0.2s cubic-bezier(0.16, 1, 0.3, 1) both,
 			drift 28s 2.8s ease-in-out infinite alternate;
