@@ -8,6 +8,7 @@
 	import Seo from '$lib/marketing/Seo.svelte';
 	import SecKeys from '$lib/marketing/SecKeys.svelte';
 	import SecTiers from '$lib/marketing/SecTiers.svelte';
+	import SecVault from '$lib/marketing/SecVault.svelte';
 
 	let sel = $state(1);
 
@@ -37,6 +38,8 @@
 	title="How your login is protected"
 	lede="Skylight needs your Skyward login to sign in for you. Here's what happens to it, under military-grade AES-256 encryption."
 />
+
+<SecVault bind:sel />
 
 <section class="band plain">
 	<div class="wrap narrow">
