@@ -38,16 +38,15 @@
 		{ id: 'FIN', label: 'Year', sem: 2 }
 	];
 
-	type View = 's1' | 's2';
-	type PView = View | 'both';
-	const VIEWS: ReadonlyArray<readonly [PView, string]> = [
+	type View = 's1' | 's2' | 'both';
+	const VIEWS: ReadonlyArray<readonly [View, string]> = [
 		['s1', 'Sem 1'],
 		['s2', 'Sem 2'],
 		['both', 'Both']
 	];
 	const sem0: View = currentSemester(app.snapshot!) === 'S2' ? 's2' : 's1';
 	let view = $state<View>(sem0);
-	let pview = $state<PView>(app.phoneGrade === 'year' ? 'both' : sem0);
+	let pview = $state<View>(app.phoneGrade === 'year' ? 'both' : sem0);
 
 	const snap = $derived(app.snapshot!);
 
@@ -58,14 +57,13 @@
 	});
 	const graded = (cs: Col[]) =>
 		cs.filter((c) => (c.id === 'SE1' ? examGraded[1] : c.id === 'SE2' ? examGraded[2] : true));
-	const colsFor = (v: View) => graded(v === 's1' ? S1_COLS : S2_COLS);
+	const colsFor = (v: View) => graded(v === 'both' ? [...S1_COLS, ...S2_COLS] : v === 's1' ? S1_COLS : S2_COLS);
 
-	// phones leave the final out of a semester view, "both" carries it as the year grade
-	const phoneColsFor = (v: PView) =>
-		v === 'both' ? BOTH_COLS : graded(v === 's1' ? S1_COLS : S2_COLS.filter((c) => c.id !== 'FIN'));
+	// phones show only the semester grades, no nine weeks or exams, "both" adds the year grade
+	const phoneColsFor = (v: View) =>
+		v === 'both' ? BOTH_COLS : [v === 's1' ? S1_COLS.at(-1)! : S2_COLS.find((c) => c.id === 'S2')!];
 
 	let phone = $state(typeof matchMedia !== 'undefined' && matchMedia('(max-width: 760px)').matches);
-	const views = $derived(phone ? VIEWS : VIEWS.slice(0, 2));
 	const colsNow = () => (phone ? phoneColsFor(pview) : colsFor(view));
 	// what the grid shows, on a switch these trail the selection while old columns slide out
 	let shown = $state<Col[]>(untrack(colsNow));
@@ -135,7 +133,7 @@
 	let remeasure = () => {};
 	const PAD_MIN = 2;
 	const CONTENT_H = $derived(30 * fs);
-	const WIDE_W = $derived(gridW(Math.max(S1_COLS.length, S2_COLS.length))); // with every column of a semester showing
+	const WIDE_W = $derived(gridW(S1_COLS.length + S2_COLS.length)); // with every column showing
 	const BAR_H = 15; // classic horizontal scrollbar, overlay ones just leave a little slack
 	$effect(() => {
 		const el = scrollEl;
@@ -216,7 +214,7 @@
 	// one highlight shared by the course rows, offsetTop/offsetHeight place it regardless of transforms or scroll
 	let cascadeEl = $state<HTMLDivElement | null>(null);
 	let hiEl = $state<HTMLDivElement | null>(null);
-	// n bumps when the highlight lands on a new row, replays the bar's opening
+	// n bumps when the highlight appears, replays the bar's opening
 	let hi = $state({ top: 0, height: 0, on: false, snap: false, n: 0 });
 	let hiRow: HTMLElement | null = null;
 	let ptr: { x: number; y: number } | null = null;
@@ -225,9 +223,8 @@
 		return row && cascadeEl?.contains(row) ? row : null;
 	};
 	function placeHighlight(row: HTMLElement) {
-		if (!app.incognito) return;
 		const appear = !hi.on;
-		if (row !== hiRow) hi.n++;
+		if (appear) hi.n++;
 		hiRow = row;
 		hi.top = row.offsetTop;
 		hi.height = row.offsetHeight;
@@ -244,10 +241,6 @@
 		hiRow = null;
 		hi.on = false;
 	}
-	// sliding highlight is incognito only, normal mode keeps each row's own hover
-	$effect(() => {
-		if (!app.incognito) untrack(hideHighlight);
-	});
 	function onHover(e: PointerEvent) {
 		if (e.pointerType === 'touch') return;
 		ptr = { x: e.clientX, y: e.clientY };
@@ -327,7 +320,6 @@
 	$effect(() => {
 		void view;
 		void pview;
-		void views;
 		void seg;
 		measurePill();
 		if (seg && !pillReady) requestAnimationFrame(() => (pillReady = true));
@@ -371,12 +363,12 @@
 	// columns slide through a width that briefly needs a horizontal bar, hold it off until they've landed
 	let switching = $state(false);
 	let switchTimer: ReturnType<typeof setTimeout> | undefined;
-	function setView(next: PView) {
+	function setView(next: View) {
 		if (phone) {
 			if (next === pview) return;
 			pview = next;
 		} else {
-			if (next === view || next === 'both') return;
+			if (next === view) return;
 			view = next;
 		}
 		applyCols(colsNow());
@@ -463,7 +455,7 @@
 				style:width="{pill.w}px"
 				style:transform="translateX({pill.x}px)"
 			></span>
-			{#each views as [v, label] (v)}
+			{#each VIEWS as [v, label] (v)}
 				<button class="btn" role="radio" aria-checked={(phone ? pview : view) === v} onclick={() => setView(v)}
 					>{label}</button
 				>
@@ -507,19 +499,18 @@
 				onfocusin={onFocusIn}
 				onfocusout={onFocusOut}
 			>
-				{#if app.incognito}
-					<div
-						class="rowhi"
-						class:on={hi.on}
-						class:snap={hi.snap}
-						bind:this={hiEl}
-						style:transform="translateY({hi.top}px)"
-						style:height="{hi.height}px"
-						aria-hidden="true"
-					>
-						{#key hi.n}<i class="bar"></i>{/key}
-					</div>
-				{/if}
+				<div
+					class="rowhi"
+					class:on={hi.on}
+					class:snap={hi.snap}
+					class:ring={app.incognito}
+					bind:this={hiEl}
+					style:transform="translateY({hi.top}px)"
+					style:height="{hi.height}px"
+					aria-hidden="true"
+				>
+					{#key hi.n}<i class="bar"></i>{/key}
+				</div>
 				{#each rows as r, ri (r.c.id)}
 					<a
 						class="trow"
@@ -671,12 +662,16 @@
 		/* .cascade > * in motion.css uses fill both, which would pin transform and override the js position */
 		animation: none;
 		transition:
-			transform 0.25s cubic-bezier(0.25, 0.8, 0.3, 1),
-			height 0.25s cubic-bezier(0.25, 0.8, 0.3, 1),
+			transform 0.35s cubic-bezier(0.3, 1.25, 0.5, 1),
+			height 0.35s cubic-bezier(0.3, 1.25, 0.5, 1),
 			opacity 0.18s ease;
 	}
 	.rowhi.on {
 		opacity: 1;
+	}
+	/* faint inset ring so it reads as a pane, incognito only */
+	.rowhi.ring {
+		box-shadow: inset 0 0 0 1px var(--border), var(--shadow);
 	}
 	.rowhi.snap {
 		transition: opacity 0.18s ease;
@@ -750,15 +745,6 @@
 		transition:
 			opacity 0.2s ease,
 			transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1);
-	}
-	.trow:not(.incog):hover {
-		background: var(--surface-2);
-		transform: translateX(4px);
-		box-shadow: var(--shadow);
-	}
-	.trow:not(.incog):hover::before {
-		opacity: 1;
-		transform: scaleY(1);
 	}
 	.trow:focus-visible {
 		outline: 2px solid var(--text-3);
@@ -911,15 +897,6 @@
 		}
 		.seg .btn {
 			padding: 6px 12px;
-		}
-		.trow:not(.incog):hover {
-			background: none;
-			transform: none;
-			box-shadow: none;
-		}
-		.trow:not(.incog):hover::before {
-			opacity: 0;
-			transform: scaleY(0.35);
 		}
 		/* no container on a phone, the rows sit free on the page and --rpad splits the leftover height between them */
 		.card {

@@ -12,6 +12,7 @@
 		type AttendanceMark
 	} from '@skylight/core';
 	import Icon from '$lib/components/Icon.svelte';
+	import InfoTip from '$lib/components/InfoTip.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
 	import { takeAttendanceAim } from '$lib/attendanceTarget';
 	import { layer } from '$lib/layers';
@@ -328,13 +329,18 @@
 
 		{#if classRows.length > 0}
 			<div class="card class-card">
-				<h2>Exam exemption</h2>
-				<p class="faint rule">Up to {LIMIT} periods absent in a class this school year keeps you eligible. {EXCLUDED} marks don't count.</p>
+				<div class="chead">
+					<h2>Exam exemption</h2>
+					<InfoTip label="About the exam exemption">
+						<p>Up to {LIMIT} periods absent in a class this school year keeps you eligible. {EXCLUDED} marks don't count.</p>
+						<p>Unofficial. Skylight isn't affiliated with Skyward or Plano ISD, and your school decides who is exempt.</p>
+					</InfoTip>
+				</div>
 				<div class="cscroll">
 				<table>
 					<thead
 						><tr
-							><th>Class</th><th>Period</th><th class="num">Periods absent</th><th class="num">Tardies</th
+							><th class="pcol" aria-label="Period"></th><th>Class</th><th class="num">Periods absent</th><th class="num">Tardies</th
 							><th class="c"></th></tr
 						></thead
 					>
@@ -342,11 +348,11 @@
 						{#each classRows as r (r.course)}
 							<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -- the button in the first cell is the keyboard path -->
 							<tr class="go" onclick={(e) => openRow(e, prettyCourse(r.course))}>
+								<td class="pcol" data-label="Period"><span class="per">{r.periods.join('/')}</span></td>
 								<td data-label="Class"
 									><button class="cname" type="button">{prettyCourse(r.course)}</button></td
 								>
-								<td class="num muted" data-label="Period">{r.periods.join('/')}</td>
-								<td class="num" data-label="Periods absent">{r.absences}<span class="faint of"> of {LIMIT}</span></td>
+								<td class="num" data-label="Periods absent">{r.absences}<span class="faint of">/{LIMIT}</span></td>
 								<td class="num muted" data-label="Tardies">{r.tardies}</td>
 								<td class="c" data-label="Status"
 									><span class="status" class:ok={r.exempt} class:bad={!r.exempt}
@@ -366,14 +372,19 @@
 	<!-- phone-only: card lists, no column headers to cram in -->
 	<div class="mobile-only">
 		{#if classRows.length > 0}
-			<h2 class="msect">Exam exemption</h2>
-			<p class="faint rule">Up to {LIMIT} periods absent in a class this school year keeps you eligible. {EXCLUDED} marks don't count.</p>
+			<div class="chead m">
+				<h2 class="msect">Exam exemption</h2>
+				<InfoTip label="About the exam exemption">
+					<p>Up to {LIMIT} periods absent in a class this school year keeps you eligible. {EXCLUDED} marks don't count.</p>
+					<p>Unofficial. Skylight isn't affiliated with Skyward or Plano ISD, and your school decides who is exempt.</p>
+				</InfoTip>
+			</div>
 			<div class="card mlist">
 				{#each classRows as r (r.course)}
 					<button class="mrow" type="button" onclick={(e) => openClass(e, prettyCourse(r.course))}>
 						<span class="mname">
 							<span class="mtitle">{prettyCourse(r.course)}</span>
-							<span class="faint mcap">{r.absences} of {LIMIT} periods absent this school year</span>
+							<span class="faint mcap">{r.absences}/{LIMIT} periods absent this school year</span>
 						</span>
 						<span class="mchip" class:ok={r.exempt} class:bad={!r.exempt}>{r.exempt ? 'Eligible' : 'Over the limit'}</span>
 						</button>
@@ -647,7 +658,13 @@
 		flex: none;
 	}
 
-	.rule { font-size: 0.78rem; margin: -4px 0 8px; }
+	/* h2 margin lives on the row so the icon centres on the text */
+	.chead { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+	.chead h2 { margin: 0; }
+	.chead.m { margin-bottom: 4px; }
+	.pcol { width: 1%; }
+	/* same chip as the grades tab, grows for a double period like 2/3 */
+	.per { display: inline-grid; place-items: center; box-sizing: border-box; min-width: 28px; height: 28px; padding: 0 6px; border-radius: 8px; background: var(--surface-2); color: var(--text-2); font-size: 0.85rem; font-weight: 650; font-variant-numeric: tabular-nums; }
 	.of { font-size: 0.75rem; font-weight: 500; }
 	.badtxt { color: var(--bad); }
 	.failcard {

@@ -497,7 +497,7 @@ button, input, select { font: inherit; color: inherit; }
 }
 .btn:disabled { opacity: 0.55; cursor: default; }
 input[type='text'], input[type='password'], input[type='number'], select {
-	background: var(--surface); border: 1px solid var(--border-strong); border-radius: 10px;
+	background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
 	padding: 9px 12px; width: 100%;
 }
 input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, summary:focus-visible,

@@ -23,7 +23,7 @@ const ANYTIME: readonly string[] = [
 	'Your grades, right now.',
 	"Here's where things stand",
 	"Here's the latest",
-	'Everything in one place, {name}',
+	'Everything in one place',
 	"What's new, {name}?",
 	'Welcome in, {name}',
 	'Good to have you back, {name}'

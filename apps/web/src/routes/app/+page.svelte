@@ -508,7 +508,7 @@
 	// one highlight shared by the course rows, offsetTop/offsetHeight place it regardless of transforms or scroll
 	let cascadeEl = $state<HTMLDivElement | null>(null);
 	let hiEl = $state<HTMLDivElement | null>(null);
-	// n bumps when the highlight lands on a new row, replays the bar's opening
+	// n bumps when the highlight appears, replays the bar's opening
 	let hi = $state({ top: 0, height: 0, on: false, snap: false, n: 0 });
 	let hiRow: HTMLElement | null = null;
 	let ptr: { x: number; y: number } | null = null;
@@ -517,9 +517,8 @@
 		return row && cascadeEl?.contains(row) ? row : null;
 	};
 	function placeHighlight(row: HTMLElement) {
-		if (!app.incognito) return;
 		const appear = !hi.on;
-		if (row !== hiRow) hi.n++;
+		if (appear) hi.n++;
 		hiRow = row;
 		hi.top = row.offsetTop;
 		hi.height = row.offsetHeight;
@@ -536,10 +535,6 @@
 		hiRow = null;
 		hi.on = false;
 	}
-	// sliding highlight is incognito only, normal mode keeps each row's own hover
-	$effect(() => {
-		if (!app.incognito) untrack(hideHighlight);
-	});
 	function onHover(e: PointerEvent) {
 		if (e.pointerType === 'touch') return;
 		ptr = { x: e.clientX, y: e.clientY };
@@ -792,9 +787,7 @@
 					<span></span><span>Class</span><span class="r">{cols.nw[0]}</span><span class="r">{cols.nw[1]}</span>{#if hasExam}<span class="r">Exam</span>{/if}<span class="r">Sem</span><span></span>
 				</div>
 				<div class="cascade" role="presentation" bind:this={cascadeEl} onpointerover={onHover} onpointermove={onHover} onpointerleave={onLeave} onfocusin={onFocusIn} onfocusout={onFocusOut}>
-					{#if app.incognito}
-						<div class="rowhi" class:on={hi.on} class:snap={hi.snap} bind:this={hiEl} style:transform="translateY({hi.top}px)" style:height="{hi.height}px" aria-hidden="true">{#key hi.n}<i class="bar"></i>{/key}</div>
-					{/if}
+					<div class="rowhi" class:on={hi.on} class:snap={hi.snap} class:ring={app.incognito} bind:this={hiEl} style:transform="translateY({hi.top}px)" style:height="{hi.height}px" aria-hidden="true">{#key hi.n}<i class="bar"></i>{/key}</div>
 					{#each rows as r, ri (r.c.id)}
 						<a class="trow" class:no-exam={!hasExam} class:incog={app.incognito} style:--i={ri} href="/app/courses/{r.c.id}" aria-label={rowLabel(r)} data-sheet-link onclick={(e) => openSheet(e, r.c.id)}>
 							<span class="per" title="Class period">{r.period ?? '–'}</span>
@@ -1083,12 +1076,11 @@
 	.trow.no-exam .go { grid-column: 6; }
 	.thead { font-size: 0.75rem; color: var(--text-3); padding: 0 10px 8px; }
 	.trow { position: relative; z-index: 1; flex: 1 1 auto; padding: 10px; border-radius: 10px; transition: background-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease; }
-	.trow::before { content: ''; position: absolute; left: 1px; top: 6px; bottom: 6px; width: 3px; border-radius: 3px; background: var(--accent); opacity: 0; transform: scaleY(0.35); transform-origin: center; transition: opacity 0.2s ease, transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1); }
-	.trow:not(.incog):hover { background: var(--surface-2); transform: translateX(4px); box-shadow: 0 8px 20px rgb(0 0 0 / 0.14); }
-	.trow:not(.incog):hover::before { opacity: 1; transform: scaleY(1); }
 	/* shared hover highlight, same as the grades tab's, fill/shadow/accent bar glide together */
-	.rowhi { position: absolute; left: 0; right: 0; top: 0; z-index: 0; border-radius: 10px; background: var(--surface-2); box-shadow: 0 8px 20px rgb(0 0 0 / 0.14); opacity: 0; pointer-events: none; animation: none; transition: transform 0.25s cubic-bezier(0.25, 0.8, 0.3, 1), height 0.25s cubic-bezier(0.25, 0.8, 0.3, 1), opacity 0.18s ease; }
+	.rowhi { position: absolute; left: 0; right: 0; top: 0; z-index: 0; border-radius: 10px; background: var(--surface-2); box-shadow: 0 8px 20px rgb(0 0 0 / 0.14); opacity: 0; pointer-events: none; animation: none; transition: transform 0.35s cubic-bezier(0.3, 1.25, 0.5, 1), height 0.35s cubic-bezier(0.3, 1.25, 0.5, 1), opacity 0.18s ease; }
 	.rowhi.on { opacity: 1; }
+	/* faint inset ring so it reads as a pane, incognito only */
+	.rowhi.ring { box-shadow: inset 0 0 0 1px var(--border), 0 8px 20px rgb(0 0 0 / 0.14); }
 	.rowhi.snap { transition: opacity 0.18s ease; }
 	.rowhi .bar { position: absolute; left: 1px; top: 6px; bottom: 6px; width: 3px; border-radius: 3px; background: var(--accent); animation: baropen 0.25s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
 	@keyframes baropen { from { opacity: 0; transform: scaleY(0.35); } to { opacity: 1; transform: scaleY(1); } }
