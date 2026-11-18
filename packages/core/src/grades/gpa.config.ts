@@ -127,10 +127,14 @@ export const PLANO_GPA_CONFIG: GpaConfig = {
 	}
 };
 
-// class of 2030 and later: cbe/eschools/online and elective initial credit count, ranked gpa is the best 8 semesters of each subject
+// latin(?! am) keeps latin american history in, and \b keeps language arts in
+const FOREIGN_LANGUAGE =
+	/\b(?:SPAN(?:ISH)?|FRENCH|GERMAN|LATIN(?! AM)|CHINESE|MANDARIN|JAPANESE|ARABIC|ASL|AM SIGN|RUSSIAN|KOREAN|ITALIAN|HEBREW|HINDI|FOREIGN LANG|WORLD LANG)\b/;
+
+// class of 2030 and later: online and elective credit count, languages do not
 export const PLANO_GPA_CONFIG_2030: GpaConfig = {
 	...PLANO_GPA_CONFIG,
-	excludedFromGpa: (name) => /^ADVISORY\b|\bAIDE\b/.test(norm(name)),
+	excludedFromGpa: (name) => /^ADVISORY\b|\bAIDE\b/.test(norm(name)) || FOREIGN_LANGUAGE.test(norm(name)),
 	rankBest: 8
 };
 

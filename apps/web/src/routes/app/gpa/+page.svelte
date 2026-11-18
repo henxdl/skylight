@@ -725,7 +725,7 @@
 		font-weight: 600;
 		letter-spacing: 0.02em;
 	}
-	.sysbadge.post { color: var(--text-2); border-color: var(--text-3); }
+	.sysbadge.post { color: var(--accent-text); background: var(--accent); border-color: var(--accent); }
 	.gpatitle {
 		display: flex;
 		align-items: center;

@@ -107,6 +107,10 @@ describe('classYearOf', () => {
 		const h: AcademicHistory = { terms: [term('2025-2026', 'Haggard Middle')] };
 		expect(classYearOf(h, '2026-2027')).toBe(2030);
 	});
+	it('keeps an 8th grade campus without middle in its name from counting as a high school year', () => {
+		const h: AcademicHistory = { terms: [term('2025-2026', 'Wilson MS'), term('2024-2025', 'Schimelpfenig')] };
+		expect(classYearOf(h, '2026-2027')).toBe(2030);
+	});
 	it('is unknown when history could not be read', () => {
 		expect(classYearOf(null, '2026-2027')).toBeNull();
 	});

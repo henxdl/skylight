@@ -67,13 +67,14 @@ export function priorGpaCourses(history: AcademicHistory, currentYear: string | 
 	return out;
 }
 
-// the grade level isn't on any page we read, so count the high school years already in history, 9th grade has none
-const NOT_HIGH = /\b(middle|elementary|intermediate|junior|primary)\b/i;
+// only schools that say high count, so a campus without "middle" in its name is not a year
+const IS_HIGH = /\b(high|senior|hs|sr)\b/i;
+const NOT_HIGH = /\b(middle|elementary|intermediate|junior|primary|ms|jh)\b/i;
 
 export function gradeLevel(history: AcademicHistory | null | undefined, currentYear: string): number | null {
 	if (!history) return null;
 	const years = new Set(
-		history.terms.filter((t) => t.schoolYear < currentYear && !NOT_HIGH.test(t.school)).map((t) => t.schoolYear)
+		history.terms.filter((t) => t.schoolYear < currentYear && IS_HIGH.test(t.school) && !NOT_HIGH.test(t.school)).map((t) => t.schoolYear)
 	);
 	return Math.min(9 + years.size, 12);
 }

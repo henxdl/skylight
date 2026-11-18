@@ -199,6 +199,20 @@ describe('gpa system by class year', () => {
 		expect(countsInGpa({ name: 'ELEC INIT CRED' }, PLANO_GPA_CONFIG_2030)).toBe(true);
 		expect(countsInGpa({ name: 'ADVISORY' }, PLANO_GPA_CONFIG_2030)).toBe(false);
 	});
+	it('leaves foreign languages out of the new system but keeps them in the legacy one', () => {
+		for (const name of ['SPANISH II', 'AP SPANISH LANGUAGE', 'FRENCH III PAP', 'GERMAN I', 'ASL 1', 'LATIN II H', 'MANDARIN CHINESE III']) {
+			expect(countsInGpa({ name }, PLANO_GPA_CONFIG_2030)).toBe(false);
+			expect(countsInGpa({ name }, CFG)).toBe(true);
+		}
+		for (const name of ['ENGLISH III AP LANGUAGE', 'LANGUAGE ARTS 9', 'LATIN AMERICAN HISTORY']) {
+			expect(countsInGpa({ name }, PLANO_GPA_CONFIG_2030)).toBe(true);
+		}
+	});
+	it('drops a spanish semester from the new cumulative but not the legacy one', () => {
+		const rows = [c('SPANISH II H', 100), c('ALGEBRA II', 80)];
+		expect(computeGpaReport(rows, [], PLANO_GPA_CONFIG_2030).cumulative.withCurrent).toBe(3);
+		expect(computeGpaReport(rows, [], CFG).cumulative.withCurrent).toBeCloseTo((4.5 + 3) / 2, 10);
+	});
 	it('ranks on the best 8 semesters of each subject averaged together', () => {
 		// ten english semesters, the two lowest 70s fall out; one math semester at 90
 		const eng = Array.from({ length: 8 }, () => c('ENGLISH I', 100)).concat([c('ENGLISH I', 70), c('ENGLISH I', 70)]);
