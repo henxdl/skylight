@@ -1,7 +1,7 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	import Icon from '$lib/components/Icon.svelte';
-	import { magnetic, rise } from '$lib/marketing/anim';
+	import { rise } from '$lib/marketing/anim';
 	import HeroStage from '$lib/marketing/HeroStage.svelte';
 	import MockDashboard from '$lib/marketing/MockDashboard.svelte';
 	import PhonePush from '$lib/marketing/PhonePush.svelte';
@@ -47,7 +47,7 @@
 			</p>
 
 			<div class="actions">
-				<a class="btn primary lg" href={appLink('/app/signup')} use:magnetic={{ strength: 0.2 }}>
+				<a class="btn primary lg" href={appLink('/app/signup')}>
 					Open Skylight <Icon name="arrow" size={18} />
 				</a>
 			</div>
@@ -146,7 +146,7 @@
 		<div class="ctacard card">
 			<h2>See your own grades</h2>
 			<div class="actions">
-				<a class="btn primary lg" href={appLink('/app/signup')} use:magnetic={{ strength: 0.2 }}>
+				<a class="btn primary lg" href={appLink('/app/signup')}>
 					Open Skylight <Icon name="arrow" size={18} />
 				</a>
 			</div>
