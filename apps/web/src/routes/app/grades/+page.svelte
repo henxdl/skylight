@@ -59,9 +59,9 @@
 		cs.filter((c) => (c.id === 'SE1' ? examGraded[1] : c.id === 'SE2' ? examGraded[2] : true));
 	const colsFor = (v: View) => graded(v === 'both' ? [...S1_COLS, ...S2_COLS] : v === 's1' ? S1_COLS : S2_COLS);
 
-	// phones show only the semester grades, no nine weeks or exams, "both" adds the year grade
+	// phones: both shows the averages, a semester shows its nine weeks, exam and average
 	const phoneColsFor = (v: View) =>
-		v === 'both' ? BOTH_COLS : [v === 's1' ? S1_COLS.at(-1)! : S2_COLS.find((c) => c.id === 'S2')!];
+		v === 'both' ? BOTH_COLS : graded(v === 's1' ? S1_COLS : S2_COLS.filter((c) => c.id !== 'FIN'));
 
 	let phone = $state(typeof matchMedia !== 'undefined' && matchMedia('(max-width: 760px)').matches);
 	const colsNow = () => (phone ? phoneColsFor(pview) : colsFor(view));
@@ -332,17 +332,20 @@
 	// removing columns holds the old grid width until they leave, or they'd wrap and push rows down
 	let pendingOuts = 0;
 	let pendingCols: Col[] | null = null;
+	let pendingBefore: Map<string, DOMRect> | null = null;
 	let releaseTimer: ReturnType<typeof setTimeout> | undefined;
 	function release() {
 		clearTimeout(releaseTimer);
 		if (!pendingCols) return;
 		// flip survivors since the 1fr name column grows
+		// from where they sat before the outro, they shift left once leavers go
 		const before = reducedMotion()
 			? null
-			: new Map(cells().map((el) => [el.dataset.cell!, el.getBoundingClientRect()]));
+			: (pendingBefore ?? new Map(cells().map((el) => [el.dataset.cell!, el.getBoundingClientRect()])));
 		shown = pendingCols;
 		tracks = pendingCols.length;
 		pendingCols = null;
+		pendingBefore = null;
 		if (!before) return;
 		void tick().then(() => {
 			for (const el of cells()) {
@@ -392,6 +395,7 @@
 			// staying columns keep their place, removed ones slide out first
 			pendingOuts = cells().filter((el) => removing.some((c) => c.id === el.dataset.col)).length;
 			pendingCols = target;
+			pendingBefore = new Map(cells().map((el) => [el.dataset.cell!, el.getBoundingClientRect()]));
 			shown = shown.filter((c) => target.some((t) => t.id === c.id));
 			releaseTimer = setTimeout(release, ms(600));
 			if (pendingOuts === 0) release();
@@ -808,7 +812,7 @@
 		font-variant-numeric: tabular-nums;
 		position: relative;
 		/* always on, not just under .incog, or the filter and transition switch on in the same frame and snap */
-		transition: filter 0.4s cubic-bezier(0.3, 0.7, 0.3, 1);
+		transition: filter 0.2s ease;
 	}
 	.chip.empty .rv {
 		opacity: 0.5;
@@ -838,7 +842,7 @@
 	.rv {
 		display: grid;
 		place-items: center;
-		transition: opacity 0.32s ease;
+		transition: opacity 0.2s ease;
 	}
 	.dc {
 		position: absolute;
@@ -848,7 +852,7 @@
 		justify-content: center;
 		opacity: 0;
 		pointer-events: none;
-		transition: opacity 0.32s ease;
+		transition: opacity 0.2s ease;
 	}
 	/* a blank stays a blank, nothing to hide */
 	.trow.incog:not(:is(:hover, :focus, :focus-within, :active)) .chip:not(.empty) {
@@ -863,6 +867,8 @@
 	.swapping .chip,
 	.swapping .rv,
 	.swapping .dc {
+		transition-duration: 0.55s;
+		transition-timing-function: cubic-bezier(0.25, 0.8, 0.3, 1);
 		transition-delay: calc(var(--ri, 0) * 24ms);
 	}
 	:global(:root[data-motion='reduce']) .chip,
@@ -969,6 +975,20 @@
 		.trow .rv {
 			display: flex;
 			justify-content: flex-end;
+		}
+		/* invisible two-digit ghost so a blank takes a grade's width */
+		.chip.empty .rv {
+			position: relative;
+		}
+		.chip.empty .rv::before {
+			content: '00';
+			visibility: hidden;
+		}
+		.chip.empty .dash {
+			position: absolute;
+			right: 0;
+			top: 50%;
+			margin-top: -1.5px;
 		}
 		.dc {
 			justify-content: flex-end;

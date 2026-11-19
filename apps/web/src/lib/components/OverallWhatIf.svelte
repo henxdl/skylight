@@ -9,6 +9,7 @@
 	import CountUp from '$lib/components/CountUp.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import Incog from '$lib/components/Incog.svelte';
+	import InfoTip from '$lib/components/InfoTip.svelte';
 	import PctInput from '$lib/components/PctInput.svelte';
 	import Select from '$lib/components/Select.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
@@ -288,11 +289,12 @@
 	<div use:portal>
 		<Sheet bind:panel onclose={close} labelledby="wi-popup-title" fill width="1100px" maxh="min(85vh, 760px)" pad="18px 20px" phonePad="4px 14px calc(14px + env(safe-area-inset-bottom, 0px))">
 			<div class="phead">
-				<div>
+				<div class="ttl">
 					<h2 id="wi-popup-title">What-if</h2>
-					<p class="faint small sub">
-						Type a nine-weeks or exam grade and the semester grades and GPA update. Add course tries out a class you don't have. {app.persistWhatIf ? 'Saved to your account until you reset it.' : 'Not saved, it clears when you leave or your grades refresh.'}
-					</p>
+					<InfoTip label="About what-if">
+						<p>Type a nine-weeks or exam grade and the semester grades and GPA update. Add course tries out a class you don't have.</p>
+						<p>{app.persistWhatIf ? 'Saved to your account until you reset it.' : 'Not saved, it clears when you leave or your grades refresh.'}</p>
+					</InfoTip>
 				</div>
 				<button class="close" type="button" onclick={close} aria-label="Close"><Icon name="x" size={18} /></button>
 			</div>
@@ -458,10 +460,7 @@
 	.phead h2 {
 		margin: 0;
 	}
-	.sub {
-		margin: 2px 0 0;
-		font-size: 0.8rem;
-	}
+	.ttl { display: flex; align-items: center; gap: 10px; }
 	.close {
 		display: grid;
 		place-items: center;
@@ -687,9 +686,6 @@
 		}
 		.witbl {
 			display: none;
-		}
-		.sub {
-			font-size: 0.78rem;
 		}
 		.close {
 			display: none;
