@@ -355,14 +355,18 @@
 		margin-left: 6px;
 		opacity: 1;
 	}
+	/* phones: icon-only square left of the incognito button, same 36px and 8px gap */
 	@media (max-width: 760px) {
-		.trigger {
-			top: 60px;
-			right: 10px;
-		}
+		.trigger,
 		.trigger.inApp {
-			top: 60px;
+			top: calc(10px + env(safe-area-inset-top, 0px));
+			right: 54px;
+			width: 36px;
+			height: 36px;
+			padding: 0;
+			justify-content: center;
 		}
+		.trigger span { display: none; }
 	}
 
 	.head {

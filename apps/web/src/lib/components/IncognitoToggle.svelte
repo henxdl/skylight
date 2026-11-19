@@ -310,14 +310,20 @@
 		margin-left: 6px;
 		opacity: 1;
 	}
-	@media (max-width: 760px) {
-		.trigger {
-			top: 104px;
-			right: 10px;
-		}
-	}
 	@media (pointer: coarse) {
 		.trigger { height: 44px; padding: 0 13px; }
+	}
+	/* phones: icon-only square at the top right, feedback sits left of it */
+	@media (max-width: 760px) {
+		.trigger {
+			top: calc(10px + env(safe-area-inset-top, 0px));
+			right: 10px;
+			width: 36px;
+			height: 36px;
+			padding: 0;
+			justify-content: center;
+		}
+		.trigger span { display: none; }
 	}
 	@keyframes -global-incog-hold {
 		from, to { opacity: 1; }

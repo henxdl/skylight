@@ -935,7 +935,7 @@
 	.identity { min-width: 0; }
 	.back { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 8px; color: var(--text-2); font-size: 0.82rem; }
 	.back :global(svg) { transform: rotate(180deg); }
-	.back:hover { color: var(--text); }
+	@media (hover: hover) { .back:hover { color: var(--text); } }
 	header.embedded { margin-bottom: 12px; }
 	.titlerow { display: flex; align-items: center; gap: 10px; }
 	h1 { min-width: 0; }
@@ -999,7 +999,7 @@
 	.rm { display: grid; justify-items: center; margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--border); }
 	.rm > * { grid-area: 1 / 1; }
 	.rmbtn { background: none; border: 0; padding: 6px 10px; cursor: pointer; font: inherit; font-size: var(--fs-sm); color: var(--text-3); transition: color 0.2s ease; }
-	.rmbtn:hover { color: var(--bad); }
+	@media (hover: hover) { .rmbtn:hover { color: var(--bad); } }
 	.rmbtn:focus-visible { outline: 2px solid var(--bad); outline-offset: 2px; border-radius: 6px; }
 	.rmask { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
 	.rmask p { margin: 0; }
@@ -1055,7 +1055,8 @@
 		cursor: pointer;
 		transition: border-color 0.2s ease;
 	}
-	.mhead:hover, .mhead[aria-expanded='true'] { border-color: var(--text-3); }
+	.mhead[aria-expanded='true'] { border-color: var(--text-3); }
+	@media (hover: hover) { .mhead:hover { border-color: var(--text-3); } }
 	.mhead:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 	:global(:root[data-motion='reduce']) .mhead { transition: none; }
 	.tfade { display: none; }
@@ -1082,7 +1083,7 @@
 	.pcw :global(input) { padding: 2px 8px; }
 	.xb { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; background: none; border: 0; border-radius: 6px; color: var(--text-3); cursor: pointer; opacity: 0; pointer-events: none; transition: opacity 0.2s ease, color 0.2s ease; }
 	.pcw.on .xb { opacity: 1; pointer-events: auto; transition: opacity 0.25s ease 0.3s, color 0.2s ease; }
-	.xb:hover { color: var(--text); background: var(--surface-2); }
+	@media (hover: hover) { .xb:hover { color: var(--text); background: var(--surface-2); } }
 	tr.edited td:first-child { box-shadow: inset 2px 0 0 var(--text-3); }
 	/* not a real grade, so a dashed ring instead of the solid row hover */
 	tr.hyp { outline: 1px dashed transparent; outline-offset: -1px; border-radius: 8px; transition: outline-color 0.18s ease; }
@@ -1109,7 +1110,7 @@
 	.acts { white-space: nowrap; }
 	.ico { background: none; border: 0; color: var(--text-3); cursor: pointer; padding: 4px; border-radius: 6px; opacity: 0.6; transition: opacity 0.2s ease, color 0.2s ease; }
 	tr:hover .ico, .ico:focus-visible { opacity: 1; }
-	.ico:hover { color: var(--text); background: var(--surface-2); }
+	@media (hover: hover) { .ico:hover { color: var(--text); background: var(--surface-2); } }
 	h2 .tag { vertical-align: 2px; font-weight: 500; }
 	.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 	.rsask { display: inline-flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
@@ -1122,6 +1123,12 @@
 	}
 
 	.mobile-only { display: none; }
+
+	/* touch taps shouldn't flash a ring or highlight, keyboard focus-visible stays */
+	@media (hover: none) {
+		button, .per :global(button) { -webkit-tap-highlight-color: transparent; }
+		button:focus:not(:focus-visible), .per :global(button:focus:not(:focus-visible)) { outline: none; box-shadow: none; }
+	}
 
 	/* mobile sheet, no display here: redeclaring it would beat .mobile-only by source order
 	   and defeat the toggle */
