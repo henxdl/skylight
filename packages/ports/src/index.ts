@@ -128,6 +128,13 @@ export interface RateLimiter {
 // alltime has one fixed period and is never rolled up
 export type AnalyticsScope = 'day' | 'week' | 'month' | 'alltime';
 
+export interface SchoolCount {
+	school: string;
+	allTime: number;
+	week: number;
+	month: number;
+}
+
 export interface AnalyticsStore {
 	migrate(): Promise<void>;
 	increment(day: string, event: string, detail: string, n?: number): Promise<void>;
@@ -143,6 +150,10 @@ export interface AnalyticsStore {
 	touchActive(code: string, day: string): Promise<void>;
 	countActive(fromDay: string): Promise<number>;
 	pruneActive(fromDay: string): Promise<void>;
+	// one row per student code with a normalised school name and last active day, never pruned
+	touchSchool(code: string, school: string, day: string): Promise<void>;
+	// per school: all time, seen since weekFrom, seen since monthFrom; busiest first
+	schoolCounts(weekFrom: string, monthFrom: string, limit: number): Promise<SchoolCount[]>;
 	counts(
 		fromDay: string,
 		toDay: string

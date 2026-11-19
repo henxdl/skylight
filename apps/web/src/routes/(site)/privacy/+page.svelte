@@ -103,7 +103,10 @@
 					progress, such as which steps are viewed and skipped, is counted the same way,
 					anonymously. Turning on dopamine mode is also counted with a code, and one code is kept
 					so each person counts once ever. Students active in the last 30 days are counted with a
-					lasting code and the date they were last active, which is deleted after 30 days.
+					lasting code and the date they were last active, which is deleted after 30 days. Next
+					to that code I also keep the name of your school, taken from your academic history,
+					and the date you were last active, so I can count students per school over all time, the
+					past 7 days and the past 30 days. The school is not tied to your username or account.
 				</p>
 			</section>
 

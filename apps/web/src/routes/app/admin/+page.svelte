@@ -334,8 +334,8 @@
 					</div>
 					<div class="card tile">
 						<span class="label">Weekly active students</span>
-						<strong class="value">{fig(report.live.thisWeek.student)}</strong>
-						<span class="faint note">since Monday</span>
+						<strong class="value">{fig(report.live.weekStudents)}</strong>
+						<span class="faint note">Last 7 days</span>
 					</div>
 					<div class="card tile">
 						<span class="label">Students, all time</span>
@@ -505,6 +505,24 @@
 								{/each}
 							</tbody>
 						</table>
+					</section>
+
+					<section class="card peek">
+						<div class="row">
+							<h2>Schools</h2>
+						</div>
+						{#if report.schools.length}
+							<table>
+								<thead><tr><th>School</th><th class="r">All time</th><th class="r">7 days</th><th class="r">30 days</th></tr></thead>
+								<tbody>
+									{#each report.schools as sc (sc.school)}
+										<tr><td>{sc.school}</td><td class="r">{sc.allTime}</td><td class="r">{sc.week}</td><td class="r">{sc.month}</td></tr>
+									{/each}
+								</tbody>
+							</table>
+						{:else}
+							<p class="muted">No schools yet.</p>
+						{/if}
 					</section>
 
 					<section class="card peek">

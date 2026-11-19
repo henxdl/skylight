@@ -9,6 +9,7 @@ import {
 	requestTap,
 	syncIntoVault,
 	legendEntries,
+	schoolYearOf,
 	unknownCodes,
 	type Snapshot,
 	type SkywardErrorKind
@@ -37,6 +38,9 @@ function failMessage(e: unknown): string {
 	}
 	return 'Something went wrong on our end. Please try again.';
 }
+
+const schoolOf = (s: Snapshot): string | null =>
+	s.academicHistory?.terms.find((t) => t.schoolYear === schoolYearOf(new Date().toISOString().slice(0, 10)))?.school ?? null;
 
 function readPrevious(v: unknown): Snapshot | null {
 	const prev = v as { version?: unknown; districtId?: unknown } | null | undefined;
@@ -74,7 +78,7 @@ export const POST = api(async (event) => {
 			send({ type: 'done', snapshot: r.snapshot, changes: r.changes, resume });
 			record(event, async (a) => {
 				await a.count('sync', 'account');
-				await a.seen('student', ctx.user.skywardHash);
+				await a.seen('student', ctx.user.skywardHash, schoolOf(r.snapshot));
 				for (const c of unknownCodes(r.snapshot.attendance, DEFAULT_DISTRICT)) await a.count('attendance-code', c);
 				for (const c of legendEntries(r.snapshot.attendance)) await a.count('attendance-legend', c);
 			});
@@ -106,7 +110,7 @@ export const POST = api(async (event) => {
 			record(event, async (a) => {
 				await a.count('sync', 'guest');
 				const key = await accounts.studentKey(username);
-				await a.seen('student', key);
+				await a.seen('student', key, schoolOf(r.snapshot));
 				for (const c of unknownCodes(r.snapshot.attendance, DEFAULT_DISTRICT)) await a.count('attendance-code', c);
 				for (const c of legendEntries(r.snapshot.attendance)) await a.count('attendance-legend', c);
 				if (isMobile(event)) await a.seen('mobile', key);

@@ -1,5 +1,5 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
-import type { AnalyticsScope, AnalyticsStore, BackgroundCounts, ThemeCount } from '@skylight/ports';
+import type { AnalyticsScope, AnalyticsStore, BackgroundCounts, SchoolCount, ThemeCount } from '@skylight/ports';
 import { toB64Url } from '../crypto/bytes.js';
 
 // unique counts: hmac identity under a random per-period key so same person = same code within a period, then the key and codes get deleted on rollup
@@ -42,14 +42,15 @@ export interface AnalyticsReport {
 	live: {
 		day: string;
 		month: string;
-		week: string;
 		today: Record<UniqueKind, number>;
-		thisWeek: Record<UniqueKind, number>;
 		thisMonth: Record<UniqueKind, number>;
 		allTime: Record<UniqueKind, number>;
 		// students active in the last ACTIVE_DAYS days, today included
 		activeStudents: number;
+		// students active in the last 7 days, today included
+		weekStudents: number;
 	};
+	schools: SchoolCount[];
 	// current, not per period: the admin api fills it from the account store, analytics never reads accounts
 	background: BackgroundCounts | null;
 	// accounts only, a guest's theme never leaves their device
@@ -57,6 +58,21 @@ export interface AnalyticsReport {
 }
 
 const ACTIVE_DAYS = 30;
+const WEEK_DAYS = 7;
+const MAX_SCHOOLS = 25;
+const MAX_SCHOOL_LEN = 60;
+
+// 'Plano West Senior High - 010' -> 'plano west senior high'
+export function schoolKey(name: string | null | undefined): string | null {
+	const key = (name ?? '')
+		.toLowerCase()
+		.replace(/\(.*?\)|\s-\s.*$/g, ' ')
+		.replace(/[^a-z ]/g, ' ')
+		.replace(/\s+/g, ' ')
+		.trim()
+		.slice(0, MAX_SCHOOL_LEN);
+	return key || null;
+}
 
 const utf8 = new TextEncoder();
 
@@ -102,20 +118,22 @@ export class Analytics {
 	// all-time students: one code per person in its own table, insert-or-ignore so a signup, login or guest
 	// sync of someone already counted changes nothing. the alltime salt keeps it unjoinable with users, and
 	// codes from the older alltime set (same salt, same hmac) still match
-	async student(who: string): Promise<void> {
+	async student(who: string, school?: string | null): Promise<void> {
 		if (!who) return;
 		const key = await this.store.salt('alltime', 'all', randomKey());
 		const code = await codeFor(key, 'student', who);
 		const { day } = periodsAt(this.now());
 		await this.store.addStudents([code], day);
 		await this.store.touchActive(code, day);
+		const sk = schoolKey(school);
+		if (sk) await this.store.touchSchool(code, sk, day);
 	}
 
 	count(event: string, detail = '', n = 1): Promise<void> {
 		return this.store.increment(periodsAt(this.now()).day, event, detail, n);
 	}
 
-	async seen(kind: UniqueKind, who: string): Promise<void> {
+	async seen(kind: UniqueKind, who: string, school?: string | null): Promise<void> {
 		if (!who) return;
 		const { day, month } = periodsAt(this.now());
 		const scopes: Array<[AnalyticsScope, string]> = [
@@ -125,7 +143,7 @@ export class Analytics {
 		];
 		// alltime keeps one salt forever to dedupe across time, so rollup() must never close it;
 		// students have their own all-time table instead
-		if (kind === 'student') await this.student(who);
+		if (kind === 'student') await this.student(who, school);
 		else scopes.push(['alltime', 'all']);
 		for (const [scope, period] of scopes) {
 			const key = await this.store.salt(scope, period, randomKey());
@@ -133,8 +151,8 @@ export class Analytics {
 		}
 	}
 
-	#activeFrom(): string {
-		return periodsAt(this.now() - (ACTIVE_DAYS - 1) * 86_400_000).day;
+	#activeFrom(days = ACTIVE_DAYS): string {
+		return periodsAt(this.now() - (days - 1) * 86_400_000).day;
 	}
 
 	async rollup(): Promise<void> {
@@ -169,13 +187,13 @@ export class Analytics {
 			live: {
 				day,
 				month,
-				week: weekOf(day),
 				today: await live('day', day),
-				thisWeek: await live('week', weekOf(day)),
 				thisMonth: await live('month', month),
 				allTime,
-				activeStudents: await this.store.countActive(this.#activeFrom())
+				activeStudents: await this.store.countActive(this.#activeFrom()),
+				weekStudents: await this.store.countActive(this.#activeFrom(WEEK_DAYS))
 			},
+			schools: await this.store.schoolCounts(this.#activeFrom(WEEK_DAYS), this.#activeFrom(), MAX_SCHOOLS),
 			background: null,
 			themes: null
 		};

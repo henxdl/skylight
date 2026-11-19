@@ -1,5 +1,5 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
-import type { AnalyticsScope, AnalyticsStore, SqlDriver } from '@skylight/ports';
+import type { AnalyticsScope, AnalyticsStore, SchoolCount, SqlDriver } from '@skylight/ports';
 
 const MIGRATIONS = [
 	`CREATE TABLE IF NOT EXISTS analytics_counts (
@@ -29,7 +29,14 @@ const MIGRATIONS = [
 		code TEXT PRIMARY KEY,
 		last_seen TEXT NOT NULL
 	)`,
-	'CREATE INDEX IF NOT EXISTS analytics_active_last_seen ON analytics_active (last_seen)'
+	'CREATE INDEX IF NOT EXISTS analytics_active_last_seen ON analytics_active (last_seen)',
+	// school name next to the same hmac code as analytics_students, index covers the group by
+	`CREATE TABLE IF NOT EXISTS analytics_schools (
+		code TEXT PRIMARY KEY,
+		school TEXT NOT NULL,
+		last_seen TEXT NOT NULL
+	)`,
+	'CREATE INDEX IF NOT EXISTS analytics_schools_school ON analytics_schools (school, last_seen)'
 ];
 
 const saltKey = (scope: AnalyticsScope, period: string) => `${scope}:${period}`;
@@ -110,6 +117,22 @@ export class SqlAnalyticsStore implements AnalyticsStore {
 
 	pruneActive(fromDay: string): Promise<void> {
 		return this.db.run('DELETE FROM analytics_active WHERE last_seen < ?', [fromDay]);
+	}
+
+	touchSchool(code: string, school: string, day: string): Promise<void> {
+		return this.db.run(
+			`INSERT INTO analytics_schools (code, school, last_seen) VALUES (?, ?, ?)
+			 ON CONFLICT (code) DO UPDATE SET school = excluded.school, last_seen = excluded.last_seen`,
+			[code, school, day]
+		);
+	}
+
+	schoolCounts(weekFrom: string, monthFrom: string, limit: number): Promise<SchoolCount[]> {
+		return this.db.all(
+			`SELECT school, COUNT(*) AS allTime, SUM(last_seen >= ?) AS week, SUM(last_seen >= ?) AS month
+			 FROM analytics_schools GROUP BY school ORDER BY allTime DESC, school LIMIT ?`,
+			[weekFrom, monthFrom, limit]
+		);
 	}
 
 	counts(fromDay: string, toDay: string): Promise<Array<{ day: string; event: string; detail: string; n: number }>> {

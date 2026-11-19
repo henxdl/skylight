@@ -39,17 +39,45 @@ describe('weekOf', () => {
 });
 
 describe('Analytics', () => {
-	it('counts a person once a week, then files the week under its monday', async () => {
+	it('counts weekly students over a rolling 7 days, not since monday', async () => {
 		await a.seen('student', 'alice');
 		now = at('2026-09-23T15:00:00Z');
-		await a.seen('student', 'alice');
 		await a.seen('student', 'bob');
-		expect((await a.report()).live.thisWeek).toEqual({ student: 2, visitor: 0, mobile: 0, dopamine: 0, guest: 0 });
+		// sunday: alice is 6 days back, still inside the window
+		now = at('2026-09-27T15:00:00Z');
+		expect((await a.report()).live.weekStudents).toBe(2);
 
+		// next tuesday: the calendar week reset, the rolling one only lost alice
 		now = at('2026-09-29T15:00:00Z');
-		await a.seen('student', 'alice');
-		expect((await a.report()).live.thisWeek).toEqual({ student: 1, visitor: 0, mobile: 0, dopamine: 0, guest: 0 });
+		await a.seen('student', 'carol');
+		expect((await a.report()).live.weekStudents).toBe(2);
 		expect(await uniques('student:week')).toEqual([['2026-09-21', 2]]);
+	});
+
+	it('counts students per school over all time, 7 days and 30 days', async () => {
+		await a.seen('student', 'alice', 'Plano West Senior High - 010');
+		await a.seen('student', 'bob', 'Plano West Senior High (8/11/2026)');
+		await a.seen('student', 'carol', 'Jasper High');
+		await a.seen('student', 'dave');
+		now = at('2026-10-05T15:00:00Z');
+		await a.seen('student', 'alice', 'Plano West Senior High');
+		now = at('2026-10-25T15:00:00Z');
+		expect((await a.report()).schools).toEqual([
+			{ school: 'plano west senior high', allTime: 2, week: 0, month: 1 },
+			{ school: 'jasper high', allTime: 1, week: 0, month: 0 }
+		]);
+		const rows = JSON.stringify(await db.all('SELECT * FROM analytics_schools'));
+		expect(rows).not.toContain('alice');
+	});
+
+	it('keeps only the busiest schools in the report', async () => {
+		for (let i = 0; i < 30; i++)
+			await a.seen(
+				'student',
+				`s${i}`,
+				`school ${String.fromCharCode(97 + (i % 26))}${i > 25 ? 'x' : ''}`
+			);
+		expect((await a.report()).schools).toHaveLength(25);
 	});
 
 	it('adds up events per day', async () => {
