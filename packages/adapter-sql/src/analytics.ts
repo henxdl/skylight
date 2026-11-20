@@ -103,10 +103,12 @@ export class SqlAnalyticsStore implements AnalyticsStore {
 		return (await this.db.first<{ n: number }>('SELECT COUNT(*) AS n FROM analytics_students'))?.n ?? 0;
 	}
 
+	// the where skips the row write when nothing changed
 	touchActive(code: string, day: string): Promise<void> {
 		return this.db.run(
 			`INSERT INTO analytics_active (code, last_seen) VALUES (?, ?)
-			 ON CONFLICT (code) DO UPDATE SET last_seen = excluded.last_seen`,
+			 ON CONFLICT (code) DO UPDATE SET last_seen = excluded.last_seen
+			 WHERE last_seen != excluded.last_seen`,
 			[code, day]
 		);
 	}
@@ -122,7 +124,8 @@ export class SqlAnalyticsStore implements AnalyticsStore {
 	touchSchool(code: string, school: string, day: string): Promise<void> {
 		return this.db.run(
 			`INSERT INTO analytics_schools (code, school, last_seen) VALUES (?, ?, ?)
-			 ON CONFLICT (code) DO UPDATE SET school = excluded.school, last_seen = excluded.last_seen`,
+			 ON CONFLICT (code) DO UPDATE SET school = excluded.school, last_seen = excluded.last_seen
+			 WHERE school != excluded.school OR last_seen != excluded.last_seen`,
 			[code, school, day]
 		);
 	}
