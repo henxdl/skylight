@@ -1,7 +1,7 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import { describe, expect, it } from 'vitest';
 import type { AcademicHistory } from '../skyward/parse/academic-history.js';
-import { classYearOf, gradeLevel, priorGpaCourses, schoolYearOf, semesterFinished } from './gpa-inputs.js';
+import { classYearOf, currentSchool, gradeLevel, priorGpaCourses, schoolYearOf, semesterFinished } from './gpa-inputs.js';
 import type { SnapshotCourse, SnapshotPeriod } from './types.js';
 
 const period = (id: string, termEnd: string | null): SnapshotPeriod => ({
@@ -23,6 +23,22 @@ const course = (ends: Record<string, string>, grid: SnapshotCourse['grid'] = {})
 	missingAssignments: null,
 	grid,
 	periods: Object.fromEntries(Object.entries(ends).map(([id, end]) => [id, period(id, end)]))
+});
+
+describe('currentSchool', () => {
+	const term = (schoolYear: string, school: string) => ({ schoolYear, school, periods: [], courses: [] });
+	it('uses this year when history has it, else last high school', () => {
+		const h = { terms: [term('2024-2025', 'Plano East Senior High - 010'), term('2025-2026', 'Plano West Senior High - 020')] };
+		expect(currentSchool(h, '2026-2027')).toBe('Plano West Senior High - 020');
+		expect(currentSchool({ terms: [...h.terms, term('2026-2027', 'Plano Senior High')] }, '2026-2027')).toBe('Plano Senior High');
+	});
+	it('keeps a middle schooler on their campus, but not across a campus change', () => {
+		const m = { terms: [term('2025-2026', 'Wilson Middle School')] };
+		expect(currentSchool(m, '2026-2027', 8)).toBe('Wilson Middle School');
+		expect(currentSchool(m, '2026-2027', 9)).toBeNull();
+		expect(currentSchool({ terms: [term('2025-2026', 'Haggard Elementary')] }, '2026-2027', 6)).toBeNull();
+		expect(currentSchool(null, '2026-2027')).toBeNull();
+	});
 });
 
 describe('schoolYearOf', () => {

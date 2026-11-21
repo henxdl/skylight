@@ -5,6 +5,7 @@ import {
 	SkywardError,
 	syncIntoVault,
 	legendEntries,
+	currentSchool,
 	schoolYearOf,
 	unknownCodes,
 	type Snapshot,
@@ -33,8 +34,7 @@ function failMessage(e: unknown): string {
 	return 'Something went wrong on our end. Please try again.';
 }
 
-const schoolOf = (s: Snapshot): string | null =>
-	s.academicHistory?.terms.find((t) => t.schoolYear === schoolYearOf(new Date().toISOString().slice(0, 10)))?.school ?? null;
+const schoolOf = (s: Snapshot): string | null => currentSchool(s.academicHistory, schoolYearOf(new Date().toISOString().slice(0, 10)), s.gradeLevel);
 
 function readPrevious(v: unknown): Snapshot | null {
 	const prev = v as { version?: unknown; districtId?: unknown } | null | undefined;
@@ -68,7 +68,11 @@ export const POST = api(async (event) => {
 		send({ type: 'done', snapshot: r.snapshot, changes: r.changes, resume });
 		record(event, async (a) => {
 			await a.count('sync', 'account');
-			await a.seen('student', ctx.user.skywardHash, schoolOf(r.snapshot));
+			const school = schoolOf(r.snapshot);
+			await a.seen('student', ctx.user.skywardHash, school);
+			const h = r.snapshot.academicHistory;
+			// only year strings, to see why a school came back empty
+			await a.count('school-lookup', school ? 'found' : h ? `none:${h.terms.length}:${h.terms.map((t) => t.schoolYear).sort().at(-1) ?? ''}` : 'no-history');
 			for (const c of unknownCodes(r.snapshot.attendance, DEFAULT_DISTRICT)) await a.count('attendance-code', c);
 			for (const c of legendEntries(r.snapshot.attendance)) await a.count('attendance-legend', c);
 		});

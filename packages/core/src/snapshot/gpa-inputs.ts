@@ -79,6 +79,21 @@ export function gradeLevel(history: AcademicHistory | null | undefined, currentY
 	return Math.min(9 + years.size, 12);
 }
 
+// history lists this year only once grades post, so last year's high school stands in
+export function currentSchool(history: AcademicHistory | null | undefined, currentYear: string, level?: number | null): string | null {
+	const terms = history?.terms ?? [];
+	const now = terms.find((t) => t.schoolYear === currentYear);
+	if (now) return now.school;
+	const last = terms.filter((t) => t.schoolYear < currentYear).sort((a, b) => (a.schoolYear < b.schoolYear ? 1 : -1))[0];
+	if (!last) return null;
+	// a first year at a new campus (6th, 9th) can't be told from the old one
+	const high = IS_HIGH.test(last.school) && !NOT_HIGH.test(last.school);
+	const elementary = /\b(elementary|primary)\b/i.test(last.school);
+	if (level === 9 && !high) return null;
+	if (level === 6 && elementary) return null;
+	return last.school;
+}
+
 // graduating class, 10th grade in 2026-27 is 2029
 // skyward's own grade level wins, counting history years is the fallback
 export function classYearOf(history: AcademicHistory | null | undefined, currentYear: string, known?: number | null): number | null {
