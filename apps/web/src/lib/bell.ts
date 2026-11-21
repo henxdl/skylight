@@ -35,7 +35,6 @@ export interface BellNow {
 	frac: number; // 0..1 through the period
 	gone: number;
 	ends: string; // clock time the period ends, like 9:53 AM
-	approx: boolean; // school not pinned down, times are what every listed school of that level agrees on
 	first: boolean;
 	last: boolean;
 }
@@ -47,14 +46,10 @@ export interface BellPassing {
 	secs: number;
 	frac: number;
 	starts: string;
-	approx: boolean;
 }
 
 const SCHOOLS = bells.schools as Record<string, BellSchool>;
 const DISTRICT_TZ = 'America/Chicago';
-// a school whose bells aren't known gets each period every listed school of its level has within this many minutes,
-// narrowed to the latest start and earliest end, so the readout can start late or stop early but never runs long
-const SLACK_MIN = 6;
 // widest real gap in bells.json is 15, lunch 60+, a free about 50
 const MAX_PASSING_MIN = 15;
 
@@ -71,7 +66,8 @@ const canon = (s: string): string =>
 		.replace(/\s+/g, ' ')
 		.trim();
 
-const levelOf = (grade: number): Level | null => (grade >= 11 ? 'senior' : grade >= 9 ? 'high' : null);
+// 6th graders and 9th graders are new to their campus, so last year's school can't be theirs
+const levelOf = (grade: number): Level | null => (grade >= 11 ? 'senior' : grade >= 10 ? 'high' : grade >= 7 && grade <= 8 ? 'middle' : null);
 
 // minutes after midnight to 12h with am/pm, already district time so no zone math
 const fmtClock = (m: number): string => {
@@ -95,53 +91,32 @@ function districtClock(at: Date): { date: string; t: number } {
 	return { date: `${p.year}-${p.month}-${p.day}`, t: Number(p.hour) * 60 + Number(p.minute) + Number(p.second) / 60 };
 }
 
-function consensus(pool: readonly BellSchool[]): Window[] {
-	const out: Window[] = [];
-	for (const p of pool[0]?.periods ?? []) {
-		const all = pool.map((sch) => sch.periods.find((q) => q.period === p.period));
-		if (all.some((q) => !q)) continue;
-		const ss = all.map((q) => mins(q!.start));
-		const es = all.map((q) => mins(q!.end));
-		if (Math.max(...ss) - Math.min(...ss) > SLACK_MIN || Math.max(...es) - Math.min(...es) > SLACK_MIN) continue;
-		out.push({ period: p.period, s: Math.max(...ss), e: Math.min(...es) });
-	}
-	return out;
-}
-
-// the school comes from academic history, which only lists the current year once its first grades post (and the
-// cached copy can lag that), so 10th and 12th graders fall back to last year's school when its level still fits,
-// and anyone else to the windows every school of their level agrees on. levels follow gradeLevel, else the name
-function bellsFor(snap: Snapshot, date: string): { periods: Window[]; approx: boolean } | null {
+// history lists this year late, so last year's school stands in if they stayed
+function bellsFor(snap: Snapshot, date: string): Window[] | null {
 	const year = schoolYearOf(date);
 	const prev = `${Number(year.slice(0, 4)) - 1}-${year.slice(0, 4)}`;
 	const terms = snap.academicHistory?.terms ?? [];
 	const cur = terms.find((t) => t.schoolYear === year);
-	const hit = cur ? SCHOOLS[canon(cur.school)] : undefined;
-	if (hit) return { periods: windows(hit.periods), approx: false };
-	if ((snap.gradeLevel != null && snap.gradeLevel < 9) || (cur && /\bmiddle\b/i.test(cur.school))) {
-		// a campus we don't have isn't guessed at, but 7th and 8th graders stay where they were
-		const old = !cur ? SCHOOLS[canon(terms.find((t) => t.schoolYear === prev)?.school ?? '')] : undefined;
-		return old?.level === 'middle' ? { periods: windows(old.periods), approx: false } : null;
+	if (cur) {
+		const hit = SCHOOLS[canon(cur.school)];
+		return hit ? windows(hit.periods) : null;
 	}
-	const level = snap.gradeLevel != null ? levelOf(snap.gradeLevel) : cur ? (/\b(senior|sr)\b/i.test(cur.school) ? 'senior' : 'high') : null;
 	const last = terms.find((t) => t.schoolYear === prev);
-	const kept = !cur && last ? SCHOOLS[canon(last.school)] : undefined;
-	if (kept && kept.level === level) return { periods: windows(kept.periods), approx: false };
-	const pool = Object.values(SCHOOLS).filter((sch) => sch.level !== 'middle' && (!level || sch.level === level));
-	return { periods: consensus(pool), approx: true };
+	const kept = last ? SCHOOLS[canon(last.school)] : undefined;
+	return kept && snap.gradeLevel != null && kept.level === levelOf(snap.gradeLevel) ? windows(kept.periods) : null;
 }
 
-function myDay(snap: Snapshot, at: Date): { t: number; mine: (Window & { course: string })[]; approx: boolean } | null {
+function myDay(snap: Snapshot, at: Date): { t: number; mine: (Window & { course: string })[]} | null {
 	const { date, t } = districtClock(at);
 	// holidays aren't known, so a day off on a weekday still gets a readout
 	if (!weekdayRotationCode(date)) return null;
 	const bells = bellsFor(snap, date);
 	if (!bells) return null;
-	const mine = bells.periods.flatMap((w) => {
+	const mine = bells.flatMap((w) => {
 		const c = classIn(snap, w.period, date);
 		return c ? [{ ...w, course: c.name }] : [];
 	});
-	return { t, mine, approx: bells.approx };
+	return { t, mine };
 }
 
 const secsTo = (end: number, t: number): number => Math.max(1, Math.round((end - t) * 60));
@@ -152,7 +127,7 @@ export const shortLeft = (secs: number): { n: number; unit: string } =>
 export function bellNow(snap: Snapshot, at: Date): BellNow | null {
 	const day = myDay(snap, at);
 	if (!day) return null;
-	const { t, mine, approx } = day;
+	const { t, mine } = day;
 	const i = mine.findIndex((w) => t >= w.s && t < w.e);
 	const w = mine[i];
 	if (!w) return null;
@@ -164,7 +139,6 @@ export function bellNow(snap: Snapshot, at: Date): BellNow | null {
 		frac: (t - w.s) / (w.e - w.s),
 		gone: t - w.s,
 		ends: fmtClock(w.e),
-		approx,
 		first: i === 0,
 		last: i === mine.length - 1
 	};
@@ -173,7 +147,7 @@ export function bellNow(snap: Snapshot, at: Date): BellNow | null {
 export function passingNow(snap: Snapshot, at: Date): BellPassing | null {
 	const day = myDay(snap, at);
 	if (!day) return null;
-	const { t, mine, approx } = day;
+	const { t, mine } = day;
 	const i = mine.findIndex((w) => t < w.s);
 	const prev = mine[i - 1];
 	const w = mine[i];
@@ -185,6 +159,5 @@ export function passingNow(snap: Snapshot, at: Date): BellPassing | null {
 		secs: secsTo(w.s, t),
 		frac: (t - prev.e) / (w.s - prev.e),
 		starts: fmtClock(w.s),
-		approx
 	};
 }

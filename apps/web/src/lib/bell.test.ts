@@ -22,7 +22,7 @@ const at = (hm: string) => new Date(`2026-10-28T${hm}:00-05:00`);
 
 describe('passingNow', () => {
 	it('is the gap between two of their classes', () => {
-		expect(passingNow(snap([1, 2, 3]), at('09:55'))).toMatchObject({ period: '2', next: 'Class 2', left: 4, starts: '9:59 AM', approx: false });
+		expect(passingNow(snap([1, 2, 3]), at('09:55'))).toMatchObject({ period: '2', next: 'Class 2', left: 4, starts: '9:59 AM' });
 		expect(passingNow(snap([1, 2, 3]), at('09:55'))!.frac).toBeCloseTo(3 / 7);
 	});
 
@@ -58,7 +58,7 @@ describe('rice middle', () => {
 			academicHistory: { terms: [{ schoolYear: year, school }] }
 		}) as unknown as Snapshot;
 	it('reads its own bells for a student there', () => {
-		expect(bellNow(rice(7, 'Rice Middle School - 041'), at('08:30'))).toMatchObject({ period: '1', ends: '9:16 AM', approx: false });
+		expect(bellNow(rice(7, 'Rice Middle School - 041'), at('08:30'))).toMatchObject({ period: '1', ends: '9:16 AM' });
 		expect(passingNow(rice(7, 'Rice Middle School - 041'), at('09:17'))).toMatchObject({ period: '2', starts: '9:20 AM' });
 	});
 	it('keeps a 7th grader on it before this year posts, but not a 6th grader or another campus', () => {
@@ -66,8 +66,13 @@ describe('rice middle', () => {
 		expect(bellNow(rice(6, 'Haggard Elementary', '2025-2026'), at('08:30'))).toBeNull();
 		expect(bellNow(rice(7, 'Wilson Middle School'), at('08:30'))).toBeNull();
 	});
-	it('is left out of what high schools agree on', () => {
-		expect(bellNow(rice(10, 'Nowhere High', '2025-2026'), at('08:30'))).toBeNull();
+});
+
+describe('schools not listed', () => {
+	it('get no readout, even at a high school with similar bells', () => {
+		const s = { gradeLevel: 10, courses: [course(1, 'x')], academicHistory: { terms: [{ schoolYear: '2026-2027', school: 'Somewhere High' }] } } as unknown as Snapshot;
+		expect(bellNow(s, at('09:30'))).toBeNull();
+		expect(bellNow({ ...s, academicHistory: null } as Snapshot, at('09:30'))).toBeNull();
 	});
 });
 

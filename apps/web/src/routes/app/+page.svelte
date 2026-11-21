@@ -466,7 +466,7 @@
 				cap: `Period ${bell.period} · ${name}`,
 				left: span.n,
 				unit: `${span.unit} left`,
-				foot: `Ends ${bell.approx ? 'around' : 'at'} ${bell.ends}`,
+				foot: `Ends at ${bell.ends}`,
 				frac: bell.frac,
 				aria: `${bell.left} ${bell.left === 1 ? 'minute' : 'minutes'} left in ${name}`
 			};
@@ -479,7 +479,7 @@
 			cap: `Next: Period ${pass.period} · ${name}`,
 			left: span.n,
 			unit: `${span.unit} to get there`,
-			foot: `Starts ${pass.approx ? 'around' : 'at'} ${pass.starts}`,
+			foot: `Starts at ${pass.starts}`,
 			frac: pass.frac,
 			aria: `${pass.left} ${pass.left === 1 ? 'minute' : 'minutes'} until ${name}`
 		};
