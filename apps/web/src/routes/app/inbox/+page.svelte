@@ -370,8 +370,8 @@
 		<div class="card state">
 			<Icon name="lock" size={20} />
 			{#if gate === 'signin'}
-				<p>Sign in to Skyward again to read your messages. Guest passwords only last until the tab closes.</p>
-				<a class="btn" href="/app/guest">Sign in</a>
+				<p>Sign in to Skylight to read your messages.</p>
+				<a class="btn" href="/app/login">Sign in</a>
 			{:else}
 				<p>Skylight needs your Skyward login to read messages.</p>
 				<a class="btn" href="/app/settings">Open Settings</a>

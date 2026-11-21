@@ -11,7 +11,6 @@
 	import Select from '$lib/components/Select.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
 	import { IMAGE_ACCEPT, prepareImage, type PreparedImage } from '$lib/feedbackImage';
-	import { readGuestToken } from '$lib/guestToken';
 	import { ms, reducedMotion } from '$lib/motion';
 	import { appPath } from '$lib/site';
 	import { app, apiCall, errText } from '$lib/state.svelte';
@@ -54,7 +53,6 @@
 	let text = $state('');
 	let busy = $state(false);
 	let sent = $state(false);
-	let signedOut = $state(false);
 	let doneBtn = $state<HTMLButtonElement | null>(null);
 	// each carries a key so the thumbnails animate individually
 	let images = $state<(PreparedImage & { key: number })[]>([]);
@@ -63,12 +61,8 @@
 	let fileInput = $state<HTMLInputElement | null>(null);
 	let imgKey = 0;
 	const canSend = $derived(text.trim().length > 0 && !busy && prepping === 0);
-	const note = $derived(
-		(app.account
-			? 'Kept with your account.'
-			: 'Sent with your Skyward username so the Skylight team can reply. Replies show up in Activity. No IP address is saved.') +
-			' Images attached to feedback are kept with the message and only the Skylight team can see them.'
-	);
+	const note =
+		'Kept with your account. Images attached to feedback are kept with the message and only the Skylight team can see them.';
 
 	async function addFiles(files: File[]) {
 		const picked = files.filter((f) => f.type.startsWith('image/'));
@@ -139,8 +133,6 @@
 		open = true;
 		sent = false;
 		dragging = false;
-		// guests prove who they are with the token from their last sync
-		signedOut = !app.account && !readGuestToken();
 		void tick().then(() => panel?.focus());
 	}
 	function close() {
@@ -153,13 +145,10 @@
 		if (!canSend) return;
 		busy = true;
 		try {
-			const guestToken = app.account ? null : readGuestToken();
-			if (!app.account && !guestToken) throw new Error('Sign in, or sign in as a guest, to send feedback.');
 			await apiCall('POST', '/app/api/feedback', {
 				message: text,
 				category,
-				images: images.map((i) => ({ mime: i.mime, data: i.data })),
-				...(guestToken ? { guestToken } : {})
+				images: images.map((i) => ({ mime: i.mime, data: i.data }))
 			});
 			text = '';
 			images = [];
@@ -175,20 +164,22 @@
 	}
 </script>
 
-<button
-	class="trigger"
-	class:inApp
-	data-corner="feedback"
-	type="button"
-	onclick={openPopup}
-	aria-label="Send feedback"
-	title="Send feedback"
->
-	<Icon name="message" size={16} />
-	<span>Feedback</span>
-</button>
+{#if app.account}
+	<button
+		class="trigger"
+		class:inApp
+		data-corner="feedback"
+		type="button"
+		onclick={openPopup}
+		aria-label="Send feedback"
+		title="Send feedback"
+	>
+		<Icon name="message" size={16} />
+		<span>Feedback</span>
+	</button>
+{/if}
 
-{#if open}
+{#if open && app.account}
 	<Sheet bind:panel onclose={close} labelledby="feedback-popup-title" backMs={320} enter={squish} leave={squishOut}>
 		<div class="head">
 			<div>
@@ -212,14 +203,6 @@
 			<div class="pane" bind:this={sentEl} in:fade={{ duration: ms(240), delay: ms(140) }} out:paneOut>
 				<p class="sent">Thanks, your feedback was sent.</p>
 				<div class="actions"><button class="btn primary" type="button" onclick={close} bind:this={doneBtn}>Close</button></div>
-			</div>
-		{:else if signedOut}
-			<div class="pane" out:paneOut>
-				<p class="sent">Sign in, or continue as a guest, to send feedback. The Skylight team needs to know who to reply to.</p>
-				<div class="actions">
-					<a class="btn" href="/app/guest" onclick={close}>Continue as a guest</a>
-					<a class="btn primary" href="/app/login" onclick={close}>Sign in</a>
-				</div>
 			</div>
 		{:else}
 			<form

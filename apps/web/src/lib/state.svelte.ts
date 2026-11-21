@@ -1,5 +1,5 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
-import { classYearOf, DEFAULT_NOTIFY, diffSnapshots, gpaConfigFor, hasWhatIfState, notifyFilter, readNotifyPrefs, readWhatIfState, schoolYearOf, type ChangeSet, type NotifyKind, type NotifyPrefs, type Snapshot, type SnapshotAssignment, type SyncProgress, type WhatIf, type WhatIfState } from '@skylight/core';
+import { classYearOf, DEFAULT_NOTIFY, gpaConfigFor, hasWhatIfState, notifyFilter, readNotifyPrefs, readWhatIfState, schoolYearOf, type ChangeSet, type NotifyKind, type NotifyPrefs, type Snapshot, type SnapshotAssignment, type SyncProgress, type WhatIf, type WhatIfState } from '@skylight/core';
 import { latestPeriod, prettyCourse, selectablePeriods, type CourseWhatIf, type ExtraCourse, type PeriodOverrides } from './derive';
 import { trackFeature } from './analytics';
 import { demoActivity, demoSnapshot } from './demo';
@@ -9,20 +9,15 @@ import { isPhoneGrade, readPhoneGrade, writePhoneGrade, type PhoneGrade } from '
 import { NO_MEMO, type InstallMemo } from './install';
 import { showDesktop } from './notify';
 import { SyncTally, readNdjson, runSync, type Credentials } from './sync';
-import { dropGuestToken } from './guestToken';
 import { clearOffline, loadOffline, saveOffline } from './offlineCache';
 import { applyTheme, paintTheme } from './theme';
 import { isTheme, type Theme } from './themes';
 import { showToast } from './toast.svelte';
 
-// signed in: state lives server-side. guest: sessionStorage, localStorage only if "remember" is on
+// signed in: state lives server-side, device-only accounts keep theirs in localStorage
 const K = {
 	snap: 'skylight:snapshot',
 	user: 'skylight:username',
-	remember: 'skylight:remember',
-	last: 'skylight:last',
-	lastOwner: 'skylight:last-owner', // username hash of whoever the remembered sync belongs to
-	activity: 'skylight:activity',
 	seen: 'skylight:seen',
 	whatsNew: 'skylight:whats-new',
 	session: 'skylight:session',
@@ -42,6 +37,9 @@ const K = {
 	popup: 'skylight:popup' // set once this tab session has shown its one unprompted popup
 } as const;
 
+// what the removed guest mode left behind
+const LEGACY_LOCAL = ['skylight:remember', 'skylight:last', 'skylight:last-owner', 'skylight:activity', 'skylight:guest-token', 'skylight:guest-sunset'];
+
 const LOCAL_MISSING = 'Your Skyward login lives in this browser. Sign in again or turn the setting off.';
 const WI_SAVE_MS = 1200;
 const AUTO_CHECK_MS = 5 * 60 * 1000;
@@ -55,14 +53,14 @@ const OUTAGE_WAKE_MS = 60 * 1000;
 const PULL_MS = 5 * 60 * 1000;
 const AUTO_CHECK_HEARTBEAT_MS = 30 * 1000;
 const OFFLINE_RETRY_MS = 60 * 1000;
-// same bound as the vault, guests keep it in localStorage so it stays far below the quota
+// same bound as the vault
 const MAX_ACTIVITY = 500;
 const MAX_SYNC_RUNS = 4;
 // bump to re-show the tour once more for everyone
 const TUTORIAL_VERSION = 1;
 const CLOCK_MS = 30 * 1000;
 
-export type PopupKind = 'whatsnew' | 'release' | 'reply' | 'notify' | 'install' | 'sunset';
+export type PopupKind = 'whatsnew' | 'release' | 'reply' | 'notify' | 'install';
 
 type Store = 'session' | 'local';
 const store = (w: Store) => (w === 'session' ? sessionStorage : localStorage);
@@ -124,10 +122,6 @@ interface TutorialLocalState {
 function readTutorialLocal(): TutorialLocalState {
 	const parsed = read<Partial<TutorialLocalState>>('local', K.tutorial);
 	return { seen: parsed?.seen && typeof parsed.seen === 'object' ? parsed.seen : {} };
-}
-
-function writeTutorialLocal(state: TutorialLocalState): void {
-	write('local', K.tutorial, state);
 }
 
 // not for secrecy, just keeps the raw username out of localStorage
@@ -268,7 +262,8 @@ class AppState {
 	whatsNewOpen = $state(false);
 	installAsked = $state(false);
 
-	remember = $state(false);
+	// set when a stored guest session was found and dropped, the layout sends them to /app/guest
+	legacyGuest = $state(false);
 	desktopAlerts = $state(false);
 	// blurs grade/gpa figures until hovered, this device only like remember/desktopAlerts
 	incognito = $state(false);
@@ -281,7 +276,6 @@ class AppState {
 	defaultGpa = $state<DefaultGpa>('cumulative');
 	phoneGrade = $state<PhoneGrade>('nineweeks');
 	notify = $state<NotifyPrefs>({ ...DEFAULT_NOTIFY });
-	hasCredentials = $state(false);
 	syncing = $state(false);
 	syncError = $state('');
 	lastChecked = $state('');
@@ -293,7 +287,6 @@ class AppState {
 	loadText = $state('');
 	loadFraction = $state(0);
 
-	// async guest hash lookup means this can't be a plain $derived, see #refreshTutorialOpen
 	tutorialOpen = $state(false);
 	tourOpen = $state(false); // set by TutorialOverlay while the tour is on screen
 	popup = $state<PopupKind | null>(null);
@@ -302,7 +295,6 @@ class AppState {
 	#clockTimer: ReturnType<typeof setInterval> | null = null;
 	#wiFailed = false;
 
-	#creds: Credentials | null = null;
 	// sealed sign-in checkpoint from the last sync, memory only so it dies with the tab or on sign-out
 	#resume: string | null = null;
 	#timer: ReturnType<typeof setInterval> | null = null;
@@ -314,9 +306,6 @@ class AppState {
 		if (typeof document !== 'undefined' && document.visibilityState === 'visible' && this.#due()) void this.#runCheck();
 	};
 	#serverSettings: Record<string, unknown> | null = null;
-	#guestUsernameHash: string | null = null;
-	// device copy of this guest's last sync while a sync runs, what it diffs against and reuses
-	#remembered: Snapshot | null = null;
 	#outageTimer: ReturnType<typeof setTimeout> | null = null;
 	#outageTries = 0;
 	#outageChecked = 0;
@@ -397,7 +386,7 @@ class AppState {
 	}
 
 	get canRefresh(): boolean {
-		return !this.offline && (this.serverMode || this.hasCredentials);
+		return !this.offline && this.serverMode;
 	}
 
 	#loading: Promise<void> | null = null;
@@ -410,7 +399,7 @@ class AppState {
 		this.popupSpent = getRaw('session', K.popup) === '1';
 		this.#tickClock();
 		document.addEventListener('visibilitychange', this.#tickClock);
-		this.remember = getRaw('local', K.remember) === '1';
+		this.#dropLegacyGuest();
 		this.desktopAlerts =
 			getRaw('local', K.desktop) === '1' && typeof Notification !== 'undefined' && Notification.permission === 'granted';
 		this.incognito = getRaw('local', K.incognito) === '1';
@@ -455,19 +444,16 @@ class AppState {
 			if (!this.rawSnapshot && !this.syncError && !this.offline) void this.beginSync();
 			// after the kick, otherwise the first check would start a second sync alongside it
 			this.#schedule();
-		} else {
-			if (this.remember) this.activity = read<ChangeSet[]>('local', K.activity) ?? [];
+		} else if (getRaw('session', K.demo) === '1') {
 			const s = read<Snapshot>('session', K.snap);
 			if (s && s.version === 3) {
 				this.rawSnapshot = s;
 				this.period = latestPeriod(s);
-				if (getRaw('session', K.demo) === '1') {
-					this.demo = true;
-					this.activity = demoActivity(s);
-				}
+				this.demo = true;
+				this.activity = demoActivity(s);
 			}
 		}
-		await this.#refreshTutorialOpen();
+		this.#refreshTutorialOpen();
 		this.#openSession();
 		this.ready = true;
 	}
@@ -487,7 +473,7 @@ class AppState {
 				await new Promise((go) => setTimeout(go, wait));
 			}
 		}
-		if (this.ready || read<Snapshot>('session', K.snap)?.version === 3) return true;
+		if (this.ready || (getRaw('session', K.demo) === '1' && read<Snapshot>('session', K.snap)?.version === 3)) return true;
 		if (lost && (await this.#goOffline())) return true;
 		this.authFailed = true;
 		this.#loading = null;
@@ -503,8 +489,17 @@ class AppState {
 		this.ready = true;
 	}
 
-	// a guest needs nothing from the server, so don't wait on auth
-	#finishGuest() {
+	#dropLegacyGuest() {
+		const snap = getRaw('session', K.snap) !== null && getRaw('session', K.demo) !== '1';
+		const found = LEGACY_LOCAL.filter((k) => getRaw('local', k) !== null);
+		if (!snap && !found.length) return;
+		if (snap) drop('session', K.snap);
+		drop('local', ...found);
+		this.legacyGuest = true;
+	}
+
+	// demo needs nothing from the server, so don't wait on auth
+	#finishDemo() {
 		if (this.ready) return;
 		this.#applyWhatsNew();
 		this.#applyDefaultGpa();
@@ -592,7 +587,7 @@ class AppState {
 			if (this.#wiDirty) void this.#flushWi();
 			if (!this.rawSnapshot && !this.syncError) void this.beginSync();
 			this.#schedule();
-			await this.#refreshTutorialOpen();
+			this.#refreshTutorialOpen();
 		} finally {
 			this.#reconnecting = false;
 		}
@@ -759,7 +754,7 @@ class AppState {
 		this.#saveOffline();
 	}
 
-	// guests and device-only accounts never get one, the server holds nothing for them to mirror
+	// device-only accounts never get one, the server holds nothing for them to mirror
 	#saveOffline() {
 		const acct = this.account;
 		if (!acct || acct.noStore || this.offline || this.demo || !this.rawSnapshot) return;
@@ -786,37 +781,20 @@ class AppState {
 				this.activity = [serverChanges, ...this.activity].slice(0, MAX_ACTIVITY);
 				this.announce(serverChanges);
 			}
-		} else {
-			const prev = this.rawSnapshot ?? this.#remembered;
-			if (prev && prev.version === 3 && prev.districtId === next.districtId) {
-				const set = diffSnapshots(prev, next);
-				if (set) {
-					this.activity = [set, ...this.activity].slice(0, MAX_ACTIVITY);
-					this.announce(set);
-				}
-			}
-			write('session', K.snap, next);
-			if (this.remember) this.persistRemembered(next);
 		}
 		this.rawSnapshot = next;
-		if (this.serverMode) this.#saveDevice();
+		this.#saveDevice();
 		if (!this.persistWhatIf) this.#setWi({ whatIf: {}, overall: {}, extra: [], order: [] });
 		else if (!next.incomplete) this.#pruneWi(next);
 		this.period = selectablePeriods(next).includes(this.period) ? this.period : latestPeriod(next);
 	}
 
-	private persistRemembered(snapshot: Snapshot | null = this.rawSnapshot) {
-		if (snapshot) write('local', K.last, snapshot);
-		write('local', K.activity, this.activity);
-	}
-
-	async sync(creds?: Credentials, onProgress?: (p: SyncProgress) => void, tally = new SyncTally()): Promise<void> {
+	async sync(onProgress?: (p: SyncProgress) => void, tally = new SyncTally()): Promise<void> {
 		if (this.offline) throw new Error("You're offline. Grades refresh once you're back online.");
-		const c = creds ?? this.#creds;
-		const useStored = !c && this.serverMode;
-		if (!c && !useStored) throw new Error('Sign in again to refresh.');
-		const local = useStored ? this.#localCreds() : null;
-		if (useStored && this.account?.localLogin && !local) throw new Error(LOCAL_MISSING);
+		const acct = this.account;
+		if (!acct) throw new Error('Sign in again to refresh.');
+		const local = this.#localCreds();
+		if (acct.localLogin && !local) throw new Error(LOCAL_MISSING);
 		this.syncing = true;
 		this.loadText = tally.text;
 		this.loadFraction = tally.fraction;
@@ -827,15 +805,11 @@ class AppState {
 			onProgress?.(p);
 		};
 		try {
-			const owner = c && !this.serverMode ? await hashUsername(c.username) : null;
-			// an unfinished load hasn't read this, the first diff would overwrite it
-			if (owner && !this.ready && this.remember) this.activity = read<ChangeSet[]>('local', K.activity) ?? [];
-			this.#remembered = owner ? this.#rememberedFor(owner) : null;
 			// a sync too big for one request budget comes back flagged incomplete, re-run with
 			// what we've got until it's whole or we hit MAX_SYNC_RUNS
-			let prev: Snapshot | null = this.rawSnapshot ?? this.#remembered;
+			let prev: Snapshot | null = this.rawSnapshot;
 			for (let run = 1; run <= MAX_SYNC_RUNS; run++) {
-				const r = await runSync(useStored ? { useStored: true, ...(local ?? {}) } : c!, tick, useStored && !this.account?.noStore ? null : prev, this.#resume);
+				const r = await runSync({ useStored: true, ...(local ?? {}) }, tick, acct.noStore ? prev : null, this.#resume);
 				this.#resume = r.resume;
 				this.apply(r.snapshot, r.changes);
 				prev = r.snapshot;
@@ -845,7 +819,6 @@ class AppState {
 			}
 			tally.finish();
 			this.loadFraction = tally.fraction;
-			if (owner && this.remember) write('local', K.lastOwner, owner);
 			this.#saveOffline();
 			this.#markChecked();
 			this.lastAttempt = this.lastChecked;
@@ -856,23 +829,12 @@ class AppState {
 			void this.#checkStatus();
 			throw e;
 		} finally {
-			this.#remembered = null;
 			this.syncing = false;
 		}
 	}
 
-	// a new tab starts without a snapshot, so a guest's sync would be cold every time and take several
-	// runs; the device copy warms it, but only if it's this student's and not a sibling's on the same browser
-	#rememberedFor(owner: string): Snapshot | null {
-		if (!this.remember || getRaw('local', K.lastOwner) !== owner) return null;
-		const s = read<Snapshot>('local', K.last);
-		return s && s.version === 3 ? s : null;
-	}
-
 	// resolves as soon as skyward accepts the login, rest of the sync runs behind a skeleton
-	beginSync(creds?: Credentials, after?: () => void, via?: { tally: SyncTally; onProgress: () => void }): Promise<void> {
-		// a retry keeps the old error up until it succeeds, a fresh sign-in starts clean
-		if (creds) this.syncError = '';
+	beginSync(via?: { tally: SyncTally; onProgress: () => void }): Promise<void> {
 		return new Promise<void>((resolve, reject) => {
 			let verified = false;
 			const verify = () => {
@@ -881,15 +843,12 @@ class AppState {
 				this.signingIn = true;
 				resolve();
 			};
-			if (!creds) verify();
-			this.sync(creds, (p) => {
+			verify();
+			this.sync((p) => {
 				via?.onProgress();
 				if (p.stage !== 'auth') verify();
 			}, via?.tally)
-				.then(() => {
-					verify();
-					after?.();
-				})
+				.then(verify)
 				.catch((e) => {
 					const msg = errText(e, 'Sign-in failed.');
 					if (verified) this.syncError = msg;
@@ -899,17 +858,7 @@ class AppState {
 		});
 	}
 
-	guestCredentials(): Credentials | null {
-		return this.account ? null : this.#creds;
-	}
-
-	holdCredentials(creds: Credentials) {
-		this.#creds = creds;
-		this.hasCredentials = true;
-		this.#schedule();
-	}
-
-	// accounts keep the theme server-side so it follows them, guests keep it on this device
+	// accounts keep the theme server-side so it follows them
 	setTheme(theme: Theme) {
 		applyTheme(theme);
 		if (this.serverMode) {
@@ -1071,7 +1020,7 @@ class AppState {
 
 	// sent only to the inbox routes, never kept past the tab
 	inboxAuth(): { creds: Credentials | null; resume: string | null } {
-		return { creds: this.#creds ?? this.#localCreds(), resume: this.#resume };
+		return { creds: this.#localCreds(), resume: this.#resume };
 	}
 
 	// the server never stores this login, so every sync and inbox call carries it
@@ -1140,21 +1089,9 @@ class AppState {
 	}
 
 	forgetCredentials() {
-		this.#creds = null;
 		drop('local', K.localLogin);
 		this.#resume = null;
-		this.hasCredentials = false;
 		this.#schedule();
-	}
-
-	setRemember(on: boolean) {
-		this.remember = on;
-		if (on) {
-			write('local', K.remember, '1');
-			this.persistRemembered();
-		} else {
-			drop('local', K.remember, K.last, K.lastOwner, K.activity);
-		}
 	}
 
 	setIncognito(on: boolean) {
@@ -1195,37 +1132,16 @@ class AppState {
 		this.toast = null;
 	}
 
-	async #refreshTutorialOpen(): Promise<void> {
-		if (this.serverMode) {
-			const seenVersion = typeof this.#serverSettings?.tutorialVersion === 'number' ? this.#serverSettings.tutorialVersion : 0;
-			this.tutorialOpen = seenVersion < TUTORIAL_VERSION;
-			return;
-		}
-		if (!this.#guestUsernameHash) {
-			this.tutorialOpen = false;
-			return;
-		}
-		const seenVersion = readTutorialLocal().seen[this.#guestUsernameHash] ?? 0;
-		this.tutorialOpen = seenVersion < TUTORIAL_VERSION;
-	}
-
-	async recordGuestSignIn(username: string): Promise<void> {
-		this.#guestUsernameHash = await hashUsername(username);
-		await this.#refreshTutorialOpen();
-		this.#finishGuest();
+	#refreshTutorialOpen(): void {
+		const v = this.#serverSettings?.tutorialVersion;
+		this.tutorialOpen = this.serverMode && (typeof v === 'number' ? v : 0) < TUTORIAL_VERSION;
 	}
 
 	async markTutorialSeen(): Promise<void> {
 		this.tutorialOpen = false;
-		if (this.serverMode) {
-			this.#serverSettings = { ...(this.#serverSettings ?? {}), tutorialVersion: TUTORIAL_VERSION };
-			await apiCall('POST', '/app/api/account/settings', { tutorialVersion: TUTORIAL_VERSION }).catch(() => {});
-			return;
-		}
-		if (!this.#guestUsernameHash) return;
-		const local = readTutorialLocal();
-		local.seen[this.#guestUsernameHash] = TUTORIAL_VERSION;
-		writeTutorialLocal(local);
+		if (!this.serverMode) return;
+		this.#serverSettings = { ...(this.#serverSettings ?? {}), tutorialVersion: TUTORIAL_VERSION };
+		await apiCall('POST', '/app/api/account/settings', { tutorialVersion: TUTORIAL_VERSION }).catch(() => {});
 	}
 
 	// matched by username, not "this browser saw a tour", so a sibling's new account still gets one
@@ -1243,38 +1159,23 @@ class AppState {
 		this.tutorialOpen = true;
 	}
 
-	async adoptAccount(account: Account, opts: { keep?: boolean } = {}) {
+	async adoptAccount(account: Account) {
 		void clearOffline();
 		this.#setOffline(false);
 		this.account = account;
 		if (!account.localLogin) drop('local', K.localLogin);
 		if (!account.noStore) this.#dropDevice();
-		if (opts.keep) {
-			// guest creds would route the next sync down the guest path, not into the new vault
-			this.#creds = null;
-			this.#resume = null;
-			this.hasCredentials = false;
-		} else {
-			this.rawSnapshot = null;
-			this.activity = [];
-		}
+		this.rawSnapshot = null;
+		this.activity = [];
 		drop('session', K.snap);
 		await this.refreshMe().catch(() => {});
 		this.#applyWhatsNew();
 		this.#applyDefaultGpa();
 		this.#applyNotify();
 		this.#applyWhatIfSave();
-		await this.#refreshTutorialOpen();
+		this.#refreshTutorialOpen();
 		try {
-			if (opts.keep && this.serverMode) {
-				this.#applyAccountTheme();
-				if (this.account?.noStore) {
-					this.#owner = await hashUsername(this.account.username);
-					this.#saveDevice();
-				}
-				void this.beginSync();
-				this.#schedule();
-			} else if (this.serverMode && this.account?.noStore) {
+			if (this.serverMode && this.account?.noStore) {
 				this.#applyAccountTheme();
 				await this.#loadDevice();
 				this.#schedule();
@@ -1319,7 +1220,7 @@ class AppState {
 		this.period = latestPeriod(snap);
 		write('session', K.snap, snap);
 		write('session', K.demo, '1');
-		this.#finishGuest();
+		this.#finishDemo();
 	}
 
 	signOut(forgetDevice = true) {
@@ -1340,10 +1241,8 @@ class AppState {
 		drop('session', K.snap);
 		if (forgetDevice) {
 			this.activity = [];
-			this.remember = false;
-			drop('local', K.remember, K.last, K.lastOwner, K.activity, K.seen, K.session);
+			drop('local', K.seen, K.session);
 			this.#dropDevice();
-			dropGuestToken();
 		}
 	}
 

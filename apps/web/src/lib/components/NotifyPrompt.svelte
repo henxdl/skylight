@@ -54,7 +54,6 @@
 
 	let open = $state(false);
 
-	const guest = $derived(!app.serverMode);
 	// phone alerts need the server's background check, without it there's nothing to point anyone at
 	const canPush = $derived(app.features.backgroundSync && !!app.features.pushPublicKey);
 	const ready = $derived(
@@ -110,19 +109,11 @@
 		</div>
 		<div class="body" id="ntf-body">
 			<p>Skylight can notify your phone when a new grade comes in.</p>
-			{#if guest}
-				<p class="muted">Phone notifications need an account. Guest mode keeps nothing on the server to check with.</p>
-			{:else}
-				<p class="muted">On your phone, add Skylight to your home screen so it installs as an app, then turn on notifications there.</p>
-			{/if}
+			<p class="muted">On your phone, add Skylight to your home screen so it installs as an app, then turn on notifications there.</p>
 		</div>
 		<div class="actions">
 			<button class="btn" type="button" onclick={close}>Not now</button>
-			{#if guest}
-				<a class="btn primary" href="/app/signup" onclick={close}>Create an account</a>
-			{:else}
-				<a class="btn primary" href="/app/settings#notifications" onclick={close}>Notification settings</a>
-			{/if}
+			<a class="btn primary" href="/app/settings#notifications" onclick={close}>Notification settings</a>
 		</div>
 	</Sheet>
 {/if}

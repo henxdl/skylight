@@ -7,7 +7,6 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
 	import { loadReplies, markReplySeen } from '$lib/feedbackReplies';
-	import { readGuestToken } from '$lib/guestToken';
 	import { ms } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
 
@@ -26,11 +25,9 @@
 	const cur = $derived(app.popup === 'reply' ? (queue[0] ?? null) : null);
 	let checkedFor: string | null = null;
 
-	// once per sign-in; a guest is known by the token from its last sync, which lands with the first snapshot
+	// once per sign-in
 	$effect(() => {
-		const signedIn = !!app.account;
-		const guest = !signedIn && !app.demo && app.snapshot ? readGuestToken() : null;
-		const id = signedIn ? `a:${app.account?.username}` : guest ? `g:${guest}` : null;
+		const id = app.account ? `a:${app.account.username}` : null;
 		if (!id) {
 			checkedFor = null;
 			queue = [];
@@ -38,7 +35,7 @@
 		}
 		if (checkedFor === id) return;
 		checkedFor = id;
-		loadReplies(signedIn)
+		loadReplies()
 			.then((r) => {
 				queue = r.filter((x) => !x.seen);
 			})
@@ -52,7 +49,7 @@
 		if (!r) return;
 		queue = queue.slice(1);
 		// fire and forget, if it fails the popup just comes back next load
-		markReplySeen(r.id, !!app.account).catch(() => {});
+		markReplySeen(r.id).catch(() => {});
 		if (!queue.length) return app.releasePopup('reply');
 		sheet?.reset();
 		void tick().then(() => panel?.focus());

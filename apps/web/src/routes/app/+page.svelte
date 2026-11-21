@@ -32,7 +32,7 @@
 	import { decoyPct, fmtDecoy } from '$lib/decoy';
 	import { decoyActivity } from '$lib/decoyRow';
 	import { greeting } from '$lib/greetings';
-	import { BURST_MS, isBurst, prevOpen, recentOpens, rotateStatus } from '$lib/messages';
+	import { BURST_MS, isBurst, recentOpens, rotateStatus } from '$lib/messages';
 	import { ms } from '$lib/motion';
 	import { isPeek } from '$lib/peek';
 	import { app } from '$lib/state.svelte';
@@ -405,8 +405,6 @@
 	const inClass = $derived(bellNow(snap, now));
 	const walking = $derived(passingNow(snap, now));
 	const opens = isBurst() ? recentOpens(BURST_MS) : null;
-	const lastOpen = prevOpen();
-	const still = lastOpen != null && app.remember && Date.parse(app.lastChecked) > lastOpen && !(Date.parse(app.activity[0]?.at ?? '') >= lastOpen);
 	const roll = Math.random();
 	const hello = $derived(
 		greeting(
@@ -415,7 +413,7 @@
 			() => roll,
 			inClass ? { course: prettyCourse(inClass.course), first: inClass.first, last: inClass.last, frac: inClass.frac, left: inClass.left, gone: inClass.gone } : null,
 			snap.courses.map((c) => prettyCourse(c.name)),
-			{ passing: walking ? prettyCourse(walking.next) : null, opens, still, left: bell && bell.period === inClass?.period ? bell.left : null }
+			{ passing: walking ? prettyCourse(walking.next) : null, opens, still: false, left: bell && bell.period === inClass?.period ? bell.left : null }
 		)
 	);
 
@@ -687,8 +685,7 @@
 						<button class="link refbtn" onclick={refresh}><Icon name="refresh" size={14} />Try again</button>
 					{:else if app.canRefresh}
 						<button class="link refbtn" onclick={refresh} disabled={app.syncing}>{#if app.syncing}<span class="spinner"></span> refreshing{:else}<Icon name="refresh" size={14} />refresh{/if}</button>
-					{:else if app.demo}<a class="link" href="/app/login">sign in</a>
-					{:else}<a class="link" href="/app/guest">sign in to refresh</a>{/if}
+					{:else}<a class="link" href="/app/login">sign in</a>{/if}
 				{/if}
 			</p>
 			{#if app.syncing}<div class="bar" aria-hidden="true" in:barIn out:barOut><Progress value={app.loadFraction} label={status} /></div>{/if}

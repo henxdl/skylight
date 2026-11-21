@@ -14,7 +14,7 @@
 	const cur = $derived(got && app.popup === 'release' ? got : null);
 	let checkedFor: string | null = null;
 
-	// once per sign-in, a guest or signed-out state has nothing to fetch
+	// once per sign-in, a signed-out state has nothing to fetch
 	$effect(() => {
 		const id = app.account?.username ?? null;
 		if (!id) {

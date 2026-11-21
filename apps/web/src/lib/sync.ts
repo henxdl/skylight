@@ -1,6 +1,5 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import { COLD_SYNC_COST, type ChangeSet, type Snapshot, type SyncProgress } from '@skylight/core';
-import { writeGuestToken } from './guestToken';
 
 export interface Credentials {
 	username: string;
@@ -32,7 +31,7 @@ export async function readNdjson(res: Response, onMsg: (msg: Record<string, unkn
 }
 
 export async function runSync(
-	source: Credentials | ({ useStored: true } & Partial<Credentials>),
+	source: { useStored: true } & Partial<Credentials>,
 	onProgress: (p: SyncProgress) => void = () => {},
 	prev: Snapshot | null = null,
 	resume: string | null = null
@@ -57,7 +56,6 @@ export async function runSync(
 				changes: (msg.changes as ChangeSet | null) ?? null,
 				resume: typeof msg.resume === 'string' ? msg.resume : null
 			};
-			if (typeof msg.guestToken === 'string') writeGuestToken(msg.guestToken);
 		}
 		else if (msg.type === 'error') throw new Error(String(msg.message));
 	});

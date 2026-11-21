@@ -6,7 +6,6 @@
 	import { fade, fly } from 'svelte/transition';
 	import Avatar from '$lib/components/Avatar.svelte';
 	import Icon from '$lib/components/Icon.svelte';
-	import { readGuestToken } from '$lib/guestToken';
 	import { layer } from '$lib/layers';
 	import { ms } from '$lib/motion';
 	import { gotoApp } from '$lib/navigate';
@@ -24,15 +23,14 @@
 	const profile = $derived(app.snapshot?.profile ?? null);
 	const fullName = $derived(profile ? `${profile.firstName} ${profile.lastName}`.trim() : '');
 	const name = $derived(fullName || app.account?.username || 'Your account');
-	const sub = $derived(app.account ? app.account.username : 'Guest session');
+	const sub = $derived(app.account?.username ?? 'Demo');
 	const n = $derived(app.account ? 4 : 3);
-	// guests and device-only accounts keep the only copy in this browser, and signing out erases it
-	const outLoss = $derived.by(() => {
-		if (app.demo || (app.account && !app.account.noStore)) return null;
-		const parts = ['grade history', 'activity', 'what-ifs'];
-		if (!app.account && readGuestToken()) parts.push('feedback replies');
-		return `Signing out erases your ${parts.slice(0, -1).join(', ')} and ${parts.at(-1)} from this browser.`;
-	});
+	// device-only accounts keep the only copy in this browser, and signing out erases it
+	const outLoss = $derived(
+		app.account?.noStore && !app.demo
+			? 'Signing out erases your grade history, activity and what-ifs from this browser.'
+			: null
+	);
 
 	afterNavigate(() => {
 		open = false;

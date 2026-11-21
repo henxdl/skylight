@@ -130,7 +130,7 @@
 			await app.suppressTutorialIfAlreadySeen(skyUser);
 			form.tally.handoff();
 			form.show();
-			void app.beginSync(undefined, undefined, form.sync);
+			void app.beginSync(form.sync);
 			form.done = true;
 			await shell.playSuccess(submitBtn);
 			await gotoApp(location.hostname, '/app');
@@ -207,7 +207,7 @@
 			</button>
 		</div>
 
-		<p class="foot">Already have an account? <a class="linkbtn" href="/app/login">Sign in</a> · <a class="linkbtn" href="/app/guest">Try as guest</a></p>
+		<p class="foot">Already have an account? <a class="linkbtn" href="/app/login">Sign in</a></p>
 	</form>
 </AuthShell>
 

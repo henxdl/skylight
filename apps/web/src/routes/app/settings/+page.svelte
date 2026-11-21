@@ -29,7 +29,6 @@
 	import { needsHomeScreen, pushSupported } from '$lib/push';
 	import { gotoApp } from '$lib/navigate';
 	import { app, apiCall, type Account } from '$lib/state.svelte';
-	import { readGuestToken } from '$lib/guestToken';
 	import { incogWave } from '$lib/sheetGesture.svelte';
 	import { showToast } from '$lib/toast.svelte';
 
@@ -537,13 +536,12 @@
 			await gotoApp(location.hostname, '/app/login');
 		});
 
-	// guests and device-only accounts keep the only copy in this browser, and signing out erases it
-	const outLoss = $derived.by(() => {
-		if (app.demo || (app.account && !app.account.noStore)) return null;
-		const parts = ['grade history', 'activity', 'what-ifs'];
-		if (!app.account && readGuestToken()) parts.push('feedback replies');
-		return `Signing out erases your ${parts.slice(0, -1).join(', ')} and ${parts.at(-1)} from this browser. Nothing else keeps a copy.`;
-	});
+	// device-only accounts keep the only copy in this browser, and signing out erases it
+	const outLoss = $derived(
+		app.account?.noStore && !app.demo
+			? 'Signing out erases your grade history, activity and what-ifs from this browser. Nothing else keeps a copy.'
+			: null
+	);
 	let outOpen = $state(false);
 	let outOpener: HTMLElement | null = null;
 
@@ -738,11 +736,7 @@
 	let fbText = $state('');
 	let fbBusy = $state(false);
 	const fbCanSend = $derived(fbText.trim().length > 0 && !fbBusy);
-	const fbNote = $derived(
-		!app.account
-			? "Sent with your Skyward username so the Skylight team can reply. Replies show up in Activity while you're signed in as a guest on this device."
-			: 'Kept with your account.'
-	);
+	const fbNote = 'Kept with your account.';
 
 	$effect(() => {
 		if (nsSure) return layer(closeNs);
@@ -763,8 +757,7 @@
 		try {
 			await apiCall('POST', '/app/api/feedback', {
 				message: fbText,
-				category: fbCategory,
-				...(app.account ? {} : { guestToken: readGuestToken() ?? '' })
+				category: fbCategory
 			});
 			fbText = '';
 			fbCategory = 'idea';
@@ -807,11 +800,7 @@
 		</div>
 		<!-- the phone header is just the back arrow and the title, the profile row in the list has the account line -->
 		{#if !narrow}
-			{#if app.account}
-				<p class="muted">{app.account.username}</p>
-			{:else}
-				<p class="muted">Guest mode. Your grades stay in this browser.</p>
-			{/if}
+			{#if app.account}<p class="muted">{app.account.username}</p>{/if}
 		{/if}
 		<!-- fades the page's own content as it scrolls up underneath the frozen header -->
 		<i class="fade top pgfade" class:on={scrolledPastTop || peekY > 16 || !!wipe} bind:this={fadeTop} aria-hidden="true"></i>
@@ -830,7 +819,7 @@
 
 	<!-- one setting on a subpage: label, description, then the control -->
 	<!-- id is its stable id (tour and #hash links), danger tints the destructive action -->
-	<!-- local marks settings that stay in this browser, guests keep everything here so it only shows for accounts -->
+	<!-- local marks settings that stay in this browser -->
 	{#snippet setting(id: string, label: string, desc: string, body: Snippet, danger = false, local = false)}
 		<div class="setting" class:danger {id}>
 			<div class="shead">
@@ -1289,7 +1278,6 @@
 				{@render setting('desktop', 'Desktop notifications', 'Shown when a check finds changes in the background', desktopBody, false, true)}
 			{/if}
 		{:else if id === 'sync'}
-			<!-- no remember toggle: guests always keep their last sync on the device, accounts keep it server-side -->
 			{@render setting('whatsnew', "What's new", "Show what's changed when you open Skylight", whatsNewBody)}
 			{#if app.serverMode && !app.account?.noStore}
 				{@render setting('whatif', 'What-ifs', 'Keep what-if changes across devices', whatIfBody)}
@@ -1313,7 +1301,7 @@
 					<div class="mpwho">
 						<div class="mpname">{fname || 'You'}</div>
 						<div class="muted mpline">
-							{#if app.account}{app.account.username}{:else}Guest mode{/if}
+							{app.account?.username ?? 'Demo'}
 						</div>
 					</div>
 					<button type="button" class="btn mpout" onclick={askOut} disabled={busy === 'out'}

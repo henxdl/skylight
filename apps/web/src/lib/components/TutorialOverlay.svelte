@@ -38,7 +38,6 @@
 			(app.account?.username ? app.account.username.split(/[.@]/)[0] : '') ||
 			'there'
 	);
-	const guestMode = $derived(!app.serverMode);
 	const isIos = typeof navigator !== 'undefined' && /iPad|iPhone|iPod/.test(navigator.userAgent);
 	const installedHome =
 		typeof matchMedia !== 'undefined' &&
@@ -92,13 +91,13 @@
 				body: 'Ranked, cumulative and unweighted, the Plano way.'
 			},
 			{
-				title: guestMode || !canPush ? 'Notifications' : 'Alerts',
+				title: !canPush ? 'Notifications' : 'Alerts',
 				anchor: '#notifications',
 				// settings only mounts the open menu, so #notifications needs ?s=push
 				path: '/app/settings?s=push',
 				notify: true,
 				body:
-					guestMode || !canPush
+					!canPush
 						? 'Get notified while this tab is open.'
 						: 'Get notified even when Skylight is closed.'
 			},
@@ -120,7 +119,7 @@
 			{
 				title: 'Done',
 				path: '/app',
-				body: guestMode ? 'An account syncs devices and unlocks alerts.' : 'Go check your grades.'
+				body: 'Go check your grades.'
 			}
 		];
 	});
@@ -489,7 +488,7 @@
 
 			{#if step.notify}
 				<div class="notify-row">
-					{#if guestMode || !canPush}
+					{#if !canPush}
 						<Toggle
 							label="Enable notifications"
 							checked={app.desktopAlerts}

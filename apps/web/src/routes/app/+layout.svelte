@@ -20,7 +20,6 @@
 	import Toast from '$lib/components/Toast.svelte';
 	import TutorialOverlay from '$lib/components/TutorialOverlay.svelte';
 	import WhatsNewPopup from '$lib/components/WhatsNewPopup.svelte';
-	import GuestSunset from '$lib/components/GuestSunset.svelte';
 	import FeedbackReply from '$lib/components/FeedbackReply.svelte';
 	import InstallPrompt from '$lib/components/InstallPrompt.svelte';
 	import NotifyPrompt from '$lib/components/NotifyPrompt.svelte';
@@ -197,7 +196,7 @@
 		return () => clearTimeout(t);
 	});
 
-	// first sync died with nothing to show; guests keep the skeleton too instead of bouncing to login unexplained
+	// first sync died with nothing to show
 	const syncFailed = $derived(!!app.syncError && !app.snapshot && !app.signingIn && !app.syncing);
 	// a bad or missing skyward login needs settings, retrying won't fix it
 	const credsFailed = $derived(/username or password|credentials/i.test(app.syncError));
@@ -293,6 +292,12 @@
 	$effect(() => {
 		if (app.ready && !app.snapshot && !app.serverMode && !app.signingIn && !app.syncing && !app.syncError && !app.authFailed && !onAuth)
 			void gotoApp(location.hostname, '/app/login', { replaceState: true });
+	});
+
+	$effect(() => {
+		if (!app.ready || !app.legacyGuest || app.serverMode) return;
+		app.legacyGuest = false;
+		if (!appPath(page.url).startsWith('/app/guest')) void gotoApp(location.hostname, '/app/guest', { replaceState: true });
 	});
 
 	// html has overscroll-behavior:none (see app.css), so a drag never bounces or refreshes
@@ -871,13 +876,8 @@
 	<div class="fail">
 		<p class="err" role="alert">{app.syncError}</p>
 		<div class="failacts">
-			{#if app.serverMode}
-				<button class="btn primary" type="button" onclick={() => app.beginSync()}>Try again</button>
-				{#if credsFailed}<a class="btn" href="/app/settings#skyward">Update your Skyward login</a>{/if}
-			{:else}
-				<!-- guests hold no login after a failed sign-in, so the only retry is signing in again -->
-				<a class="btn primary" href="/app/guest">Sign in again</a>
-			{/if}
+			<button class="btn primary" type="button" onclick={() => app.beginSync()}>Try again</button>
+			{#if credsFailed}<a class="btn" href="/app/settings#skyward">Update your Skyward login</a>{/if}
 		</div>
 	</div>
 {/snippet}
@@ -1049,7 +1049,6 @@
 	<IncognitoToggle />
 	<TutorialOverlay root={shell} />
 	<WhatsNewPopup />
-	<GuestSunset />
 	<FeedbackReply />
 	<ReleaseAlert />
 	<NotifyPrompt />

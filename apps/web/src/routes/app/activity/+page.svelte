@@ -104,10 +104,9 @@
 	let replies = $state<ReplyView[]>([]);
 	onMount(() => {
 		if (peek) return;
-		// guests read theirs with the token from their last sync, so wait for load to know which
 		app
 			.load()
-			.then(() => loadReplies(!!app.account))
+			.then(() => loadReplies())
 			.then((r) => (replies = r))
 			.catch(() => {});
 	});
@@ -441,7 +440,6 @@
 	{#if allGroups.length === 0}
 		<div class="card empty">
 			<p class="muted">Nothing yet. Graded work and absences from Skyward show up here, along with changes Skylight notices later.</p>
-			{#if app.hasCredentials}<p class="faint">Auto-check is on, every 5 minutes.</p>{/if}
 		</div>
 	{:else}
 		{#snippet eventBody(e: ChangeEvent, b: Brief, multi: boolean)}
