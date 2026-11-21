@@ -1,5 +1,6 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
+	import { cubicOut } from 'svelte/easing';
 	import { page } from '$app/state';
 	import { afterNavigate, goto } from '$app/navigation';
 	import Icon from '$lib/components/Icon.svelte';
@@ -15,6 +16,19 @@
 	const current = (href: string) => (page.url.pathname === href ? 'page' : undefined);
 
 	afterNavigate(() => (open = false));
+
+	const onKey = (e: KeyboardEvent) => {
+		if (e.key === 'Escape' && open) open = false;
+	};
+
+	function drop(_node: Element, { out = false } = {}) {
+		return {
+			duration: ms(out ? 160 : 280),
+			easing: cubicOut,
+			css: (t: number) =>
+				`opacity: ${t}; transform: translateY(${(1 - t) * -10}px) scale(${0.96 + 0.04 * t});`
+		};
+	}
 
 	// sliding underline for the current page, measured from the active link
 	let nav = $state<HTMLElement>();
@@ -81,6 +95,8 @@
 	}
 </script>
 
+<svelte:window onkeydown={onKey} />
+
 <header class="top" class:stuck>
 	<div class="wrap bar">
 		<a class="brand" href="/" aria-label="Skylight home" onclick={goHome}>
@@ -145,7 +161,7 @@
 	</div>
 
 	{#if open}
-		<div class="wrap drawer" id="site-menu">
+		<div class="wrap drawer" id="site-menu" in:drop out:drop={{ out: true }}>
 			<ul>
 				{#each PRIMARY as l (l.href)}
 					<li><a href={l.href} aria-current={current(l.href)}>{l.label}</a></li>

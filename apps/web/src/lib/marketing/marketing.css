@@ -425,11 +425,19 @@
 	.site .menubtn {
 		display: grid;
 	}
+	/* floats over the hero instead of pushing the page down */
 	.site .drawer {
 		display: block;
-		border-top: 1px solid var(--border);
-		padding: 10px 0 16px;
-		animation: fade 0.22s ease both;
+		position: absolute;
+		top: calc(100% + 6px);
+		left: 0;
+		right: 0;
+		padding: 10px;
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		background: var(--surface);
+		box-shadow: var(--shadow-popup);
+		transform-origin: top center;
 	}
 	.site .drawer ul {
 		list-style: none;
