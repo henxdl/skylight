@@ -81,7 +81,17 @@ export interface BackgroundSummary {
 	changed: number;
 	pushed: number;
 	failed: number;
+	// upstream down (transport, rate-limited), not the user's problem and not audited
+	upstream?: number;
+	// users left unsynced after the breaker tripped
+	skipped?: number;
 }
+
+// one slow adfs makes every user wait the full timeout, so stop after a few in a row
+const BREAKER_TRIPS = 3;
+
+const isUpstream = (err: unknown): boolean => err instanceof SkywardError && (err.kind === 'transport' || err.kind === 'rate-limited');
+const isSsoDown = (err: unknown): boolean => err instanceof SkywardError && err.kind === 'transport' && (err.hop.startsWith('adfs:') || err.hop.startsWith('sts:'));
 
 // a sync is up to ~46 subrequests (sign-in alone ~17, or 1 when the stored session still holds) and platforms
 // cap those per invocation, hence `limit` and the `only` escape hatch
@@ -99,17 +109,30 @@ export async function runBackgroundSync(
 	const users = all.slice(0, options.limit ?? 20);
 	const summary: BackgroundSummary = { users: users.length, synced: 0, changed: 0, pushed: 0, failed: 0 };
 
-	for (const user of users) {
+	let down = 0;
+	for (const [i, user] of users.entries()) {
+		if (down >= BREAKER_TRIPS) {
+			summary.skipped = users.length - i;
+			console.error('bg-sync-aborted', 'sso-down', summary.skipped);
+			break;
+		}
 		try {
 			const vault = await accounts.serverVault(user);
 			if (!vault) throw new Error('no server key');
 			const { changes } = await (options.sync ?? ((v) => syncIntoVault(v, undefined, options.district, { checkpoint: 'stored', ...(options.budget === undefined ? {} : { budget: options.budget }) })))(vault);
 			summary.synced++;
+			down = 0;
 			if (changes) {
 				summary.changed++;
 				summary.pushed += await accounts.pushChanges(user.id, changes).catch(() => 0);
 			}
 		} catch (err) {
+			down = isSsoDown(err) ? down + 1 : 0;
+			if (isUpstream(err)) {
+				summary.upstream = (summary.upstream ?? 0) + 1;
+				console.error('bg-sync-upstream', (err as SkywardError).detail);
+				continue;
+			}
 			summary.failed++;
 			// event names only, never raw messages, those can carry response text
 			const kind = err instanceof SkywardError ? err.kind : 'error';

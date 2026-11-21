@@ -11,6 +11,8 @@ const DEFAULT_USER_AGENT =
 
 // adfs hop has taken over 20s even on success, so keep margin
 const DEFAULT_TIMEOUT_MS = 35_000;
+const RETRY_BASE_MS = 400;
+const RETRY_JITTER_MS = 600;
 const DEFAULT_MAX_REDIRECTS = 10;
 
 // workers caps subrequests per invocation (50 free tier), so a runaway redirect loop fails loudly instead
@@ -36,6 +38,8 @@ export interface HttpClientOptions {
 	jar?: CookieJar;
 	userAgent?: string;
 	timeoutMs?: number;
+	sleep?: (ms: number) => Promise<void>;
+	random?: () => number;
 	maxRedirects?: number;
 	maxRequests?: number;
 	onTrace?: (event: HttpTraceEvent) => void;
@@ -61,6 +65,9 @@ export interface RequestOptions {
 	// suppresses Upgrade-Insecure-Requests, which real browsers only send for top-level navigations
 	xhr?: boolean;
 	binary?: boolean;
+	timeoutMs?: number;
+	// one retry after a jittered delay on timeout, network error or 5xx, GETs only
+	retry?: boolean;
 }
 
 export class HttpClient {
@@ -68,6 +75,8 @@ export class HttpClient {
 	readonly #fetch: FetchLike;
 	readonly #userAgent: string;
 	readonly #timeoutMs: number;
+	readonly #sleep: (ms: number) => Promise<void>;
+	readonly #random: () => number;
 	readonly #maxRedirects: number;
 	readonly #maxRequests: number;
 	readonly #onTrace: ((event: HttpTraceEvent) => void) | undefined;
@@ -80,6 +89,8 @@ export class HttpClient {
 		this.#fetch = options.fetch ?? globalThis.fetch.bind(globalThis);
 		this.#userAgent = options.userAgent ?? DEFAULT_USER_AGENT;
 		this.#timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+		this.#sleep = options.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+		this.#random = options.random ?? Math.random;
 		this.#maxRedirects = options.maxRedirects ?? DEFAULT_MAX_REDIRECTS;
 		this.#maxRequests = options.maxRequests ?? DEFAULT_MAX_REQUESTS;
 		this.#onTrace = options.onTrace;
@@ -134,24 +145,39 @@ export class HttpClient {
 		for (const [k, v] of Object.entries(options.headers ?? {})) headers.set(k, v);
 
 		const started = Date.now();
-		let res: Response;
-		try {
-			res = await this.#fetch(target.toString(), {
-				method,
-				headers,
-				...(body === undefined ? {} : { body }),
-				redirect: 'manual',
-				signal: AbortSignal.timeout(this.#timeoutMs)
-			});
-		} catch (cause) {
-			const timedOut = cause instanceof Error && cause.name === 'TimeoutError';
-			throw new SkywardError(
-				'transport',
-				timedOut
-					? `Timed out after ${this.#timeoutMs}ms at step "${options.step}" (${redactUrl(target)}).`
-					: `Network error at step "${options.step}" (${redactUrl(target)}).`,
-				{ cause, step: options.step, note: timedOut ? 'timeout' : 'network' }
-			);
+		const timeoutMs = options.timeoutMs ?? this.#timeoutMs;
+		const attempts = options.retry ? 2 : 1;
+		let res!: Response;
+		for (let attempt = 1; attempt <= attempts; attempt++) {
+			const last = attempt === attempts;
+			try {
+				res = await this.#fetch(target.toString(), {
+					method,
+					headers,
+					...(body === undefined ? {} : { body }),
+					redirect: 'manual',
+					signal: AbortSignal.timeout(timeoutMs)
+				});
+			} catch (cause) {
+				const timedOut = cause instanceof Error && cause.name === 'TimeoutError';
+				if (!last) {
+					await this.#sleep(RETRY_BASE_MS + this.#random() * RETRY_JITTER_MS);
+					continue;
+				}
+				throw new SkywardError(
+					'transport',
+					timedOut
+						? `Timed out after ${timeoutMs}ms at step "${options.step}" (${redactUrl(target)}).`
+						: `Network error at step "${options.step}" (${redactUrl(target)}).`,
+					{ cause, step: options.step, note: timedOut ? 'timeout' : 'network' }
+				);
+			}
+			if (res.status >= 500 && !last) {
+				await res.body?.cancel().catch(() => {});
+				await this.#sleep(RETRY_BASE_MS + this.#random() * RETRY_JITTER_MS);
+				continue;
+			}
+			break;
 		}
 
 		this.jar.storeFromResponse(res, target);

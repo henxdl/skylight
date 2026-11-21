@@ -7,6 +7,7 @@ import {
 	buildBrowseForm,
 	extractBrowseConfig,
 	fetchBrowse,
+	fetchPanel,
 	findBrowseKeys,
 	loadScreen,
 	readSessionGuidHash
@@ -71,6 +72,16 @@ describe('browse config', () => {
 
 	it('fails clearly when a grid is missing', () => {
 		expect(() => extractBrowseConfig(LANDING, 'Nope-1')).toThrow(/not found/);
+	});
+});
+
+describe('401 handling', () => {
+	const gone = (async () => new Response('', { status: 401 })) as typeof fetch;
+	const page = { w: 'W', p: 'P', sessionGuidHash: 'h', url: 'https://x.test/a' } as never;
+
+	it('treats a 401 panel reply as an expired session', async () => {
+		const http = new HttpClient({ fetch: gone, jar: new CookieJar() });
+		await expect(fetchPanel(http, PLANO_ISD, page, '/Grading/Panel', {})).rejects.toMatchObject({ kind: 'expired', status: 401, detail: 'expired:panel:401' });
 	});
 });
 

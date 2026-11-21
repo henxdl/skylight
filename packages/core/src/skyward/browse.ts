@@ -183,10 +183,10 @@ export async function fetchBrowse(
 			Accept: 'application/json, text/javascript, */*; q=0.01'
 		}
 	});
-	if (res.status === 403) {
+	if (res.status === 401 || res.status === 403) {
 		throw new SkywardError('expired', 'Skyward rejected the request (session or page state changed).', {
 			step: `browse:${key}`,
-			status: 403
+			status: res.status
 		});
 	}
 	if (res.status !== 200) {
@@ -237,10 +237,10 @@ export async function fetchPanel(
 	for (let hops = 0; res.location && hops < 3; hops++) {
 		res = await http.request(res.location, { step: `panel:${path}:redirect`, referer: page.url, xhr: true, headers });
 	}
-	if (res.status === 403) {
+	if (res.status === 401 || res.status === 403) {
 		throw new SkywardError('expired', 'Skyward rejected the request (session or page state changed).', {
 			step: `panel:${path}`,
-			status: 403
+			status: res.status
 		});
 	}
 	if (res.status !== 200) {

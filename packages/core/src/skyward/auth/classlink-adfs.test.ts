@@ -243,9 +243,52 @@ describe('ClassLinkAdfsProvider', () => {
 	});
 
 	it('calls a 5xx on an sso hop a transport failure with its step and status, not a changed portal', async () => {
-		const http = new HttpClient({ fetch: fakeSkywardServer({ validPassword: 'correct-horse', adfsStatus: 503 }), jar: new CookieJar() });
+		const http = new HttpClient({ fetch: fakeSkywardServer({ validPassword: 'correct-horse', adfsStatus: 503 }), jar: new CookieJar(), sleep: async () => {} });
 		const attempt = new ClassLinkAdfsProvider(PLANO_ISD).authenticate({ from: 'credentials', credentials: { username: 'student', password: 'correct-horse' } }, http);
 		await expect(attempt).rejects.toMatchObject({ kind: 'transport', step: 'adfs:get-login-form', status: 503 });
+	});
+
+	it('retries the adfs login form once, then succeeds', async () => {
+		const real = fakeSkywardServer({ validPassword: 'correct-horse' });
+		let formGets = 0;
+		const sleeps: number[] = [];
+		const flaky = (async (input: string | URL, init: RequestInit = {}) => {
+			if (String(input).includes('idpinitiatedsignon') && (init.method ?? 'GET') === 'GET' && !formGets++) throw new DOMException('timed out', 'TimeoutError');
+			return real(input, init);
+		}) as typeof fetch;
+		const http = new HttpClient({ fetch: flaky, jar: new CookieJar(), sleep: async (ms) => void sleeps.push(ms), random: () => 0 });
+		const session = await new ClassLinkAdfsProvider(PLANO_ISD).authenticate({ from: 'credentials', credentials: { username: 'student', password: 'correct-horse' } }, http);
+		expect(session.districtId).toBe(PLANO_ISD.id);
+		expect(sleeps).toEqual([400]);
+	});
+
+	it('gives up after the one retry and reports the timeout at the login form', async () => {
+		const real = fakeSkywardServer({ validPassword: 'correct-horse' });
+		let formGets = 0;
+		const dead = (async (input: string | URL, init: RequestInit = {}) => {
+			if (String(input).includes('idpinitiatedsignon')) {
+				formGets++;
+				throw new DOMException('timed out', 'TimeoutError');
+			}
+			return real(input, init);
+		}) as typeof fetch;
+		const http = new HttpClient({ fetch: dead, jar: new CookieJar(), sleep: async () => {} });
+		const attempt = new ClassLinkAdfsProvider(PLANO_ISD).authenticate({ from: 'credentials', credentials: { username: 'student', password: 'correct-horse' } }, http);
+		await expect(attempt).rejects.toMatchObject({ kind: 'transport', note: 'timeout', detail: 'transport:adfs:get-login-form:timeout' });
+		expect(formGets).toBe(2);
+	});
+
+	it('does not retry a rejected password', async () => {
+		const real = fakeSkywardServer({ validPassword: 'correct-horse' });
+		let submits = 0;
+		const counted = (async (input: string | URL, init: RequestInit = {}) => {
+			if (init.method === 'POST' && String(input).includes('idpinitiatedsignon')) submits++;
+			return real(input, init);
+		}) as typeof fetch;
+		const http = new HttpClient({ fetch: counted, jar: new CookieJar(), sleep: async () => {} });
+		const attempt = new ClassLinkAdfsProvider(PLANO_ISD).authenticate({ from: 'credentials', credentials: { username: 'student', password: 'wrong' } }, http);
+		await expect(attempt).rejects.toMatchObject({ kind: 'credentials' });
+		expect(submits).toBe(1);
 	});
 
 	it('reports a missing classlink handoff right after a good password as protocol, not an expired session', async () => {

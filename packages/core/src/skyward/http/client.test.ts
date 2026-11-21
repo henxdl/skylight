@@ -70,3 +70,45 @@ describe('HttpClient failure tagging', () => {
 		await expect(http.request('https://example.test/a', { step: 'adfs:get-saml-response' })).rejects.toMatchObject({ kind: 'transport', step: 'adfs:get-saml-response', note: 'timeout' });
 	});
 });
+
+describe('HttpClient retry', () => {
+	const rig = (replies: Array<() => Response>) => {
+		const calls: number[] = [];
+		const sleeps: number[] = [];
+		const http = new HttpClient({
+			jar: new CookieJar(),
+			sleep: async (ms) => void sleeps.push(ms),
+			random: () => 0.5,
+			fetch: (async () => {
+				const f = replies[calls.length];
+				calls.push(1);
+				return f!();
+			}) as typeof fetch
+		});
+		return { http, calls, sleeps };
+	};
+
+	it('retries once after a jittered delay on a 5xx, then returns the good reply', async () => {
+		const { http, calls, sleeps } = rig([() => new Response('', { status: 503 }), () => new Response('ok')]);
+		const res = await http.request('https://example.test/a', { step: 'adfs:get-login-form', retry: true });
+		expect(res.body).toBe('ok');
+		expect(calls).toHaveLength(2);
+		expect(sleeps).toEqual([700]);
+	});
+
+	it('does not retry unless asked', async () => {
+		const { http, calls } = rig([() => new Response('', { status: 503 }), () => new Response('ok')]);
+		const res = await http.request('https://example.test/a', { step: 'adfs:get-login-form' });
+		expect(res.status).toBe(503);
+		expect(calls).toHaveLength(1);
+	});
+
+	it('uses the per-request timeout in the error', async () => {
+		const { http } = rig([
+			() => {
+				throw new DOMException('timed out', 'TimeoutError');
+			}
+		]);
+		await expect(http.request('https://example.test/a', { step: 'adfs:get-login-form', timeoutMs: 1234 })).rejects.toThrow(/1234ms/);
+	});
+});

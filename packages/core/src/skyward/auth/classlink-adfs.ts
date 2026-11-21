@@ -22,6 +22,9 @@ function up(res: HttpResponse, step: string): HttpResponse {
 	return res;
 }
 
+// adfs stalls past 20s under load, fail fast and retry once
+const ADFS_FORM_TIMEOUT_MS = 12_000;
+
 const onHost = (c: Cookie, host: string): boolean => c.domain === host || (!c.hostOnly && host.endsWith(`.${c.domain}`));
 
 // splits a jar into what a later run can resume from; adfs cookies are left out, nothing resumes from them
@@ -120,7 +123,7 @@ export class ClassLinkAdfsProvider implements AuthProvider {
 		}
 		const adfsSamlUrl = entry.location;
 
-		const loginPage = up(await http.request(adfsSamlUrl, { step: 'adfs:get-login-form' }), 'adfs:get-login-form');
+		const loginPage = up(await http.request(adfsSamlUrl, { step: 'adfs:get-login-form', timeoutMs: ADFS_FORM_TIMEOUT_MS, retry: true }), 'adfs:get-login-form');
 		const loginDoc = parseHtml(loginPage.body);
 		const action = requireFormAction(loginDoc, {
 			step: 'adfs:get-login-form',

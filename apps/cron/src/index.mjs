@@ -20,6 +20,8 @@ const MAX_PER_RUN = 45;
 
 // the trigger fires every minute, each user owns one minute of this window, so everyone syncs about every 15 min
 const WINDOW = 15;
+// consecutive users whose sign-in died upstream before the rest of the run is skipped
+const BREAKER_TRIPS = 3;
 
 // stamp not a boolean so a killed run (finally never runs) can't leave the lock stuck
 let runningSince = 0;
@@ -50,10 +52,17 @@ async function run(env, slots) {
 		const users = list.users.slice(0, MAX_PER_RUN);
 		const summary = { slots: want ?? 'all', users: users.length, synced: 0, changed: 0, pushed: 0, failed: 0 };
 		// sequential on purpose, skyward doesn't like being hammered
+		let down = 0;
 		for (const userId of users) {
+			// skyward or adfs is down for everyone, waiting out each user would only burn the run
+			if (down >= BREAKER_TRIPS) {
+				summary.skipped = (summary.skipped ?? 0) + 1;
+				continue;
+			}
 			try {
 				const r = await call(env, { userId });
 				for (const k of ['synced', 'changed', 'pushed', 'failed']) summary[k] += r[k] ?? 0;
+				down = r.upstream ? down + 1 : 0;
 			} catch {
 				summary.failed++;
 			}

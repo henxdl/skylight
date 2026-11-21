@@ -88,10 +88,10 @@ async function getData(http: HttpClient, district: DistrictConfig, page: ScreenP
 			Accept: 'application/json, text/javascript, */*; q=0.01'
 		}
 	});
-	if (res.status === 403) {
+	if (res.status === 401 || res.status === 403) {
 		throw new SkywardError('expired', 'Skyward rejected the request (session or page state changed).', {
 			step: 'vue:messages',
-			status: 403
+			status: res.status
 		});
 	}
 	if (res.status !== 200) {
