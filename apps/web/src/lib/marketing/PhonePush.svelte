@@ -171,6 +171,30 @@
 		st.setProperty('--sw', `${((p.ry / 180) * 10).toFixed(2)}%`);
 	}
 
+	const INTRO_MS = 5500;
+
+	function near(el: Element): Promise<void> {
+		return new Promise((ok) => {
+			const io = new IntersectionObserver(
+				([e]) => {
+					if (!e?.isIntersecting) return;
+					io.disconnect();
+					const idle = () => {
+						removeEventListener('scroll', idle);
+						clearTimeout(t);
+						if ('requestIdleCallback' in window) requestIdleCallback(() => ok(), { timeout: 600 });
+						else setTimeout(ok, 50);
+					};
+					// tall screens start with the phone in range, so the intro finishes first
+					const t = setTimeout(idle, Math.max(0, INTRO_MS - performance.now()));
+					addEventListener('scroll', idle, { passive: true, once: true });
+				},
+				{ rootMargin: '100% 0px' }
+			);
+			io.observe(el);
+		});
+	}
+
 	$effect(() => {
 		let dead = false;
 		let undo = () => {};
@@ -222,6 +246,9 @@
 				mode = 'frames';
 			};
 
+			// three.js setup blocks the main thread for a while, which froze the hero intro mid-way
+			await near(scene);
+			if (dead) return;
 			if (weak()) await useFrames().catch(() => {});
 			else {
 				try {
