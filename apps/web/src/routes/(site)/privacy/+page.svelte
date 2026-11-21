@@ -67,8 +67,7 @@
 			<section class="prose" use:rise={{ y: 18 }}>
 				<h2 id="feedback">Feedback</h2>
 				<p>
-					Feedback sent without an account includes your Skyward username so it can be answered. Images
-					attached to feedback are kept with the message and only the Skylight team can see them.
+					Images attached to feedback are kept with the message and only the Skylight team can see them.
 				</p>
 			</section>
 

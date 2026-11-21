@@ -91,7 +91,7 @@ pnpm deploy:web
 Open `https://<name>.pages.dev/app`. You should see the Skylight sign-in page. The first request after a
 deploy can fail for a few seconds while Cloudflare rolls out the new version, so refresh if it does.
 
-At this point guest mode and accounts work. The next step is only needed for push notifications.
+At this point sign-up and sign-in work. The next step is only needed for push notifications.
 
 ## Step 7 (optional): push notifications
 

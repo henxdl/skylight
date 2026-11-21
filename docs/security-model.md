@@ -4,25 +4,14 @@ I wrote this to help you pick a mode. It isn't meant for developers. For key siz
 formats, see [`docs/security.md`](./security.md). If this file ever disagrees with the code, trust the code.
 
 Skylight signs into Skyward for you, so at some point it holds your real Skyward username and password. The
-three modes below are three answers to one question: who else could open that login, and when?
+tiers below are two answers to one question: who else could open that login, and when?
 
-## Guest mode
+Your password passes through the server's memory on every sign-in, signup and login alike. That's how it reaches
+Skyward. The guarantees here assume the deployed code matches this repository.
 
-No account and no stored login. You type your Skyward login, Skylight uses it to fetch your grades,
-and shows them to you. My server keeps no guest data afterward, other than feedback you choose to send, so
-there is nothing to delete later.
-
-Guest mode is not fully stateless, though. The server keeps short-lived rate-limit counters (about 15 minutes)
-keyed by a SHA-256 hash of the username, not the username itself, and it adds anonymous daily counts for
-usage statistics. Those counts are keyed by a random per-period value that is deleted at rollup.
-
-Your password passes through the server's memory on every sign-in: guest, signup and login alike. That's
-how it reaches Skyward. The guarantees here assume the deployed code matches this repository.
-
-Guest mode keeps your last sync on your device. It caches your grades (never your password) in the
-browser's local storage so the page loads faster, and the server doesn't see that copy. While the tab is open,
-the page holds your password in memory and checks for new grades every 5 minutes, each check going through
-the server like the first fetch. Closing the tab forgets the password.
+The server also keeps short-lived rate-limit counters (about 15 minutes) keyed by a SHA-256 hash of the
+username, not the username itself, and it adds anonymous daily counts for usage statistics. Those counts are
+keyed by a random per-period value that is deleted at rollup.
 
 ## Tier 1: the default
 
@@ -65,10 +54,9 @@ them first next time. They never include your password. If Skyward has ended the
 20 minutes idle, or when you sign into Skyward yourself), Skylight falls back to ClassLink's session, then to
 your password, and the sync carries on.
 
-- **Guest and tier 1:** my server stores none of this. It hands the sessions back to your page locked with a
+- **Tier 1:** my server stores none of this. It hands the sessions back to your page locked with a
   server key, so the page can't read them, and they expire after an hour. The page keeps them in memory only
-  and forgets them when you sign out or close the tab. A guest's copy only works together with the same
-  Skyward username and password.
+  and forgets them when you sign out or close the tab.
 - **Tier 2:** they're stored encrypted next to your Skyward login, with the same key and the same protection.
   Because checks run every 15 minutes, the stored Skyward session usually stays live while push is on.
 
@@ -91,13 +79,15 @@ This adds almost no protection. The stored copy was already encrypted with a key
 
 ## Side by side
 
-|                                                | Guest | Tier 1         | Tier 2                    |
-| ---------------------------------------------- | ----- | -------------- | ------------------------- |
-| Skyward login stored?                          | No    | Yes, encrypted | Yes, encrypted (two ways) |
-| Server can decrypt it while you're signed out? | N/A   | No             | Yes, to run checks        |
-| Database leak alone exposes your login?        | No    | No             | No                        |
-| Database leak _and_ server secret together?    | No    | No             | Yes                       |
-| Background checks / push alerts                | No    | No             | Yes                       |
+|                                                | Tier 1         | Tier 2                    |
+| ---------------------------------------------- | -------------- | ------------------------- |
+| Skyward login stored?                          | Yes, encrypted | Yes, encrypted (two ways) |
+| Server can decrypt it while you're signed out? | No             | Yes, to run checks        |
+| Database leak alone exposes your login?        | No             | No                        |
+| Database leak _and_ server secret together?    | No             | Yes                       |
+| Background checks / push alerts                | No             | Yes                       |
+
+With browser-only login on, tier 1 stores no Skyward login at all.
 
 ## What none of this protects against
 
@@ -117,6 +107,6 @@ discarded. On tier 2, the server-held key recovers it, so a reset keeps your his
 
 ## If you want the strongest guarantee
 
-Use guest mode or tier 1. In both, nobody, including me, can open your stored Skyward login without your
-password. Guest mode goes further and stores nothing. Tier 2 is there if you want push notifications, and you can go
+Use tier 1. Nobody, including me, can open your stored Skyward login without your
+password. Browser-only login goes further and stores no login at all. Tier 2 is there if you want push notifications, and you can go
 back to tier 1 whenever you like, which deletes the server's key copy right away.

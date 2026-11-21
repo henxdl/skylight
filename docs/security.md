@@ -10,7 +10,6 @@ hold as few secrets as possible, and make the ones you hold useless to anyone wi
 
 | Tier                | Skyward login stored | Grades cached    | Background checks   | Notes                                                                                                         |
 | ------------------- | -------------------- | ---------------- | ------------------- | ------------------------------------------------------------------------------------------------------------- |
-| **Guest**           | no                   | this device only | while a tab is open | No account. The last sync is kept in `localStorage`, never the password, which stays in tab memory.           |
 | **1: Default**      | yes, encrypted       | yes, encrypted   | while a tab is open | The server can read the data only while the user is signed in.                                                |
 | **2: With push on** | yes, encrypted       | yes, encrypted   | yes, on a schedule  | Adds a server-held copy of the data key so background checks can run unattended. Strictly weaker than tier 1. |
 
@@ -18,7 +17,7 @@ New accounts start on tier 1. Enabling push moves an account to tier 2 after a w
 
 ## Offline copy
 
-Account users (not guests, not device-only grades) also get an encrypted copy of the last snapshot, activity and what-ifs in IndexedDB (`skylight-offline`, `lib/offlineCache.ts`), so an installed app opens offline. It is written after each successful sync and read only when the server is unreachable (a fetch error, a timeout or `navigator.onLine === false`; any HTTP reply counts as reachable).
+Account users (not device-only grades) also get an encrypted copy of the last snapshot, activity and what-ifs in IndexedDB (`skylight-offline`, `lib/offlineCache.ts`), so an installed app opens offline. It is written after each successful sync and read only when the server is unreachable (a fetch error, a timeout or `navigator.onLine === false`; any HTTP reply counts as reachable).
 
 | Part | Format                                                                                        |
 | ---- | --------------------------------------------------------------------------------------------- |
@@ -52,8 +51,7 @@ credential / snapshot / activity / checkpoint blobs = AES-GCM(DEK, json, aad = "
 The `checkpoint` blob exists only for tier 2. See [Sign-in checkpoints](#sign-in-checkpoints).
 
 The snapshot also holds the newest 20 Skyward inbox rows: sender, subject and a preview of about 125 characters.
-They get the same treatment as grades: encrypted under the DEK at rest, and for guests kept only in the browser
-with the rest of the last sync.
+They get the same treatment as grades: encrypted under the DEK at rest.
 
 Full messages are never stored. The rest of the inbox, a message's full text and its attachments are read from
 Skyward when the user asks and passed straight to the browser, which holds rows and opened messages in tab memory
@@ -111,7 +109,7 @@ A tier 1 account whose Skylight password is the same as its Skyward password can
 
 Turning it on or off verifies the Skylight password, requires tier 1, requires the Skyward password to equal the Skylight one, and runs a real Skyward login that has to hash to the account's `skyward_hash`. Turning it off stores the login again. Both are audited as `local-login-on` and `local-login-off`.
 
-While it is on, `/app/api/sync` and the inbox routes expect `username` and `password` in the body next to `useStored`. The server checks the username against `skyward_hash`, uses the login in memory for that one request, and applies the same per-IP and per-username sync limits as a guest. It is never stored or logged. Changing the password, switching to tier 2 and updating a stored login are refused (`local-login`) until the setting is off. A password reset stores the login again, which turns the mode off.
+While it is on, `/app/api/sync` and the inbox routes expect `username` and `password` in the body next to `useStored`. The server checks the username against `skyward_hash`, uses the login in memory for that one request, and applies the per-IP and per-username sync limits. It is never stored or logged. Changing the password, switching to tier 2 and updating a stored login are refused (`local-login`) until the setting is off. A password reset stores the login again, which turns the mode off.
 
 What it removes: a Skyward login at rest on the server, in any form.
 
@@ -121,7 +119,7 @@ What it does not remove: the server still sees the password in transit at sign-i
 
 A tier 1 account can turn on device-only grades in Settings. The server sets `noStore: true` in the account's settings row (server-only: the settings route never takes it from the client) and deletes the `snapshot`, `activity` and `checkpoint` blobs. Turning it on verifies the Skylight password and requires tier 1. Turning it off verifies the password and clears the flag. Both are audited as `no-store-on` and `no-store-off`. Switching to tier 2 is refused (`no-store`) while it is on.
 
-While it is on, `/app/api/sync` takes the browser's last snapshot as `previous` (validated like the guest path), diffs against it, and passes `store: false` to `syncIntoVault`, which then never reads or writes the snapshot, activity or checkpoint blobs. The browser keeps the snapshot and activity in `localStorage` (`skylight:acct-snapshot`, `skylight:acct-activity`). `/app/api/data` returns nothing because nothing is stored.
+While it is on, `/app/api/sync` takes the browser's last snapshot as `previous` (validated server-side), diffs against it, and passes `store: false` to `syncIntoVault`, which then never reads or writes the snapshot, activity or checkpoint blobs. The browser keeps the snapshot and activity in `localStorage` (`skylight:acct-snapshot`, `skylight:acct-activity`). `/app/api/data` returns nothing because nothing is stored.
 
 What the server still keeps: the account row (username, `skyward_hash`, salt, password verifier, tier), the user-wrapped DEK, the settings row, sessions, the audit log, and the encrypted `credential` blob unless browser-only login is also on.
 
@@ -219,10 +217,9 @@ Where the checkpoint lives depends on the tier:
   `checkpoint:<userId>`, exactly like the stored credentials. Background runs and the user's own syncs share
   it, and every sync overwrites it. It's deleted when a sync finds the session dead, when the user drops to
   tier 1, and with the account.
-- **Tier 1 and guests.** Nothing is stored. The sync response carries the checkpoint sealed with AES-GCM
+- **Tier 1.** Nothing is stored. The sync response carries the checkpoint sealed with AES-GCM
   under `HKDF(SESSION_SECRET, "checkpoint")`, with an expiry one hour out inside the ciphertext. The AAD binds
-  it to its owner: `checkpoint:user:<userId>` for an account, or `checkpoint:guest:<HMAC(username, password)>`
-  for a guest, so a guest's blob opens only alongside the same username and password. The page holds it in
+  it to its owner: `checkpoint:user:<userId>`. The page holds it in
   memory, never in `localStorage` or `sessionStorage`, sends it back with the next sync (continuation runs and
   the 5-minute checks), and drops it on sign-out or when the tab closes. A blob that fails to open is ignored
   and the sync signs in from scratch.
@@ -233,7 +230,7 @@ What this adds for an attacker:
 - **The database and `MASTER_KEK`** already open tier-2 passwords. The checkpoint adds only a Skyward session
   that is live while background checks keep running (each check every 15 minutes refreshes its idle timer)
   and a ClassLink session of unknown lifetime.
-- **`SESSION_SECRET` and a sealed blob** taken from a tier-1 or guest response would open a Skyward session
+- **`SESSION_SECRET` and a sealed blob** taken from a tier-1 response would open a Skyward session
   for up to about 20 minutes after its last use and a ClassLink session for as long as ClassLink honours it.
   Neither reveals the password. Whoever holds `SESSION_SECRET` can already forge session cookies, so this is
   not a new class of compromise.
@@ -244,9 +241,7 @@ a short-lived copy of the login, not like the password.
 The inbox routes use the same checkpoints and the same fallback. Every tier resumes as a sync does, with one
 difference for tier 2: an inbox call writes the stored checkpoint only when it minted a new session. Minting
 one ends the old session anyway, and a call that reused the session writes nothing, so it can't put a stale copy
-over one a background run just saved. Tier 1 and guests get a fresh sealed blob back with each reply. Guest
-limits share the sync counters unless the sealed blob opens, because the blob opens only with the right
-password. Without it, an inbox call is a login attempt.
+over one a background run just saved. Tier 1 gets a fresh sealed blob back with each reply.
 
 ## Caching
 

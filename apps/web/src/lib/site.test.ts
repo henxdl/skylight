@@ -62,6 +62,11 @@ describe('appPath', () => {
 		expect(appPath(new URL('https://app.getskylight.one/login'))).toBe('/app/login');
 	});
 
+	it('sends a bare /guest to the guest notice on any host', () => {
+		expect(appPath(new URL('https://getskylight.one/guest'))).toBe('/app/guest');
+		expect(appPath(new URL('http://localhost:5173/guest'))).toBe('/app/guest');
+	});
+
 	it('leaves /app paths and the rest of the site alone', () => {
 		expect(appPath(new URL('https://app.getskylight.one/app/grades'))).toBe('/app/grades');
 		expect(appPath(new URL('https://getskylight.one/faq'))).toBe('/faq');
