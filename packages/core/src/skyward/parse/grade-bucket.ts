@@ -72,6 +72,8 @@ export function parseBucketHeader(html: string): BucketHeader {
 	};
 }
 
+const MISSING_SCORE = /^m(issing)?$/i;
+
 export interface BucketAssignment {
 	name: string;
 	dueDate: string | null;
@@ -86,7 +88,7 @@ export interface BucketAssignment {
 	detailsForm: Record<string, string> | null;
 	// always false out of this parser, fetchGradeBucket fills it in after checking the popup
 	noCount: boolean;
-	// same, filled in from the popup
+	// the score cell reads M, the popup's checkbox can add to it
 	missing: boolean;
 }
 
@@ -144,7 +146,7 @@ export function parseBucketAssignments(html: string): BucketCategory[] {
 			flagged,
 			detailsForm,
 			noCount: false,
-			missing: false
+			missing: MISSING_SCORE.test(score.trim())
 		});
 	}
 	return categories;

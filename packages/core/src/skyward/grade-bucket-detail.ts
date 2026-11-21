@@ -67,7 +67,7 @@ export async function fetchGradeBucket(
 		});
 		const flags = parseAssignmentDetails(html);
 		a.noCount = flags.noCount;
-		a.missing = flags.missing;
+		a.missing ||= flags.missing;
 	}
 
 	// a teacher can add a category mid-term, cached weights would leave it out of the grade

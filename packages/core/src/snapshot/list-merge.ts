@@ -123,7 +123,8 @@ const fromRow = (r: ListAssignment): SnapshotAssignment => ({
 	category: r.category,
 	dueDate: r.dueDate,
 	earned: r.earned,
-	possible: r.possible
+	possible: r.possible,
+	...(/^m(issing)?$/i.test(r.earnedRaw.trim()) ? { missing: true } : {})
 });
 
 // list values onto the cached items; only items that came from the list can be taken away by it
