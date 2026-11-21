@@ -74,6 +74,7 @@
 
 			// holds the finished height while the rows grow in, so nothing below gets pushed down
 			stage.style.minHeight = `${stage.offsetHeight}px`;
+			let play = () => {};
 			const ctx = gsap.context(() => {
 				gsap.set(q('.enter'), { opacity: 0, y: 70, rotationX: 22, scale: 0.92, transformPerspective: 1200 });
 				// real units, pathLength="1" made chrome step the offset and pop the line in whole
@@ -91,6 +92,7 @@
 				show(cur.v);
 
 				const tl = gsap.timeline({
+					paused: true,
 					delay: 0.15,
 					defaults: { ease: 'power3.out' },
 					onComplete: () => {
@@ -98,7 +100,11 @@
 						stage.style.minHeight = '';
 					}
 				});
-				tl.to(q('.enter'), { opacity: 1, y: 0, rotationX: 0, scale: 1, duration: 1.3, ease: 'expo.out' }, 0)
+				play = () => {
+					if (!dead) tl.play();
+				};
+				tl.to(q('.enter'), { opacity: 1, duration: 0.9, ease: 'power1.inOut' }, 0)
+					.to(q('.enter'), { y: 0, rotationX: 0, scale: 1, duration: 1.6, ease: 'power3.out' }, 0)
 					.set(q('.line'), { opacity: 1 }, DRAW_AT)
 					.to(q('.line'), { strokeDashoffset: 0, duration: DRAW, ease: DRAW_EASE }, DRAW_AT)
 					.to(pts, { scale: 1, opacity: 1, duration: 0.35, ease: 'back.out(2.4)', stagger: (i) => reach[i]! }, DRAW_AT)
@@ -135,6 +141,10 @@
 			});
 
 			ready = true;
+			// started on a busy main thread the first frames drop and the card pops in at full opacity
+			const later = () => setTimeout(play, 250);
+			if ('requestIdleCallback' in window) requestIdleCallback(later, { timeout: 1200 });
+			else setTimeout(play, 600);
 			undo = () => {
 				mm.revert();
 				ctx.revert();

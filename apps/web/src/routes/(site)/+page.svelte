@@ -1,7 +1,7 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	import Icon from '$lib/components/Icon.svelte';
-	import { rise } from '$lib/marketing/anim';
+	import { loadMotion, rise } from '$lib/marketing/anim';
 	import HeroStage from '$lib/marketing/HeroStage.svelte';
 	import MockDashboard from '$lib/marketing/MockDashboard.svelte';
 	import PhonePush from '$lib/marketing/PhonePush.svelte';
@@ -13,6 +13,24 @@
 	import { appHref } from '$lib/site';
 
 	const appLink = (path: string) => appHref(page.url.host, path);
+
+	// played into a busy main thread at hydrate, the intro froze and then jumped to the end
+	let go = $state(false);
+	$effect(() => {
+		let dead = false;
+		const start = () => {
+			if (!dead) go = true;
+		};
+		const t = setTimeout(start, 2500);
+		void loadMotion().then(() => {
+			if ('requestIdleCallback' in window) requestIdleCallback(start, { timeout: 400 });
+			else requestAnimationFrame(() => requestAnimationFrame(start));
+		});
+		return () => {
+			dead = true;
+			clearTimeout(t);
+		};
+	});
 
 	const HEAD = ['The', 'better', 'window', 'for', 'Skyward.'];
 
@@ -35,7 +53,7 @@
 	path="/"
 />
 
-<section class="hero">
+<section class="hero" class:go>
 	<div class="wrap herogrid">
 		<div class="copy">
 			<h1>
@@ -189,7 +207,7 @@
 	/* css, not gsap, so the headline paints before the motion chunk loads */
 	.w {
 		display: inline-block;
-		animation: word 1s calc(0.1s + var(--i) * 90ms) cubic-bezier(0.16, 1, 0.3, 1) both;
+		animation: word 1.5s calc(0.1s + var(--i) * 140ms) cubic-bezier(0.16, 1, 0.3, 1) both;
 	}
 	@keyframes word {
 		from {
@@ -214,18 +232,25 @@
 		background-clip: text;
 		color: transparent;
 		animation:
-			word 1s calc(0.1s + var(--i) * 90ms) cubic-bezier(0.16, 1, 0.3, 1) both,
-			sheen 1.8s 1.1s ease-in-out both;
+			word 1.5s calc(0.1s + var(--i) * 140ms) cubic-bezier(0.16, 1, 0.3, 1) both,
+			sheen 1.8s 1.6s ease-in-out both;
 	}
 	@keyframes sheen {
 		from { background-position: 100% 0; }
 		to { background-position: 0 0; }
 	}
-	.copy > :not(h1) { animation: rise 0.8s 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
-	.copy > .actions { animation-delay: 0.68s; }
-	.copy > .under { animation-delay: 0.8s; }
+	.copy > :not(h1) { animation: rise 0.8s 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+	.copy > .actions { animation-delay: 0.93s; }
+	.copy > .under { animation-delay: 1.05s; }
 	.under { font-size: 0.88rem; color: var(--text-2); }
 	.stagewrap { position: relative; min-width: 0; }
+	/* no js means no go flag, so only hold the intro when scripts can lift it */
+	@media (scripting: enabled) {
+		.hero:not(.go) .w,
+		.hero:not(.go) .copy > :not(h1) {
+			animation-play-state: paused;
+		}
+	}
 
 	@media (min-width: 1000px) {
 		/* top-aligned so the card growing as rows land doesn't drag the headline around */
