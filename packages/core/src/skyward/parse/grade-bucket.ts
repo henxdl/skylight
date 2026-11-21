@@ -86,6 +86,8 @@ export interface BucketAssignment {
 	detailsForm: Record<string, string> | null;
 	// always false out of this parser, fetchGradeBucket fills it in after checking the popup
 	noCount: boolean;
+	// same, filled in from the popup
+	missing: boolean;
 }
 
 export interface BucketCategory {
@@ -141,7 +143,8 @@ export function parseBucketAssignments(html: string): BucketCategory[] {
 			assignmentIdHash: attr(link, 'data-assignment-id-hash') ?? null,
 			flagged,
 			detailsForm,
-			noCount: false
+			noCount: false,
+			missing: false
 		});
 	}
 	return categories;

@@ -71,7 +71,8 @@ describe('parseBucketAssignments', () => {
 			assignmentIdHash: 'AH11',
 			flagged: false,
 			detailsForm: { assignmentId: '11', assignmentIdHash: 'AH11' },
-			noCount: false
+			noCount: false,
+			missing: false
 		});
 	});
 

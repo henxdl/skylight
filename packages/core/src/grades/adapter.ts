@@ -38,7 +38,8 @@ export function bucketToEngine(detail: GradeBucketDetail): {
 				dueDate: a.dueDate,
 				earned: a.earned,
 				possible: a.possible,
-				...(a.noCount ? { noCount: true } : {})
+				...(a.noCount ? { noCount: true } : {}),
+				...(a.missing ? { missing: true } : {})
 			});
 		}
 	}

@@ -82,8 +82,8 @@ export function districtChanged(previous: Snapshot | null | undefined, districtI
 // bump to invalidate cached photos; 2 = large thumbnail instead of the ~46px header one
 export const PHOTO_REV = 2;
 
-// bump when the parser reads something new; 3 = opens each flagged assignment's popup for No Count
-export const PARSE_REV = 3;
+// bump when the parser reads something new; 4 = flagged popups also give missing
+export const PARSE_REV = 4;
 
 // any cell, course added or dropped since the last snapshot
 export function gridMoved(previous: Snapshot, courses: readonly CourseGrades[]): boolean {

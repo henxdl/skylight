@@ -7,6 +7,7 @@ export interface GradedItem {
 	earned: number | null;
 	possible: number | null;
 	noCount?: boolean;
+	missing?: boolean;
 }
 
 export interface CategoryWeightInput {

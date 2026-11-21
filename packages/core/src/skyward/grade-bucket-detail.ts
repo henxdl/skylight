@@ -65,7 +65,9 @@ export async function fetchGradeBucket(
 		const html = await fetchPanel(http, district, { ...page, html: panelHtml }, `/${f.module}/${f.object}/${f.screen}/${f.assignmentId}`, f, {
 			renderType: 'contentOnly'
 		});
-		a.noCount = parseAssignmentDetails(html).noCount;
+		const flags = parseAssignmentDetails(html);
+		a.noCount = flags.noCount;
+		a.missing = flags.missing;
 	}
 
 	// a teacher can add a category mid-term, cached weights would leave it out of the grade
