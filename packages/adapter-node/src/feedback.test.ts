@@ -57,23 +57,19 @@ describe('SqlFeedbackStore', () => {
 		expect(await store.get('anon')).toMatchObject({ userId: null, guestName: null });
 	});
 
-	it('stores a guest entry under its skyward username and lists replies for that guest only', async () => {
-		await store.insert(rec({ id: 'g1', guestName: 's123456', createdAt: 1 }));
-		await store.insert(rec({ id: 'g2', guestName: 's123456', createdAt: 2 }));
-		await store.insert(rec({ id: 'g3', guestName: 's654321', createdAt: 3 }));
-		expect(await store.get('g1')).toEqual(row(rec({ id: 'g1', guestName: 's123456', createdAt: 1 })));
-		await store.setReply('g1', 'thanks', 10);
-		await store.setReply('g3', 'other guest', 11);
-		expect((await store.repliesForGuest('s123456')).map((r) => r.id)).toEqual(['g1']);
-		expect((await store.list(10)).find((r) => r.id === 'g2')?.guestName).toBe('s123456');
+	it('still reads a legacy guest row with its skyward username', async () => {
+		await store.insert(rec({ id: 'g1', createdAt: 1 }));
+		await db.run('INSERT INTO feedback_guests (feedback_id, guest_name) VALUES (?, ?)', ['g1', 's123456']);
+		expect((await store.get('g1'))?.guestName).toBe('s123456');
+		expect((await store.list(10)).find((r) => r.id === 'g1')?.guestName).toBe('s123456');
 		await store.remove('g1');
-		expect(await store.repliesForGuest('s123456')).toEqual([]);
+		expect(await store.get('g1')).toBeNull();
 	});
 
 	it('migrates twice without complaint', async () => {
 		await store.migrate();
-		await store.insert(rec({ id: 'again', guestName: 's1' }));
-		expect((await store.get('again'))?.guestName).toBe('s1');
+		await store.insert(rec({ id: 'again' }));
+		expect((await store.get('again'))?.id).toBe('again');
 	});
 
 	it('stores the account id for an identified entry', async () => {

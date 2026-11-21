@@ -178,9 +178,9 @@ export type FeedbackStatus = 'new' | 'read' | 'resolved';
 
 export interface FeedbackRecord {
 	id: string;
-	// null for a guest, or when the account that sent it was deleted
+	// null for a guest row from before guest mode was removed, or when the account was deleted
 	userId: string | null;
-	// skyward username a guest sent it under, proven by a guest token; null for account rows and older guest rows
+	// skyward username of a legacy guest row, null for account rows
 	guestName: string | null;
 	category: FeedbackCategory;
 	message: string;
@@ -220,7 +220,6 @@ export interface FeedbackStore {
 	setReply(id: string, text: string, at: number): Promise<void>; // a new reply is unseen again
 	markReplySeen(id: string, at: number): Promise<void>;
 	repliesFor(userId: string): Promise<FeedbackRecord[]>; // newest reply first
-	repliesForGuest(guestName: string): Promise<FeedbackRecord[]>; // same, for a guest's rows
 	remove(id: string): Promise<void>;
 }
 

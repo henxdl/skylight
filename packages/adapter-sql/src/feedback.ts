@@ -33,7 +33,7 @@ const MIGRATIONS = [
 		data TEXT NOT NULL,
 		PRIMARY KEY (feedback_id, pos)
 	)`,
-	// guest rows carry the skyward username from their guest token; own table for the same no-ALTER reason
+	// legacy guest rows, nothing writes here anymore; own table, no ALTER
 	`CREATE TABLE IF NOT EXISTS feedback_guests (
 		feedback_id TEXT PRIMARY KEY REFERENCES feedback(id) ON DELETE CASCADE,
 		guest_name TEXT NOT NULL
@@ -82,12 +82,14 @@ export class SqlFeedbackStore implements FeedbackStore {
 	}
 
 	insert(rec: Omit<FeedbackRecord, 'reply'>): Promise<void> {
-		const row = {
-			sql: 'INSERT INTO feedback (id, user_id, category, message, status, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-			params: [rec.id, rec.userId, rec.category, rec.message, rec.status, rec.createdAt]
-		};
-		if (rec.guestName === null) return this.#db.run(row.sql, row.params);
-		return this.#db.batch([row, { sql: 'INSERT INTO feedback_guests (feedback_id, guest_name) VALUES (?, ?)', params: [rec.id, rec.guestName] }]);
+		return this.#db.run('INSERT INTO feedback (id, user_id, category, message, status, created_at) VALUES (?, ?, ?, ?, ?, ?)', [
+			rec.id,
+			rec.userId,
+			rec.category,
+			rec.message,
+			rec.status,
+			rec.createdAt
+		]);
 	}
 
 	async insertImages(feedbackId: string, images: readonly FeedbackImageRecord[]): Promise<void> {
@@ -150,14 +152,6 @@ export class SqlFeedbackStore implements FeedbackStore {
 		const rows = await this.#db.all<FeedbackRow>(
 			`${SELECT} WHERE f.user_id = ? AND r.reply IS NOT NULL ORDER BY r.replied_at DESC, f.id DESC`,
 			[userId]
-		);
-		return rows.map(toRecord);
-	}
-
-	async repliesForGuest(guestName: string): Promise<FeedbackRecord[]> {
-		const rows = await this.#db.all<FeedbackRow>(
-			`${SELECT} WHERE g.guest_name = ? AND r.reply IS NOT NULL ORDER BY r.replied_at DESC, f.id DESC`,
-			[guestName]
 		);
 		return rows.map(toRecord);
 	}

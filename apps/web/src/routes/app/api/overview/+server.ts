@@ -7,7 +7,7 @@ import {
 	parseCourseGrades,
 	withDirections
 } from '@skylight/core';
-import { HttpFail, api, clientIp, enforce, readJson, record, str } from '$lib/server/api';
+import { HttpFail, api, enforce, readJson, record, requireSession, str } from '$lib/server/api';
 
 const MODEL = '@cf/meta/llama-3.1-8b-instruct-fp8';
 
@@ -28,7 +28,7 @@ const SYSTEM =
 export const POST = api(async (event) => {
 	const { ai } = event.locals.services;
 	if (!ai) throw new HttpFail(404, 'AI overview is not enabled on this server.');
-	await enforce(event, `ai:${event.locals.session?.user.id ?? clientIp(event)}`, 12, 3600);
+	await enforce(event, `ai:${requireSession(event).user.id}`, 12, 3600);
 
 	const b = await readJson<{ digest: string }>(event);
 	const raw = str(b.digest, 3500).trim();

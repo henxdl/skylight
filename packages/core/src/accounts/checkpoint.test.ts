@@ -311,7 +311,6 @@ describe('sealed checkpoints', () => {
 	it('refuses another owner, another secret, an expired one and junk', async () => {
 		const sealed = await sealCheckpoint(SECRET, cp, 'user:a', T0);
 		expect(await openCheckpoint(SECRET, sealed, 'user:b', T0)).toBeNull();
-		expect(await openCheckpoint(SECRET, sealed, 'guest:a', T0)).toBeNull();
 		expect(await openCheckpoint('y'.repeat(32), sealed, 'user:a', T0)).toBeNull();
 		expect(await openCheckpoint(SECRET, sealed, 'user:a', T0 + CLASSLINK_TTL_MS)).toBeNull();
 		expect(await openCheckpoint(SECRET, 'v1.junk.junk', 'user:a', T0)).toBeNull();
@@ -322,20 +321,6 @@ describe('sealed checkpoints', () => {
 describe('AccountService checkpoint sealing', () => {
 	const svc = new AccountService({} as AccountStore, { sessionSecret: SECRET, now: () => T0 });
 	const cp: Checkpoint = { skyward: null, usedAt: T0, classlink: null };
-
-	it('pins a guest checkpoint to the exact login, password included', async () => {
-		const sealed = await svc.sealCheckpoint({ guest: CREDS }, cp);
-		expect(await svc.openCheckpoint({ guest: { username: ' U ', password: 'p' } }, sealed)).toEqual(
-			cp
-		);
-		expect(
-			await svc.openCheckpoint({ guest: { username: 'u', password: 'wrong' } }, sealed)
-		).toBeNull();
-		expect(
-			await svc.openCheckpoint({ guest: { username: 'v', password: 'p' } }, sealed)
-		).toBeNull();
-		expect(await svc.openCheckpoint({ user: 'u' }, sealed)).toBeNull();
-	});
 
 	it('pins a signed-in checkpoint to the user id', async () => {
 		const sealed = await svc.sealCheckpoint({ user: 'a' }, cp);

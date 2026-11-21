@@ -25,8 +25,10 @@ export interface Checkpoint {
 	classlink: { cookies: Cookie[]; at: number } | null;
 }
 
-// a signed-in user's id, or a guest's skyward login (hashed before it goes into the aad)
-export type CheckpointOwner = { user: string } | { guest: SkywardCredentials };
+// a signed-in user's id, bound into the aad so another account can't open it
+export interface CheckpointOwner {
+	user: string;
+}
 
 export interface CheckpointBuild extends Omit<BuildOptions, 'auth' | 'onSession'> {
 	checkpoint?: Checkpoint | null;

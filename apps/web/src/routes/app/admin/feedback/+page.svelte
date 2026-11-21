@@ -123,8 +123,8 @@
 	const STATUS: Record<Status, string> = { new: 'New', read: 'Read', resolved: 'Resolved' };
 	const when = (ms: number) => new Date(ms).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' });
 	const imgSrc = (id: string, pos: number): string => `/app/api/admin/feedback/${id}/image/${pos}`;
-	// unknown is a deleted account or a guest entry from before guests were identified
-	const sender = (f: FeedbackView) => (f.from === 'unknown' ? 'unknown (deleted account or old guest entry)' : f.from === 'guest' ? `guest: ${f.username}` : f.username);
+	// rows without an account are old guest entries or deleted accounts
+	const sender = (f: FeedbackView) => (f.from === 'account' ? f.username : 'Former guest');
 
 	$effect(() => {
 		if (shown && !phone.current) return layer(() => (shown = null));
@@ -202,7 +202,7 @@
 			</button>
 			<button class="btn" disabled={busy === f.id} onclick={() => (confirmId = null)}>Cancel</button>
 		{:else}
-			{#if f.from !== 'unknown' && !f.reply && replyId !== f.id}
+			{#if f.from === 'account' && !f.reply && replyId !== f.id}
 				<button class="btn" disabled={!!busy} onclick={() => startReply(f)}>Reply</button>
 			{/if}
 			{#if f.status === 'new'}
@@ -230,7 +230,7 @@
 	<div class="page">
 		<header class="head">
 			<h1>Feedback</h1>
-			<p class="muted sub">Newest first. Guests are shown by their Skyward username. Entries from deleted accounts or from before guests were identified can't be replied to.</p>
+			<p class="muted sub">Newest first. Entries from former guests or deleted accounts can't be replied to.</p>
 		</header>
 		<div class="bodywrap">
 			<i class="fade top pgfade" class:on={cues.past} aria-hidden="true"></i>

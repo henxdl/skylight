@@ -4,7 +4,7 @@ import { CookieJar, DEFAULT_DISTRICT, HttpClient, fetchMessageList, withSession 
 import { api, readJson } from '$lib/server/api';
 import { inboxRun, validId, type InboxAuthBody } from './session';
 
-// a post because a guest's password travels in the body
+// a post because a browser-only login's password travels in the body
 export const POST = api(async (event) => {
 	const b = await readJson<InboxAuthBody & { after: string }>(event);
 	const after = b.after == null ? null : validId(b.after);

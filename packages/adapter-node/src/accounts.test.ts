@@ -82,7 +82,7 @@ describe('signup verifies the student by their Skyward login', () => {
 		expect((await db.first<{ skyward_hash: string }>('SELECT skyward_hash FROM users'))!.skyward_hash).not.toBe(row.skyward_hash);
 	});
 
-	it('skips the Skyward check when the caller already verified the login (guest conversion)', async () => {
+	it('skips the Skyward check when the caller already verified the login (proof-backed signup)', async () => {
 		const { user } = await svc.signup({ username: 'student1', password: PW, tier: 1, skyward: sky(1, 'bad') }, { verified: true });
 		expect(user.email).toBe('student1');
 		expect(verifyCalls).toEqual([]);

@@ -122,7 +122,7 @@ describe('Analytics', () => {
 		await a.seen('mobile', 'alice');
 		await a.seen('mobile', 'alice');
 		await a.seen('student', 'bob');
-		expect((await a.report()).live.thisMonth).toEqual({ student: 2, visitor: 0, mobile: 1, dopamine: 0, guest: 0 });
+		expect((await a.report()).live.thisMonth).toEqual({ student: 2, visitor: 0, mobile: 1, dopamine: 0 });
 
 		now = at('2026-10-02T15:00:00Z');
 		expect((await a.report()).live.thisMonth.mobile).toBe(0);
@@ -132,13 +132,13 @@ describe('Analytics', () => {
 	it('counts a person once ever, even across days, months and rollups', async () => {
 		await a.seen('student', 'alice');
 		await a.seen('student', 'bob');
-		expect((await a.report()).live.allTime).toEqual({ student: 2, visitor: 0, mobile: 0, dopamine: 0, guest: 0 });
+		expect((await a.report()).live.allTime).toEqual({ student: 2, visitor: 0, mobile: 0, dopamine: 0 });
 
 		// a month later alice is still only counted once
 		now = at('2026-11-05T15:00:00Z');
 		await a.seen('student', 'alice');
 		await a.seen('student', 'carol');
-		expect((await a.report()).live.allTime).toEqual({ student: 3, visitor: 0, mobile: 0, dopamine: 0, guest: 0 });
+		expect((await a.report()).live.allTime).toEqual({ student: 3, visitor: 0, mobile: 0, dopamine: 0 });
 	});
 
 	it('counts active students over a rolling 30 days, not the calendar month', async () => {
@@ -169,23 +169,12 @@ describe('Analytics', () => {
 		expect(live.allTime.dopamine).toBe(2);
 	});
 
-	it('counts a guest once a month and once ever', async () => {
-		await a.seen('guest', 'carol');
-		await a.seen('guest', 'carol');
-		now = at('2026-11-05T15:00:00Z');
-		await a.seen('guest', 'carol');
-		await a.seen('guest', 'dave');
-		const { live } = await a.report();
-		expect(live.thisMonth.guest).toBe(2);
-		expect(live.allTime.guest).toBe(2);
-	});
-
-	it('counts the same person once whether they signed up, logged in or synced as a guest', async () => {
+	it('counts the same person once whether they signed up, logged in or synced', async () => {
 		// all three paths hand over the same student key, the keyed hash of the skyward username
 		await a.seen('student', 'alice-key'); // signup
 		await a.seen('student', 'alice-key'); // login
 		now = at('2026-11-05T15:00:00Z');
-		await a.seen('student', 'alice-key'); // guest sync after deleting the account
+		await a.seen('student', 'alice-key'); // sync after deleting the account
 		await a.student('alice-key');
 		await a.seen('student', 'bob-key');
 		expect((await a.report()).live.allTime.student).toBe(2);

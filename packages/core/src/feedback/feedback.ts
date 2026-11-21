@@ -6,7 +6,6 @@ import type {
 	FeedbackStore
 } from '@skylight/ports';
 import { FEEDBACK_IMAGE_MAX_BYTES, FEEDBACK_IMAGE_MIMES, FEEDBACK_MAX_IMAGES, sniffImage } from './images.js';
-import { guestPasswordMatches, readGuestToken, signGuestToken, verifyGuestToken } from './guest-token.js';
 
 export const FEEDBACK_MAX_LENGTH = 2000;
 export const FEEDBACK_CATEGORIES: readonly FeedbackCategory[] = ['bug', 'idea', 'other'];
@@ -101,16 +100,13 @@ export function parseReply(input: unknown): string {
 	return text;
 }
 
-// an account by id, or a guest by the skyward username their guest token proved
-export type FeedbackSender = { userId: string } | { guestName: string };
-
 export interface FeedbackView {
 	id: string;
 	category: FeedbackCategory;
 	message: string;
 	status: FeedbackStatus;
 	createdAt: number;
-	// unknown: the account was deleted, or a guest row from before guest tokens; those can't be replied to
+	// guest rows predate guest mode's removal; unknown: account deleted; neither gets replies
 	from: 'account' | 'guest' | 'unknown';
 	// skylight username for accounts, skyward username for guests, null when unknown
 	username: string | null;
@@ -130,8 +126,6 @@ export interface ReplyView {
 
 export interface FeedbackConfig {
 	usernameOf: (userId: string) => Promise<string | null>;
-	/** signs guest tokens, unset means guests can't send feedback at all */
-	guestSecret?: string;
 	now?: () => number;
 	newId?: () => string;
 }
@@ -145,35 +139,14 @@ export class Feedback {
 		this.#cfg = cfg;
 	}
 
-	// minted after a guest sync succeeds, so only someone who signed in to skyward as that name holds one
-	async guestToken(skywardUsername: string, password?: string): Promise<string | null> {
-		if (!this.#cfg.guestSecret) return null;
-		return signGuestToken(this.#cfg.guestSecret, skywardUsername, this.#now(), undefined, password);
-	}
-
-	async guestName(token: unknown): Promise<string | null> {
-		if (!this.#cfg.guestSecret) return null;
-		return verifyGuestToken(this.#cfg.guestSecret, token, this.#now());
-	}
-
-	// older tokens without a password digest never qualify
-	async recentGuest(token: unknown, withinMs: number, password: string): Promise<string | null> {
-		const secret = this.#cfg.guestSecret;
-		if (!secret) return null;
-		const now = this.#now();
-		const c = await readGuestToken(secret, token, now);
-		if (!c || c.issuedAt < now - withinMs) return null;
-		return (await guestPasswordMatches(secret, c, password)) ? c.name : null;
-	}
-
-	async submit(input: { message?: unknown; category?: unknown; images?: unknown }, sender: FeedbackSender): Promise<string> {
+	async submit(input: { message?: unknown; category?: unknown; images?: unknown }, userId: string): Promise<string> {
 		const s = parseSubmission(input);
 		const images = parseImages(input.images);
 		const id = this.#cfg.newId?.() ?? crypto.randomUUID();
 		await this.#store.insert({
 			id,
-			userId: 'userId' in sender ? sender.userId : null,
-			guestName: 'guestName' in sender ? sender.guestName : null,
+			userId,
+			guestName: null,
 			category: s.category,
 			message: s.message,
 			status: 'new',
@@ -217,14 +190,14 @@ export class Feedback {
 	async reply(id: string, text: unknown): Promise<void> {
 		const body = parseReply(text);
 		const r = await this.#existing(id);
-		if (r.userId === null && r.guestName === null) throw new FeedbackInvalidError('no-recipient');
+		if (r.userId === null) throw new FeedbackInvalidError('no-recipient');
 		// one reply per entry, no editing it afterward
 		if (r.reply) throw new FeedbackInvalidError('already-replied');
 		await this.#store.setReply(id, body, this.#now());
 	}
 
-	async replies(sender: FeedbackSender): Promise<ReplyView[]> {
-		const rows = 'userId' in sender ? await this.#store.repliesFor(sender.userId) : await this.#store.repliesForGuest(sender.guestName);
+	async replies(userId: string): Promise<ReplyView[]> {
+		const rows = await this.#store.repliesFor(userId);
 		return rows.flatMap((r) =>
 			r.reply
 				? [{ id: r.id, category: r.category, message: r.message, reply: r.reply.text, at: r.reply.at, seen: r.reply.seenAt !== null }]
@@ -233,10 +206,9 @@ export class Feedback {
 	}
 
 	// only the sender can mark it, anyone else gets the same not-found as a missing id
-	async markSeen(sender: FeedbackSender, id: string): Promise<void> {
+	async markSeen(userId: string, id: string): Promise<void> {
 		const r = await this.#existing(id);
-		const mine = 'userId' in sender ? r.userId === sender.userId : r.guestName === sender.guestName;
-		if (!mine) throw new FeedbackNotFoundError();
+		if (r.userId !== userId) throw new FeedbackNotFoundError();
 		await this.#store.markReplySeen(id, this.#now());
 	}
 

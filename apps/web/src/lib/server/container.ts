@@ -110,7 +110,7 @@ async function build(pe: PlatformEnv): Promise<Services> {
 			...(await sqlStore.listUsersByTier(1)),
 			...(await sqlStore.listUsersByTier(2))
 		].map((u) => u.skywardHash)),
-		feedback: new Feedback(feedbackStore, { usernameOf: async (id) => (await sqlStore.getUser(id))?.email ?? null, guestSecret: sessionSecret }),
+		feedback: new Feedback(feedbackStore, { usernameOf: async (id) => (await sqlStore.getUser(id))?.email ?? null }),
 		releases: new Releases(releaseStore),
 		isAdmin: (username) => dev || admins.has(username.toLowerCase()), // dev: everyone's an admin, no setup needed
 		limiter,

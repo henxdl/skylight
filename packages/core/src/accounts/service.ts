@@ -101,7 +101,7 @@ export class AccountService {
 		return this.#cfg.vapid?.publicKey ?? null;
 	}
 
-	// verified only when a fresh guest token or a skyward proof already vouched for this login
+	// verified only when a skyward proof already vouched for this login
 	async signup(
 		input: SignupInput,
 		opts: { verified?: boolean; storeCredential?: boolean } = {}
@@ -461,27 +461,12 @@ export class AccountService {
 	}
 
 	sealCheckpoint = async (owner: CheckpointOwner, cp: Checkpoint): Promise<string> =>
-		sealCheckpoint(this.#cfg.sessionSecret, cp, await this.#ownerTag(owner), this.#cfg.now());
+		sealCheckpoint(this.#cfg.sessionSecret, cp, this.#ownerTag(owner), this.#cfg.now());
 
 	openCheckpoint = async (owner: CheckpointOwner, sealed: unknown): Promise<Checkpoint | null> =>
-		openCheckpoint(this.#cfg.sessionSecret, sealed, await this.#ownerTag(owner), this.#cfg.now());
+		openCheckpoint(this.#cfg.sessionSecret, sealed, this.#ownerTag(owner), this.#cfg.now());
 
-	// guests have no id, so theirs is pinned to the login they sync with, password included, so the sealed
-	// blob alone can't start a guest sync without the password that made it
-	async #ownerTag(owner: CheckpointOwner): Promise<string> {
-		if ('user' in owner) return `user:${owner.user}`;
-		const { username, password } = owner.guest;
-		return `guest:${await this.#hmac('checkpoint-owner', `${username.trim().toLowerCase()}\n${password}`)}`;
-	}
-
-	// same hash accounts get linked by, so analytics count a student once whether guest or signed in
-	studentKey(skywardUsername: string): Promise<string> {
-		return this.#skywardHash(skywardUsername);
-	}
-
-	async hasStudent(skywardUsername: string): Promise<boolean> {
-		return (await this.#store.findUserBySkywardHash(await this.#skywardHash(skywardUsername))) !== null;
-	}
+	#ownerTag = (owner: CheckpointOwner): string => `user:${owner.user}`;
 
 	// HMAC of the lowercased username so the db never stores it directly
 	#skywardHash(username: string): Promise<string> {

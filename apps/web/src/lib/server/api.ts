@@ -214,7 +214,7 @@ export async function localCreds(event: RequestEvent, ctx: SessionContext, b: { 
 	return { username, password };
 }
 
-// same counters as the guest path, or this is a second password-guessing proxy
+// same counters for every login that rides along, or this is a password-guessing proxy
 export async function enforceSyncLimits(event: RequestEvent, username: string): Promise<void> {
 	const ip = clientIp(event);
 	const key = username.toLowerCase();

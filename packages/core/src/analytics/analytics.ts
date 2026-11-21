@@ -5,8 +5,8 @@ import { toB64Url } from '../crypto/bytes.js';
 // unique counts: hmac identity under a random per-period key so same person = same code within a period, then the key and codes get deleted on rollup
 
 // mobile is a subset of student: the same people, counted again when they open the app on a phone
-export type UniqueKind = 'student' | 'visitor' | 'mobile' | 'dopamine' | 'guest';
-const KINDS = new Set<string>(['student', 'visitor', 'mobile', 'dopamine', 'guest']);
+export type UniqueKind = 'student' | 'visitor' | 'mobile' | 'dopamine';
+const KINDS = new Set<string>(['student', 'visitor', 'mobile', 'dopamine']);
 
 // plano's timezone, so a school day doesn't split at 7pm the way UTC midnight would
 const TIME_ZONE = 'America/Chicago';
@@ -53,7 +53,7 @@ export interface AnalyticsReport {
 	schools: SchoolCount[];
 	// current, not per period: the admin api fills it from the account store, analytics never reads accounts
 	background: BackgroundCounts | null;
-	// accounts only, a guest's theme never leaves their device
+	// accounts only, a device-only theme never leaves the browser
 	themes: ThemeCount[] | null;
 }
 
@@ -102,7 +102,7 @@ export class Analytics {
 		private readonly known?: () => Promise<readonly string[]>
 	) {}
 
-	// accounts from before the table get seeded once; later signups, logins and guest syncs dedupe against them
+	// accounts from before the table get seeded once, later signups and logins dedupe
 	async #backfill(): Promise<void> {
 		if (!this.known) return;
 		// the salt row doubles as a done marker: only the call that inserts it gets its own value back
@@ -115,9 +115,7 @@ export class Analytics {
 		await this.store.addStudents(codes, periodsAt(this.now()).day);
 	}
 
-	// all-time students: one code per person in its own table, insert-or-ignore so a signup, login or guest
-	// sync of someone already counted changes nothing. the alltime salt keeps it unjoinable with users, and
-	// codes from the older alltime set (same salt, same hmac) still match
+	// insert-or-ignore on its own table so repeat signups and logins change nothing
 	async student(who: string, school?: string | null): Promise<void> {
 		if (!who) return;
 		const key = await this.store.salt('alltime', 'all', randomKey());
@@ -173,7 +171,7 @@ export class Analytics {
 		const { day, month } = periodsAt(now);
 		const from = periodsAt(now - (days - 1) * 86_400_000).day;
 		const live = async (scope: AnalyticsScope, period: string) => {
-			const out: Record<UniqueKind, number> = { student: 0, visitor: 0, mobile: 0, dopamine: 0, guest: 0 };
+			const out: Record<UniqueKind, number> = { student: 0, visitor: 0, mobile: 0, dopamine: 0 };
 			for (const { kind, n } of await this.store.countSeen(scope, period))
 				if (KINDS.has(kind)) out[kind as UniqueKind] = n;
 			return out;
