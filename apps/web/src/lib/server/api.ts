@@ -79,6 +79,8 @@ const skywardCause = (e: unknown): SkywardError | null =>
 // the route pattern, not the path, so ids in the url never reach analytics
 const routeOf = (event: RequestEvent): string => event.route.id?.replace(/^\/app\/api\//, '') ?? 'unknown';
 
+const UPSTREAM_KINDS: ReadonlySet<string> = new Set(['transport', 'rate-limited']);
+
 // 'stream' is a failure after an ndjson response already went out with a 200
 export function noteFailure(event: RequestEvent, e: unknown, status: number | 'stream' | null): void {
 	const sky = skywardCause(e);
@@ -89,6 +91,8 @@ export function noteFailure(event: RequestEvent, e: unknown, status: number | 's
 	const at = status === 'stream' ? 'stream' : String(status);
 	record(event, async (a) => {
 		if (sky) await a.count('skyward-error', `${route}:${sky.detail}`);
+		// own event, so the skyward-error label stays as the admin page parses it
+		if (sky && UPSTREAM_KINDS.has(sky.kind)) await a.count('skyward-upstream', `${route}:${sky.detail}`);
 		if (internal && !(sky && status === 'stream')) await a.count('api-5xx', `${route}:${at}${typed ? '' : `:${errName(e)}`}`);
 	});
 }

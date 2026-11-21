@@ -36,30 +36,40 @@ export const POST = api(async (event) => {
 	// up/down and sizes spelled out, so the model doesn't read a drop as an improvement
 	const digest = withDirections(raw);
 
-	let out: { response?: string };
-	try {
-		out = await ai.run(MODEL, {
-			messages: [
-				{ role: 'system', content: SYSTEM },
-				{ role: 'user', content: digest }
-			],
-			max_tokens: 80,
-			temperature: 0.1 // fact summary, not creative writing
-		});
-	} catch (e) {
-		// the provider's own error never echoes the request back, safe to log
-		console.error('ai failed', e instanceof Error ? e.name : typeof e);
-		throw new HttpFail(502, 'The AI service is unavailable right now. Try again later.');
+	let miss = 'overview-failed';
+	for (let i = 0; i < 2; i++) {
+		let out: { response?: string };
+		try {
+			out = await ai.run(MODEL, {
+				messages: [
+					{ role: 'system', content: SYSTEM },
+					{ role: 'user', content: digest }
+				],
+				max_tokens: 80,
+				temperature: i ? 0.3 : 0.1 // fact summary, not creative writing
+			});
+		} catch (e) {
+			// the provider's own error never echoes the request back, safe to log
+			console.error('ai failed', e instanceof Error ? e.name : typeof e);
+			miss = 'overview-failed';
+			continue;
+		}
+		const text = (out.response ?? '').trim().slice(0, 300);
+		if (!text) {
+			miss = 'overview-empty';
+			continue;
+		}
+		if (
+			!numbersAreGrounded(text, digest) ||
+			!courseClaimsAreGrounded(text, parseCourseGrades(digest)) ||
+			!overviewIsConsistent(text, digest)
+		) {
+			miss = 'overview-rejected';
+			continue;
+		}
+		record(event, (a) => a.count('feature', 'ai-overview'));
+		return json({ text });
 	}
-	const text = (out.response ?? '').trim().slice(0, 300);
-	if (!text) throw new HttpFail(502, 'The model returned nothing. Try again.');
-	if (
-		!numbersAreGrounded(text, digest) ||
-		!courseClaimsAreGrounded(text, parseCourseGrades(digest)) ||
-		!overviewIsConsistent(text, digest)
-	) {
-		throw new HttpFail(502, 'The summary didn\x27t match your data, so it was discarded. Try again.');
-	}
-	record(event, (a) => a.count('feature', 'ai-overview'));
-	return json({ text });
+	record(event, (a) => a.count(miss));
+	return json({ text: null });
 });

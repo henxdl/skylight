@@ -22,7 +22,8 @@
 
 	async function generate(d: string) {
 		try {
-			const r = await apiCall<{ text: string }>('POST', '/app/api/overview', { digest: d });
+			const r = await apiCall<{ text: string | null }>('POST', '/app/api/overview', { digest: d });
+			if (r.text == null) return;
 			cache.set(d, r.text);
 			try {
 				sessionStorage.setItem(KEY, JSON.stringify({ digest: d, text: r.text }));
