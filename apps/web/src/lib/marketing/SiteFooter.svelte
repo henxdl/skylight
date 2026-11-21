@@ -16,7 +16,7 @@
 					<Logo size={26} />
 					<span>Skylight</span>
 				</a>
-				<p class="tagline">A better window for Skyward.</p>
+				<p class="tagline">The better window for Skyward.</p>
 			</div>
 
 			<nav class="col" aria-labelledby="foot-product">

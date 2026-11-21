@@ -60,7 +60,7 @@
 				<span>Skylight</span>
 			</a>
 
-			<h2 class="tag rise">A better window<br />for Skyward.</h2>
+			<h2 class="tag rise">The better window<br />for Skyward.</h2>
 			<p class="sub rise">Grades, what-if, GPA and alerts, all in one place.</p>
 
 			<div class="mock rise">

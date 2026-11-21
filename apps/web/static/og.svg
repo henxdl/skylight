@@ -34,8 +34,8 @@
 	<text x="158" y="118" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="34" font-weight="700" letter-spacing="-0.5" fill="#ececee">Skylight</text>
 
 	<!-- headline -->
-	<text x="80" y="266" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="72" font-weight="700" letter-spacing="-2.5" fill="#ececee">A better <tspan fill="#4cc274">window</tspan></text>
-	<text x="80" y="348" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="72" font-weight="700" letter-spacing="-2.5" fill="#ececee">for Skyward.</text>
+	<text x="80" y="266" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="64" font-weight="700" letter-spacing="-2.2" fill="#ececee">The better <tspan fill="#4cc274">window</tspan></text>
+	<text x="80" y="348" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="64" font-weight="700" letter-spacing="-2.2" fill="#ececee">for Skyward.</text>
 	<text x="80" y="424" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="27" fill="#a2a2aa">Live grades, what-if scores, GPA and alerts.</text>
 	<text x="80" y="464" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="27" fill="#a2a2aa">An independent project for Plano ISD.</text>
 

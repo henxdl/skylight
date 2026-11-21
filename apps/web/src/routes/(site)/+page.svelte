@@ -14,7 +14,7 @@
 
 	const appLink = (path: string) => appHref(page.url.host, path);
 
-	const HEAD = ['A', 'better', 'window', 'for', 'Skyward.'];
+	const HEAD = ['The', 'better', 'window', 'for', 'Skyward.'];
 
 	const LEVELS = [
 		{ name: 'Browser-only login', body: 'Nothing is saved on the server. Your grades stay on your device.' },
@@ -30,7 +30,7 @@
 </script>
 
 <Seo
-	title="Skylight: a better window for Skyward"
+	title="Skylight: the better window for Skyward"
 	description="Skylight shows your Plano ISD Skyward grades on one screen, with a what-if calculator for every class and a notification when a new grade posts."
 	path="/"
 />
