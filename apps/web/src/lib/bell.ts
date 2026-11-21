@@ -5,7 +5,7 @@ import { classIn } from './derive';
 import bells from './bells.json';
 
 // plano isd splits high school in two: grades 9-10 at a high school, 11-12 at a senior high
-type Level = 'high' | 'senior';
+type Level = 'middle' | 'high' | 'senior';
 
 interface BellPeriod {
 	period: string;
@@ -14,6 +14,7 @@ interface BellPeriod {
 }
 
 // periods split by lunch are left out on purpose, no window means the readout turns off for them
+// (middle school 4th and 5th differ by grade and lunch, so they have none)
 interface BellSchool {
 	name: string;
 	level: Level;
@@ -111,19 +112,22 @@ function consensus(pool: readonly BellSchool[]): Window[] {
 // cached copy can lag that), so 10th and 12th graders fall back to last year's school when its level still fits,
 // and anyone else to the windows every school of their level agrees on. levels follow gradeLevel, else the name
 function bellsFor(snap: Snapshot, date: string): { periods: Window[]; approx: boolean } | null {
-	if (snap.gradeLevel != null && snap.gradeLevel < 9) return null;
 	const year = schoolYearOf(date);
 	const prev = `${Number(year.slice(0, 4)) - 1}-${year.slice(0, 4)}`;
 	const terms = snap.academicHistory?.terms ?? [];
 	const cur = terms.find((t) => t.schoolYear === year);
 	const hit = cur ? SCHOOLS[canon(cur.school)] : undefined;
 	if (hit) return { periods: windows(hit.periods), approx: false };
-	if (cur && /\bmiddle\b/i.test(cur.school)) return null;
+	if ((snap.gradeLevel != null && snap.gradeLevel < 9) || (cur && /\bmiddle\b/i.test(cur.school))) {
+		// a campus we don't have isn't guessed at, but 7th and 8th graders stay where they were
+		const old = !cur ? SCHOOLS[canon(terms.find((t) => t.schoolYear === prev)?.school ?? '')] : undefined;
+		return old?.level === 'middle' ? { periods: windows(old.periods), approx: false } : null;
+	}
 	const level = snap.gradeLevel != null ? levelOf(snap.gradeLevel) : cur ? (/\b(senior|sr)\b/i.test(cur.school) ? 'senior' : 'high') : null;
 	const last = terms.find((t) => t.schoolYear === prev);
 	const kept = !cur && last ? SCHOOLS[canon(last.school)] : undefined;
 	if (kept && kept.level === level) return { periods: windows(kept.periods), approx: false };
-	const pool = Object.values(SCHOOLS).filter((sch) => !level || sch.level === level);
+	const pool = Object.values(SCHOOLS).filter((sch) => sch.level !== 'middle' && (!level || sch.level === level));
 	return { periods: consensus(pool), approx: true };
 }
 

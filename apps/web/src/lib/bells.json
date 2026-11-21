@@ -63,6 +63,18 @@
 				{ "period": "7", "start": "14:49", "end": "15:37" },
 				{ "period": "8", "start": "15:42", "end": "16:30" }
 			]
+		},
+		"rice middle": {
+			"name": "Rice Middle School",
+			"level": "middle",
+			"periods": [
+				{ "period": "1", "start": "08:25", "end": "09:16" },
+				{ "period": "2", "start": "09:20", "end": "10:07" },
+				{ "period": "3", "start": "10:11", "end": "10:58" },
+				{ "period": "6", "start": "13:16", "end": "14:03" },
+				{ "period": "7", "start": "14:07", "end": "14:54" },
+				{ "period": "8", "start": "14:58", "end": "15:45" }
+			]
 		}
 	}
 }

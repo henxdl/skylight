@@ -50,6 +50,27 @@ describe('passingNow', () => {
 	});
 });
 
+describe('rice middle', () => {
+	const rice = (gradeLevel: number, school: string, year = '2026-2027') =>
+		({
+			gradeLevel,
+			courses: [1, 2, 6].map((p) => course(p, `Class ${p}`)),
+			academicHistory: { terms: [{ schoolYear: year, school }] }
+		}) as unknown as Snapshot;
+	it('reads its own bells for a student there', () => {
+		expect(bellNow(rice(7, 'Rice Middle School - 041'), at('08:30'))).toMatchObject({ period: '1', ends: '9:16 AM', approx: false });
+		expect(passingNow(rice(7, 'Rice Middle School - 041'), at('09:17'))).toMatchObject({ period: '2', starts: '9:20 AM' });
+	});
+	it('keeps a 7th grader on it before this year posts, but not a 6th grader or another campus', () => {
+		expect(bellNow(rice(7, 'Rice Middle School', '2025-2026'), at('08:30'))).toMatchObject({ period: '1' });
+		expect(bellNow(rice(6, 'Haggard Elementary', '2025-2026'), at('08:30'))).toBeNull();
+		expect(bellNow(rice(7, 'Wilson Middle School'), at('08:30'))).toBeNull();
+	});
+	it('is left out of what high schools agree on', () => {
+		expect(bellNow(rice(10, 'Nowhere High', '2025-2026'), at('08:30'))).toBeNull();
+	});
+});
+
 describe('shortLeft', () => {
 	it('counts minutes, rounded up, then seconds in the last minute', () => {
 		expect(shortLeft(754)).toEqual({ n: 13, unit: 'min' });
