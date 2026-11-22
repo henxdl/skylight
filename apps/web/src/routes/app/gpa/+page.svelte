@@ -467,7 +467,7 @@
 					>
 						{#if post2030}
 							Since you are in the class of 2030 or later, CBEs taken from August 2026 on, eSchools,
-							online and elective initial credit classes are counted. Advisory, aide and language
+							online, language and elective initial credit classes are counted. Advisory and aide
 							classes are not. From middle school, only Algebra 1, Geometry and those CBEs count. The ranked GPA averages your best 8 semesters of each core subject.
 						{:else}
 							Since you are in the class of 2029 or earlier, CBE/eSchools, online and elective initial credit

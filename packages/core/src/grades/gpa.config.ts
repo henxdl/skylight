@@ -141,15 +141,17 @@ const MS_2030: readonly RegExp[] = [
 ];
 const countsFromMiddle = (name: string): boolean => MS_2030.some((re) => re.test(norm(name)));
 
-// class of 2030 and later: online and elective credit count, languages do not
+// class of 2030 and later: online and elective credit count
 export const PLANO_GPA_CONFIG_2030: GpaConfig = {
 	...PLANO_GPA_CONFIG,
 	excludedFromGpa(name, schoolYear) {
 		const n = norm(name);
 		if (CBE.test(n) && schoolYear && schoolYear < CBE_FROM_YEAR) return true;
-		return /^ADVISORY\b|\bAIDE\b/.test(n) || FOREIGN_LANGUAGE.test(n);
+		return /^ADVISORY\b|\bAIDE\b/.test(n);
 	},
 	excludedAtSchool: (name, school) => isMiddle(school) && !countsFromMiddle(name),
+	// ap spanish literature would otherwise rank as english
+	countsForRank: (name) => !FOREIGN_LANGUAGE.test(norm(name)) && PLANO_GPA_CONFIG.countsForRank(name),
 	rankBest: 8
 };
 

@@ -200,14 +200,16 @@ describe('gpa system by class year', () => {
 		expect(countsInGpa({ name: 'ELEC INIT CRED' }, PLANO_GPA_CONFIG_2030)).toBe(true);
 		expect(countsInGpa({ name: 'ADVISORY' }, PLANO_GPA_CONFIG_2030)).toBe(false);
 	});
-	it('leaves foreign languages out of the new system but keeps them in the legacy one', () => {
-		for (const name of ['SPANISH II', 'AP SPANISH LANGUAGE', 'FRENCH III PAP', 'GERMAN I', 'ASL 1', 'LATIN II H', 'MANDARIN CHINESE III']) {
-			expect(countsInGpa({ name }, PLANO_GPA_CONFIG_2030)).toBe(false);
+	it('counts high school languages in both systems, but never for the new rank', () => {
+		for (const name of ['SPANISH II', 'AP SPANISH LANGUAGE', 'FRENCH III PAP', 'GERMAN I', 'ASL 1', 'LATIN II H', 'MANDARIN CHINESE III', 'AP SPANISH LITERATURE']) {
+			expect(countsInGpa({ name }, PLANO_GPA_CONFIG_2030)).toBe(true);
+			expect(PLANO_GPA_CONFIG_2030.countsForRank(name), name).toBe(false);
 			expect(countsInGpa({ name }, CFG)).toBe(true);
 		}
 		for (const name of ['ENGLISH III AP LANGUAGE', 'LANGUAGE ARTS 9', 'LATIN AMERICAN HISTORY']) {
 			expect(countsInGpa({ name }, PLANO_GPA_CONFIG_2030)).toBe(true);
 		}
+		expect(PLANO_GPA_CONFIG_2030.countsForRank('LATIN AMERICAN HISTORY')).toBe(true);
 	});
 	it('counts only algebra 1 and geometry from middle school in the new system', () => {
 		const at = (name: string) => countsInGpa({ name, school: 'Haggard Middle School', schoolYear: '2025-2026' }, PLANO_GPA_CONFIG_2030);
@@ -237,9 +239,11 @@ describe('gpa system by class year', () => {
 		expect(gpaConfigFor(2030, null)).toBe(PLANO_GPA_CONFIG_2030);
 		expect(gpaConfigFor(2029, 8)).toBe(CFG);
 	});
-	it('drops a spanish semester from the new cumulative but not the legacy one', () => {
+	it('averages a spanish semester into the new cumulative and the legacy one, not the new rank', () => {
 		const rows = [c('SPANISH II H', 100), c('ALGEBRA II', 80)];
-		expect(computeGpaReport(rows, [], PLANO_GPA_CONFIG_2030).cumulative.withCurrent).toBe(3);
+		const r = computeGpaReport(rows, [], PLANO_GPA_CONFIG_2030);
+		expect(r.cumulative.withCurrent).toBeCloseTo((4.5 + 3) / 2, 10);
+		expect(r.ranked.withCurrent).toBe(3);
 		expect(computeGpaReport(rows, [], CFG).cumulative.withCurrent).toBeCloseTo((4.5 + 3) / 2, 10);
 	});
 	it('ranks on the best 8 semesters of each subject averaged together', () => {
