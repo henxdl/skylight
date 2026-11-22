@@ -1,6 +1,6 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import { describe, expect, it } from 'vitest';
-import { ATTENDANCE_EXEMPTION_CONFIG, classAttendanceSummaries, countsAgainstExemption, type AttendanceExemptionConfig } from './exemption.js';
+import { ATTENDANCE_EXEMPTION_CONFIG, classAttendanceSummaries, countsAgainstExemption, isTardy, type AttendanceExemptionConfig } from './exemption.js';
 import type { AttendanceData, AttendanceDay } from '../skyward/parse/attendance.js';
 import type { SnapshotCourse } from '../snapshot/types.js';
 
@@ -152,6 +152,31 @@ describe('classAttendanceSummaries', () => {
 			]
 		};
 		expect(classAttendanceSummaries(marked, COURSES).find((r) => r.course === 'MATH')!.absences).toBe(1);
+	});
+});
+
+describe('tardies without a legend', () => {
+	const t = { period: '2', code: 'T', type: 'T', reason: null };
+	const none = { types: {}, reasons: {} };
+	const att = (legend: AttendanceData['legend']): AttendanceData => ({ ...ATTENDANCE, days: [day('950', '2026-10-05', 'Monday', [t])], legend });
+	const math = (legend: AttendanceData['legend']) => classAttendanceSummaries(att(legend), COURSES).find((r) => r.course === 'MATH')!;
+
+	it('counts T as a tardy, not an absence, when skyward sent no legend', () => {
+		expect(math(none)).toMatchObject({ absences: 0, tardies: 1 });
+		expect(isTardy(t, null)).toBe(true);
+	});
+
+	it('counts it the same with one', () => {
+		expect(math({ types: { T: 'Tardy' }, reasons: {} })).toMatchObject({ absences: 0, tardies: 1 });
+	});
+
+	it('trusts the legend over the district table', () => {
+		expect(isTardy(t, { types: { T: 'Testing' }, reasons: {} })).toBe(false);
+	});
+
+	it("does not call a doctor's note late arrival a tardy", () => {
+		expect(isTardy({ ...t, code: 'ADN', type: 'ADN' }, none)).toBe(false);
+		expect(isTardy({ ...t, code: 'TDY', type: 'TDY' }, { types: { TDY: 'Tardy' }, reasons: {} })).toBe(true);
 	});
 });
 

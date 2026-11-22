@@ -1,11 +1,14 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
 import { ENGLISH_SUBJECT, MATH_SUBJECT, PLANO_GPA_CONFIG } from '../grades/gpa.config.js';
 import { PLANO_PERIOD_RULES } from '../grades/periods.js';
+import { DEFAULT_DISTRICT } from '../skyward/districts/plano.js';
+import type { DistrictConfig } from '../skyward/districts/types.js';
 import type { AttendanceData, AttendanceLegend, AttendanceMark } from '../skyward/parse/attendance.js';
 import { labelSemester, normPeriod, periodOf } from '../skyward/parse/class-label.js';
 import { schoolYearOf } from '../snapshot/gpa-inputs.js';
 import { termDates } from '../snapshot/list-merge.js';
 import type { SnapshotCourse } from '../snapshot/types.js';
+import { codeMeaning } from './codes.js';
 
 // district exam-exemption risk tracker, tracked year-to-date since skyward's grid has no semester split
 export interface AttendanceExemptionConfig {
@@ -39,25 +42,33 @@ export interface ClassAttendanceSummary {
 	exempt: boolean;
 }
 
+// the legend request is skipped when the district table names every code on screen
+function describe(code: string | null, tbl: Readonly<Record<string, string>> | undefined, district: DistrictConfig): string {
+	if (!code) return '';
+	return (tbl && Object.keys(tbl).length > 0 ? tbl[code] : district.attendanceCodes[code]) ?? '';
+}
+
 export function countsAgainstExemption(
 	mark: AttendanceMark,
 	config: AttendanceExemptionConfig = ATTENDANCE_EXEMPTION_CONFIG,
-	legend?: AttendanceLegend
+	legend?: AttendanceLegend,
+	district: DistrictConfig = DEFAULT_DISTRICT
 ): boolean {
 	if ([mark.type, mark.reason].some((c) => c && config.excludedTypes.has(c.toUpperCase()))) return false;
-	const text = `${mark.reason ?? ''} ${(mark.reason && legend?.reasons[mark.reason]) || ''}`;
+	const text = `${mark.reason ?? ''} ${describe(mark.reason, legend?.reasons, district)}`;
 	return !config.excludedReason.test(text);
 }
 
-function isTardyMark(mark: AttendanceMark, legend: AttendanceLegend): boolean {
-	return /tardy/i.test(legend.types[mark.type] ?? mark.type);
+export function isTardy(mark: AttendanceMark, legend: AttendanceLegend | null, district: DistrictConfig = DEFAULT_DISTRICT): boolean {
+	return /tardy/i.test(codeMeaning(mark.type, legend, district) ?? mark.type);
 }
 
 export function excusalOf(
 	mark: AttendanceMark,
-	legend: AttendanceLegend
+	legend: AttendanceLegend,
+	district: DistrictConfig = DEFAULT_DISTRICT
 ): 'excused' | 'unexcused' | 'unspecified' {
-	const text = `${legend.types[mark.type] ?? ''} ${(mark.reason && legend.reasons[mark.reason]) || ''}`;
+	const text = `${describe(mark.type, legend.types, district)} ${describe(mark.reason, legend.reasons, district)}`;
 	if (/unexcused/i.test(text)) return 'unexcused';
 	if (/excused/i.test(text)) return 'excused';
 	return 'unspecified';
@@ -120,7 +131,7 @@ export function classAttendanceSummaries(
 			if (!course) continue;
 			const bucket = bucketFor(course);
 			bucket.periods.add(period);
-			if (isTardyMark(mark, attendance.legend)) {
+			if (isTardy(mark, attendance.legend)) {
 				bucket.tardies++;
 				continue;
 			}

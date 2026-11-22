@@ -9,6 +9,7 @@
 		briefEvent,
 		computeGpaReport,
 		currentGpaCourses,
+		isTardy,
 		priorGpaCourses,
 		schoolYearOf,
 		type Brief,
@@ -273,12 +274,13 @@
 	const hasTotals = $derived(!!att && Object.values(att.totals).some((v) => v != null));
 	// skyward sometimes leaves out the totals strip, the day list still has the marks
 	const fromDays = $derived.by(() => {
-		const types = att?.legend.types ?? {};
-		const late = (code: string) => /tard|late/i.test(`${code} ${types[code] ?? ''}`);
-		const days = att?.days ?? [];
+		const legend = att?.legend ?? null;
+		const year = schoolYearOf(today);
+		const days = (att?.days ?? []).filter((d) => schoolYearOf(d.date) === year);
 		return {
-			absent: days.filter((d) => d.marks.some((m) => !late(m.type))).length,
-			tardies: days.reduce((n, d) => n + d.marks.filter((m) => late(m.type)).length, 0)
+			listed: days.length,
+			absent: days.filter((d) => d.marks.some((m) => !isTardy(m, legend))).length,
+			tardies: days.reduce((n, d) => n + d.marks.filter((m) => isTardy(m, legend)).length, 0)
 		};
 	});
 
@@ -763,7 +765,7 @@
 			<span class="cap">GPA</span>
 		</a>
 		<a href="/app/attendance" class="card glancecard">
-			<span class="num big" style:color={hasTotals && att!.totals.daysAbsent ? 'var(--warn)' : undefined}>{hasTotals ? att!.totals.daysAbsent ?? '–' : att?.days.length ?? '–'}</span>
+			<span class="num big" style:color={hasTotals && att!.totals.daysAbsent ? 'var(--warn)' : undefined}>{hasTotals ? att!.totals.daysAbsent ?? '–' : att ? fromDays.absent : '–'}</span>
 			<span class="cap">Absences</span>
 		</a>
 		<a href="/app/activity" class="card glancecard">
@@ -851,7 +853,7 @@
 						{:else}
 							<div><b class="num">{fromDays.absent}</b><span>Absent</span></div>
 							<div><b class="num">{fromDays.tardies}</b><span>Tardies</span></div>
-							<div><b class="num">{att.days.length}</b><span>Days listed</span></div>
+							<div><b class="num">{fromDays.listed}</b><span>Days listed</span></div>
 						{/if}
 					</div>
 					{#if lastAbsence}<p class="muted small">Latest: {lastAbsence.weekday} {lastAbsence.date.slice(5)} · {lastAbsence.marks.map((m) => `P${m.period} ${m.code}`).join(', ') || 'recorded'}</p>{/if}
