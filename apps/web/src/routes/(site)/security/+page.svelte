@@ -7,6 +7,7 @@
 	import PageHero from '$lib/marketing/PageHero.svelte';
 	import Seo from '$lib/marketing/Seo.svelte';
 	import SecKeys from '$lib/marketing/SecKeys.svelte';
+	import SecStory from '$lib/marketing/SecStory.svelte';
 	import SecTiers from '$lib/marketing/SecTiers.svelte';
 	import SecVault from '$lib/marketing/SecVault.svelte';
 
@@ -36,45 +37,23 @@
 
 <PageHero
 	title="How your login is protected"
-	lede="Skylight needs your Skyward login to sign in for you. Here's what happens to it, under military-grade AES-256 encryption."
+	lede="Skylight needs your Skyward login to sign in for you. Here's what happens to it, from the moment you type it, under military-grade AES-256 encryption."
 />
 
-<SecVault bind:sel />
-
-<section class="band plain">
-	<div class="wrap narrow">
-		<h2 class="sub" use:rise>When you sign in</h2>
-		<ol class="flow" use:rise={{ children: true, y: 16, stagger: 0.08 }}>
-			<li>
-				Skylight signs in to Skyward with your login, the same way your browser does. No extension,
-				no automated browser.
-			</li>
-			<li>It reads your grades, attendance, schedule and history.</li>
-			<li>Depending on the level you pick, it either forgets your login or stores it encrypted.</li>
-		</ol>
-	</div>
-</section>
+<SecStory />
 
 <section class="band tint">
 	<div class="wrap">
 		<div class="head" use:rise>
 			<h2>What gets stored</h2>
-			<p class="lede">An account encrypts your saved grades with a key only your password makes. Turning on push notifications adds a server key, and removing your last push device in Settings deletes it.</p>
+			<p class="lede">There are three levels. Select one to see how it's locked.</p>
 		</div>
 		<div use:rise={{ y: 22 }}><SecTiers bind:sel /></div>
-		<p class="hint" use:rise={{ y: 10 }}>Select a level to see how it's locked.</p>
 		<div class="keysbox" use:rise={{ y: 22 }}><SecKeys bind:sel /></div>
-
-		<div class="note warn" use:rise={{ y: 16 }}>
-			<span class="mark"><Icon name="bell" size={18} /></span>
-			<p>
-				With push on, the server can open your data without you, so it keeps a second copy of your
-				key locked with a server secret. If someone got both the database and that secret,
-				they could read your Skyward login.
-			</p>
-		</div>
 	</div>
 </section>
+
+<SecVault bind:sel />
 
 <section class="band">
 	<div class="wrap narrow">
@@ -133,17 +112,6 @@
 
 <style>
 	.sub { margin-bottom: 20px; }
-	.flow {
-		margin: 0;
-		padding-left: 22px;
-		display: grid;
-		gap: 12px;
-		color: var(--text-2);
-		line-height: 1.6;
-	}
-	.flow li::marker { color: var(--text-3); font-variant-numeric: tabular-nums; }
-	.note { margin-top: 18px; }
-	.hint { margin-top: 10px; font-size: 0.85rem; color: var(--text-3); }
 	.keysbox { margin-top: 18px; }
 	.details > div { transition: background 0.2s ease; }
 	@media (hover: hover) {
