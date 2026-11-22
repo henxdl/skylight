@@ -179,6 +179,24 @@ describe('diffSnapshots', () => {
 		expect(ev.after).toBe(90);
 	});
 
+	it('stays quiet when a parser bump turns a dropped score no count, not when the teacher does', () => {
+		const rev = (items: SnapshotAssignment[], parseRev: number) => {
+			const c = course('1', items);
+			c.periods.NW1!.parseRev = parseRev;
+			return snap([c]);
+		};
+		const was = [a('a', 90), a('b', 60)];
+		const now = [a('a', 90), { ...a('b', 60), noCount: true }];
+		expect(diffSnapshots(rev(was, 5), rev(now, 6))).toBeNull();
+		expect(diffSnapshots(rev(was, 6), rev(now, 6))!.events).toHaveLength(1);
+	});
+
+	it("uses skyward's percent when it disagrees with the scores", () => {
+		const c = course('1', [a('a', 90), a('b', 70)]);
+		c.periods.NW1!.skywardPercent = 90;
+		expect(diffSnapshots(snap([course('1', [a('a', 90)])]), snap([c]))!.events[0]).toMatchObject({ before: 90, after: 90 });
+	});
+
 	it('reports no removals from an incomplete read or an emptied period', () => {
 		const prev = snap([course('1', [a('a', 90), a('b', 60)])]);
 		expect(diffSnapshots(prev, snap([course('1', [a('a', 90)])], { incomplete: true }))).toBeNull();

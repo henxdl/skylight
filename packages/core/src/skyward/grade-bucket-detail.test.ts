@@ -152,6 +152,13 @@ describe('fetchGradeBucket', () => {
 			]);
 		});
 
+		it('leaves a dropped score out of the grade', async () => {
+			const boxes = { '22': detailsPopup({ noCount: true }), '23': detailsPopup({ dropped: true }) };
+			const http = new HttpClient({ fetch: fakeSkyward([], FLAGGED_ASSIGNMENTS_HTML, boxes), jar: new CookieJar() });
+			const d = await fetchGradeBucket(http, PLANO_ISD, page, cell, { skipWeights: true });
+			expect(d.categories[0]!.assignments.find((a) => a.name === 'Unit 1 Test')).toMatchObject({ noCount: true, earned: 90 });
+		});
+
 		it('opens nothing when no row is flagged', async () => {
 			const seen: string[] = [];
 			const http = new HttpClient({ fetch: fakeSkyward(seen), jar: new CookieJar() });

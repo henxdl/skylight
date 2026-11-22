@@ -82,8 +82,8 @@ export function districtChanged(previous: Snapshot | null | undefined, districtI
 // bump to invalidate cached photos; 2 = large thumbnail instead of the ~46px header one
 export const PHOTO_REV = 2;
 
-// bump when the parser reads something new; 5 = an M score counts as missing
-export const PARSE_REV = 5;
+// bump when the parser reads something new; 6 = a dropped score no longer counts
+export const PARSE_REV = 6;
 
 // any cell, course added or dropped since the last snapshot
 export function gridMoved(previous: Snapshot, courses: readonly CourseGrades[]): boolean {

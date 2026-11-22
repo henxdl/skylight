@@ -700,7 +700,7 @@
 							{@const pct = pctOf(r.item)}
 							{@const on = editable && (whatIfMode || !r.original)}
 							<tr in:rowIn out:rowOut use:settle data-assignment-id={r.original?.id} data-ig class:incog={app.incognito} class:deleted={r.deleted} class:edited={r.edited && editable} class:hyp={!r.original} class:nocount={r.item.noCount} class:pulsing={pulsing(r.original?.id)} onanimationend={(e) => pulseEnd(e, r.original?.id)}>
-								<td class="nm">{r.item.name}{#if !r.original}<em class="tag">added</em>{/if}{#if r.item.noCount}<em class="tag" title="Your teacher marked this No Count, so it is not part of your grade.">no count</em>{/if}{#if r.item.missing}<em class="tag miss">Missing</em>{/if}</td>
+								<td class="nm">{r.item.name}{#if !r.original}<em class="tag">added</em>{/if}{#if r.item.noCount}<em class="tag" title="This is marked No Count or dropped in Skyward, so it is not part of your grade.">no count</em>{/if}{#if r.item.missing}<em class="tag miss">Missing</em>{/if}</td>
 								<td class="muted num">{fmtDate(r.item.dueDate)}</td>
 								<td class="r pc">
 									<span class="pcw" class:on>
@@ -797,7 +797,7 @@
 									<span
 										>{r.item.name}{#if !r.original}<em class="tag">added</em>{/if}{#if r.item.noCount}<em
 												class="tag"
-												title="Your teacher marked this No Count, so it is not part of your grade."
+												title="This is marked No Count or dropped in Skyward, so it is not part of your grade."
 												>no count</em
 											>{/if}{#if r.item.missing}<em class="tag miss">Missing</em>{/if}</span
 									>

@@ -7,6 +7,7 @@ import {
 	computeTermGrade,
 	gradeHistory,
 	labelSemester,
+	periodPercent,
 	periodOf,
 	rollUpPeriods,
 	termDates,
@@ -84,9 +85,10 @@ export function periodView(course: SnapshotCourse, period: string, wi: CourseWha
 		const p = course.periods[period];
 		const typed = ov[period];
 		if (!p) return { percent: typed ?? null, term: null, items: [], history: [] };
-		const items = applyWhatIf(p.assignments, wi[period] ?? {});
+		const w = wi[period] ?? {};
+		const items = applyWhatIf(p.assignments, w);
 		const term = computeTermGrade(items, p.weights);
-		return { percent: typed ?? term.percent, term, items, history: gradeHistory(items, p.weights) };
+		return { percent: typed ?? (wiEdited({ [period]: w }) ? term.percent : periodPercent(p)), term, items, history: gradeHistory(items, p.weights) };
 	}
 	const inputs: Record<string, number | null> = {};
 	const items: SnapshotAssignment[] = [];

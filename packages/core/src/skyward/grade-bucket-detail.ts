@@ -66,7 +66,7 @@ export async function fetchGradeBucket(
 			renderType: 'contentOnly'
 		});
 		const flags = parseAssignmentDetails(html);
-		a.noCount = flags.noCount;
+		a.noCount = flags.noCount || flags.dropped;
 		a.missing ||= flags.missing;
 	}
 

@@ -1,6 +1,5 @@
 // Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
-import { computeTermGrade } from '../grades/calc.js';
-import { coursePeriodPercents as periodPercents } from '../snapshot/compute.js';
+import { coursePeriodPercents as periodPercents, periodPercent } from '../snapshot/compute.js';
 import { computeGpaReport } from '../grades/gpa.js';
 import { gpaConfigFor } from '../grades/gpa.config.js';
 import { classYearOf, currentGpaCourses, priorGpaCourses, schoolYearOf } from '../snapshot/gpa-inputs.js';
@@ -65,7 +64,7 @@ function gpaOf(s: Snapshot): number | null {
 	const asOf = s.fetchedAt.slice(0, 10);
 	const year = schoolYearOf(asOf);
 	const prior = s.academicHistory ? priorGpaCourses(s.academicHistory, year) : [];
-	const cfg = gpaConfigFor(classYearOf(s.academicHistory, year, s.gradeLevel));
+	const cfg = gpaConfigFor(classYearOf(s.academicHistory, year, s.gradeLevel), s.gradeLevel);
 	return computeGpaReport(currentGpaCourses(s, asOf), prior, cfg).cumulative.withCurrent;
 }
 
@@ -121,6 +120,8 @@ export function diffSnapshots(prev: Snapshot, next: Snapshot): ChangeSet | null 
 					if (!isGraded(was)) continue;
 					const now = nowById.get(was.id);
 					if (now && isGraded(now)) continue;
+					// a parser bump can turn a score no count without the teacher touching it
+					if (now?.noCount && op.parseRev !== np.parseRev) continue;
 					items.push({
 						id: was.id,
 						name: was.name,
@@ -135,8 +136,8 @@ export function diffSnapshots(prev: Snapshot, next: Snapshot): ChangeSet | null 
 			}
 			if (!items.length) continue;
 
-			const before = op ? computeTermGrade(op.assignments, op.weights).percent : null;
-			const after = computeTermGrade(np.assignments, np.weights).percent;
+			const before = op ? periodPercent(op) : null;
+			const after = periodPercent(np);
 			const finalBefore = oldFinal.FIN ?? null;
 			const finalAfter = newFinal.FIN ?? null;
 			events.push({
