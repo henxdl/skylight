@@ -45,8 +45,8 @@ export function weightedPoints(
 }
 
 // false for anything the gpa ignores: excluded course types and middle school work
-export function countsInGpa(c: Pick<GpaCourse, 'name' | 'school'>, config: GpaConfig = PLANO_GPA_CONFIG): boolean {
-	return !config.excludedFromGpa(c.name) && !(c.school && config.excludedAtSchool(c.name, c.school));
+export function countsInGpa(c: Pick<GpaCourse, 'name' | 'school' | 'schoolYear'>, config: GpaConfig = PLANO_GPA_CONFIG): boolean {
+	return !config.excludedFromGpa(c.name, c.schoolYear) && !(c.school && config.excludedAtSchool(c.name, c.school, c.schoolYear));
 }
 
 // the figure every gpa leads with, the semester in progress included

@@ -322,7 +322,7 @@ class AppState {
 	}
 
 	get gpaCfg() {
-		return gpaConfigFor(this.classYear);
+		return gpaConfigFor(this.classYear, this.rawSnapshot?.gradeLevel);
 	}
 
 	get unread(): number {

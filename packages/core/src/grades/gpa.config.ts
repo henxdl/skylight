@@ -4,8 +4,8 @@ export interface GpaConfig {
 	levelBonus: Readonly<Record<string, number>>;
 	bonusMinBasePoints: number;
 	classify(courseName: string, schoolYear?: string): string;
-	excludedFromGpa(courseName: string): boolean;
-	excludedAtSchool(courseName: string, school: string): boolean;
+	excludedFromGpa(courseName: string, schoolYear?: string): boolean;
+	excludedAtSchool(courseName: string, school: string, schoolYear?: string): boolean;
 	countsForRank(courseName: string): boolean;
 	unweightedScope: 'all' | 'current-year';
 	// null = ranked gpa averages every core semester, a number keeps only the best that many per subject
@@ -63,8 +63,7 @@ export const MS_HS_CREDIT: readonly RegExp[] = [
 	/\bHS CRED/
 ];
 
-// padded so a name that starts or ends with the word still matches
-const isMiddle = (school: string): boolean => ` ${school.toLowerCase()} `.includes(' middle ');
+const isMiddle = (school: string): boolean => /\b(?:middle|intermediate|(?:junior|jr\.?) high|ms|jh)\b/i.test(school);
 
 // exported separately since attendance's exemption rule only cares about these two plus ap-level
 export const ENGLISH_SUBJECT =
@@ -131,13 +130,38 @@ export const PLANO_GPA_CONFIG: GpaConfig = {
 const FOREIGN_LANGUAGE =
 	/\b(?:SPAN(?:ISH)?|FRENCH|GERMAN|LATIN(?! AM)|CHINESE|MANDARIN|JAPANESE|ARABIC|ASL|AM SIGN|RUSSIAN|KOREAN|ITALIAN|HEBREW|HINDI|FOREIGN LANG|WORLD LANG)\b/;
 
+const CBE = /\bCBE\b|CREDIT BY EXAM/;
+// plano only counts exams taken from aug 1 2026, the day this school year starts
+const CBE_FROM_YEAR = '2026-2027';
+
+const MS_2030: readonly RegExp[] = [
+	/(?<!PRE[- ]?)\bALG(?:EBRA)? ?(?:1|I)?\b(?! ?(?:[2-9]|I[IV]))/,
+	/\bGEOM(?:ETRY)?\b/,
+	CBE
+];
+const countsFromMiddle = (name: string): boolean => MS_2030.some((re) => re.test(norm(name)));
+
 // class of 2030 and later: online and elective credit count, languages do not
 export const PLANO_GPA_CONFIG_2030: GpaConfig = {
 	...PLANO_GPA_CONFIG,
-	excludedFromGpa: (name) => /^ADVISORY\b|\bAIDE\b/.test(norm(name)) || FOREIGN_LANGUAGE.test(norm(name)),
+	excludedFromGpa(name, schoolYear) {
+		const n = norm(name);
+		if (CBE.test(n) && schoolYear && schoolYear < CBE_FROM_YEAR) return true;
+		return /^ADVISORY\b|\bAIDE\b/.test(n) || FOREIGN_LANGUAGE.test(n);
+	},
+	excludedAtSchool: (name, school) => isMiddle(school) && !countsFromMiddle(name),
 	rankBest: 8
 };
 
+// current classes carry no school or year, so grade level stands in
+const PLANO_GPA_CONFIG_2030_MIDDLE: GpaConfig = {
+	...PLANO_GPA_CONFIG_2030,
+	excludedFromGpa: (name, schoolYear) =>
+		PLANO_GPA_CONFIG_2030.excludedFromGpa(name, schoolYear) || (!schoolYear && !countsFromMiddle(name))
+};
+
 // unknown class year keeps the legacy rules, which is what every existing account was on
-export const gpaConfigFor = (classYear: number | null): GpaConfig =>
-	classYear != null && classYear >= NEW_GPA_FROM_CLASS ? PLANO_GPA_CONFIG_2030 : PLANO_GPA_CONFIG;
+export function gpaConfigFor(classYear: number | null, level?: number | null): GpaConfig {
+	if (classYear == null || classYear < NEW_GPA_FROM_CLASS) return PLANO_GPA_CONFIG;
+	return level != null && level < 9 ? PLANO_GPA_CONFIG_2030_MIDDLE : PLANO_GPA_CONFIG_2030;
+}

@@ -73,6 +73,7 @@ describe('which courses count', () => {
 		for (const n of ['SPANISH 1 H', 'MR 8 H GEOM', 'GT MATH 7 H ALG 1', 'ART 8 HS CRED']) expect(ms(n, 'Haggard Middle School'), n).toBe(false);
 		expect(ms('SCI 8 H', 'Example High')).toBe(false);
 		expect(ms('SCI 8 H', 'Middleton High')).toBe(false);
+		for (const s of ['Example Intermediate', 'Example Junior High', 'Example Jr High', 'Example MS', 'Example JH']) expect(ms('SCI 8 H', s), s).toBe(true);
 	});
 
 	it('leaves middle school courses out of every gpa unless they carry hs credit, and flags them as discounted', () => {
@@ -207,6 +208,34 @@ describe('gpa system by class year', () => {
 		for (const name of ['ENGLISH III AP LANGUAGE', 'LANGUAGE ARTS 9', 'LATIN AMERICAN HISTORY']) {
 			expect(countsInGpa({ name }, PLANO_GPA_CONFIG_2030)).toBe(true);
 		}
+	});
+	it('counts only algebra 1 and geometry from middle school in the new system', () => {
+		const at = (name: string) => countsInGpa({ name, school: 'Haggard Middle School', schoolYear: '2025-2026' }, PLANO_GPA_CONFIG_2030);
+		for (const n of ['MR 8 H GEOM', 'GT MATH 7 H ALG 1', 'ALGEBRA I H', 'PRE-AP ALGEBRA 1', 'GEOMETRY']) expect(at(n), n).toBe(true);
+		for (const n of ['ALG 2 H', 'ALGEBRA II', 'ALG2', 'PRE-ALGEBRA', 'PRE ALG 8', 'SPANISH 1 H', 'ART 8 HS CRED', 'SCI 8 H', 'CALCULUS', 'HEALTH ONLINE']) expect(at(n), n).toBe(false);
+		expect(countsInGpa({ name: 'ART 8 HS CRED', school: 'Haggard Middle School' }, CFG)).toBe(true);
+		expect(countsInGpa({ name: 'ALG 2 H', school: 'Example High' }, PLANO_GPA_CONFIG_2030)).toBe(true);
+	});
+	it('counts a cbe from 2026-27 on in the new system, wherever it was taken, and never in the legacy one', () => {
+		for (const name of ['CBE ALGEBRA 1', 'WORLD HISTORY CREDIT BY EXAM']) {
+			for (const school of ['Haggard Middle School', 'Example High']) {
+				expect(countsInGpa({ name, school, schoolYear: '2025-2026' }, PLANO_GPA_CONFIG_2030)).toBe(false);
+				expect(countsInGpa({ name, school, schoolYear: '2026-2027' }, PLANO_GPA_CONFIG_2030)).toBe(true);
+			}
+			expect(countsInGpa({ name }, PLANO_GPA_CONFIG_2030)).toBe(true);
+		}
+		expect(countsInGpa({ name: 'CBE ALGEBRA 1', schoolYear: '2026-2027' }, CFG)).toBe(false);
+	});
+	it('holds a middle schooler to the middle school rule on classes with no school, not on prior rows', () => {
+		const cfg = gpaConfigFor(2031, 8);
+		expect(gpaConfigFor(2031, 8)).toBe(cfg);
+		expect(countsInGpa({ name: 'SCI 8 H' }, cfg)).toBe(false);
+		expect(countsInGpa({ name: 'MR 8 H GEOM' }, cfg)).toBe(true);
+		expect(countsInGpa({ name: 'CBE WORLD HISTORY' }, cfg)).toBe(true);
+		expect(countsInGpa({ name: 'BIO 1 H', school: 'Example High', schoolYear: '2025-2026' }, cfg)).toBe(true);
+		expect(gpaConfigFor(2030, 9)).toBe(PLANO_GPA_CONFIG_2030);
+		expect(gpaConfigFor(2030, null)).toBe(PLANO_GPA_CONFIG_2030);
+		expect(gpaConfigFor(2029, 8)).toBe(CFG);
 	});
 	it('drops a spanish semester from the new cumulative but not the legacy one', () => {
 		const rows = [c('SPANISH II H', 100), c('ALGEBRA II', 80)];

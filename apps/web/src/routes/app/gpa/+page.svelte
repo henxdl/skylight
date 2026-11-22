@@ -168,11 +168,11 @@
 		gpa: number | null;
 		semesters: AccSem[];
 	}
-	type Entry = { name: string; percent: number; school?: string; key?: string; base?: number };
+	type Entry = { name: string; percent: number; school?: string; schoolYear?: string; key?: string; base?: number };
 	// the year and semester figures follow the GPA picked as the default in settings
 	const gpaKind = $derived(app.defaultGpa);
 	const gpaKindLabel = $derived(DEFAULT_GPAS.find((g) => g.id === gpaKind)?.label ?? 'Cumulative');
-	const inPool = (c: Pick<Entry, 'name' | 'school'>) => countsInGpa(c, CFG) && (gpaKind !== 'ranked' || CFG.countsForRank(c.name));
+	const inPool = (c: Pick<Entry, 'name' | 'school' | 'schoolYear'>) => countsInGpa(c, CFG) && (gpaKind !== 'ranked' || CFG.countsForRank(c.name));
 	const kindPts = (name: string, pct: number) => (gpaKind === 'unweighted' ? basePoints(pct, CFG) : weightedPoints(name, pct, CFG));
 	function semGpa(courses: readonly Entry[]): number | null {
 		const vals = courses.filter(inPool).map((c) => kindPts(c.name, c.percent));
@@ -229,7 +229,7 @@
 			const of = (p: 'S1' | 'S2'): Entry[] =>
 				t.courses.filter((c) => c.grades[p] != null).map((c) => {
 					const key = wiKey(yearKey(t), p, c.name);
-					return { name: c.name, percent: hwi[key] ?? c.grades[p]!, school: t.school, key, base: c.grades[p]! };
+					return { name: c.name, percent: hwi[key] ?? c.grades[p]!, school: t.school, schoolYear: t.schoolYear, key, base: c.grades[p]! };
 				});
 			const s1 = of('S1');
 			const s2 = of('S2');
@@ -466,9 +466,9 @@
 						out:fade={{ duration: ms(100) }}
 					>
 						{#if post2030}
-							Since you are in the class of 2030 or later, CBE/eSchools, online and elective initial
-							credit classes are counted. Advisory, aide and non-high school credit middle school
-							classes are not. The ranked GPA averages your best 8 semesters of each core subject.
+							Since you are in the class of 2030 or later, CBEs taken from August 2026 on, eSchools,
+							online and elective initial credit classes are counted. Advisory, aide and language
+							classes are not. From middle school, only Algebra 1, Geometry and those CBEs count. The ranked GPA averages your best 8 semesters of each core subject.
 						{:else}
 							Since you are in the class of 2029 or earlier, CBE/eSchools, online and elective initial credit
 							classes are not counted, along with advisory and non-high school credit middle school
