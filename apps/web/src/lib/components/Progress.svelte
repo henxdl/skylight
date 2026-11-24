@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
+<!-- Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	let { value = 0, label = '' }: { value?: number; label?: string } = $props();
 	const pct = $derived(Math.max(0, Math.min(100, Math.round(value * 100))));

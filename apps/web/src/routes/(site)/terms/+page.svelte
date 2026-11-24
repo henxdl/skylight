@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
+<!-- Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	import { rise } from '$lib/marketing/anim';
 	import PageHero from '$lib/marketing/PageHero.svelte';
@@ -82,8 +82,9 @@
 			<section class="sec" use:rise={{ y: 18 }}>
 				<h2 id="license">License</h2>
 				<p>
-					The source code is licensed under PolyForm Noncommercial 1.0.0, which has its own warranty
-					disclaimer.
+					The source code is licensed under the Skylight Source License 1.0.0. It allows
+					noncommercial use and changes for your own use, does not allow distribution or hosting it
+					for others, and has its own warranty disclaimer.
 				</p>
 			</section>
 

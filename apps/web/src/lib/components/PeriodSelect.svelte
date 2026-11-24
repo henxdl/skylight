@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
+<!-- Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	// value + onchange make it local to the caller, without them it drives the app-wide period
 	import Select from '$lib/components/Select.svelte';

@@ -1,4 +1,4 @@
-// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
+// Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
 // rows and messages stay in tab memory, never browser storage
 import type { BodyBlock, BodyRun, MessageAttachment, MessageDetail, MessageList, SkywardMessage } from '@skylight/core';
 import { demoInbox, demoMessage } from './demo';

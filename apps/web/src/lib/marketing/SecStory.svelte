@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
+<!-- Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	// the login's path in order, steps scroll past a pinned three.js scene
 	import { onMount } from 'svelte';

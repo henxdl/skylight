@@ -1,4 +1,4 @@
-// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
+// Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
 import type { RequestEvent } from '@sveltejs/kit';
 import { AuthError, SkywardError, type Checkpoint, type SessionRun, type SkywardCredentials, type SkywardErrorKind } from '@skylight/core';
 import { HttpFail, enforce, enforceSyncLimits, localCreds, requireSession, str } from '$lib/server/api';

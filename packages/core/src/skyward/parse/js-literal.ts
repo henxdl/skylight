@@ -1,4 +1,4 @@
-// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
+// Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
 import { SkywardError } from '../errors.js';
 
 // hand-rolled parser for js object literals skyward embeds in its pages, no eval/vm on workers anyway

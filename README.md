@@ -125,7 +125,7 @@ Other docs:
 
 ## License
 
-PolyForm Noncommercial 1.0.0. See [`LICENSE`](LICENSE).
+Skylight Source License 1.0.0. Noncommercial use and changes for your own use are allowed. Distribution is not, and any deployment is for your personal use only, not hosted for others. See [`LICENSE`](LICENSE).
 
 Skylight is not affiliated with Skyward, Qmlativ, or any school district.
 

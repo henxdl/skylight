@@ -1,4 +1,4 @@
-// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
+// Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
 // which class the student is in right now, from the hard-coded bell schedules in bells.json and the period in each grid class label
 import { schoolYearOf, weekdayRotationCode, type Snapshot } from '@skylight/core';
 import { classIn } from './derive';

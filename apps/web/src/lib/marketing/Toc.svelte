@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
+<!-- Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	// sticky table of contents, side list on desktop and a chip bar on phones, highlights the section in view
 	import { onMount } from 'svelte';

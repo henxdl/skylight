@@ -1,4 +1,4 @@
-// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
+// Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
 import { describe, expect, it } from 'vitest';
 import { ATTENDANCE_EXEMPTION_CONFIG, classAttendanceSummaries, countsAgainstExemption, isTardy, type AttendanceExemptionConfig } from './exemption.js';
 import type { AttendanceData, AttendanceDay } from '../skyward/parse/attendance.js';

@@ -1,4 +1,4 @@
-// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
+// Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
 import type { AnalyticsRow } from './analytics.js';
 
 // tour counters ride the same daily counts table: event 'tour' (totals) and 'tour-step' ("<i>:<stat>")

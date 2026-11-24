@@ -1,4 +1,4 @@
-// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
+// Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
 import { utf8 } from '../crypto/bytes.js';
 import { encryptWebPush, MAX_PLAINTEXT } from './encrypt.js';
 import { vapidAuthorization, type VapidConfig } from './vapid.js';

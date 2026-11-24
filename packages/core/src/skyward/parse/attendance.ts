@@ -1,4 +1,4 @@
-// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
+// Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
 import { SkywardError } from '../errors.js';
 import { parseHtml, queryAll, queryOne, text } from './dom.js';
 import { parseNumber } from './grade-bucket.js';

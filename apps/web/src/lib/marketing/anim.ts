@@ -1,4 +1,4 @@
-// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
+// Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
 // gsap is bundled not cdn (csp is script-src 'self'), dynamic-imported so the /app bundle stays clean
 import type { Action } from 'svelte/action';
 import { reducedMotion } from '$lib/motion';

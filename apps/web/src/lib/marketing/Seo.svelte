@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
+<!-- Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	import { REPO_URL, SITE_URL } from '$lib/marketing/nav';
 
@@ -45,7 +45,6 @@
 			operatingSystem: 'Any with a modern web browser',
 			offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
 			isAccessibleForFree: true,
-			license: 'https://polyformproject.org/licenses/noncommercial/1.0.0/',
 			codeRepository: REPO_URL,
 			publisher: { '@id': `${SITE_URL}/#organization` }
 		}

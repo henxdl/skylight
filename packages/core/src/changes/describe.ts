@@ -1,4 +1,4 @@
-// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
+// Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
 import type { ChangeEvent, ChangeSet, ItemChange } from './diff.js';
 
 // always the one class's grade, never a cumulative average (no "Ovr", no term codes leading a sentence)

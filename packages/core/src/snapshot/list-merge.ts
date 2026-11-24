@@ -1,4 +1,4 @@
-// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
+// Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
 // the assignment list as the change signal: decides per nine-weeks whether the cached copy holds, the list
 // alone explains the grid, or skyward's bucket has to be opened
 import { computeTermGrade, round, type CategoryWeightInput } from '../grades/calc.js';

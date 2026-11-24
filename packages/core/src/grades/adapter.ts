@@ -1,4 +1,4 @@
-// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
+// Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
 import type { GradeBucketDetail } from '../skyward/grade-bucket-detail.js';
 import type { BucketCategory } from '../skyward/parse/grade-bucket.js';
 import type { CategoryWeightInput } from './calc.js';

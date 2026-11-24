@@ -1,4 +1,4 @@
-// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
+// Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
 import type { DistrictConfig } from '../districts/types.js';
 import type { HttpClient } from '../http/client.js';
 import type { AuthStart, SkywardSession } from '../session.js';

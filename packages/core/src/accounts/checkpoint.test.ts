@@ -1,4 +1,4 @@
-// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
+// Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
 // drives the real sign-in chain and buildSnapshot against a fake skyward that can kill sessions, through the injected fetch
 import { describe, expect, it, vi } from 'vitest';
 import type { AccountStore, BlobKind } from '@skylight/ports';

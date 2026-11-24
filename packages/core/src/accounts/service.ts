@@ -1,4 +1,4 @@
-// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
+// Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
 import type { AccountStore, KeyRecord, PushSubscriptionRecord, Tier, UserRecord } from '@skylight/ports';
 import { EmailTakenError, SkywardTakenError } from '@skylight/ports';
 import { fromB64Url, randomBytes, timingSafeEqual, toB64Url, utf8 } from '../crypto/bytes.js';

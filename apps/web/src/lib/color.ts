@@ -1,4 +1,4 @@
-// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
+// Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
 export function gradeColor(percent: number | null | undefined): string {
 	if (percent == null) return 'var(--text-3)';
 	const t = Math.max(0, Math.min(1, (percent - 60) / 40));

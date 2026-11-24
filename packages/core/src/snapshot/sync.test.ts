@@ -1,4 +1,4 @@
-// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
+// Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
 // drives the real buildSnapshot against a fake skyward (sign-in chain, grid, buckets, assignment list) through
 // the injected fetch; the world is mutated between syncs to play the teacher
 import { describe, expect, it } from 'vitest';

@@ -1,4 +1,4 @@
-// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
+// Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
 import { fromB64Url, randomBytes, toB64Url, utf8 } from '../crypto/bytes.js';
 
 // web push encryption per RFC 8291 (key agreement) + RFC 8188 (aes128gcm), webcrypto only

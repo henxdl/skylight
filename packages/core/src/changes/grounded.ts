@@ -1,4 +1,4 @@
-// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
+// Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
 // every number in an ai summary has to trace back to the facts (or a rounding of them), else it's tossed
 const NUMBER = /\d+(?:\.\d+)?/g;
 

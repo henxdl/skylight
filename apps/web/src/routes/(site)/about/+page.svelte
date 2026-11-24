@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
+<!-- Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	import type { Action } from 'svelte/action';
 	import { rise } from '$lib/marketing/anim';
@@ -44,14 +44,13 @@
 				way to see what I need on the next test, and a notification when a grade comes in.
 			</p>
 			<p use:rise={{ y: 18, delay: 0.08 }} use:seen>
-				Before that I was <mark>working out my GPA in a spreadsheet</mark> and typing long math
-				equations into the search bar to figure out what I needed to max a class. Skylight replaced
-				all of that.
+				Before that I was <mark>working out my GPA in a spreadsheet</mark> and typing long math equations
+				into the search bar to figure out what I needed to max a class. Skylight replaced all of that.
 			</p>
 			<p use:rise={{ y: 18, delay: 0.16 }} use:seen>
 				It's <mark>free and source-available</mark>. The code is on
-				<a class="u" href={REPO_URL} target="_blank" rel="noopener noreferrer">GitHub</a> under the PolyForm
-				Noncommercial license, so you can see exactly what it does with your login. It's built with SvelteKit
+				<a class="u" href={REPO_URL} target="_blank" rel="noopener noreferrer">GitHub</a> under the Skylight
+				Source License, so you can see exactly what it does with your login. It's built with SvelteKit
 				and TypeScript and runs on Cloudflare.
 			</p>
 			<p use:rise={{ y: 18, delay: 0.24 }} use:seen>

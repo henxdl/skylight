@@ -1,4 +1,4 @@
-// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
+// Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
 import { fromB64Url, randomBytes, toB64Url, utf8, utf8d } from '@skylight/core';
 
 export type OfflineKind = 'snap' | 'activity';

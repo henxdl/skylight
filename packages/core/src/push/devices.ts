@@ -1,4 +1,4 @@
-// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
+// Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
 // a user's push subscriptions as a device list, without handing the endpoints back
 import { toB64Url, utf8 } from '../crypto/bytes.js';
 

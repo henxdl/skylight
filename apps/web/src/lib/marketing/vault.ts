@@ -1,4 +1,4 @@
-// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
+// Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
 // small copy of core/crypto for the security scene, keeps core out of the marketing bundle
 const ITERATIONS = 600_000;
 const ROUND = 100_000;

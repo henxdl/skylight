@@ -97,7 +97,7 @@ signing into Skyward directly, and nothing I do on Skylight's side changes that.
 Encryption also only protects data at rest on the server. Malware on your computer, a keylogger, or someone
 holding your unlocked phone sees whatever you see, in any tier.
 
-Skylight is a small open-source project I run on my own (PolyForm Noncommercial 1.0.0), with no affiliation
+Skylight is a small source-available project I run on my own (Skylight Source License 1.0.0), with no affiliation
 to Skyward, Qmlativ, or any school district. The source is the real evidence for everything here, so read
 it.
 

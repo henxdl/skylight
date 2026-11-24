@@ -1,4 +1,4 @@
-// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
+// Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
 // the grade grid's class cell label, 'Period 3 - Year' or 'Period 5 - Sem', is the only schedule skylight reads
 
 const PERIOD = /\bPer(?:iod)?\.?\s*([0-9]+[A-Z]?|[A-Z])\b/i;

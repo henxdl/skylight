@@ -1,4 +1,4 @@
-// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
+// Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
 import type { DatabaseSync } from 'node:sqlite';
 import type { RateLimitResult, RateLimiter, SqlDriver, SqlStatement } from '@skylight/ports';
 

@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
+<!-- Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	// real percent and a seeded decoy stacked in one box, an ancestor marked data-ig + .incog decides which one shows
 	import { untrack, type Snippet } from 'svelte';

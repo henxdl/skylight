@@ -1,4 +1,4 @@
-// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
+// Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
 import { colloquial } from './classNames';
 
 // no name given: ", {name}" and a {name} right before the ? drop, any other bare "{name}" becomes "there"

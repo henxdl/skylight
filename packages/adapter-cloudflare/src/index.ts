@@ -1,4 +1,4 @@
-// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
+// Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
 import type { SqlDriver, SqlStatement } from '@skylight/ports';
 
 // d1 for sql. binding shapes declared here so we skip @cloudflare/workers-types
