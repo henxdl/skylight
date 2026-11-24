@@ -48,9 +48,8 @@ export const COLD_SYNC_COST = {
 
 const REUSE_MAX_AGE_MS = 86_400_000;
 
-// a quiet grid can still hide an ungraded new assignment or a score that didn't move the average,
-// so the list is reread hourly even when nothing on the grid changed
-export const LIST_MAX_AGE_MS = 3_600_000;
+// a continuation run follows its first part within seconds, so that part's list still holds
+export const CONTINUE_LIST_MS = 5 * 60_000;
 
 // absences get entered through the day, a few reads a day is plenty for the exemption count and the activity feed
 export const ATTENDANCE_MAX_AGE_MS = 4 * 3_600_000;
@@ -96,8 +95,10 @@ export function gridMoved(previous: Snapshot, courses: readonly CourseGrades[]):
 	});
 }
 
+// the grid shows whole percents (93.42 reads 93), most new scores never move it
 export function listDue(previous: Snapshot | null, moved: boolean, nowMs: number): boolean {
-	return !previous || moved || !previous.listAt || nowMs - Date.parse(previous.listAt) >= LIST_MAX_AGE_MS;
+	if (!previous || moved || !previous.listAt) return true;
+	return !previous.incomplete || nowMs - Date.parse(previous.listAt) >= CONTINUE_LIST_MS;
 }
 
 // a copy saved before attendanceAt existed counts as stale, the read then stamps it

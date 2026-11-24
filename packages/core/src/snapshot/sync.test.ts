@@ -379,14 +379,10 @@ describe('buildSnapshot with the assignment list', () => {
 			r('14', 'Quiz 2', '10/07/2026', 90)
 		);
 
-		// inside the hour the grid is the only signal, so nothing new shows yet
-		const quiet = await sync(w, T0 + 30 * 60_000, s0);
-		expect(quiet.buckets).toEqual([]);
-		expect(quiet.log.some((l) => l.includes(LIST_SCREEN))).toBe(false);
-		expect(ids(quiet.snap, 'A', 'NW1')).toEqual(['11', '12']);
-
-		const { snap, buckets } = await sync(w, T0 + 2 * H, quiet.snap);
+		// the grid didn't move, the list still shows both a few minutes later
+		const { snap, buckets, log } = await sync(w, T0 + 5 * 60_000, s0);
 		expect(buckets).toEqual([]);
+		expect(log.some((l) => l.includes(LIST_SCREEN))).toBe(true);
 		expect(ids(snap, 'A', 'NW1')).toEqual(['11', '12', '13', '14']);
 	});
 
@@ -662,8 +658,8 @@ describe('buildSnapshot request cost', () => {
 		const due = await sync(w, T0 + ATTENDANCE_MAX_AGE_MS, quiet.snap);
 		expect(attReads(due.log)).toBe(1);
 		expect(due.snap.attendanceAt).toBe(new Date(T0 + ATTENDANCE_MAX_AGE_MS).toISOString());
-		// hourly list read (4), attendance with legend known (3), inbox (3)
-		expect(due.used - quiet.used).toBe(10);
+		// attendance with legend known (3), inbox (3); both runs read the list
+		expect(due.used - quiet.used).toBe(6);
 	});
 
 	it('reads attendance once for a snapshot saved before attendanceAt existed', async () => {

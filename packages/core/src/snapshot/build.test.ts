@@ -156,9 +156,14 @@ describe('listDue', () => {
 		expect(listDue(withList(), false, at)).toBe(true);
 	});
 
-	it('skips it on a quiet grid inside the hour, rereads it after', () => {
-		expect(listDue(withList('2026-10-29T11:30:00.000Z'), false, at)).toBe(false);
-		expect(listDue(withList('2026-10-29T11:00:00.000Z'), false, at)).toBe(true);
+	it('rereads it on a quiet grid too, a whole-percent cell hides most new scores (real 93.42 shown as 93)', () => {
+		expect(listDue(withList('2026-10-29T11:59:59.000Z'), false, at)).toBe(true);
+	});
+
+	it('lets a continuation run reuse the list its first part just read', () => {
+		const part = (listAt: string): Snapshot => ({ ...withList(listAt), incomplete: true });
+		expect(listDue(part('2026-10-29T11:59:00.000Z'), false, at)).toBe(false);
+		expect(listDue(part('2026-10-29T11:50:00.000Z'), false, at)).toBe(true);
 	});
 });
 
