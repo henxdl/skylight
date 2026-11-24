@@ -64,6 +64,22 @@
 	};
 	const current = $derived(rowsOf(true));
 	const curWi = $derived(current.some((r) => r.wi));
+	const NWS = ['NW1', 'NW2', 'NW3', 'NW4'] as const;
+	const nwCourses = (nw: string, wi: boolean): GpaCourse[] =>
+		[...(snap?.courses ?? []), ...(wi ? app.extra.map(extraCourse) : [])].map((c) => ({
+			name: c.name,
+			percent: wi ? courseGrade(c, nw, app.whatIf[c.id], app.overall[c.id]) : courseGrade(c, nw, undefined),
+			credit: 0.5
+		}));
+	const nwReports = $derived(
+		NWS.map((id) => ({
+			id,
+			report: computeGpaReport(nwCourses(id, true), [], CFG),
+			real: computeGpaReport(nwCourses(id, false), [], CFG)
+		}))
+	);
+	const hasNw = $derived(nwReports.some((n) => headline(n.report.cumulative) != null));
+	const nwWi = $derived(nwReports.some((n) => DEFAULT_GPAS.some((k) => headline(n.report[k.id]) !== headline(n.real[k.id]))));
 	const hiddenN = $derived(app.hiddenCourses.length);
 	// what-if grades typed into the year popups, memory only so leaving the page drops them
 	// key is year id + period + course name, the course name is what mergeSections() merges on
@@ -502,6 +518,24 @@
 <div class="bodywrap">
 <i class="fade top pgfade" class:on={cues.past} aria-hidden="true"></i>
 <div class="hscroll edges" class:fdt={cues.past} class:fdb={cues.more} bind:this={scroller}>
+{#if hasNw}
+	<div class="card nwcard" class:incog={app.incognito}>
+		<h2>Nine weeks{#if nwWi}<em class="tag">what-if</em>{/if}</h2>
+		<table>
+			<thead>
+				<tr><th>GPA</th>{#each nwReports as n (n.id)}<th class="r">{n.id}</th>{/each}</tr>
+			</thead>
+			<tbody>
+				{#each DEFAULT_GPAS as k (k.id)}
+					<tr>
+						<td class="muted">{k.label}</td>
+						{#each nwReports as n (n.id)}<td class="r num"><span class="nwv">{fmt(headline(n.report[k.id]))}</span></td>{/each}
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+	</div>
+{/if}
 <div class="card desktop-only">
 	<h2>This year</h2>
 	{#if counted.length === 0}
@@ -785,6 +819,9 @@
 		font-style: normal;
 		color: var(--warn);
 	}
+	.nwcard { margin-bottom: 16px; }
+	.nwv { display: inline-block; transition: filter 0.2s ease; }
+	.nwcard.incog .nwv { filter: blur(7px); }
 	.sect {
 		margin: 24px 0 12px;
 	}
