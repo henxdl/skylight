@@ -422,7 +422,7 @@
 </div>
 
 {#if allOpen && att}
-	<Sheet bind:panel onclose={closeAll} labelledby="entries-popup-title" width="760px" maxh="min(85vh, 760px)" pad="18px 20px" phonePad="4px 16px calc(16px + env(safe-area-inset-bottom, 0px))">
+	<Sheet bind:panel onclose={closeAll} labelledby="entries-popup-title" width="920px" maxh="min(85vh, 760px)" pad="18px 20px" phonePad="4px 16px calc(16px + env(safe-area-inset-bottom, 0px))">
 		<div class="phead">
 			<h2 id="entries-popup-title">
 				{cls ?? 'All entries'}
