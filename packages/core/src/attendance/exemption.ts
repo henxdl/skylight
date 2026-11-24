@@ -21,7 +21,7 @@ export interface AttendanceExemptionConfig {
 }
 
 export const ATTENDANCE_EXEMPTION_CONFIG: AttendanceExemptionConfig = {
-	absenceThreshold: 7,
+	absenceThreshold: 5,
 	covered: (name) =>
 		PLANO_GPA_CONFIG.classify(name) === 'ap' ||
 		MATH_SUBJECT.test(name.toUpperCase()) ||
