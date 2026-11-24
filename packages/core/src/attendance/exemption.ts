@@ -26,7 +26,7 @@ export const ATTENDANCE_EXEMPTION_CONFIG: AttendanceExemptionConfig = {
 		PLANO_GPA_CONFIG.classify(name) === 'ap' ||
 		MATH_SUBJECT.test(name.toUpperCase()) ||
 		ENGLISH_SUBJECT.test(name.toUpperCase()),
-	excludedTypes: new Set(['ATH', 'BC', 'OC', 'ADN', 'AID']),
+	excludedTypes: new Set(['ATH', 'BC', 'OC', 'ADN', 'AID', 'FT']),
 	excludedReason: /\b(ft|field trip)\b/i
 };
 

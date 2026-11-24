@@ -187,6 +187,7 @@ describe('field trips', () => {
 	it('does not count an FT reason or a field trip reason description', () => {
 		expect(countsAgainstExemption(m('FT'))).toBe(false);
 		expect(countsAgainstExemption(m('ft'))).toBe(false);
+		expect(countsAgainstExemption({ period: '2', code: 'FT', type: 'FT', reason: null })).toBe(false);
 		expect(countsAgainstExemption(m('X1'), ATTENDANCE_EXEMPTION_CONFIG, legend)).toBe(false);
 	});
 
