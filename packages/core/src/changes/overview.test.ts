@@ -1,4 +1,4 @@
-// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
+// Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
 import { describe, expect, it } from 'vitest';
 import { overviewIsConsistent, withDirections } from './overview.js';
 
@@ -43,6 +43,11 @@ describe('overviewIsConsistent', () => {
 
 	it('rejects a wrong overall letter', () => {
 		expect(overviewIsConsistent('Your overall grade is a B right now.', digest)).toBe(false);
+	});
+
+	it('rejects a wrong letter phrased as an average, not "overall"', () => {
+		expect(overviewIsConsistent('You have a B average of 93.4.', digest)).toBe(false);
+		expect(overviewIsConsistent('You have an A average of 93.4.', digest)).toBe(true);
 	});
 
 	it('accepts a rise described as a rise', () => {

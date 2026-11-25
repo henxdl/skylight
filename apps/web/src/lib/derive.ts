@@ -1,4 +1,4 @@
-// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
+// Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
 import { letter } from './color';
 import {
 	PLANO_PERIOD_RULES,
@@ -238,17 +238,25 @@ export function timeAgo(iso: string, now = Date.now()): string {
 export function buildDigest(label: string, rows: Array<{ name: string; sem: number | null }>, lines: string[], overall: number | null = null): string {
 	const graded = rows.filter((r): r is { name: string; sem: number } => r.sem != null);
 	const grades = graded.map((r) => `${prettyCourse(r.name)}: ${r.sem.toFixed(1)}`);
-	// found here, not picked by the model: it gets "which one is lowest" wrong
+	// picked here, not by the model: it gets the lowest wrong and skips bad news
 	const lowest = graded.reduce<{ name: string; sem: number } | null>((min, r) => (!min || r.sem < min.sem ? r : min), null);
-	const lowestLine = lowest && overall != null && overall - lowest.sem >= 3 ? `Lowest grade: ${prettyCourse(lowest.name)} at ${lowest.sem.toFixed(1)}` : '';
+	const highest = graded.reduce<{ name: string; sem: number } | null>((max, r) => (!max || r.sem > max.sem ? r : max), null);
+	const move = lines.find((l) => /Class grade [\d.]+% → /.test(l));
+	const focus =
+		move ??
+		(lowest && overall != null && overall - lowest.sem >= 3
+			? `Lowest grade: ${prettyCourse(lowest.name)} at ${lowest.sem.toFixed(1)}`
+			: highest && graded.length > 1
+				? `Highest grade: ${prettyCourse(highest.name)} at ${highest.sem.toFixed(1)}`
+				: '');
 	return [
 		overall != null ? `Overall average: ${overall.toFixed(1)} (${letter(overall)})` : '',
-		lowestLine,
-		`${label} grades by course:`,
-		...grades,
 		'',
-		'Recent changes (newest first):',
-		...(lines.length ? lines : ['none'])
+		'Detail to mention:',
+		focus || 'none',
+		'',
+		`${label} grades by course:`,
+		...grades
 	]
 		.join('\n')
 		.slice(0, 3500);

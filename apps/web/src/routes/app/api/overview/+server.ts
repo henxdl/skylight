@@ -1,4 +1,4 @@
-// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
+// Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
 import { json } from '@sveltejs/kit';
 import {
 	courseClaimsAreGrounded,
@@ -27,19 +27,18 @@ function aiCode(e: unknown): string {
 	return (e instanceof Error && /^(\d{4})\b/.exec(e.message)?.[1]) || '?';
 }
 
+// a rule list made 3.3-70b reply only "your overall grade is A"
 const SYSTEM =
-	"You write one line for a high school student's grade dashboard, from the facts given and nothing else. " +
-	'Speak to the student directly in second person: "you" and "your". Never write "the student", "they", "he" or "she". ' +
-	'Rules: ONE short sentence, under 25 words. Every number and every class or test name you write must appear in ' +
-	'the facts, and a number always belongs to the class or line it came from; never invent, estimate, add one, or ' +
-	"move a number to a different class. Say how the overall grade is doing using exactly the letter in the 'Overall " +
-	"average' fact, never another letter. Direction is already worked out in the facts: where a change says UP or " +
-	'DOWN (or up/down), use that direction and never the opposite; a drop is never an improvement, so do not say ' +
-	'improved, rose or gained for something that went DOWN, and do not say dropped or fell for something that went UP. ' +
-	"If a 'Lowest grade' fact is given, you may name that exact class and number as the lowest; it has already been " +
-	"worked out, so don't pick a different one yourself. If there's no 'Lowest grade' fact, mention a recent change " +
-	'instead if one is listed, or just the overall grade if not. If you are not sure of something, leave it out. ' +
-	'Phrase it differently each time rather than reusing the same sentence shape. No greeting, no emojis, no advice or predictions.';
+	"You write a one-sentence summary for the top of a high school student's grade dashboard, speaking to the student as \"you\". " +
+	'Write one sentence of 15 to 30 words with two parts. First, where they stand overall: the letter and the number from the ' +
+	"'Overall average' fact. Second, the line under 'Detail to mention': for a class grade change, name the class, the " +
+	'assignment score, whether the class grade went up or down, and the new class grade; for a lowest or highest grade, name ' +
+	'the class and its grade. ' +
+	"If the detail is 'none', write only about the overall grade and don't mention that there is nothing else. " +
+	'Copy numbers, class names and assignment names exactly from the facts, and keep every number with the class it belongs to. ' +
+	'A change marked UP went up and one marked DOWN went down; write the direction in plain lowercase words. ' +
+	"Use only the overall letter given in the 'Overall average' fact. " +
+	'No greeting, emojis, advice, encouragement or predictions. Vary the wording.';
 
 export const POST = api(async (event) => {
 	const { ai } = event.locals.services;
@@ -78,7 +77,7 @@ export const POST = api(async (event) => {
 		if (
 			!numbersAreGrounded(text, digest) ||
 			!courseClaimsAreGrounded(text, parseCourseGrades(digest)) ||
-			!overviewIsConsistent(text, digest)
+			!overviewIsConsistent(text, raw)
 		) {
 			miss = 'overview-rejected';
 			continue;

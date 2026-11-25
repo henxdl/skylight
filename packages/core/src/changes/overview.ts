@@ -1,4 +1,4 @@
-// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
+// Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
 // facts and checks for the ai overview, so the model never has to work out a direction itself
 const NUM = String.raw`(\d+(?:\.\d+)?)`;
 const GRADE_MOVE = new RegExp(String.raw`Class grade ${NUM}% → ${NUM}%(?: \([^)]*\))?`, 'g');
@@ -42,7 +42,7 @@ export function overviewIsConsistent(text: string, digest: string): boolean {
 		if (down && !up && named.every((c) => c.delta > 0)) return false;
 	}
 	const overall = /^Overall average: .*\(([A-F])[+-]?\)/m.exec(digest)?.[1];
-	if (overall && /\boverall\b/i.test(text)) {
+	if (overall && /\b(overall|average)\b/i.test(text)) {
 		for (const m of text.matchAll(/\b(?:an?|grade of|grade is|at) ([A-F])[+-]?(?![\w'])/g))
 			if (m[1] !== overall) return false;
 	}
