@@ -40,4 +40,11 @@ export class SqlRateLimiter implements RateLimiter {
 		const wait = Math.ceil(((row?.reset_at ?? next) - t) / 1000);
 		return { allowed: (row?.count ?? 1) <= limit, retryAfterSeconds: Math.max(1, wait) };
 	}
+
+	async peek(key: string, limit: number, windowSeconds: number): Promise<RateLimitResult> {
+		const t = this.#now();
+		const row = await this.#db.first<{ count: number; reset_at: number }>('SELECT count, reset_at FROM rate_limits WHERE key = ?', [key]);
+		if (!row || row.reset_at <= t) return { allowed: limit > 0, retryAfterSeconds: windowSeconds };
+		return { allowed: row.count < limit, retryAfterSeconds: Math.max(1, Math.ceil((row.reset_at - t) / 1000)) };
+	}
 }

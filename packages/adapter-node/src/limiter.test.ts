@@ -37,4 +37,18 @@ describe('MemoryRateLimiter', () => {
 		t = 4_999;
 		expect((await rl.hit('k', 1, 5)).retryAfterSeconds).toBe(1);
 	});
+
+	it('peeks without counting and turns false once the limit is used up', async () => {
+		let t = 1000;
+		const rl = new MemoryRateLimiter(() => t);
+		expect(await rl.peek('p', 2, 60)).toEqual({ allowed: true, retryAfterSeconds: 60 });
+		await rl.hit('p', 2, 60);
+		expect((await rl.peek('p', 2, 60)).allowed).toBe(true);
+		expect((await rl.peek('p', 2, 60)).allowed).toBe(true);
+		await rl.hit('p', 2, 60);
+		t += 20_000;
+		expect(await rl.peek('p', 2, 60)).toEqual({ allowed: false, retryAfterSeconds: 40 });
+		t += 41_000;
+		expect((await rl.peek('p', 2, 60)).allowed).toBe(true);
+	});
 });

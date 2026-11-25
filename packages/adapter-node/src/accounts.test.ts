@@ -806,7 +806,7 @@ describe('background sync -> push', () => {
 				return { snapshot: { version: 3 } as never, changes: null };
 			}
 		});
-		expect(summary).toEqual({ users: 2, synced: 1, changed: 0, pushed: 0, failed: 1 });
+		expect(summary).toEqual({ users: 2, synced: 1, changed: 0, pushed: 0, failed: 1, errors: { error: 1 } });
 		expect(posted).toBe(0);
 		expect(await count('audit_log', "event LIKE 'bg-sync-failed%'")).toBe(1);
 	});

@@ -64,4 +64,11 @@ export class MemoryRateLimiter implements RateLimiter {
 		e.count++;
 		return { allowed: e.count <= limit, retryAfterSeconds: Math.max(1, Math.ceil((e.resetAt - t) / 1000)) };
 	}
+
+	async peek(key: string, limit: number, windowSeconds: number): Promise<RateLimitResult> {
+		const t = this.now();
+		const e = this.#hits.get(key);
+		if (!e || e.resetAt <= t) return { allowed: limit > 0, retryAfterSeconds: windowSeconds };
+		return { allowed: e.count < limit, retryAfterSeconds: Math.max(1, Math.ceil((e.resetAt - t) / 1000)) };
+	}
 }

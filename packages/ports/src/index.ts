@@ -123,6 +123,8 @@ export interface RateLimitResult {
 
 export interface RateLimiter {
 	hit(key: string, limit: number, windowSeconds: number): Promise<RateLimitResult>;
+	// whether one more hit would still be allowed, without counting it
+	peek(key: string, limit: number, windowSeconds: number): Promise<RateLimitResult>;
 }
 
 // alltime has one fixed period and is never rolled up

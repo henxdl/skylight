@@ -41,4 +41,18 @@ describe('SqlRateLimiter', () => {
 		t += 20_000;
 		expect((await rl.hit('a', 1, 60)).retryAfterSeconds).toBe(40);
 	});
+
+	it('peeks without counting and turns false once the limit is used up', async () => {
+		let t = 1000;
+		const rl = await limiter(() => t);
+		expect(await rl.peek('p', 2, 60)).toEqual({ allowed: true, retryAfterSeconds: 60 });
+		await rl.hit('p', 2, 60);
+		expect((await rl.peek('p', 2, 60)).allowed).toBe(true);
+		expect((await rl.peek('p', 2, 60)).allowed).toBe(true);
+		await rl.hit('p', 2, 60);
+		t += 20_000;
+		expect(await rl.peek('p', 2, 60)).toEqual({ allowed: false, retryAfterSeconds: 40 });
+		t += 41_000;
+		expect((await rl.peek('p', 2, 60)).allowed).toBe(true);
+	});
 });

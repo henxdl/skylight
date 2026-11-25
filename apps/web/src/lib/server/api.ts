@@ -6,7 +6,9 @@ import {
 	AuthError,
 	FeedbackInvalidError,
 	FeedbackNotFoundError,
+	MS_BUCKETS,
 	SkywardError,
+	msBucket,
 	type AuthErrorCode,
 	type SessionContext,
 	type SkywardCredentials,
@@ -51,12 +53,15 @@ type Handler = (event: RequestEvent) => Promise<Response>;
 export const api =
 	(handler: Handler): Handler =>
 	async (event) => {
+		const started = Date.now();
 		try {
 			return await handler(event);
 		} catch (e) {
 			const res = failResponse(event, e);
 			noteFailure(event, e, res.status);
 			return res;
+		} finally {
+			noteSlow(event, Date.now() - started);
 		}
 	};
 
@@ -73,11 +78,20 @@ function failResponse(event: RequestEvent, e: unknown): Response {
 // names come from code, anything odd collapses so request text can't slip in
 export const errName = (e: unknown): string => (e instanceof Error && /^[A-Za-z]{1,40}$/.test(e.name) ? e.name : typeof e);
 
+export const failCode = (e: unknown): string => (e instanceof SkywardError ? e.kind : e instanceof AuthError ? e.code : 'internal');
+
 const skywardCause = (e: unknown): SkywardError | null =>
 	e instanceof SkywardError ? e : e instanceof Error && e.cause instanceof SkywardError ? e.cause : null;
 
 // the route pattern, not the path, so ids in the url never reach analytics
 const routeOf = (event: RequestEvent): string => event.route.id?.replace(/^\/app\/api\//, '') ?? 'unknown';
+
+// only slow requests write a row; cron is slow by design
+function noteSlow(event: RequestEvent, took: number): void {
+	if (took < MS_BUCKETS.api[0] || !event.locals.services) return;
+	const route = routeOf(event);
+	if (route !== 'cron') record(event, (a) => a.count('api-slow', `${route}:${msBucket('api', took)}`));
+}
 
 const UPSTREAM_KINDS: ReadonlySet<string> = new Set(['transport', 'rate-limited']);
 
@@ -150,6 +164,54 @@ export async function enforce(
 			'retry-after': String(r.retryAfterSeconds)
 		});
 	}
+}
+
+export async function guard(
+	event: RequestEvent,
+	key: string,
+	limit: number,
+	windowSeconds: number,
+	limiter: RateLimiter = event.locals.services.limiter
+): Promise<void> {
+	const r = await limiter.peek(key, limit, windowSeconds);
+	if (!r.allowed) {
+		throw new HttpFail(429, 'Too many attempts. Please wait a bit and try again.', {
+			'retry-after': String(r.retryAfterSeconds)
+		});
+	}
+}
+
+export async function strike(
+	event: RequestEvent,
+	key: string,
+	limit: number,
+	windowSeconds: number,
+	limiter: RateLimiter = event.locals.services.limiter
+): Promise<void> {
+	await limiter.hit(key, limit, windowSeconds).catch(() => null);
+}
+
+// only answers that needed a real skyward login count; a typo caught before that costs nothing, an outage isn't the user's fault
+const SIGNUP_STRIKES: ReadonlySet<AuthErrorCode> = new Set(['skyward-rejected', 'skyward-taken']);
+
+// failed attempts only, so a whole classroom behind one school ip can still sign up
+function signupKeys(event: RequestEvent, skywardUser: string): Array<[string, number, number]> {
+	const ip = clientIp(event);
+	const u = skywardUser.toLowerCase();
+	return [
+		[`signup:skyward:${u}:${ip}`, 5, 900],
+		[`signup:skyward-all:${u}`, 25, 900],
+		[`signup:fail:ip:${ip}`, 20, 900]
+	];
+}
+
+export async function guardSignup(event: RequestEvent, skywardUser: string): Promise<void> {
+	for (const [k, n, w] of signupKeys(event, skywardUser)) await guard(event, k, n, w);
+}
+
+export async function strikeSignup(event: RequestEvent, skywardUser: string, e: unknown): Promise<void> {
+	if (!(e instanceof AuthError && SIGNUP_STRIKES.has(e.code))) return;
+	for (const [k, n, w] of signupKeys(event, skywardUser)) await strike(event, k, n, w);
 }
 
 export function requireSession(event: RequestEvent): SessionContext {
