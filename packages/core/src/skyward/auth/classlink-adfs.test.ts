@@ -168,6 +168,18 @@ describe('ClassLinkAdfsProvider', () => {
 		expect(names).toContain('clsession');
 	});
 
+	it('signs in when the username is typed as a mypisd.net email', async () => {
+		const fetchImpl = fakeSkywardServer({ validPassword: 'correct-horse' });
+		const http = new HttpClient({ fetch: fetchImpl, jar: new CookieJar() });
+
+		const session = await new ClassLinkAdfsProvider(PLANO_ISD).authenticate(
+			{ from: 'credentials', credentials: { username: ' student@mypisd.net ', password: 'correct-horse' } },
+			http
+		);
+
+		expect(session.districtId).toBe(PLANO_ISD.id);
+	});
+
 	it('raises a credentials error on a wrong password, without letting the chain continue', async () => {
 		const fetchImpl = fakeSkywardServer({ validPassword: 'correct-horse' });
 		const http = new HttpClient({ fetch: fetchImpl, jar: new CookieJar() });

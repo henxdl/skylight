@@ -2,6 +2,7 @@
 import type { AuthProvider } from './provider.js';
 import type { DistrictConfig } from '../districts/types.js';
 import { appUrl, stsUrl } from '../districts/types.js';
+import { loginName } from '../../accounts/login-name.js';
 import { HttpClient, type HttpResponse } from '../http/client.js';
 import { CookieJar, type Cookie } from '../http/cookie-jar.js';
 import { parseHtml, requireFormAction, requireInputValue } from '../parse/dom.js';
@@ -137,7 +138,7 @@ export class ClassLinkAdfsProvider implements AuthProvider {
 			await http.request(postUrl, {
 				step: 'adfs:submit-credentials',
 				form: {
-					UserName: `${this.district.adfs.domainPrefix}\\${credentials.username}`,
+					UserName: `${this.district.adfs.domainPrefix}\\${loginName(credentials.username)}`,
 					Password: credentials.password,
 					AuthMethod: 'FormsAuthentication'
 				}

@@ -15,6 +15,7 @@ import type { SyncProgress } from '../snapshot/types.js';
 import { openCheckpoint, sealCheckpoint, type Checkpoint, type CheckpointOwner } from './checkpoint.js';
 import { AuthError } from './errors.js';
 import { createSkywardVerifier, type VerifySkyward } from './skyward-verify.js';
+import { loginName } from './login-name.js';
 import { Vault } from './vault.js';
 
 export { AuthError, type AuthErrorCode } from './errors.js';
@@ -429,7 +430,7 @@ export class AccountService {
 		if (!shown) return 0;
 		const { title, body } = summarize(shown);
 		const url = shown.events.every((e) => e.type === 'message') ? '/app/inbox' : '/app/activity';
-		return (await this.#push(userId, { title, body, url, tag: 'skylight-changes' })).delivered;
+		return (await this.#push(userId, { title, body, url, tag: 'skylight-changes', at: this.#cfg.now() })).delivered;
 	}
 
 	async pushTest(ctx: SessionContext): Promise<PushTestResult> {
@@ -441,7 +442,7 @@ export class AccountService {
 		});
 	}
 
-	async #push(userId: string, msg: { title: string; body: string; url: string; tag: string }): Promise<PushTestResult> {
+	async #push(userId: string, msg: { title: string; body: string; url: string; tag: string; at?: number }): Promise<PushTestResult> {
 		const out: PushTestResult = { tried: 0, delivered: 0, removed: 0, rejected: [] };
 		const vapid = this.#cfg.vapid;
 		if (!vapid) return out;
@@ -470,7 +471,7 @@ export class AccountService {
 
 	// HMAC of the lowercased username so the db never stores it directly
 	#skywardHash(username: string): Promise<string> {
-		return this.#hmac('skyward-id', username.trim().toLowerCase(), this.#cfg.identitySecret ?? this.#cfg.sessionSecret);
+		return this.#hmac('skyward-id', loginName(username).toLowerCase(), this.#cfg.identitySecret ?? this.#cfg.sessionSecret);
 	}
 
 	async #hmac(purpose: string, msg: string, secret: string = this.#cfg.sessionSecret): Promise<string> {
@@ -491,7 +492,7 @@ export class AccountService {
 
 	// password included, so a proof vouches for exactly the login that passed and nothing else
 	async #proofAad(skyward: SkywardCredentials): Promise<string> {
-		return `skyward-proof:${await this.#hmac('skyward-proof-owner',`${skyward.username.trim().toLowerCase()}\n${skyward.password}`)}`;
+		return `skyward-proof:${await this.#hmac('skyward-proof-owner',`${loginName(skyward.username).toLowerCase()}\n${skyward.password}`)}`;
 	}
 
 	async #requireSameStudent(user: UserRecord, creds: SkywardCredentials | undefined): Promise<void> {
