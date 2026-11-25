@@ -1,4 +1,4 @@
-// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
+// Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
 import { classYearOf, DEFAULT_NOTIFY, gpaConfigFor, hasWhatIfState, notifyFilter, readNotifyPrefs, readWhatIfState, schoolYearOf, type ChangeSet, type NotifyKind, type NotifyPrefs, type Snapshot, type SnapshotAssignment, type SyncProgress, type WhatIf, type WhatIfState } from '@skylight/core';
 import { latestPeriod, prettyCourse, selectablePeriods, type CourseWhatIf, type ExtraCourse, type PeriodOverrides } from './derive';
 import { trackFeature } from './analytics';
@@ -20,6 +20,7 @@ const K = {
 	user: 'skylight:username',
 	seen: 'skylight:seen',
 	whatsNew: 'skylight:whats-new',
+	hideGpa: 'skylight:hide-gpa',
 	session: 'skylight:session',
 	lastSync: 'skylight:last-sync',
 	lastAttempt: 'skylight:last-attempt',
@@ -34,6 +35,7 @@ const K = {
 	localLogin: 'skylight:local-login',
 	acctSnap: 'skylight:acct-snapshot',
 	acctActivity: 'skylight:acct-activity',
+	examWi: 'skylight:exam-wi-seen',
 	popup: 'skylight:popup' // set once this tab session has shown its one unprompted popup
 } as const;
 
@@ -60,7 +62,7 @@ const MAX_SYNC_RUNS = 4;
 const TUTORIAL_VERSION = 1;
 const CLOCK_MS = 30 * 1000;
 
-export type PopupKind = 'whatsnew' | 'release' | 'reply' | 'notify' | 'install';
+export type PopupKind = 'whatsnew' | 'release' | 'reply' | 'notify' | 'install' | 'exam-wi';
 
 type Store = 'session' | 'local';
 const store = (w: Store) => (w === 'session' ? sessionStorage : localStorage);
@@ -273,6 +275,7 @@ class AppState {
 	decoys = $state(true);
 	autoCheck = $state(false);
 	whatsNew = $state(true);
+	hideGpa = $state(false);
 	defaultGpa = $state<DefaultGpa>('cumulative');
 	phoneGrade = $state<PhoneGrade>('nineweeks');
 	notify = $state<NotifyPrefs>({ ...DEFAULT_NOTIFY });
@@ -345,6 +348,14 @@ class AppState {
 
 	releasePopup(kind: PopupKind) {
 		if (this.popup === kind) this.popup = null;
+	}
+
+	get examWiSeen(): boolean {
+		return getRaw('local', K.examWi) === '1';
+	}
+
+	markExamWiSeen() {
+		write('local', K.examWi, '1');
 	}
 
 	#tickClock = () => {
@@ -718,6 +729,7 @@ class AppState {
 
 	#applyWhatsNew() {
 		this.whatsNew = this.serverMode ? this.#serverSettings?.whatsNew !== false : getRaw('local', K.whatsNew) !== '0';
+		this.hideGpa = this.serverMode ? this.#serverSettings?.hideGpa === true : getRaw('local', K.hideGpa) === '1';
 	}
 
 	#applyDefaultGpa() {
@@ -879,6 +891,16 @@ class AppState {
 			apiCall('POST', '/app/api/account/settings', { whatsNew: on }).catch(() => {});
 		} else {
 			write('local', K.whatsNew, on ? '1' : '0');
+		}
+	}
+
+	toggleHideGpa(on: boolean) {
+		this.hideGpa = on;
+		if (this.serverMode) {
+			this.#serverSettings = { ...(this.#serverSettings ?? {}), hideGpa: on };
+			apiCall('POST', '/app/api/account/settings', { hideGpa: on }).catch(() => {});
+		} else {
+			write('local', K.hideGpa, on ? '1' : '0');
 		}
 	}
 

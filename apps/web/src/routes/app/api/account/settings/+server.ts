@@ -1,4 +1,4 @@
-// Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE.
+// Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
 import { json } from '@sveltejs/kit';
 import { readNotifyPrefs } from '@skylight/core';
 import { api, enforce, requireSession, readJson } from '$lib/server/api';
@@ -23,6 +23,7 @@ export const POST = api(async (event) => {
 		notify: unknown;
 		phoneInstall: unknown;
 		whatIfSave: unknown;
+		hideGpa: unknown;
 	}>(event);
 	const current = await event.locals.services.accounts.getSettings(ctx);
 	const next = { ...current };
@@ -34,6 +35,7 @@ export const POST = api(async (event) => {
 	if (isHiddenCourses(b.hiddenCourses)) next.hiddenCourses = b.hiddenCourses;
 	if (typeof b.notify === 'object' && b.notify !== null) next.notify = readNotifyPrefs(b.notify);
 	if (typeof b.whatIfSave === 'boolean') next.whatIfSave = b.whatIfSave;
+	if (typeof b.hideGpa === 'boolean') next.hideGpa = b.hideGpa;
 	if (b.phoneInstall === true) next.phoneInstall = Date.now() + PHONE_INSTALL_MS;
 	else if (b.phoneInstall === false) delete next.phoneInstall;
 	await event.locals.services.accounts.putSettings(ctx, next);

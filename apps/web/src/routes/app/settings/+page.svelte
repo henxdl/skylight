@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
+<!-- Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	import { version } from '../../../../package.json';
 	import type { Snippet } from 'svelte';
@@ -127,6 +127,7 @@
 		appearance: 'appearance',
 		motion: 'appearance',
 		hideavatar: 'privacy',
+		hidegpa: 'privacy',
 		cursor: 'appearance',
 		defaultgpa: 'appearance',
 		notifications: 'push',
@@ -440,6 +441,10 @@
 	// toggles save the moment they flip, so say so, otherwise nobody can tell it took
 	const toggleDecoys = (on: boolean) => {
 		app.setDecoys(on);
+		showToast('Saved.');
+	};
+	const toggleHideGpa = (on: boolean) => {
+		app.toggleHideGpa(on);
 		showToast('Saved.');
 	};
 	const toggleWhatsNew = (on: boolean) => {
@@ -1176,6 +1181,12 @@
 		</Toggle>
 	{/snippet}
 
+	{#snippet hideGpaBody()}
+		<Toggle label="Hide my GPA everywhere" checked={app.hideGpa} onchange={toggleHideGpa}>
+			GPA numbers, cards and the GPA tab stay hidden until you turn this off.
+		</Toggle>
+	{/snippet}
+
 	{#snippet whatsNewBody()}
 		<Toggle label="Show what's new when I open Skylight" checked={app.whatsNew} onchange={toggleWhatsNew}>
 			A short popup of the changes since your last visit.
@@ -1269,6 +1280,7 @@
 		{:else if id === 'privacy'}
 			{@render setting('decoys', 'Use decoys', 'Fake numbers in incognito instead of blurred real ones', decoysBody, false, true)}
 			{@render setting('hideavatar', 'Hide profile picture', 'Show your initial instead of your photo, everywhere in the app', hideAvatarBody, false, true)}
+			{@render setting('hidegpa', 'Hide GPA', 'Keep GPA numbers out of sight everywhere in the app', hideGpaBody)}
 		{:else if id === 'hidden'}
 			{@render setting('hidden', 'Hidden classes', 'Classes you removed show up nowhere else in Skylight', hiddenBody)}
 		{:else if id === 'push'}

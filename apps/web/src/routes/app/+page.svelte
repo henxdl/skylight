@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
+<!-- Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE. -->
 <script module lang="ts">
 	// a swipe peek rolls its own greeting, the live page starts from it so the swap animates
 	let carried = '';
@@ -759,11 +759,13 @@
 	</section>
 
 	<!-- phone-only: gpa/attendance/activity at a glance plus a plain class list, full breakdown is on the grades tab -->
-	<section class="glance mobile-only stagger">
-		<a href="/app/gpa" class="card glancecard" class:incog={app.incognito}>
-			<span class="num big">{glanceGpa == null ? '–' : glanceGpa.toFixed(2)}</span>
-			<span class="cap">GPA</span>
-		</a>
+	<section class="glance mobile-only stagger" class:nogpa={app.hideGpa}>
+		{#if !app.hideGpa}
+			<a href="/app/gpa" class="card glancecard" class:incog={app.incognito}>
+				<span class="num big">{glanceGpa == null ? '–' : glanceGpa.toFixed(2)}</span>
+				<span class="cap">GPA</span>
+			</a>
+		{/if}
 		<a href="/app/attendance" class="card glancecard">
 			<span class="num big" style:color={hasTotals && att!.totals.daysAbsent ? 'var(--warn)' : undefined}>{hasTotals ? att!.totals.daysAbsent ?? '–' : att ? fromDays.absent : '–'}</span>
 			<span class="cap">Absences</span>
@@ -833,14 +835,16 @@
 
 		<aside class="side stagger">
 
-			<div class="card compact" class:incog={app.incognito}>
-				<div class="row"><h2>GPA</h2><a class="faint small" href="/app/gpa">Details</a></div>
-				<div class="gpas">
-					<div><b class="num"><CountUp value={gpa.ranked.withCurrent ?? gpa.ranked.finished} decimals={2} id="home:ranked" /></b><span>Ranked</span></div>
-					<div><b class="num"><CountUp value={gpa.cumulative.withCurrent} decimals={2} id="home:cumulative" /></b><span>Cumulative</span></div>
-					<div><b class="num"><CountUp value={gpa.unweighted.withCurrent} decimals={2} id="home:unweighted" /></b><span>Unweighted</span></div>
+			{#if !app.hideGpa}
+				<div class="card compact" class:incog={app.incognito}>
+					<div class="row"><h2>GPA</h2><a class="faint small" href="/app/gpa">Details</a></div>
+					<div class="gpas">
+						<div><b class="num"><CountUp value={gpa.ranked.withCurrent ?? gpa.ranked.finished} decimals={2} id="home:ranked" /></b><span>Ranked</span></div>
+						<div><b class="num"><CountUp value={gpa.cumulative.withCurrent} decimals={2} id="home:cumulative" /></b><span>Cumulative</span></div>
+						<div><b class="num"><CountUp value={gpa.unweighted.withCurrent} decimals={2} id="home:unweighted" /></b><span>Unweighted</span></div>
+					</div>
 				</div>
-			</div>
+			{/if}
 
 			<div class="card att-card compact">
 				<div class="row"><h2>Attendance</h2><a class="faint small" href="/app/attendance">Details</a></div>
@@ -1194,6 +1198,7 @@
 	.mobile-only { display: none; }
 
 	.glance { display: none; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+	.glance.nogpa { grid-template-columns: repeat(2, 1fr); }
 	.glancecard { position: relative; padding: 16px 10px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 7px; }
 	.glancecard .big { font-size: 1.4rem; font-weight: 700; transition: filter 0.2s ease; }
 	.glancecard .cap { color: var(--text-3); font-size: 0.68rem; letter-spacing: 0.01em; }

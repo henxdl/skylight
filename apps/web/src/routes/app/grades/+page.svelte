@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
+<!-- Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	// every column is what-if aware, gridGrade decides when exams and the final stay skyward's own
 	import type { SnapshotCourse } from '@skylight/core';
@@ -6,6 +6,7 @@
 	import { backOut, cubicOut } from 'svelte/easing';
 	import { fade } from 'svelte/transition';
 	import { openCourseSheet } from '$lib/components/ClassDetailSheet.svelte';
+	import ExamWhatIfPopup from '$lib/components/ExamWhatIfPopup.svelte';
 	import OverallWhatIf from '$lib/components/OverallWhatIf.svelte';
 	import { gradeColor, letter } from '$lib/color';
 	import { decoyPct } from '$lib/decoy';
@@ -47,6 +48,7 @@
 	const sem0: View = currentSemester(app.snapshot!) === 'S2' ? 's2' : 's1';
 	let view = $state<View>(sem0);
 	let pview = $state<View>(app.phoneGrade === 'year' ? 'both' : sem0);
+	let wiOpen = $state(false);
 
 	const snap = $derived(app.snapshot!);
 
@@ -445,11 +447,12 @@
 
 <svelte:head><title>Grades · Skylight</title></svelte:head>
 <svelte:window onresize={measurePill} />
+<ExamWhatIfPopup ontry={() => (wiOpen = true)} />
 
 <div class="page" class:swapping>
 	<header>
 		<div>
-			<h1 class="title">Grades<OverallWhatIf /></h1>
+			<h1 class="title">Grades<OverallWhatIf bind:open={wiOpen} /></h1>
 		</div>
 		<div class="seg" role="radiogroup" aria-label="Which semester's columns to show" bind:this={seg}>
 			<span

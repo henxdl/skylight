@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
+<!-- Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	import { onDestroy, tick } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
@@ -311,7 +311,7 @@
 	// the page itself never scrolls: lock the document while the fixed-height layout fits, and send wheel, touch and keys from anywhere
 	// outside the scroller into it, so the header and tiles can't be scrolled away
 	$effect(() => {
-		if (peek) return;
+		if (peek || app.hideGpa) return;
 		const root = document.documentElement;
 		const prev = root.style.overflow;
 		let locked = false;
@@ -442,6 +442,12 @@
 
 <svelte:head><title>GPA · Skylight</title></svelte:head>
 
+{#if app.hideGpa}
+	<div class="card hidecard">
+		<p>Your GPA is hidden.</p>
+		<button class="btn" type="button" onclick={() => app.toggleHideGpa(false)}>Show it</button>
+	</div>
+{:else}
 <div class="gpapage">
 <div class="gpahead">
 	<div>
@@ -592,6 +598,7 @@
 <i class="fade bottom pgfade" class:on={cues.more} aria-hidden="true"></i>
 </div>
 </div>
+{/if}
 
 {#snippet fig(v: number | null, d: number | null, col?: string, dcol?: string)}
 	<span class="fig" class:has={decoyOn && d != null}>
@@ -605,7 +612,7 @@
 	<span class="sgpa"><span class="num">{@render fig(s.gpa, s.dgpa)}</span> <span class="faint small">{gpaKindLabel}</span></span>
 {/snippet}
 
-{#if historyYear}
+{#if historyYear && !app.hideGpa}
 	<Sheet bind:panel={historyPanel} onclose={closeYear} labelledby="history-popup-title" fill width="920px" maxh="min(88vh, 820px)" pad="24px 28px" phonePad="4px 16px calc(18px + env(safe-area-inset-bottom, 0px))">
 		<div class="phead">
 			<div>
@@ -684,6 +691,8 @@
 {/if}
 
 <style>
+	.hidecard { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; max-width: 420px; }
+	.hidecard p { margin: 0; }
 	/* fixed-height page like activity and grades, the header and tiles never move and .hscroll below them scrolls on its own */
 	.gpapage {
 		display: flex;

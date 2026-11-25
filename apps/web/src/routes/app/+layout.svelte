@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
+<!-- Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	import { showToast, toast } from '$lib/toast.svelte';
 	import { dev } from '$app/environment';
@@ -81,7 +81,7 @@
 		mq.addEventListener('change', onChange);
 		return () => mq.removeEventListener('change', onChange);
 	});
-	const nav = $derived(narrow ? mobile : navWide);
+	const nav = $derived((narrow ? mobile : navWide).filter((n) => !app.hideGpa || n.href !== '/app/gpa'));
 
 	const AUTH = ['/app/login', '/app/signup', '/app/guest', '/app/reset'];
 	const onAuth = $derived(AUTH.some((p) => appPath(page.url).startsWith(p)));

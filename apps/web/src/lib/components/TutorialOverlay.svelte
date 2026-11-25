@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
+<!-- Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	// mounted once in +layout.svelte so it survives every nav the tour itself triggers
 	import { tick, untrack } from 'svelte';
@@ -69,7 +69,13 @@
 				title: 'Navigation',
 				anchor: 'nav[aria-label="Main"] .links',
 				path: '/app',
-				body: phone.current ? 'Grades, activity and GPA live here.' : 'Grades, GPA, attendance and activity live here.'
+				body: app.hideGpa
+					? phone.current
+						? 'Grades and activity live here.'
+						: 'Grades, attendance and activity live here.'
+					: phone.current
+						? 'Grades, activity and GPA live here.'
+						: 'Grades, GPA, attendance and activity live here.'
 			},
 			{
 				title: 'At a glance',
@@ -83,13 +89,17 @@
 				path: '/app',
 				body: 'Tap a class for assignments or a what-if.'
 			},
-			{
-				title: 'GPA',
-				anchor: '.tiles',
-				path: '/app/gpa',
-				defaultGpa: true,
-				body: 'Ranked, cumulative and unweighted, the Plano way.'
-			},
+			...(app.hideGpa
+				? []
+				: [
+						{
+							title: 'GPA',
+							anchor: '.tiles',
+							path: '/app/gpa',
+							defaultGpa: true,
+							body: 'Ranked, cumulative and unweighted, the Plano way.'
+						}
+					]),
 			{
 				title: !canPush ? 'Notifications' : 'Alerts',
 				anchor: '#notifications',

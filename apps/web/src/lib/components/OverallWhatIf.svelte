@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
+<!-- Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	// overall what-if button + popup, type a percent per class and the semester grades follow
 	import { tick } from 'svelte';
@@ -292,7 +292,7 @@
 				<div class="ttl">
 					<h2 id="wi-popup-title">What-if</h2>
 					<InfoTip label="About what-if">
-						<p>Type a nine-weeks or exam grade and the semester grades and GPA update. Add course tries out a class you don't have.</p>
+						<p>Type a nine-weeks or exam grade and the semester grades{app.hideGpa ? '' : ' and GPA'} update. Add course tries out a class you don't have.</p>
 						<p>{app.persistWhatIf ? 'Saved to your account until you reset it.' : 'Not saved, it clears when you leave or your grades refresh.'}</p>
 					</InfoTip>
 				</div>

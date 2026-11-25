@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
+<!-- Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { fade } from 'svelte/transition';
@@ -544,7 +544,7 @@
 						<h3>
 							{#if row.hist}<span class="faint">From Skyward</span>{:else}{timeOf(set.at)}{#if fresh}<i class="newdot" aria-hidden="true"></i><span class="vh">, new</span>{/if}{/if}
 						</h3>
-						{#if set.gpaBefore != null && set.gpaAfter != null && Math.abs(set.gpaAfter - set.gpaBefore) >= 0.0005}
+						{#if !app.hideGpa && set.gpaBefore != null && set.gpaAfter != null && Math.abs(set.gpaAfter - set.gpaBefore) >= 0.0005}
 							<span class="num small" style:color={tone(set.gpaBefore, set.gpaAfter)}
 								><span class="gv gw">GPA</span> <span class="gv"
 									>{set.gpaBefore.toFixed(2)} → {set.gpaAfter.toFixed(2)}</span

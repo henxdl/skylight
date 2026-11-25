@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 henxdl. Licensed under the PolyForm Noncommercial License 1.0.0; see LICENSE. -->
+<!-- Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE. -->
 <script module lang="ts">
 	let seq = 0;
 </script>
@@ -530,7 +530,7 @@
 	{/snippet}
 
 	{#snippet gpaCard()}
-			{#if gp}
+			{#if gp && !app.hideGpa}
 				<div class="card gpacard" data-ig class:incog={app.incognito}>
 					<div class="gphead">
 						<h2>Class GPA{#if dirty}<em class="tag">what-if</em>{/if}</h2>
