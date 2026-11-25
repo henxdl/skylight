@@ -44,7 +44,15 @@ export const handle: Handle = async ({ event, resolve }) => {
 		}
 	}
 
-	const response = down ?? (await resolve(event));
+	// ssr is off under /app, so its noindex meta and title never reach a crawler without js
+	const appPage = !isApi && (event.url.pathname.startsWith('/app') || event.url.hostname.startsWith('app.'));
+	const response =
+		down ??
+		(await resolve(
+			event,
+			appPage ? { transformPageChunk: ({ html }) => (html.includes('</head>') && !/<title[\s>]/.test(html) ? html.replace('</head>', '<title>Skylight</title></head>') : html) } : undefined
+		));
+	if (appPage) response.headers.set('x-robots-tag', 'noindex, nofollow');
 	response.headers.set('x-content-type-options', 'nosniff');
 	response.headers.set('referrer-policy', 'no-referrer');
 	response.headers.set('permissions-policy', 'camera=(), microphone=(), geolocation=()');

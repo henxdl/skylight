@@ -18,6 +18,7 @@
 			'@id': `${SITE_URL}/#website`,
 			url: `${SITE_URL}/`,
 			name: 'Skylight',
+			alternateName: ['Skylight for Skyward', 'Skylight Grades'],
 			description: SITE_DESCRIPTION,
 			inLanguage: 'en-US',
 			publisher: { '@id': `${SITE_URL}/#organization` }
