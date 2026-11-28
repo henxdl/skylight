@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { FEEDBACK_IMAGE_MAX_BYTES, FEEDBACK_MAX_IMAGES, FEEDBACK_MAX_LENGTH } from '@skylight/core';
-import { api, clientIp, enforce, fromService, HttpFail, readJson, requireSession } from '$lib/server/api';
+import { api, clientIp, enforce, fromService, HttpFail, readJson, record, requireSession } from '$lib/server/api';
 
 // images ride along as base64 (4/3 of the bytes) plus the message, anything bigger is refused before parsing
 const MAX_BODY = Math.ceil((FEEDBACK_IMAGE_MAX_BYTES * FEEDBACK_MAX_IMAGES * 4) / 3) + FEEDBACK_MAX_LENGTH * 4 + 4096;
@@ -20,6 +20,7 @@ export const POST = api(async (event) => {
 	} catch (e) {
 		throw fromService(e);
 	}
+	record(event, (a) => a.count('feedback', 'sent'));
 	return json({ ok: true });
 });
 

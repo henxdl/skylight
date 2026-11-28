@@ -4,6 +4,7 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
 	import { CLIPS, closePicker, dopamine, pickClip, type Clip } from '$lib/dopamine.svelte';
+	import { trackPopup } from '$lib/analytics';
 	import { ms } from '$lib/motion';
 
 	const open = $derived(dopamine.on && dopamine.picking);
@@ -11,10 +12,12 @@
 	const pop = (node: Element) => scale(node, { start: 0.94, duration: ms(260) });
 
 	function close() {
+		trackPopup('dopamine', 'dismiss');
 		closePicker();
 	}
 
 	function pick(c: Clip) {
+		trackPopup('dopamine', 'act');
 		pickClip(c);
 		close();
 	}

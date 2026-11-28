@@ -22,6 +22,7 @@
 	} from '$lib/install';
 	import { ms } from '$lib/motion';
 	import { appHref } from '$lib/site';
+	import { trackPopup } from '$lib/analytics';
 	import { app } from '$lib/state.svelte';
 	import { showToast } from '$lib/toast.svelte';
 
@@ -133,10 +134,12 @@
 
 	function close() {
 		if (!open) return;
+		trackPopup('install', 'dismiss');
 		open = false;
 		app.releasePopup('install');
 	}
 	function never() {
+		trackPopup('install', 'never');
 		app.saveInstallMemo({ ...app.installMemo(), done: true });
 		close();
 	}
@@ -145,6 +148,7 @@
 		const e = native;
 		if (!e) return;
 		haptic('tap');
+		trackPopup('install', 'act');
 		close();
 		try {
 			await e.prompt();
@@ -159,6 +163,7 @@
 
 	async function onPhone() {
 		haptic('tap');
+		trackPopup('install', 'act');
 		if (app.serverMode) {
 			sending = true;
 			try {
@@ -176,6 +181,7 @@
 	}
 
 	async function copyLink() {
+		trackPopup('install', 'act');
 		try {
 			await navigator.clipboard.writeText(location.href);
 			showToast('Link copied.');

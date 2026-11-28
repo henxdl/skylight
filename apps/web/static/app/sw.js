@@ -5,7 +5,7 @@
  * It only caches things that are the same for every user: hashed build files, icons, the
  * manifest and the /app HTML shell (rendered client-side, so it holds no user data). Grades
  * never pass through here; nothing under /app/api/ and no non-GET request is ever cached.
- * The push payload is JSON built by the server: { title, body, url, tag }.
+ * The push payload is JSON built by the server: { title, body, url, tag, at }.
  */
 
 const ANDROID = /android/i.test(self.navigator.userAgent);
@@ -136,11 +136,24 @@ self.addEventListener('push', (event) => {
 			...(ANDROID ? {} : { icon: '/app/icons/icon-192.png' }),
 			// Only same-origin paths are ever opened.
 			data: {
-				url: typeof msg.url === 'string' && msg.url.startsWith('/app/') ? msg.url : '/app/activity'
+				url: typeof msg.url === 'string' && msg.url.startsWith('/app/') ? msg.url : '/app/activity',
+				at: typeof msg.at === 'number' ? msg.at : null
 			}
 		})
 	);
 });
+
+// Only the time from the new grade to the tap is sent, bucketed on the server. Do Not Track skips it.
+async function countClick(ms) {
+	const nav = self.navigator;
+	if (nav.globalPrivacyControl === true || nav.doNotTrack === '1') return;
+	const detail = `click:${ms === null ? '' : Math.round(ms)}`;
+	await fetch('/app/api/event', {
+		method: 'POST',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify({ events: [{ type: 'push', detail }] })
+	}).catch(() => undefined);
+}
 
 self.addEventListener('notificationclick', (event) => {
 	event.notification.close();
@@ -148,6 +161,8 @@ self.addEventListener('notificationclick', (event) => {
 	let path = event.notification.data?.url ?? '/app/activity';
 	if (self.location.hostname.startsWith('app.')) path = path.replace(/^\/app(?=\/|$)/, '') || '/';
 	const target = new URL(path, self.location.origin).href;
+	const at = event.notification.data?.at;
+	event.waitUntil(countClick(typeof at === 'number' ? Math.max(0, Date.now() - at) : null));
 	event.waitUntil(
 		(async () => {
 			const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });

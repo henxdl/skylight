@@ -284,4 +284,28 @@ describe('Analytics', () => {
 		await a.seen('student', '');
 		expect((await a.report()).live.today.student).toBe(0);
 	});
+
+	it('counts a breakdown kind once per week and rolls it up under the monday', async () => {
+		await a.seenIn('week', 'c2026-09-14', 'alice');
+		await a.seenIn('week', 'c2026-09-14', 'alice');
+		await a.seenIn('week', 'c2026-09-14', 'bob');
+		expect((await a.report()).live.kinds.week['c2026-09-14']).toBe(2);
+		now = at('2026-09-28T15:00:00Z');
+		expect(await uniques('c2026-09-14:week')).toEqual([['2026-09-21', 2]]);
+		const scopes = await db.all<{ scope: string }>("SELECT DISTINCT scope FROM analytics_seen WHERE kind LIKE 'c%'");
+		expect(scopes).toEqual([]);
+	});
+
+	it('counts a day breakdown in the day scope only', async () => {
+		await a.seenIn('day', 'outage', 'u1');
+		await a.seenIn('day', 'outage', 'u2');
+		expect((await a.report()).live.kinds.day.outage).toBe(2);
+		const scopes = await db.all<{ scope: string }>("SELECT DISTINCT scope FROM analytics_seen WHERE kind = 'outage'");
+		expect(scopes).toEqual([{ scope: 'day' }]);
+	});
+
+	it('refuses odd kinds and the built-in ones', async () => {
+		for (const kind of ['', 'Bad Kind', 'student', 'x'.repeat(30)]) await a.seenIn('week', kind, 'alice');
+		expect(await db.all('SELECT * FROM analytics_seen')).toEqual([]);
+	});
 });

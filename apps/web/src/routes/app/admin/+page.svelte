@@ -2,7 +2,7 @@
 <script lang="ts">
 	import { showToast } from '$lib/toast.svelte';
 	import { onMount, tick } from 'svelte';
-	import { codeMeaning, DEFAULT_DISTRICT, summarizeTour, type AnalyticsReport } from '@skylight/core';
+	import { codeMeaning, DEFAULT_DISTRICT, msBuckets, RETENTION_WEEKS, summarizeInsights, summarizeTour, WEEKDAYS, type AnalyticsReport } from '@skylight/core';
 	import { analyticsCache } from '$lib/adminCache';
 	import Icon from '$lib/components/Icon.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
@@ -191,8 +191,39 @@
 		'dopamine-minecraft': 'Dopamine: Minecraft parkour',
 		'dopamine-subway': 'Dopamine: Subway Surfers',
 		'dopamine-sand': 'Dopamine: sand cutting',
-		'dopamine-gta': 'Dopamine: GTA 5 ramp'
+		'dopamine-gta': 'Dopamine: GTA 5 ramp',
+		'exam-wi': 'Exam what-if',
+		'exam-need': '"What do I need on the exam?"',
+		'wi-reset-all': 'Reset all what-ifs'
 	};
+
+	const ins = $derived(report ? summarizeInsights(report) : null);
+	const DWELL = msBuckets('dwell');
+	// under a second is never written, so the first bucket is always empty
+	const SLOW = msBuckets('api').slice(1);
+	const SYNC = msBuckets('sync');
+	const MODE_NAMES: Record<string, string> = { t1: 'Tier 1', t2: 'Tier 2', sample: 'Sample data', out: 'Signed out' };
+	const POPUP_NAMES: Record<string, string> = {
+		whatsnew: "What's new",
+		notify: 'Notification prompt',
+		install: 'Install prompt',
+		dopamine: 'Dopamine picker',
+		feedback: 'Feedback'
+	};
+	const total = (rec: Record<string, number>) => Object.values(rec).reduce((a, n) => a + n, 0);
+	const share = (rec: Record<string, number>, k: string) => pctOf(rec[k] ?? 0, total(rec));
+	const ratio = (v: number | null) => (v == null ? '–' : `${Math.round(v * 100)}%`);
+	const courseFrom = (k: string) => (k === 'plain' ? 'From a list' : `From an alert, ${k.slice(6)}`);
+	const funnelTop = $derived(Math.max(1, ...(ins?.funnel.map((f) => f.n) ?? [])));
+	const hourTop = $derived(Math.max(1, ...(ins?.sync.hours ?? [])));
+	const heatTop = $derived(Math.max(1, ...(ins?.gradesAt.flat() ?? [])));
+	const busiest = $derived.by(() => {
+		let best: { d: number; h: number; n: number } | null = null;
+		for (const [d, row] of (ins?.gradesAt ?? []).entries())
+			for (const [h, n] of row.entries()) if (n > (best?.n ?? 0)) best = { d, h, n };
+		return best;
+	});
+	const hh = (h: number) => `${String(h).padStart(2, '0')}:00`;
 
 	// ranges zero-fill every day, so trim the dead leading stretch on young sites and the bars widen to the real data
 	const chartDays = $derived.by(() => {
@@ -256,6 +287,15 @@
 		opener = null;
 	}
 </script>
+
+{#snippet bars(list: Array<{ bucket: string; n: number }>)}
+	{@const top = Math.max(1, ...list.map((b) => b.n))}
+	<div class="blist">
+		{#each list as b (b.bucket)}
+			<div class="frow"><span class="num">{b.bucket}</span><span class="fbar"><i style:width="{(b.n / top) * 100}%"></i></span><span class="r num">{fig(b.n)}</span></div>
+		{/each}
+	</div>
+{/snippet}
 
 {#snippet themeTable(rows: typeof themes)}
 	<table>
@@ -665,6 +705,269 @@
 					</section>
 				{/if}
 
+				{#if ins}
+					<section class="card">
+						<h2>Engagement, {days} days</h2>
+						<div class="tstats">
+							<div><span class="label">Students a day, average</span><strong>{ins.usage.dau == null ? '–' : fig(Math.round(ins.usage.dau))}</strong></div>
+							<div><span class="label">Weekly active</span><strong>{fig(ins.usage.wau)}</strong></div>
+							<div><span class="label">Monthly active</span><strong>{fig(ins.usage.mau)}</strong></div>
+							<div><span class="label">Stickiness, daily over monthly</span><strong>{ratio(ins.usage.stickiness)}</strong></div>
+							<div><span class="label">Installed app</span><strong>{share(ins.active.display, 'pwa')}</strong></div>
+							<div><span class="label">On a phone</span><strong>{share(ins.active.device, 'phone')}</strong></div>
+							<div>
+								<span class="label">Sample data to account</span><strong>{ratio(ins.sample.rate)}</strong>
+								<span class="faint note">{fig(ins.sample.converted)} of {fig(ins.sample.started)}</span>
+							</div>
+						</div>
+						<div class="split">
+							<table>
+								<thead><tr><th>Mode</th><th class="r">Browser days</th><th class="r">Share</th></tr></thead>
+								<tbody>
+									{#each Object.keys(MODE_NAMES) as k (k)}
+										<tr><td>{MODE_NAMES[k]}</td><td class="r">{fig(ins.active.mode[k] ?? 0)}</td><td class="r">{share(ins.active.mode, k)}</td></tr>
+									{/each}
+								</tbody>
+							</table>
+							{#if ins.gradeLevels.length}
+								<table>
+									<thead><tr><th>Grade</th><th class="r">Students, latest week</th></tr></thead>
+									<tbody>
+										{#each ins.gradeLevels as g (g.level)}
+											<tr><td>{g.level}</td><td class="r">{fig(g.n)}</td></tr>
+										{/each}
+									</tbody>
+								</table>
+							{:else}
+								<p class="muted">No grade levels yet.</p>
+							{/if}
+						</div>
+					</section>
+
+					<div class="grid">
+						<section class="card peek">
+							<div class="row"><h2>Sign-up funnel, {days} days</h2></div>
+							<div class="blist">
+								{#each ins.funnel as f (f.step)}
+									<div class="frow wide">
+										<span>{f.step}</span>
+										<span class="fbar"><i style:width="{(f.n / funnelTop) * 100}%"></i></span>
+										<span class="r num">{fig(f.n)}</span>
+										<span class="r num faint">{f.rate == null ? '' : ratio(f.rate)}</span>
+									</div>
+								{/each}
+							</div>
+							<p class="faint small">
+								Sign-ins: {fig(ins.login.ok)} on the first try, {fig(ins.login.okRetry)} after a wrong password, {fig(ins.login.gaveUp)} gave up.
+							</p>
+							<h3>Sign-up to first grades</h3>
+							{@render bars(ins.firstGrades)}
+						</section>
+
+						<section class="card peek">
+							<div class="row"><h2>Retention by sign-up week</h2></div>
+							{#if ins.cohorts.length}
+								<table class="cohorts">
+									<thead>
+										<tr>
+											<th>Week of</th><th class="r">Size</th>
+											{#each RETENTION_WEEKS as k (k)}<th class="r">Week {k}</th>{/each}
+										</tr>
+									</thead>
+									<tbody>
+										{#each ins.cohorts as c (c.week)}
+											<tr>
+												<td>{dayLabel(c.week)}</td>
+												<td class="r">{c.size}</td>
+												{#each RETENTION_WEEKS as k (k)}
+													{@const v = c.ret[k] ?? null}
+													<td class="r cell" style:--a={v ?? 0}>{ratio(v)}</td>
+												{/each}
+											</tr>
+										{/each}
+									</tbody>
+								</table>
+							{:else}
+								<p class="muted">No cohorts yet.</p>
+							{/if}
+						</section>
+
+						<section class="card peek">
+							<div class="row"><h2>Sync health, {days} days</h2></div>
+							<div class="tstats">
+								<div><span class="label">Success rate</span><strong>{ratio(ins.sync.rate)}</strong></div>
+								<div><span class="label">Finished</span><strong>{fig(ins.sync.ok)}</strong></div>
+								<div><span class="label">Failed</span><strong>{fig(ins.sync.failed)}</strong></div>
+							</div>
+							<table>
+								<thead><tr><th>Took</th><th class="r">Account</th><th class="r">Background</th></tr></thead>
+								<tbody>
+									{#each SYNC as b (b)}
+										<tr>
+											<td class="num">{b}</td>
+											<td class="r">{fig(ins.sync.ms.find((r) => r.key === 'account')?.buckets[b] ?? 0)}</td>
+											<td class="r">{fig(ins.sync.ms.find((r) => r.key === 'background')?.buckets[b] ?? 0)}</td>
+										</tr>
+									{/each}
+								</tbody>
+							</table>
+							<h3>Failures by hour, Plano time</h3>
+							<div class="hours" role="img" aria-label="Sync failures by hour of day. The same failures by error are in the table below.">
+								{#each ins.sync.hours as n, h (h)}
+									<i title="{hh(h)}: {n}" style:height="{(n / hourTop) * 100}%"></i>
+								{/each}
+							</div>
+							<div class="hlabels faint" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>
+							{#if ins.sync.codes.length}
+								<table>
+									<thead><tr><th>Where, error</th><th class="r">Count</th></tr></thead>
+									<tbody>
+										{#each ins.sync.codes as c (c.key)}
+											<tr><td class="num fail">{c.key}</td><td class="r">{c.n}</td></tr>
+										{/each}
+									</tbody>
+								</table>
+							{/if}
+						</section>
+
+						<section class="card peek">
+							<div class="row"><h2>Background sync, {days} days</h2></div>
+							<div class="tstats">
+								<div><span class="label">Cron runs</span><strong>{fig(ins.cron.runs)}</strong></div>
+								<div><span class="label">Skyward down, minutes</span><strong>{fig(ins.cron.outageMinutes)}</strong></div>
+								<div><span class="label">Students hit by it</span><strong>{fig(ins.cron.outageUsers)}</strong></div>
+								<div><span class="label">Alerts delivered</span><strong>{fig(ins.push.delivered)}</strong></div>
+							</div>
+							<h3>New grades found in one sync</h3>
+							{@render bars(ins.cron.grades)}
+							<h3>Sign-up Skyward check</h3>
+							{@render bars(ins.loginTiming.ms)}
+							{#if ins.loginTiming.codes.length}
+								<table>
+									<thead><tr><th>Failed with</th><th class="r">Count</th></tr></thead>
+									<tbody>
+										{#each ins.loginTiming.codes as c (c.key)}
+											<tr><td class="num fail">{c.key}</td><td class="r">{c.n}</td></tr>
+										{/each}
+									</tbody>
+								</table>
+							{/if}
+						</section>
+
+						<section class="card peek">
+							<div class="row"><h2>Slow requests, {days} days</h2></div>
+							{#if ins.slow.length}
+								<div class="twrap">
+									<table>
+										<thead><tr><th>Route</th>{#each SLOW as b (b)}<th class="r">{b}</th>{/each}</tr></thead>
+										<tbody>
+											{#each ins.slow as r (r.key)}
+												<tr><td class="num fail">{r.key}</td>{#each SLOW as b (b)}<td class="r">{r.buckets[b] ?? 0}</td>{/each}</tr>
+											{/each}
+										</tbody>
+									</table>
+								</div>
+							{:else}
+								<p class="muted">Nothing took over a second.</p>
+							{/if}
+						</section>
+
+						<section class="card peek">
+							<div class="row"><h2>Browser errors, {days} days</h2></div>
+							{#if ins.clientErrors.length}
+								<table>
+									<thead><tr><th>Page</th><th class="r">Errors</th></tr></thead>
+									<tbody>
+										{#each ins.clientErrors as c (c.key)}
+											<tr><td>{c.key}</td><td class="r">{c.n}</td></tr>
+										{/each}
+									</tbody>
+								</table>
+							{:else}
+								<p class="muted">No browser errors.</p>
+							{/if}
+						</section>
+
+						<section class="card peek">
+							<div class="row"><h2>Time on each tab, {days} days</h2></div>
+							{#if ins.dwell.length}
+								<div class="twrap">
+									<table>
+										<thead><tr><th>Tab</th>{#each DWELL as b (b)}<th class="r">{b}</th>{/each}</tr></thead>
+										<tbody>
+											{#each ins.dwell as r (r.key)}
+												<tr><td>{PAGE_NAMES[r.key] ?? r.key}</td>{#each DWELL as b (b)}<td class="r">{r.buckets[b] ?? 0}</td>{/each}</tr>
+											{/each}
+										</tbody>
+									</table>
+								</div>
+							{:else}
+								<p class="muted">No tab visits yet.</p>
+							{/if}
+						</section>
+
+						<section class="card peek">
+							<div class="row"><h2>Popups, {days} days</h2></div>
+							<table>
+								<thead><tr><th>Popup</th><th class="r">Acted</th><th class="r">Closed</th><th class="r">Never again</th></tr></thead>
+								<tbody>
+									{#each ins.popups as p (p.name)}
+										<tr><td>{POPUP_NAMES[p.name] ?? p.name}</td><td class="r">{p.act}</td><td class="r">{p.dismiss}</td><td class="r">{p.never}</td></tr>
+									{/each}
+								</tbody>
+							</table>
+							<p class="faint small">Feedback sent: {fig(ins.feedbackSent)}. Release notes read: {fig(ins.releaseSeen)}.</p>
+						</section>
+
+						<section class="card peek">
+							<div class="row"><h2>Alerts, {days} days</h2></div>
+							<table>
+								<thead><tr><th>Permission answer</th><th class="r">Count</th></tr></thead>
+								<tbody>
+									{#each [['granted', 'Allowed'], ['denied', 'Blocked'], ['default', 'No answer']] as [k, lab] (k)}
+										<tr><td>{lab}</td><td class="r">{ins.push.perm[k ?? ''] ?? 0}</td></tr>
+									{/each}
+								</tbody>
+							</table>
+							<h3>New grade to alert tapped</h3>
+							{@render bars(ins.push.opens)}
+						</section>
+
+						<section class="card peek">
+							<div class="row"><h2>Class popups, {days} days</h2></div>
+							{#if ins.courseOpens.length}
+								<table>
+									<thead><tr><th>Opened</th><th class="r">Count</th></tr></thead>
+									<tbody>
+										{#each ins.courseOpens as c (c.key)}
+											<tr><td>{courseFrom(c.key)}</td><td class="r">{c.n}</td></tr>
+										{/each}
+									</tbody>
+								</table>
+							{:else}
+								<p class="muted">No class popups opened yet.</p>
+							{/if}
+						</section>
+					</div>
+
+					<section class="card">
+						<h2>New grades by weekday and hour, {days} days</h2>
+						<div
+							class="heat"
+							role="img"
+							aria-label={busiest ? `New grades by weekday and hour in Plano time. Busiest: ${WEEKDAYS[busiest.d]} ${hh(busiest.h)}, ${busiest.n} grades.` : 'No new grades yet.'}
+						>
+							{#each ins.gradesAt as row, d (d)}
+								<span class="hday faint">{WEEKDAYS[d]}</span>
+								{#each row as n, h (h)}
+									<i title="{WEEKDAYS[d]} {hh(h)}: {n}" style:--a={n / heatTop}></i>
+								{/each}
+							{/each}
+						</div>
+						<div class="hlabels heatx faint" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>
+					</section>
+				{/if}
+
 			</div>
 		{:else if loading}
 			<div class="kpis" role="status" aria-label="Loading usage">
@@ -1041,6 +1344,43 @@
 	.twrap {
 		overflow-x: auto;
 	}
+	h3 { margin: 14px 0 8px; font-size: var(--fs-sm); color: var(--text-2); font-weight: 500; }
+	.split { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; align-items: start; }
+	.blist { display: flex; flex-direction: column; gap: 6px; }
+	.frow {
+		display: grid;
+		grid-template-columns: 64px 1fr 48px;
+		align-items: center;
+		gap: 10px;
+		font-size: var(--fs-sm);
+	}
+	.frow.wide { grid-template-columns: 110px 1fr 48px 40px; }
+	.fbar { height: 10px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+	.fbar i { display: block; height: 100%; background: var(--text-3); border-radius: 999px; }
+	.cohorts .cell { background: color-mix(in srgb, var(--text) calc(var(--a) * 40%), transparent); }
+	.hours {
+		display: flex;
+		align-items: flex-end;
+		gap: 2px;
+		height: 60px;
+		border-bottom: 1px solid var(--border);
+	}
+	.hours i { flex: 1 1 0; background: var(--text-3); border-radius: 3px 3px 0 0; }
+	.hlabels { display: flex; justify-content: space-between; font-size: var(--fs-xs); margin-top: 4px; }
+	.heat {
+		display: grid;
+		grid-template-columns: 36px repeat(24, 1fr);
+		gap: 2px;
+		align-items: center;
+	}
+	.heat i {
+		display: block;
+		aspect-ratio: 1;
+		border-radius: 3px;
+		background: color-mix(in srgb, var(--text) calc(var(--a) * 85%), var(--surface-2));
+	}
+	.hday { font-size: var(--fs-xs); }
+	.heatx { margin-left: 38px; }
 	.all {
 		padding: 2px 4px;
 		border: 0;
@@ -1114,7 +1454,8 @@
 		.kpis {
 			grid-template-columns: repeat(2, 1fr);
 		}
-		.grid {
+		.grid,
+		.split {
 			grid-template-columns: 1fr;
 		}
 	}

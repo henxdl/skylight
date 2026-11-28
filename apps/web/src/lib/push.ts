@@ -1,5 +1,6 @@
 // Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
 import type { PushDevice } from '@skylight/core';
+import { trackPushPermission } from './analytics';
 import { apiCall } from './state.svelte';
 
 const SW_URL = '/app/sw.js';
@@ -115,6 +116,7 @@ export async function enablePush(publicKey: string): Promise<void> {
 		Notification.permission === 'granted'
 			? 'granted'
 			: await withTimeout(Notification.requestPermission(), 'Waiting for the notification prompt');
+	trackPushPermission(perm);
 	if (perm !== 'granted')
 		throw new PushBlockedError(
 			'Notifications are blocked. Allow them for this site in your browser settings.'

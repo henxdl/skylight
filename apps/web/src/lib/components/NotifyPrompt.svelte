@@ -10,6 +10,7 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
 	import { ms } from '$lib/motion';
+	import { trackPopup } from '$lib/analytics';
 	import { app } from '$lib/state.svelte';
 
 	const K = {
@@ -78,6 +79,7 @@
 
 	function close() {
 		if (!open) return;
+		trackPopup('notify', 'dismiss');
 		open = false;
 		write(K.asked, '1');
 		app.releasePopup('notify');
@@ -113,7 +115,7 @@
 		</div>
 		<div class="actions">
 			<button class="btn" type="button" onclick={close}>Not now</button>
-			<a class="btn primary" href="/app/settings#notifications" onclick={close}>Notification settings</a>
+			<a class="btn primary" href="/app/settings#notifications" onclick={() => { trackPopup('notify', 'act'); close(); }}>Notification settings</a>
 		</div>
 	</Sheet>
 {/if}

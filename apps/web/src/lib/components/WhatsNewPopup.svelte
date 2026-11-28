@@ -7,6 +7,7 @@
 	import { gradeColor } from '$lib/color';
 	import { fmtPct, timeAgo } from '$lib/derive';
 	import { ms } from '$lib/motion';
+	import { trackPopup } from '$lib/analytics';
 	import { app } from '$lib/state.svelte';
 
 	$effect(() => {
@@ -27,6 +28,7 @@
 	const rise = (node: Element) => fly(node, { y: 12, duration: ms(260), easing: cubicOut });
 
 	function close() {
+		trackPopup('whatsnew', 'dismiss');
 		app.closeWhatsNew();
 		app.markSeen();
 	}
@@ -62,7 +64,7 @@
 		{#if more > 0}<p class="faint more">and {more} more on the activity page</p>{/if}
 
 		<div class="actions">
-			<a class="btn" href="/app/activity" onclick={close}>All activity <Icon name="arrow" size={15} /></a>
+			<a class="btn" href="/app/activity" onclick={() => { trackPopup('whatsnew', 'act'); close(); }}>All activity <Icon name="arrow" size={15} /></a>
 			<button class="btn primary" type="button" onclick={close}>Got it</button>
 		</div>
 	</Sheet>

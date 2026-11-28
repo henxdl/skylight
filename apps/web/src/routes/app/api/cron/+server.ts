@@ -1,6 +1,7 @@
 // Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
 import { json } from '@sveltejs/kit';
 import { listBackgroundUserIds, rollupDue, runBackgroundSync } from '@skylight/core';
+import { clockAt, countBucket, msBucket, type Analytics, type BackgroundSummary } from '@skylight/core';
 import { HttpFail, api, record } from '$lib/server/api';
 
 // constant-time compare against the shared secret from the scheduler
@@ -26,7 +27,10 @@ export const POST = api(async (event) => {
 		if (!ok(of, 61) || of < 1 || !slots.length || slots.length > of || !slots.every((s) => ok(s, of))) {
 			throw new HttpFail(400, 'Bad slots.');
 		}
-		if (rollupDue(slots as number[], of, Date.now())) record(event, (a) => a.rollup());
+		record(event, async (a) => {
+			await a.count('cron', 'run');
+			if (rollupDue(slots as number[], of, Date.now())) await a.rollup();
+		});
 		return json({ users: inSlots(await accounts.listBackgroundUsersUnsorted(), of, new Set(slots)), of });
 	}
 	if (b.list === true) {
@@ -34,12 +38,41 @@ export const POST = api(async (event) => {
 		return json({ users: await listBackgroundUserIds(accounts) });
 	}
 	if (typeof b.userId === 'string') {
-		const r = await runBackgroundSync(accounts, { only: [b.userId], limit: 1, ...budget });
-		if (r.synced) record(event, (a) => a.count('sync', 'background', r.synced));
+		const userId = b.userId;
+		const started = Date.now();
+		const r = await runBackgroundSync(accounts, { only: [userId], limit: 1, ...budget });
+		const took = Date.now() - started;
+		record(event, (a) => noteRun(a, r, took, userId));
 		return json(r);
 	}
 	return json(await runBackgroundSync(accounts, budget));
 });
+
+// per isolate, so an outage spread over isolates can count a minute twice
+let downMinute = 0;
+
+async function noteRun(a: Analytics, r: BackgroundSummary, took: number, userId: string): Promise<void> {
+	const now = Date.now();
+	if (r.synced) {
+		await a.count('sync', 'background', r.synced);
+		await a.count('sync-ms', `background:${msBucket('sync', took)}`);
+	}
+	if (r.grades) {
+		const c = clockAt(now);
+		await a.count('cron-grades', countBucket(r.grades));
+		await a.count('grades-at', `${c.dow}:${c.hour}`, r.grades);
+	}
+	if (r.pushed) await a.count('push', 'delivered', r.pushed);
+	for (const [kind, n] of Object.entries(r.errors ?? {})) await a.count('sync-fail', `background:${kind}:${clockAt(now).hour}`, n);
+	if (!r.upstream) return;
+	await a.count('sync-fail', `background:upstream:${clockAt(now).hour}`, r.upstream);
+	await a.seenIn('day', 'outage', userId);
+	const m = Math.floor(now / 60_000);
+	if (m !== downMinute) {
+		downMinute = m;
+		await a.count('outage', 'minutes');
+	}
+}
 
 // FNV-1a, stable across deploys and isolates
 function hash(s: string): number {

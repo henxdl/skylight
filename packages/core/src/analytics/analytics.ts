@@ -49,6 +49,7 @@ export interface AnalyticsReport {
 		activeStudents: number;
 		// students active in the last 7 days, today included
 		weekStudents: number;
+		kinds: { day: Record<string, number>; week: Record<string, number> };
 	};
 	schools: SchoolCount[];
 	// current, not per period: the admin api fills it from the account store, analytics never reads accounts
@@ -61,6 +62,7 @@ const ACTIVE_DAYS = 30;
 const WEEK_DAYS = 7;
 const MAX_SCHOOLS = 25;
 const MAX_SCHOOL_LEN = 60;
+const BREAKDOWN = /^[a-z][a-z0-9-]{0,23}$/;
 
 // 'Plano West Senior High - 010' -> 'plano west senior high'
 export function schoolKey(name: string | null | undefined): string | null {
@@ -80,7 +82,7 @@ function randomKey(): string {
 	return toB64Url(crypto.getRandomValues(new Uint8Array(32)));
 }
 
-async function codeFor(key: string, kind: UniqueKind, who: string): Promise<string> {
+async function codeFor(key: string, kind: string, who: string): Promise<string> {
 	const hmac = await crypto.subtle.importKey(
 		'raw',
 		utf8.encode(key),
@@ -149,6 +151,15 @@ export class Analytics {
 		}
 	}
 
+	// one scope only, for breakdowns that roll up into rows like 'unique c2026-12-07:week'
+	async seenIn(scope: 'day' | 'week', kind: string, who: string): Promise<void> {
+		if (!who || !BREAKDOWN.test(kind) || KINDS.has(kind)) return;
+		const { day } = periodsAt(this.now());
+		const period = scope === 'day' ? day : weekOf(day);
+		const key = await this.store.salt(scope, period, randomKey());
+		await this.store.see(scope, period, kind, await codeFor(key, kind, who));
+	}
+
 	#activeFrom(days = ACTIVE_DAYS): string {
 		return periodsAt(this.now() - (days - 1) * 86_400_000).day;
 	}
@@ -170,13 +181,17 @@ export class Analytics {
 		const now = this.now();
 		const { day, month } = periodsAt(now);
 		const from = periodsAt(now - (days - 1) * 86_400_000).day;
+		const kinds = { day: {} as Record<string, number>, week: {} as Record<string, number> };
 		const live = async (scope: AnalyticsScope, period: string) => {
 			const out: Record<UniqueKind, number> = { student: 0, visitor: 0, mobile: 0, dopamine: 0 };
-			for (const { kind, n } of await this.store.countSeen(scope, period))
+			for (const { kind, n } of await this.store.countSeen(scope, period)) {
 				if (KINDS.has(kind)) out[kind as UniqueKind] = n;
+				if (scope === 'day' || scope === 'week') kinds[scope][kind] = n;
+			}
 			return out;
 		};
 		const allTime = await live('alltime', 'all');
+		await live('week', weekOf(day));
 		allTime.student = await this.store.countStudents();
 		return {
 			from,
@@ -189,7 +204,8 @@ export class Analytics {
 				thisMonth: await live('month', month),
 				allTime,
 				activeStudents: await this.store.countActive(this.#activeFrom()),
-				weekStudents: await this.store.countActive(this.#activeFrom(WEEK_DAYS))
+				weekStudents: await this.store.countActive(this.#activeFrom(WEEK_DAYS)),
+				kinds
 			},
 			schools: await this.store.schoolCounts(this.#activeFrom(WEEK_DAYS), this.#activeFrom(), MAX_SCHOOLS),
 			background: null,

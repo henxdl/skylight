@@ -13,6 +13,7 @@
 	import { IMAGE_ACCEPT, prepareImage, type PreparedImage } from '$lib/feedbackImage';
 	import { ms, reducedMotion } from '$lib/motion';
 	import { appPath } from '$lib/site';
+	import { trackPopup } from '$lib/analytics';
 	import { app, apiCall, errText } from '$lib/state.svelte';
 
 	// app shell has nothing in the top-right so the trigger sits at the corner,
@@ -61,6 +62,34 @@
 	let fileInput = $state<HTMLInputElement | null>(null);
 	let imgKey = 0;
 	const canSend = $derived(text.trim().length > 0 && !busy && prepping === 0);
+	const DRAFT = 'skylight:feedback-draft';
+
+	function loadDraft(): void {
+		try {
+			const d = JSON.parse(localStorage.getItem(DRAFT) ?? 'null') as { category?: unknown; text?: unknown } | null;
+			if (typeof d?.text === 'string') text = d.text.slice(0, FEEDBACK_MAX_LENGTH);
+			const c = FEEDBACK_CATEGORIES.find((x) => x === d?.category);
+			if (c) category = c;
+		} catch {
+			/* blocked or not JSON, start blank */
+		}
+	}
+
+	function saveDraft(d: { category: FeedbackCategory; text: string }): void {
+		try {
+			if (d.text.trim()) localStorage.setItem(DRAFT, JSON.stringify(d));
+			else localStorage.removeItem(DRAFT);
+		} catch {
+			/* blocked or full, the draft just won't survive a reload */
+		}
+	}
+
+	$effect(() => {
+		const d = { category, text };
+		if (!open || sent) return;
+		const t = setTimeout(() => saveDraft(d), 300);
+		return () => clearTimeout(t);
+	});
 	const note =
 		'Kept with your account. Images attached to feedback are kept with the message and only the Skylight team can see them.';
 
@@ -132,10 +161,15 @@
 		opener = e.currentTarget as HTMLElement;
 		open = true;
 		sent = false;
+		loadDraft();
 		dragging = false;
 		void tick().then(() => panel?.focus());
 	}
 	function close() {
+		if (!sent) {
+			trackPopup('feedback', 'dismiss');
+			saveDraft({ category, text });
+		}
 		open = false;
 		opener?.focus();
 		opener = null;
@@ -150,9 +184,11 @@
 				category,
 				images: images.map((i) => ({ mime: i.mime, data: i.data }))
 			});
+			trackPopup('feedback', 'act');
 			text = '';
 			images = [];
 			category = 'idea';
+			saveDraft({ category, text });
 			await showSent();
 			await tick();
 			doneBtn?.focus();

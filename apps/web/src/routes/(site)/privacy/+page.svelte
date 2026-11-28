@@ -48,6 +48,11 @@
 						connection. Signing out deletes it.
 					</p>
 					<p>
+						Two cookies hold nothing about you: skylight_app only records that this browser has opened
+						the app, so typing the address takes you straight there, and skylight_site remembers a
+						visit to the home page for 10 minutes.
+					</p>
+					<p>
 						With browser-only login, your Skyward login stays in your browser and the server keeps
 						only a hash of your password. Device-only grades keeps your grades and activity in your
 						browser too. Both are in Settings.
@@ -106,6 +111,13 @@
 					to that code I also keep the name of your school, taken from your academic history,
 					and the date you were last active, so I can count students per school over all time, the
 					past 7 days and the past 30 days. The school is not tied to your username or account.
+				</p>
+				<p>
+					The same daily totals also cover sign-up and sign-in steps, rough time ranges such as how long
+					a sync or a tab visit took, sync and page errors, popup and notification answers, installed
+					app or browser tab, phone or desktop, and the hour new grades appear. Your grade level and the
+					week you signed up are counted with the same weekly codes, which is how returning students are
+					counted per sign-up week without keeping who they are.
 				</p>
 			</section>
 

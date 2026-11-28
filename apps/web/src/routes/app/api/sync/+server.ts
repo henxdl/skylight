@@ -8,10 +8,13 @@ import {
 	currentSchool,
 	schoolYearOf,
 	unknownCodes,
+	clockAt,
+	msBucket,
+	newGradeCount,
 	type Snapshot,
 	type SkywardErrorKind
 } from '@skylight/core';
-import { HttpFail, api, enforce, enforceSyncLimits, errName, localCreds, noteFailure, readJson, record, requireSession, str } from '$lib/server/api';
+import { HttpFail, api, enforce, enforceSyncLimits, errName, failCode, localCreds, noteFailure, readJson, record, requireSession, str } from '$lib/server/api';
 import { classifyOutage, noteOutage, outageLine } from '$lib/server/health';
 
 const MESSAGES: Record<SkywardErrorKind, string> = {
@@ -57,6 +60,7 @@ export const POST = api(async (event) => {
 	const stored = ctx.user.tier === 2;
 	const checkpoint = stored ? 'stored' : await accounts.openCheckpoint(owner, str(b.resume, 16_000));
 	const device = !stored && (await accounts.noStore(ctx.user.id)) ? { store: false as const, previous: readPrevious(b.previous) } : {};
+	const started = Date.now();
 	const run = async (send: (o: unknown) => void) => {
 		const r = await syncIntoVault(vault, (p) => send({ type: 'progress', ...p }), DEFAULT_DISTRICT, {
 			...budget,
@@ -66,8 +70,16 @@ export const POST = api(async (event) => {
 		});
 		const resume = !stored && r.checkpoint ? await accounts.sealCheckpoint(owner, r.checkpoint) : null;
 		send({ type: 'done', snapshot: r.snapshot, changes: r.changes, resume });
+		const took = Date.now() - started;
 		record(event, async (a) => {
 			await a.count('sync', 'account');
+			await a.count('sync-ms', `account:${msBucket('sync', took)}`);
+			const graded = newGradeCount(r.changes);
+			if (graded) {
+				const c = clockAt(Date.now());
+				await a.count('grades-at', `${c.dow}:${c.hour}`, graded);
+			}
+			if (r.snapshot.gradeLevel != null) await a.seenIn('week', `g${r.snapshot.gradeLevel}`, ctx.user.skywardHash);
 			const school = schoolOf(r.snapshot);
 			await a.seen('student', ctx.user.skywardHash, school);
 			const h = r.snapshot.academicHistory;
@@ -88,6 +100,7 @@ export const POST = api(async (event) => {
 				// never log the message, it can carry raw response text
 				console.error('sync failed', e instanceof SkywardError ? e.detail : errName(e));
 				noteFailure(event, e, e instanceof SkywardError || e instanceof AuthError ? null : 'stream');
+				record(event, (a) => a.count('sync-fail', `account:${failCode(e)}:${clockAt(Date.now()).hour}`));
 				send({ type: 'error', kind: e instanceof SkywardError ? e.kind : 'internal', message: failMessage(e) });
 			} finally {
 				controller.close();

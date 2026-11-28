@@ -1,5 +1,6 @@
 // Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
 import type { UserRecord } from '@skylight/ports';
+import { newGradeCount } from '../analytics/buckets.js';
 import { dropSeen } from '../changes/dedupe.js';
 import { diffSnapshots, type ChangeSet } from '../changes/diff.js';
 import { CookieJar } from '../skyward/http/cookie-jar.js';
@@ -85,6 +86,8 @@ export interface BackgroundSummary {
 	upstream?: number;
 	// users left unsynced after the breaker tripped
 	skipped?: number;
+	grades?: number;
+	errors?: Record<string, number>;
 }
 
 // one slow adfs makes every user wait the full timeout, so stop after a few in a row
@@ -124,6 +127,8 @@ export async function runBackgroundSync(
 			down = 0;
 			if (changes) {
 				summary.changed++;
+				const n = newGradeCount(changes);
+				if (n) summary.grades = (summary.grades ?? 0) + n;
 				summary.pushed += await accounts.pushChanges(user.id, changes).catch(() => 0);
 			}
 		} catch (err) {
@@ -136,6 +141,7 @@ export async function runBackgroundSync(
 			summary.failed++;
 			// event names only, never raw messages, those can carry response text
 			const kind = err instanceof SkywardError ? err.kind : 'error';
+			summary.errors = { ...summary.errors, [kind]: (summary.errors?.[kind] ?? 0) + 1 };
 			await accounts.audit(user.id, `bg-sync-failed:${kind}`).catch(() => {});
 			// message is a fixed template with the url redacted, safe to log
 			if (err instanceof SkywardError) {

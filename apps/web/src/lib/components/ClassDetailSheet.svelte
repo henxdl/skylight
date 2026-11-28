@@ -4,6 +4,7 @@
 	// when swapping between classes so hopping around doesn't take two backs to close
 	import { pushState, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
+	import { trackCourse } from '$lib/analytics';
 	import { gotoApp } from '$lib/navigate';
 	import { appHref } from '$lib/site';
 
@@ -17,6 +18,7 @@
 	// from an activity entry: open on that period and highlight the changed rows, plain opens always land on the latest
 	export function openCourseSheet(id: string, highlight?: CourseHighlight): void {
 		if (!page.state?.courseId) opener = { el: document.activeElement, id };
+		trackCourse(highlight?.period);
 		const href = appHref(location.hostname, `/app/courses/${id}`);
 		const state = {
 			courseId: id,
@@ -112,7 +114,7 @@
 		height="min(88vh, 900px)"
 		phoneh="94dvh"
 		frame="20px 22px 0"
-		pad="4px 28px 50px"
+		pad="4px 28px 24px"
 		phonePad="4px 16px calc(38px + env(safe-area-inset-bottom, 0px))"
 	>
 		{#key courseId}
