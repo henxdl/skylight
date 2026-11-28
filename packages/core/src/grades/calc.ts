@@ -84,3 +84,6 @@ export const round = (n: number, dp = 2): number => {
 	const f = 10 ** dp;
 	return Math.round((n + Number.EPSILON) * f) / f;
 };
+
+// skyward rounds its 2dp display, not the raw value, so 79.497 shows as 79.50 and then 80
+export const wholePercent = (p: number): number => Math.round(round(p, 2));

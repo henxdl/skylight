@@ -10,7 +10,9 @@ import {
 	periodPercent,
 	periodOf,
 	rollUpPeriods,
+	round,
 	termDates,
+	wholePercent,
 	type HistoryPoint,
 	type Snapshot,
 	type SnapshotAssignment,
@@ -151,11 +153,13 @@ export function fmtDate(iso: string | null): string {
 	const [y, m, d] = iso.split('-');
 	return `${Number(m)}/${Number(d)}/${y}`;
 }
-export const fmtPct = (n: number | null | undefined, dp = 1) => (n == null ? '–' : `${n.toFixed(dp)}%`);
+export const fmtNum = (n: number, dp: number): string => (dp === 0 ? wholePercent(n) : n).toFixed(dp);
+export const fmtPct = (n: number | null | undefined, dp = 1) => (n == null ? '–' : `${fmtNum(n, dp)}%`);
 export const fmtPts = (n: number | null) => (n == null ? '–' : String(Math.round(n * 100) / 100));
 // one rounding for a class's period grade everywhere it shows, the grades table's whole percents
 export const GRADE_DP = 0;
 export const fmtGrade = (n: number | null | undefined) => fmtPct(n, GRADE_DP);
+export const shownGrade = (n: number | null | undefined): number | null => (n == null ? null : GRADE_DP === 0 ? wholePercent(n) : round(n, GRADE_DP));
 export const fmtDelta = (d: number, dp = GRADE_DP) => `${d > 0 ? '+' : d < 0 ? '−' : '±'}${Math.abs(d).toFixed(dp)}`;
 
 export function periodLabel(p: string): string {

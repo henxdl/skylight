@@ -1,4 +1,5 @@
 // Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
+import { wholePercent } from './calc.js';
 import { PLANO_GPA_CONFIG, type GpaConfig } from './gpa.config.js';
 
 export interface GpaCourse {
@@ -25,7 +26,7 @@ export interface GpaReport {
 
 // rounds to a whole percent first, like report cards do
 export function basePoints(percent: number, config: GpaConfig = PLANO_GPA_CONFIG): number {
-	const p = Math.round(percent);
+	const p = wholePercent(percent);
 	for (const band of config.scale) if (p >= band.min) return band.points;
 	return 0;
 }
@@ -43,6 +44,9 @@ export function weightedPoints(
 			: 0;
 	return base + bonus;
 }
+
+// transcripts round the decimal value half up, a binary 4.315 sits just under it and would show 4.31
+export const roundGpa = (n: number): number => Math.round(n * 100 + 1e-9) / 100;
 
 // false for anything the gpa ignores: excluded course types and middle school work
 export function countsInGpa(c: Pick<GpaCourse, 'name' | 'school' | 'schoolYear'>, config: GpaConfig = PLANO_GPA_CONFIG): boolean {

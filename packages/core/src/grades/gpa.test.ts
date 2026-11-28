@@ -1,7 +1,7 @@
 // Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
 import { describe, expect, it } from 'vitest';
-import { basePoints, computeGpaReport, countsInGpa, headline, weightedPoints, type GpaCourse } from './gpa.js';
-import { PLANO_GPA_CONFIG as CFG, PLANO_GPA_CONFIG_2030, gpaConfigFor, overrideApplies } from './gpa.config.js';
+import { basePoints, computeGpaReport, countsInGpa, headline, roundGpa, weightedPoints, type GpaCourse } from './gpa.js';
+import { PLANO_GPA_CONFIG as CFG, PLANO_GPA_CONFIG_2030, applyGpaRules, gpaConfigFor, isGpaRules, overrideApplies } from './gpa.config.js';
 
 describe('base scale: 4.0 at 97+, minus 0.2 per tier, 70 minus a further 0.4', () => {
 	const cases: Array<[number, number]> = [
@@ -26,6 +26,12 @@ describe('base scale: 4.0 at 97+, minus 0.2 per tier, 70 minus a further 0.4', (
 		expect(basePoints(96.4)).toBe(3.8);
 		expect(basePoints(69.5)).toBe(2.0);
 		expect(basePoints(69.4)).toBe(0);
+	});
+
+	it("rounds 79.497 up like skyward's 79.50 (student report)", () => {
+		expect(basePoints(79.497)).toBe(basePoints(80));
+		expect(basePoints(79.494)).toBe(basePoints(79));
+		expect(basePoints(89.5)).toBe(basePoints(90));
 	});
 
 	it('steps are 0.2 apart everywhere except 71 to 70', () => {
@@ -186,12 +192,63 @@ describe('level overrides pinned to school years', () => {
 	});
 });
 
+describe('legacy transcript (class of 2029 student report)', () => {
+	const ms = (schoolYear: string, name: string, percent: number, credit: number): GpaCourse => ({ name, percent, credit, school: 'Haggard Middle School', schoolYear });
+	const hs = (name: string, percent: number, credit: number): GpaCourse => ({ name, percent, credit, school: 'Plano West Senior High', schoolYear: '2025-2026' });
+	const prior: GpaCourse[] = [
+		ms('2023-2024', 'SPAN 1', 95, 0.5),
+		ms('2024-2025', 'SPAN 1', 95, 0.25),
+		ms('2024-2025', 'SPAN 1', 98, 0.25),
+		ms('2024-2025', 'ALG 1 H', 90, 0.5),
+		ms('2024-2025', 'ALG 1 H', 96, 0.5),
+		ms('2024-2025', 'HLTHED1', 99, 0.5),
+		hs('ENG 1 H', 95, 0.5),
+		hs('ENG 1 H', 96, 0.5),
+		hs('COMMAPP DC', 99, 0.5),
+		hs('GEOM H', 96, 0.5),
+		hs('GEOM H', 98, 0.5),
+		hs('BIO H', 96, 0.5),
+		hs('BIO H', 93, 0.5),
+		hs('AP HUMAN GEOGRAPHY', 91, 0.5),
+		hs('AP HUMAN GEOGRAPHY', 91, 0.5),
+		hs('LIFEFIT', 100, 0.5),
+		hs('LIFEFIT', 100, 0.5),
+		hs('ART 1', 100, 0.5),
+		hs('ART 1', 100, 0.5),
+		hs('CLGTRN DC', 100, 1)
+	];
+
+	it('counts middle school health, which carries high school credit', () => {
+		expect(countsInGpa({ name: 'HLTHED1', school: 'Haggard Middle School' }, CFG)).toBe(true);
+	});
+
+	it('reproduces the transcript cumulative weighted 4.32 once credits are known', () => {
+		const r = computeGpaReport([], prior, CFG);
+		expect(r.cumulative.finished).toBeCloseTo(4.315, 9);
+		expect(roundGpa(r.cumulative.finished!)).toBe(4.32);
+	});
+});
+
 describe('gpa system by class year', () => {
 	const c = (name: string, percent: number): GpaCourse => ({ name, percent, credit: 0.5 });
 	it('picks the legacy rules before the class of 2030 and the new ones from it', () => {
 		expect(gpaConfigFor(2029)).toBe(CFG);
 		expect(gpaConfigFor(2030)).toBe(PLANO_GPA_CONFIG_2030);
 		expect(gpaConfigFor(null)).toBe(CFG);
+	});
+	it('lets a student pick the system when the detected class year is wrong (student report)', () => {
+		expect(gpaConfigFor(applyGpaRules(2029, 'post-2030'))).toBe(PLANO_GPA_CONFIG_2030);
+		expect(gpaConfigFor(applyGpaRules(null, 'post-2030'))).toBe(PLANO_GPA_CONFIG_2030);
+		expect(applyGpaRules(2031, 'post-2030')).toBe(2031);
+		expect(gpaConfigFor(applyGpaRules(2031, 'pre-2030'))).toBe(CFG);
+		expect(applyGpaRules(2028, 'pre-2030')).toBe(2028);
+		expect(applyGpaRules(null, 'auto')).toBeNull();
+		expect(applyGpaRules(2029, 'auto')).toBe(2029);
+	});
+	it('only accepts the three rule choices', () => {
+		expect(isGpaRules('post-2030')).toBe(true);
+		expect(isGpaRules('2030')).toBe(false);
+		expect(isGpaRules(null)).toBe(false);
 	});
 	it('counts online and elective initial credit classes only in the new system', () => {
 		expect(countsInGpa({ name: 'HEALTH ONLINE' }, CFG)).toBe(false);
