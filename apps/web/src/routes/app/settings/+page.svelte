@@ -7,7 +7,7 @@
 	import { fade, fly } from 'svelte/transition';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { FEEDBACK_CATEGORIES, FEEDBACK_MAX_LENGTH, loginName, type NotifyKind } from '@skylight/core';
+	import { FEEDBACK_CATEGORIES, FEEDBACK_MAX_LENGTH, NEW_GPA_FROM_CLASS, isGpaRules, loginName, type NotifyKind } from '@skylight/core';
 	import Avatar from '$lib/components/Avatar.svelte';
 	import Field from '$lib/components/Field.svelte';
 	import Icon from '$lib/components/Icon.svelte';
@@ -130,6 +130,7 @@
 		hidegpa: 'privacy',
 		cursor: 'appearance',
 		defaultgpa: 'appearance',
+		gparules: 'appearance',
 		notifications: 'push',
 		desktop: 'push',
 		decoys: 'privacy',
@@ -737,6 +738,11 @@
 	const gpaOptions = DEFAULT_GPAS.map((g) => ({ value: g.id, label: g.label }));
 	let motion = $state<MotionPref>(motionPref());
 	const phoneGradeOptions = PHONE_GRADES.map((g) => ({ value: g.id, label: g.label }));
+	const gpaRulesOptions = $derived([
+		{ value: 'auto', label: `Automatic (${app.detectedClassYear != null && app.detectedClassYear >= NEW_GPA_FROM_CLASS ? 'Post-2030' : 'Pre-2030'})` },
+		{ value: 'pre-2030', label: 'Pre-2030' },
+		{ value: 'post-2030', label: 'Post-2030' }
+	]);
 	let fbCategory = $state<FeedbackCategory>('idea');
 	let fbText = $state('');
 	let fbBusy = $state(false);
@@ -905,6 +911,21 @@
 				label="Home screen grade"
 				onchange={(v) => {
 					app.setPhoneGrade(v as PhoneGrade);
+					showToast('Saved.');
+				}}
+			/>
+		</label>
+	{/snippet}
+
+	{#snippet gpaRulesBody()}
+		<label class="fb-field pick-field">
+			<span class="fb-l">GPA system</span>
+			<Select
+				value={app.gpaRules}
+				options={gpaRulesOptions}
+				label="GPA system"
+				onchange={(v) => {
+					if (isGpaRules(v)) app.setGpaRules(v);
 					showToast('Saved.');
 				}}
 			/>
@@ -1277,6 +1298,7 @@
 			{@render setting('appearance', 'Theme', 'Pick a color theme', themeBody)}
 			{@render setting('motion', 'Animations', 'Match device turns them off when the device asks for less motion', motionBody, false, true)}
 			{@render setting('defaultgpa', 'Home screen', 'Which GPA and grade lead on the phone home screen', defaultGpaBody)}
+			{@render setting('gparules', 'GPA rules', 'Plano uses different GPA rules from the class of 2030 on. Pick yours if the automatic one is wrong.', gpaRulesBody)}
 		{:else if id === 'privacy'}
 			{@render setting('decoys', 'Use decoys', 'Fake numbers in incognito instead of blurred real ones', decoysBody, false, true)}
 			{@render setting('hideavatar', 'Hide profile picture', 'Show your initial instead of your photo, everywhere in the app', hideAvatarBody, false, true)}

@@ -127,6 +127,13 @@ describe('classYearOf', () => {
 		const h: AcademicHistory = { terms: [term('2025-2026', 'Wilson MS'), term('2024-2025', 'Schimelpfenig')] };
 		expect(classYearOf(h, '2026-2027')).toBe(2030);
 	});
+	it("doesn't count an 8th grade summer class at a senior high as a high school year (student report)", () => {
+		const h: AcademicHistory = {
+			terms: [term('2025-2026', 'Haggard Middle'), term('2025-2026', 'Plano Senior High'), term('2024-2025', 'Haggard Middle')]
+		};
+		expect(gradeLevel(h, '2026-2027')).toBe(9);
+		expect(classYearOf(h, '2026-2027')).toBe(2030);
+	});
 	it('is unknown when history could not be read', () => {
 		expect(classYearOf(null, '2026-2027')).toBeNull();
 	});

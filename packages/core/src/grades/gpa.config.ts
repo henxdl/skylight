@@ -56,10 +56,11 @@ export function overrideApplies(
 	return !only || !schoolYear || only.includes(schoolYear);
 }
 
-// the only middle school classes that count: hs math, languages, and anything labelled hs credit
+// the only middle school classes that count: hs math, languages, health, and anything labelled hs credit
 export const MS_HS_CREDIT: readonly RegExp[] = [
 	/SPAN(ISH)?|FRENCH|GERMAN|LATIN|CHINESE|MANDARIN|JAPANESE|ARABIC|\bASL\b|AM SIGN|RUSSIAN|KOREAN/,
 	/\bALG(EBRA)?\b|\bGEOM(ETRY)?\b|PRECALC|\bCALC(ULUS)?\b/,
+	/\bHLTH|\bHEALTH\b/,
 	/\bHS CRED/
 ];
 
@@ -166,4 +167,14 @@ const PLANO_GPA_CONFIG_2030_MIDDLE: GpaConfig = {
 export function gpaConfigFor(classYear: number | null, level?: number | null): GpaConfig {
 	if (classYear == null || classYear < NEW_GPA_FROM_CLASS) return PLANO_GPA_CONFIG;
 	return level != null && level < 9 ? PLANO_GPA_CONFIG_2030_MIDDLE : PLANO_GPA_CONFIG_2030;
+}
+
+export const GPA_RULES = ['auto', 'pre-2030', 'post-2030'] as const;
+export type GpaRules = (typeof GPA_RULES)[number];
+export const isGpaRules = (v: unknown): v is GpaRules => GPA_RULES.some((r) => r === v);
+
+export function applyGpaRules(classYear: number | null, rules: GpaRules): number | null {
+	if (rules === 'post-2030') return classYear != null && classYear >= NEW_GPA_FROM_CLASS ? classYear : NEW_GPA_FROM_CLASS;
+	if (rules === 'pre-2030') return classYear != null && classYear < NEW_GPA_FROM_CLASS ? classYear : NEW_GPA_FROM_CLASS - 1;
+	return classYear;
 }

@@ -1,5 +1,5 @@
 // Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
-import { classYearOf, DEFAULT_NOTIFY, gpaConfigFor, hasWhatIfState, notifyFilter, readNotifyPrefs, readWhatIfState, schoolYearOf, type ChangeSet, type NotifyKind, type NotifyPrefs, type Snapshot, type SnapshotAssignment, type SyncProgress, type WhatIf, type WhatIfState } from '@skylight/core';
+import { applyGpaRules, classYearOf, DEFAULT_NOTIFY, gpaConfigFor, hasWhatIfState, isGpaRules, notifyFilter, readNotifyPrefs, readWhatIfState, schoolYearOf, type ChangeSet, type GpaRules, type NotifyKind, type NotifyPrefs, type Snapshot, type SnapshotAssignment, type SyncProgress, type WhatIf, type WhatIfState } from '@skylight/core';
 import { latestPeriod, prettyCourse, selectablePeriods, type CourseWhatIf, type ExtraCourse, type PeriodOverrides } from './derive';
 import { trackFeature } from './analytics';
 import { demoActivity, demoSnapshot } from './demo';
@@ -54,6 +54,7 @@ const OUTAGE_SPREAD_MS = 3 * 60 * 1000;
 const OUTAGE_WAKE_MS = 60 * 1000;
 const PULL_MS = 5 * 60 * 1000;
 const AUTO_CHECK_HEARTBEAT_MS = 30 * 1000;
+const SEEN_PULL_MS = 60 * 1000;
 const OFFLINE_RETRY_MS = 60 * 1000;
 // same bound as the vault
 const MAX_ACTIVITY = 500;
@@ -258,6 +259,9 @@ class AppState {
 
 	activity = $state<ChangeSet[]>([]);
 	seenAt = $state('');
+	// nothing counts as unseen until the account's seen mark has arrived, or every change would flash as new
+	#seenReady = $state(false);
+	#seenPulled = 0;
 	toast = $state<ChangeSet | null>(null); // shown as a banner till dismissed
 	// changes since the previous open, captured once so later syncs don't reshuffle the popup
 	arrivals = $state<ChangeSet[]>([]);
@@ -278,6 +282,7 @@ class AppState {
 	hideGpa = $state(false);
 	defaultGpa = $state<DefaultGpa>('cumulative');
 	phoneGrade = $state<PhoneGrade>('nineweeks');
+	gpaRules = $state<GpaRules>('auto');
 	notify = $state<NotifyPrefs>({ ...DEFAULT_NOTIFY });
 	syncing = $state(false);
 	syncError = $state('');
@@ -306,7 +311,9 @@ class AppState {
 	// consecutive failed checks, each one doubles the wait before the next
 	#failures = 0;
 	#onVisible = () => {
-		if (typeof document !== 'undefined' && document.visibilityState === 'visible' && this.#due()) void this.#runCheck();
+		if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
+		if (this.#due()) void this.#runCheck();
+		else this.#pullSeen();
 	};
 	#serverSettings: Record<string, unknown> | null = null;
 	#outageTimer: ReturnType<typeof setTimeout> | null = null;
@@ -316,12 +323,16 @@ class AppState {
 	#owner: string | null = null;
 
 	get unseen(): ChangeSet[] {
-		return this.activity.filter((c) => c.at > this.seenAt);
+		return this.#seenReady ? this.activity.filter((c) => c.at > this.seenAt) : [];
 	}
 
 	// which gpa rules apply, from skyward's grade level or else how many high school years the history shows
-	get classYear(): number | null {
+	get detectedClassYear(): number | null {
 		return classYearOf(this.rawSnapshot?.academicHistory, schoolYearOf(new Date().toISOString().slice(0, 10)), this.rawSnapshot?.gradeLevel);
+	}
+
+	get classYear(): number | null {
+		return applyGpaRules(this.detectedClassYear, this.gpaRules);
 	}
 
 	get gpaCfg() {
@@ -417,7 +428,7 @@ class AppState {
 		this.hideAvatar = getRaw('local', K.hideAvatar) === '1';
 		// on unless explicitly turned off
 		this.decoys = getRaw('local', K.decoys) !== '0';
-		this.seenAt = getRaw('local', K.seen) ?? '';
+		drop('local', K.seen);
 		this.lastChecked = getRaw('local', K.lastSync) ?? '';
 		this.lastAttempt = getRaw('local', K.lastAttempt) ?? this.lastChecked;
 
@@ -580,6 +591,7 @@ class AppState {
 				void clearOffline();
 				this.rawSnapshot = null;
 				this.activity = [];
+				this.seenAt = '';
 				this.#setWi({ whatIf: {}, overall: {}, extra: [], order: [] });
 				this.#wiDirty = false;
 			}
@@ -728,6 +740,8 @@ class AppState {
 	}
 
 	#applyWhatsNew() {
+		this.#takeSeen(this.#serverSettings?.activitySeen);
+		this.#seenReady = true;
 		this.whatsNew = this.serverMode ? this.#serverSettings?.whatsNew !== false : getRaw('local', K.whatsNew) !== '0';
 		this.hideGpa = this.serverMode ? this.#serverSettings?.hideGpa === true : getRaw('local', K.hideGpa) === '1';
 	}
@@ -737,6 +751,8 @@ class AppState {
 		this.defaultGpa = this.serverMode && isDefaultGpa(fromServer) ? fromServer : readDefaultGpa();
 		const grade = this.#serverSettings?.phoneGrade;
 		this.phoneGrade = this.serverMode && isPhoneGrade(grade) ? grade : readPhoneGrade();
+		const rules = this.#serverSettings?.gpaRules;
+		this.gpaRules = this.serverMode && isGpaRules(rules) ? rules : 'auto';
 		const hid = this.#serverSettings?.hiddenCourses;
 		this.hidden = this.serverMode && isHiddenCourses(hid) ? hid : readHiddenCourses();
 	}
@@ -939,6 +955,13 @@ class AppState {
 		}
 	}
 
+	setGpaRules(r: GpaRules) {
+		this.gpaRules = r;
+		if (!this.serverMode) return;
+		this.#serverSettings = { ...(this.#serverSettings ?? {}), gpaRules: r };
+		apiCall('POST', '/app/api/account/settings', { gpaRules: r }).catch(() => {});
+	}
+
 	setPhoneGrade(id: PhoneGrade) {
 		this.phoneGrade = id;
 		writePhoneGrade(id);
@@ -1015,6 +1038,7 @@ class AppState {
 		if (this.syncing) return;
 		this.#markAttempt();
 		void this.#checkStatus();
+		this.#pullSeen();
 		try {
 			if (this.#backgroundHandled) await this.pull(true);
 			else await this.sync();
@@ -1144,10 +1168,25 @@ class AppState {
 
 	markSeen() {
 		const latest = this.activity[0]?.at ?? '';
-		if (latest && latest > this.seenAt) {
-			this.seenAt = latest;
-			write('local', K.seen, latest);
-		}
+		if (!this.#seenReady || !latest || latest <= this.seenAt) return;
+		this.seenAt = latest;
+		if (!this.serverMode || this.offline) return;
+		this.#serverSettings = { ...(this.#serverSettings ?? {}), activitySeen: latest };
+		apiCall('POST', '/app/api/account/settings', { activitySeen: latest }).catch(() => {});
+	}
+
+	#takeSeen(v: unknown) {
+		if (!this.serverMode || typeof v !== 'string' || v <= this.seenAt) return;
+		this.seenAt = v;
+		this.#serverSettings = { ...(this.#serverSettings ?? {}), activitySeen: v };
+	}
+
+	#pullSeen() {
+		if (!this.serverMode || this.offline || !this.#seenReady || Date.now() - this.#seenPulled < SEEN_PULL_MS) return;
+		this.#seenPulled = Date.now();
+		apiCall<{ settings: Record<string, unknown> | null }>('GET', '/app/api/auth/me')
+			.then((me) => this.#takeSeen(me.settings?.activitySeen))
+			.catch(() => {});
 	}
 
 	dismissToast() {
@@ -1189,6 +1228,7 @@ class AppState {
 		if (!account.noStore) this.#dropDevice();
 		this.rawSnapshot = null;
 		this.activity = [];
+		this.seenAt = '';
 		drop('session', K.snap);
 		await this.refreshMe().catch(() => {});
 		this.#applyWhatsNew();
@@ -1253,6 +1293,7 @@ class AppState {
 		drop('session', K.demo);
 		this.rawSnapshot = null;
 		this.hidden = [];
+		this.seenAt = '';
 		this.#setWi({ whatIf: {}, overall: {}, extra: [], order: [] });
 		if (this.#wiTimer) clearTimeout(this.#wiTimer);
 		this.#wiTimer = null;
@@ -1445,6 +1486,19 @@ class AppState {
 	resetWhatIf(courseId: string) {
 		delete this.whatIf[courseId];
 		this.#touchWi();
+	}
+
+	// added courses only live on the gpa page, so they and their grades stay
+	resetAllWhatIf() {
+		const keep = new Set(this.extra.map((x) => x.id));
+		this.whatIf = {};
+		this.overall = Object.fromEntries(Object.entries(this.overall).filter(([id]) => keep.has(id)));
+		this.#touchWi();
+	}
+
+	hasAnyWhatIf(): boolean {
+		const extra = new Set(this.extra.map((x) => x.id));
+		return Object.keys(this.whatIf).some((id) => this.hasEdits(id)) || Object.entries(this.overall).some(([id, o]) => !extra.has(id) && Object.keys(o).length > 0);
 	}
 
 	// assignment what-ifs only, the part the course sheet's reset clears

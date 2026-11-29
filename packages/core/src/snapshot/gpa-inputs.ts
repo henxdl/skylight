@@ -73,9 +73,10 @@ const NOT_HIGH = /\b(middle|elementary|intermediate|junior|primary|ms|jh)\b/i;
 
 export function gradeLevel(history: AcademicHistory | null | undefined, currentYear: string): number | null {
 	if (!history) return null;
-	const years = new Set(
-		history.terms.filter((t) => t.schoolYear < currentYear && IS_HIGH.test(t.school) && !NOT_HIGH.test(t.school)).map((t) => t.schoolYear)
-	);
+	const past = history.terms.filter((t) => t.schoolYear < currentYear);
+	// a middle schooler's summer or hs credit class at a high school campus doesn't make that year high school
+	const middle = new Set(past.filter((t) => NOT_HIGH.test(t.school)).map((t) => t.schoolYear));
+	const years = new Set(past.filter((t) => IS_HIGH.test(t.school) && !NOT_HIGH.test(t.school) && !middle.has(t.schoolYear)).map((t) => t.schoolYear));
 	return Math.min(9 + years.size, 12);
 }
 

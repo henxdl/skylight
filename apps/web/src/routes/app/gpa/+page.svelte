@@ -3,6 +3,7 @@
 	import { onDestroy, tick } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
 	import { MediaQuery } from 'svelte/reactivity';
+	import { flip } from 'svelte/animate';
 	import { fade, fly, slide } from 'svelte/transition';
 	import CountUp from '$lib/components/CountUp.svelte';
 	import Icon from '$lib/components/Icon.svelte';
@@ -26,15 +27,29 @@
 		countsInGpa,
 		headline,
 		priorGpaCourses,
+		roundGpa,
 		schoolYearOf,
 		semesterFinished,
 		weightedPoints,
-		type GpaCourse
+		type GpaCourse,
+		type GpaRules
 	} from '@skylight/core';
 
 	// gpa policy is configured in @skylight/core, which system applies follows the student's graduating class
 	const CFG = $derived(app.gpaCfg);
 	const post2030 = $derived(app.classYear != null && app.classYear >= 2030);
+	let sysN = $state(0);
+	let lastSys: boolean | undefined;
+	$effect(() => {
+		const v = post2030;
+		if (lastSys !== undefined && v !== lastSys) sysN++;
+		lastSys = v;
+	});
+	const RULE_PICKS: ReadonlyArray<readonly [GpaRules, string]> = [
+		['auto', 'Automatic'],
+		['pre-2030', 'Pre-2030'],
+		['post-2030', 'Post-2030']
+	];
 	const snap = $derived(app.snapshot);
 	const history = $derived(snap?.academicHistory ?? null);
 	const today = isoToday();
@@ -102,7 +117,8 @@
 	// this year alone, same math with an empty prior list
 	const thisYearReport = $derived(computeGpaReport(current, [], CFG));
 
-	const fmt = (n: number | null) => (n == null ? '–' : n.toFixed(2));
+	const fmt = (n: number | null) => (n == null ? '–' : roundGpa(n).toFixed(2));
+	const g2 = (n: number | null) => (n == null ? null : roundGpa(n));
 	const counted = $derived(current.filter((c) => countsInGpa(c, CFG)));
 	const priorTerms = $derived(history?.terms.filter((t) => t.schoolYear !== schoolYear) ?? []);
 	const g = (n: number | null | undefined) => (n == null ? '–' : String(n));
@@ -453,7 +469,7 @@
 	<div>
 		<h1 class="gpatitle">
 			GPA
-			<span class="sysbadge" class:post={post2030}>{post2030 ? 'Post-2030' : 'Pre-2030'}</span>
+			<span class="sysbadge" class:post={post2030}>{#key post2030}<span class="systxt" in:fly={{ y: post2030 ? 10 : -10, duration: ms(320), easing: cubicOut }}>{post2030 ? 'Post-2030' : 'Pre-2030'}</span>{/key}</span>
 			<span class="info" bind:this={infoWrap}>
 				<button
 					class="infobtn"
@@ -471,15 +487,25 @@
 						in:fly={{ y: 6, duration: ms(160), easing: cubicOut }}
 						out:fade={{ duration: ms(100) }}
 					>
-						{#if post2030}
+						<!-- both texts share one cell so the popup keeps the longer one's size when the system flips -->
+						<span class="rulestack">
+							<span class="ruletxt" class:off={!post2030} aria-hidden={!post2030}>
 							Since you are in the class of 2030 or later, CBEs taken from August 2026 on, eSchools,
 							online, language and elective initial credit classes are counted. Advisory and aide
 							classes are not. From middle school, only Algebra 1, Geometry and those CBEs count. The ranked GPA averages your best 8 semesters of each core subject.
-						{:else}
+							</span>
+							<span class="ruletxt" class:off={post2030} aria-hidden={post2030}>
 							Since you are in the class of 2029 or earlier, CBE/eSchools, online and elective initial credit
 							classes are not counted, along with advisory and non-high school credit middle school
 							classes. Core classes factor into the ranked GPA.
-						{/if}
+							</span>
+						</span>
+						<span class="rulehead">Wrong system? Pick yours.</span>
+						<span class="rulepick" role="radiogroup" aria-label="GPA system">
+							{#each RULE_PICKS as [r, lab] (r)}
+								<button type="button" role="radio" aria-checked={app.gpaRules === r} onclick={() => app.setGpaRules(r)}>{lab}</button>
+							{/each}
+						</span>
 					</span>
 				{/if}
 			</span>
@@ -496,11 +522,12 @@
 <div class="tiles stagger" class:dcon={decoyOn}>
 	{#each tiles as t (t.label)}
 		<div class="card tile" class:incog={app.incognito} title={t.hint}>
-			<span class="tyline faint num">This year <b><CountUp value={t.thisYear} decimals={2} /></b>{#if curWi}<em class="wimark">what-if</em>{/if}</span>
-			<strong class="num"><CountUp value={t.big} decimals={2} /></strong>
+			{#key sysN}{#if sysN}<i class="sysfl" aria-hidden="true"></i>{/if}{/key}
+			<span class="tyline faint num">This year <b><CountUp value={g2(t.thisYear)} decimals={2} /></b>{#if curWi}<em class="wimark">what-if</em>{/if}</span>
+			<strong class="num"><CountUp value={g2(t.big)} decimals={2} /></strong>
 			<span class="label">{t.label}</span>
 			{#if t.delta != null}<span class="delta num" class:up={t.delta > 0} title="Change from your real GPA" transition:grow>{t.delta > 0 ? '+' : ''}<CountUp value={t.delta} decimals={2} /></span>{/if}
-			<span class="companion num" title="Finished semesters only">Finished only <b><CountUp value={t.small} decimals={2} /></b></span>
+			<span class="companion num" title="Finished semesters only">Finished only <b><CountUp value={g2(t.small)} decimals={2} /></b></span>
 		</div>
 	{/each}
 </div>
@@ -525,7 +552,7 @@
 				{#each counted as c, i (c.name + c.sem)}
 					<!-- a course's second semester sits under the first, so its name, level and rank aren't repeated -->
 					{@const first = counted[i - 1]?.name !== c.name}
-					<tr data-ig class:incog={app.incognito} class:cont={!first}>
+					<tr data-ig class:incog={app.incognito} class:cont={!first} animate:flip={{ duration: ms(320), easing: cubicOut }} in:fade={{ duration: ms(260), delay: ms(120) }} out:fade={{ duration: ms(140) }}>
 						<td>{first ? prettyCourse(c.name) : ''}</td>
 						<td class="muted">{first ? levelLabel(c.name) : ''}</td>
 						<td class="muted"
@@ -735,6 +762,43 @@
 		letter-spacing: 0.02em;
 	}
 	.sysbadge.post { color: var(--accent-text); background: var(--accent); border-color: var(--accent); }
+	/* clips the incoming label so it rolls in instead of floating over the title */
+	.sysbadge { display: inline-grid; overflow: hidden; transition: background 0.3s ease, color 0.3s ease, border-color 0.3s ease; }
+	.systxt { display: block; }
+	.rulestack { display: grid; }
+	.ruletxt { grid-area: 1 / 1; transition: opacity 0.26s ease; }
+	.ruletxt.off { opacity: 0; visibility: hidden; transition: opacity 0.26s ease, visibility 0s 0.26s; }
+	:global(:root[data-motion='reduce']) .ruletxt { transition: none; }
+	.tile { position: relative; overflow: hidden; }
+	.sysfl {
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--accent) 14%, transparent) 50%, transparent 70%);
+		transform: translateX(-100%);
+		animation: syssweep 0.7s cubic-bezier(0.3, 0.7, 0.2, 1) both;
+	}
+	@keyframes syssweep { to { transform: translateX(100%); } }
+	:global(:root[data-motion='reduce']) .sysfl { display: none; }
+	:global(:root[data-motion='reduce']) .sysbadge { transition: none; }
+	.rulehead { display: block; margin-top: 10px; color: var(--text); font-weight: 600; }
+	.rulepick { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+	.rulepick button {
+		padding: 4px 10px;
+		border-radius: 999px;
+		border: 1px solid var(--border);
+		background: var(--surface-2);
+		color: var(--text-2);
+		font: inherit;
+		font-size: 0.78rem;
+		font-weight: 600;
+		cursor: pointer;
+		transition: color 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+	}
+	.rulepick button[aria-checked='true'] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+	@media (hover: hover) { .rulepick button:hover { border-color: var(--text-3); } }
+	.rulepick button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+	:global(:root[data-motion='reduce']) .rulepick button { transition: none; }
 	.gpatitle {
 		display: flex;
 		align-items: center;
