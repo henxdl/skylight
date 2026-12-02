@@ -2,9 +2,12 @@
 <script lang="ts">
 	import '$lib/marketing/marketing.css';
 	import { afterNavigate } from '$app/navigation';
+	import { page } from '$app/state';
+	import { fly } from 'svelte/transition';
 	import { trackPageview } from '$lib/analytics';
 	import SiteFooter from '$lib/marketing/SiteFooter.svelte';
 	import SiteHeader from '$lib/marketing/SiteHeader.svelte';
+	import { ms } from '$lib/motion';
 	import { readTheme } from '$lib/theme';
 	import { themeInfo } from '$lib/themes';
 
@@ -29,7 +32,11 @@
 <div class="site">
 	<a class="skip" href="#main">Skip to content</a>
 	<SiteHeader />
-	<main id="main" tabindex="-1">{@render children()}</main>
+	<main id="main" tabindex="-1">
+		{#key page.url.pathname}
+			<div in:fly={{ y: 12, duration: ms(320), opacity: 0 }}>{@render children()}</div>
+		{/key}
+	</main>
 	<SiteFooter />
 </div>
 

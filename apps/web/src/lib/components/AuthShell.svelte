@@ -1,18 +1,36 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE. -->
+<script module lang="ts">
+	// set while moving between auth pages, so the next shell picks up the card where this one left it
+	let handoff: { h: number; dir: number } | null = null;
+	let born = 0;
+</script>
+
 <script lang="ts">
-	import { onMount, type Snippet } from 'svelte';
+	import { onMount, tick, type Snippet } from 'svelte';
+	import { onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import AuthRetry from '$lib/components/AuthRetry.svelte';
 	import CountUp from '$lib/components/CountUp.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import StatusBanner from '$lib/components/StatusBanner.svelte';
-	import { ms } from '$lib/motion';
+	import { ms, reducedMotion } from '$lib/motion';
 	import { gotoApp } from '$lib/navigate';
 	import { siteHref } from '$lib/site';
 	import { app } from '$lib/state.svelte';
 
 	let { children }: { children: Snippet } = $props();
 
+	const AUTH = new Set(['/app/login', '/app/signup', '/app/reset', '/app/guest']);
+	const EASE = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
+
+	const arriving = handoff;
+	handoff = null;
+	const dx = arriving && !reducedMotion() ? 28 * arriving.dir : 0;
+	// a remount restarts the drifting blobs, so pick them up where the last shell had them
+	const age = arriving ? `${Math.round(born - performance.now())}ms` : undefined;
+
+	let card = $state<HTMLDivElement>();
+	let grow: Animation | null = null;
 	let reveal = $state<{ x: number; y: number } | null>(null);
 	let dur = $state(520);
 
@@ -28,6 +46,35 @@
 		reveal = null;
 	}
 
+	function resize(from: number): void {
+		if (!card) return;
+		grow?.cancel();
+		const to = card.offsetHeight;
+		if (reducedMotion() || Math.abs(to - from) < 2) return;
+		const el = card;
+		el.style.overflow = 'clip';
+		grow = el.animate({ height: [`${from}px`, `${to}px`] }, { duration: ms(420), easing: EASE });
+		grow.onfinish = () => (el.style.overflow = '');
+	}
+
+	export async function morph(change: () => void): Promise<void> {
+		const from = card?.offsetHeight ?? 0;
+		change();
+		await tick();
+		resize(from);
+	}
+
+	export async function tryDemo(from?: Element | null): Promise<void> {
+		app.startDemo();
+		await playSuccess(from);
+		await gotoApp(location.hostname, '/app');
+	}
+
+	onNavigate(({ to }) => {
+		const id = to?.route.id ?? '';
+		handoff = AUTH.has(id) && card ? { h: card.offsetHeight, dir: id === '/app/login' ? -1 : 1 } : null;
+	});
+
 	// a submit navigates itself after playSuccess, redirecting here unmounts the shell mid-call
 	let submitted = $state(false);
 
@@ -35,20 +82,18 @@
 	$effect(() => {
 		if (app.serverMode && !submitted) void gotoApp(location.hostname, '/app', { replaceState: true });
 	});
-	onMount(() => void app.load());
-
-	async function tryDemo() {
-		app.startDemo();
-		await playSuccess();
-		await gotoApp(location.hostname, '/app');
-	}
+	onMount(() => {
+		born ||= performance.now();
+		void app.load();
+		if (arriving) resize(arriving.h);
+	});
 
 	const CURVE = 'M8 112 C 38 104, 58 92, 88 98 S 138 72, 168 64 S 228 42, 258 32 S 298 22, 312 16';
 </script>
 
-<div class="auth" onsubmitcapture={() => (submitted = true)}>
+<div class="auth" class:calm={!!arriving} style:--dx="{dx}px" onsubmitcapture={() => (submitted = true)}>
 	<a class="home" href={siteHref(page.url.host, '/')}><Icon name="back" size={16} /> Home</a>
-	<div class="bg" aria-hidden="true">
+	<div class="bg" aria-hidden="true" style:--age={age}>
 		<i class="blob b1"></i><i class="blob b2"></i><i class="blob b3"></i>
 		<i class="dots"></i>
 	</div>
@@ -66,7 +111,7 @@
 			<div class="mock rise">
 				<div class="mock-top">
 					<span class="cn">Calculus BC AP</span>
-					<span class="pct"><CountUp value={98.7} suffix="%" /></span>
+					<span class="pct"><CountUp value={98.7} suffix="%" id="auth-mock" /></span>
 				</div>
 				<svg viewBox="0 0 320 140" class="chart">
 					<g class="grid"><line x1="0" x2="320" y1="35" y2="35" /><line x1="0" x2="320" y1="70" y2="70" /><line x1="0" x2="320" y1="105" y2="105" /></g>
@@ -82,10 +127,10 @@
 
 		<main class="panel">
 			<StatusBanner noticeOnly />
-			<div class="formcard card">
+			<div class="formcard card" bind:this={card}>
 				<!-- hidden until we know you're not signed in, so the form doesn't flash before the redirect -->
 				{#if app.authFailed || app.outage}
-					<AuthRetry ondemo={tryDemo} />
+					<AuthRetry ondemo={() => tryDemo()} />
 				{:else if app.meChecked && !app.serverMode}
 					{@render children()}
 				{:else}
@@ -107,10 +152,10 @@
 	.auth { position: relative; min-height: 100dvh; overflow: clip; }
 
 	.bg { position: absolute; inset: 0; pointer-events: none; }
-	.blob { position: absolute; border-radius: 50%; filter: blur(90px); opacity: 0.55; background: color-mix(in srgb, var(--text) 16%, transparent); animation: drift 22s ease-in-out infinite alternate; }
+	.blob { position: absolute; border-radius: 50%; filter: blur(90px); opacity: 0.55; background: color-mix(in srgb, var(--text) 16%, transparent); animation: drift 22s ease-in-out infinite alternate; animation-delay: var(--age, 0s); }
 	.b1 { width: 46vmax; height: 46vmax; left: -14vmax; top: -18vmax; }
-	.b2 { width: 38vmax; height: 38vmax; right: -12vmax; bottom: -16vmax; animation-duration: 28s; animation-delay: -6s; background: color-mix(in srgb, var(--good) 14%, transparent); }
-	.b3 { width: 26vmax; height: 26vmax; left: 38%; top: 46%; animation-duration: 34s; animation-delay: -12s; opacity: 0.35; }
+	.b2 { width: 38vmax; height: 38vmax; right: -12vmax; bottom: -16vmax; animation-duration: 28s; animation-delay: calc(var(--age, 0s) - 6s); background: color-mix(in srgb, var(--good) 14%, transparent); }
+	.b3 { width: 26vmax; height: 26vmax; left: 38%; top: 46%; animation-duration: 34s; animation-delay: calc(var(--age, 0s) - 12s); opacity: 0.35; }
 	@keyframes drift { from { transform: translate(0, 0) scale(1); } to { transform: translate(6vmax, 5vmax) scale(1.18); } }
 	.dots { position: absolute; inset: 0; background-image: radial-gradient(var(--border) 1px, transparent 1.4px); background-size: 24px 24px; mask-image: radial-gradient(ellipse at 30% 35%, #000 0%, transparent 72%); -webkit-mask-image: radial-gradient(ellipse at 30% 35%, #000 0%, transparent 72%); }
 
@@ -159,4 +204,9 @@
 	.reveal { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: var(--bg); color: var(--good); clip-path: circle(0px at var(--x) var(--y)); animation: expand var(--dur, 520ms) cubic-bezier(0.65, 0, 0.3, 1) forwards; }
 	.mark { transform: scale(0); animation: pop 0.35s 0.12s cubic-bezier(0.2, 0.9, 0.3, 1.3) forwards; }
 	@keyframes expand { to { clip-path: circle(150vmax at var(--x) var(--y)); } }
+
+	.calm .rise, .calm .formcard, .calm .brand .stroke:nth-of-type(n), .calm .brand .dot, .calm .line, .calm .area, .calm .runner { animation-delay: 0s; animation-duration: 0s; }
+	.calm .chip { animation-delay: 0s, -1s; animation-duration: 0s, 5s; }
+	.calm .formcard :global(.stagger > *) { animation-name: across; animation-duration: 0.42s; }
+	@keyframes across { from { opacity: 0; transform: translateX(var(--dx)); } to { opacity: 1; transform: none; } }
 </style>

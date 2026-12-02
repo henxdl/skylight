@@ -3,6 +3,8 @@
 	import { gotoApp } from '$lib/navigate';
 	import AuthShell from '$lib/components/AuthShell.svelte';
 	import Field from '$lib/components/Field.svelte';
+	import { onMount } from 'svelte';
+	import { trackLoginFail, trackLoginLeave, trackLoginOk } from '$lib/analytics';
 	import { AuthForm, codeOf } from '$lib/authform.svelte';
 	import { loginName } from '@skylight/core';
 	import { app, apiCall, ApiError, type Account } from '$lib/state.svelte';
@@ -32,19 +34,26 @@
 			if (r.user.localLogin && !app.hasLocalLogin) app.keepLocalLogin({ username, password });
 			password = '';
 			await app.adoptAccount(r.user);
+			trackLoginOk();
 			form.done = true;
 			if (!app.snapshot) void app.beginSync();
 			await shell.playSuccess(submitBtn);
 			await gotoApp(location.hostname, '/app');
-		}, (err) => FIELD_OF[codeOf(err) ?? '']);
+		}, (err) => {
+			if (codeOf(err) === 'invalid-credentials') trackLoginFail();
+			return FIELD_OF[codeOf(err) ?? ''];
+		});
 	};
 
+	onMount(() => {
+		addEventListener('pagehide', trackLoginLeave);
+		return () => {
+			removeEventListener('pagehide', trackLoginLeave);
+			trackLoginLeave();
+		};
+	});
+
 	let demoBtn = $state<HTMLButtonElement>();
-	const tryIt = async () => {
-		app.startDemo();
-		await shell.playSuccess(demoBtn);
-		await gotoApp(location.hostname, '/app');
-	};
 </script>
 
 <svelte:head><title>Sign in · Skylight</title></svelte:head>
@@ -65,6 +74,6 @@
 
 		<div class="divider">or</div>
 		<a class="btn block" href="/app/signup">Create an account</a>
-		<button bind:this={demoBtn} class="btn block" type="button" disabled={form.busy || form.done} onclick={tryIt}>Try it with sample data</button>
+		<button bind:this={demoBtn} class="btn block" type="button" disabled={form.busy || form.done} onclick={() => shell.tryDemo(demoBtn)}>Try it with sample data</button>
 	</form>
 </AuthShell>
