@@ -7,10 +7,11 @@
 	import { fade } from 'svelte/transition';
 	import { openCourseSheet } from '$lib/components/ClassDetailSheet.svelte';
 	import ExamWhatIfPopup from '$lib/components/ExamWhatIfPopup.svelte';
-	import OverallWhatIf from '$lib/components/OverallWhatIf.svelte';
+	import Icon from '$lib/components/Icon.svelte';
+	import { trackFeature } from '$lib/analytics';
 	import { gradeColor, letter } from '$lib/color';
 	import { decoyPct } from '$lib/decoy';
-	import { GRADE_DP, coursePeriod, currentSemester, gridGrade, ovEdited, prettyCourse, visibleCourses, wiEdited } from '$lib/derive';
+	import { GRADE_DP, coursePeriod, currentSemester, fmtNum, gridGrade, ovEdited, prettyCourse, visibleCourses, wiEdited } from '$lib/derive';
 	import { ms, reducedMotion } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
 
@@ -48,7 +49,14 @@
 	const sem0: View = currentSemester(app.snapshot!) === 'S2' ? 's2' : 's1';
 	let view = $state<View>(sem0);
 	let pview = $state<View>(app.phoneGrade === 'year' ? 'both' : sem0);
-	let wiOpen = $state(false);
+	let confirmReset = $state(false);
+	const anyWi = $derived(app.hasAnyWhatIf());
+	const focusNow = (node: HTMLElement) => node.focus();
+	function resetAll() {
+		confirmReset = false;
+		trackFeature('wi-reset-all');
+		app.resetAllWhatIf();
+	}
 
 	const snap = $derived(app.snapshot!);
 
@@ -74,7 +82,7 @@
 	const valueFor = (course: SnapshotCourse, col: ColId): number | null =>
 		gridGrade(course, col, app.whatIf[course.id], app.overall[course.id]);
 	const isWhatIf = (id: string): boolean => wiEdited(app.whatIf[id]) || ovEdited(app.overall[id]);
-	const fmtV = (v: number): string => v.toFixed(GRADE_DP);
+	const fmtV = (v: number): string => fmtNum(v, GRADE_DP);
 	function rowLabel(c: SnapshotCourse, period: string | null): string {
 		const vals = shown.map((col) => {
 			const v = valueFor(c, col.id);
@@ -441,18 +449,34 @@
 		if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
 			return;
 		e.preventDefault();
-		openCourseSheet(id);
+		const col = (e.target as Element | null)?.closest<HTMLElement>('[data-col]')?.dataset.col;
+		const sem = col === 'SE1' ? 'S1' : col === 'SE2' ? 'S2' : null;
+		if (sem) openCourseSheet(id, { period: sem, assignmentIds: [] });
+		else openCourseSheet(id);
 	}
 </script>
 
 <svelte:head><title>Grades · Skylight</title></svelte:head>
 <svelte:window onresize={measurePill} />
-<ExamWhatIfPopup ontry={() => (wiOpen = true)} />
+<ExamWhatIfPopup />
 
 <div class="page" class:swapping>
 	<header>
-		<div>
-			<h1 class="title">Grades<OverallWhatIf bind:open={wiOpen} /></h1>
+		<div class="title">
+			<h1>Grades</h1>
+			{#if anyWi || confirmReset}
+				{#if confirmReset}
+					<span class="rsask" role="group" aria-label="Reset all what-ifs" in:fade={{ duration: ms(160) }}>
+						<span class="small muted">Clear what-ifs in every class?</span>
+						<button class="btn" type="button" use:focusNow onclick={() => (confirmReset = false)}>Cancel</button>
+						<button class="btn rsgo" type="button" onclick={resetAll}>Reset</button>
+					</span>
+				{:else}
+					<button class="rsb" type="button" aria-label="Reset all what-ifs" title="Reset all what-ifs" in:fade={{ duration: ms(160) }} onclick={() => (confirmReset = true)}
+						><Icon name="reset" size={16} /></button
+					>
+				{/if}
+			{/if}
 		</div>
 		<div class="seg" role="radiogroup" aria-label="Which semester's columns to show" bind:this={seg}>
 			<span
@@ -596,6 +620,46 @@
 	.title {
 		display: flex;
 		align-items: center;
+		flex-wrap: wrap;
+		gap: 10px;
+	}
+	.rsb {
+		display: grid;
+		place-items: center;
+		width: 32px;
+		height: 32px;
+		padding: 0;
+		border-radius: 999px;
+		border: 1px solid var(--border);
+		background: var(--surface-2);
+		color: var(--text-2);
+		cursor: pointer;
+		transition:
+			color 0.2s ease,
+			border-color 0.2s ease;
+	}
+	@media (hover: hover) {
+		.rsb:hover {
+			color: var(--text);
+			border-color: var(--text-3);
+		}
+	}
+	.rsb:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
+	.rsask {
+		display: inline-flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+	.small {
+		font-size: 0.8rem;
+	}
+	.rsgo {
+		color: var(--bad);
+		border-color: color-mix(in srgb, var(--bad) 45%, var(--border));
 	}
 	.seg {
 		position: relative;

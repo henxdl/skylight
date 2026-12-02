@@ -7,7 +7,7 @@
 	// courseId is a prop, not read from page.params, so the sheet can stay open over any page
 	import { untrack } from 'svelte';
 	import { backOut, cubicOut } from 'svelte/easing';
-	import { fade, fly, slide } from 'svelte/transition';
+	import { fade, fly, scale, slide } from 'svelte/transition';
 	import CountUp from '$lib/components/CountUp.svelte';
 	import GradeChart from '$lib/components/GradeChart.svelte';
 	import Icon from '$lib/components/Icon.svelte';
@@ -26,8 +26,8 @@
 	import { scrollCues } from '$lib/scrollCues.svelte';
 	import { app } from '$lib/state.svelte';
 	import { trackFeature } from '$lib/analytics';
-	import { GRADE_DP, courseGrade, fmtDate, fmtDelta, fmtGrade, fmtPct, isNineWeeks, latestPeriod, periodLabel, periodName, periodView, prettyCourse, selectablePeriods, wiEdited } from '$lib/derive';
-	import { PLANO_PERIOD_RULES, basePoints, countsInGpa, improveTip, neededScore, round, weightedPoints, type HistoryPoint, type SnapshotAssignment } from '@skylight/core';
+	import { GRADE_DP, courseGrade, fmtDate, fmtDelta, fmtGrade, fmtPct, isNineWeeks, latestPeriod, ovEdited, periodLabel, periodName, periodView, prettyCourse, selectablePeriods, shownGrade, wiEdited } from '$lib/derive';
+	import { PLANO_PERIOD_RULES, basePoints, countsInGpa, improveTip, neededExamFor, neededScore, round, weightedPoints, type HistoryPoint, type SnapshotAssignment } from '@skylight/core';
 
 	let { courseId, highlightIds = null, highlightPeriod = null, embedded = false }: { courseId: string; highlightIds?: readonly string[] | null; highlightPeriod?: string | null; embedded?: boolean } = $props();
 	const highlightSet = $derived(highlightIds?.length ? new Set(highlightIds) : null);
@@ -181,16 +181,21 @@
 		}
 		return document.documentElement;
 	}
+	const SPLIT = '(min-width: 901px)';
 	// overflow comes off the hold, so reserved space can't be scrolled to
 	let reserve = $state(0);
 	let scEl = $state<HTMLElement | null>(null);
 	const cues = scrollCues(() => scEl);
+	let listEl = $state<HTMLElement | null>(null);
+	const lcues = scrollCues(() => listEl);
 	let loose: ReturnType<typeof setTimeout> | null = null;
 	let refit = () => {};
 	function hold(node: HTMLElement) {
 		const sc = scroller(node);
 		scEl = sc;
 		const fit = () => {
+			// the split layout has a fixed height, a held reserve would keep it from ever shrinking
+			if (matchMedia(SPLIT).matches) return void (reserve = 0);
 			const h = node.offsetHeight;
 			if (h) reserve = Math.max(0, h - Math.max(0, sc.scrollHeight - sc.clientHeight));
 		};
@@ -221,16 +226,48 @@
 	const source = $derived(course?.periods[period]);
 
 	const wi = $derived(course ? (app.whatIf[course.id]?.[period] ?? null) : null);
-	const view = $derived(course ? periodView(course, period, app.whatIf[course.id]) : null);
+	const ov = $derived(!editable && course ? app.overall[course.id] : undefined);
+	const view = $derived(course ? periodView(course, period, app.whatIf[course.id], ov) : null);
 	const base = $derived(course ? periodView(course, period, {}) : null);
 	const dirty = $derived(course ? wiEdited(app.whatIf[course.id]) : false);
+	const wiOn = $derived(dirty || ovEdited(ov));
 	// from the shown whole percents, so the delta always matches the two numbers on screen
-	const delta = $derived(view?.percent != null && base?.percent != null ? round(view.percent, GRADE_DP) - round(base.percent, GRADE_DP) : null);
-	const said = $derived(dirty && view ? `What-if grade ${fmtGrade(view.percent)}, actual ${fmtGrade(base?.percent)}` : '');
+	const delta = $derived(view?.percent != null && base?.percent != null ? shownGrade(view.percent)! - shownGrade(base.percent)! : null);
+	const said = $derived(wiOn && view ? `What-if grade ${fmtGrade(view.percent)}, actual ${fmtGrade(base?.percent)}` : '');
 	let confirmReset = $state(false);
+	let noAsk = $state(false);
+	const NOASK_KEY = 'skylight:reset-noask';
+	const askReset = (): boolean => {
+		try {
+			return localStorage.getItem(NOASK_KEY) !== '1';
+		} catch {
+			return true;
+		}
+	};
 	function resetAll() {
 		confirmReset = false;
+		if (noAsk) {
+			try {
+				localStorage.setItem(NOASK_KEY, '1');
+			} catch {
+				/* blocked; asks again next time */
+			}
+		}
 		if (course) app.resetWhatIf(course.id);
+	}
+	function startReset() {
+		if (!askReset()) return resetAll();
+		noAsk = false;
+		confirmReset = true;
+	}
+	function outside(node: HTMLElement) {
+		const off = (e: Event) => {
+			// the control renders in both the desktop and phone layouts, a click in either copy is inside
+			if (e instanceof KeyboardEvent ? e.key === 'Escape' : !(e.target instanceof Element && e.target.closest('.rswrap'))) confirmReset = false;
+		};
+		document.addEventListener('pointerdown', off, true);
+		document.addEventListener('keydown', off);
+		return { destroy: () => (document.removeEventListener('pointerdown', off, true), document.removeEventListener('keydown', off)) };
 	}
 	const focusNow = (node: HTMLElement) => node.focus();
 	// same seed as the Incog total, so the decoy letter, line and percent all tell one story
@@ -238,6 +275,8 @@
 	const dseed = $derived(`${courseId}|${period}|total`);
 	const dpct = $derived(decoyPct(dseed));
 	const rule = $derived(PLANO_PERIOD_RULES.derived.find((d) => d.id === period) ?? null);
+	// a nine weeks view offers its own semester's exam, so the what-if isn't hidden behind the period picker
+	const semRule = $derived(rule?.exam ? rule : (PLANO_PERIOD_RULES.derived.find((d) => d.exam && d.average.includes(period)) ?? null));
 	const leaves = (id: string): string[] => PLANO_PERIOD_RULES.derived.find((d) => d.id === id)?.average.flatMap(leaves) ?? [id];
 	function joinedHistory(wi: Parameters<typeof periodView>[2]): HistoryPoint[] {
 		if (!course) return [];
@@ -251,16 +290,117 @@
 
 	// as rollUpPeriods: graded terms split the average, an unscored exam doesn't count
 	type Part = { id: string; label: string; weight: number | null; percent: number | null };
+	const examId = $derived(semRule?.exam?.id ?? null);
+	const examOv = $derived(examId && course ? (app.overall[course.id]?.[examId] ?? null) : null);
+	const examSky = $derived(examId && course ? (course.grid[examId]?.percent ?? null) : null);
+	const examVal = $derived(examOv ?? examSky);
 	const parts = $derived.by<Part[]>(() => {
 		if (!course || !rule) return [];
-		const avg = rule.average.map((id) => ({ id, label: periodLabel(id), percent: courseGrade(course, id, app.whatIf[course.id]) }));
-		const exam = rule.exam ? (course.grid[rule.exam.id]?.percent ?? null) : null;
-		const share = rule.exam && exam != null ? 1 - rule.exam.weight : 1;
+		const avg = rule.average.map((id) => ({ id, label: periodLabel(id), percent: courseGrade(course, id, app.whatIf[course.id], ov) }));
+		const share = rule.exam && examVal != null ? 1 - rule.exam.weight : 1;
 		const n = avg.filter((a) => a.percent != null).length;
 		const out: Part[] = avg.map((a) => ({ ...a, weight: a.percent != null ? (share / n) * 100 : null }));
-		if (rule.exam && exam != null) out.push({ id: rule.exam.id, label: 'Semester exam', weight: rule.exam.weight * 100, percent: exam });
+		if (rule.exam) out.push({ id: rule.exam.id, label: 'Semester exam', weight: examVal != null ? rule.exam.weight * 100 : null, percent: examVal });
 		return out;
 	});
+	function setExam(p: number | null) {
+		if (!course || !examId) return;
+		trackFeature('exam-wi');
+		app.setOverall(course.id, examId, p);
+	}
+	const nwAvg = $derived.by(() => {
+		if (!course || !semRule) return null;
+		const vals = semRule.average.map((id) => courseGrade(course, id, app.whatIf[course.id], app.overall[course.id])).filter((v): v is number => v != null);
+		return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+	});
+	const semPct = $derived(course && semRule ? courseGrade(course, semRule.id, app.whatIf[course.id], app.overall[course.id]) : null);
+	const cands = $derived([...new Set([100, 99, 98, ...CFG.scale.map((b) => b.min).filter((m) => m > 0)])].sort((a, b) => b - a));
+	const examOpts = $derived.by(() => {
+		if (!semRule?.exam || nwAvg == null) return [];
+		const w = semRule.exam.weight;
+		return cands.map((t) => ({ t, pts: basePoints(t, CFG), r: neededExamFor(nwAvg, w, t) }));
+	});
+	const reach = $derived(examOpts.filter((o) => o.r.status === 'reachable'));
+	let examPick = $state<number | null>(null);
+	const examTarget = $derived(examPick ?? reach[0]?.t ?? (examOpts.at(-1)?.r.status === 'already-met' ? cands[0] : cands.at(-1)) ?? 90);
+	const needEx = $derived(semRule?.exam && examSky == null && nwAvg != null ? neededExamFor(nwAvg, semRule.exam.weight, examTarget) : null);
+	const needKey = $derived(needEx ? `${needEx.status}|${needEx.status === 'reachable' ? needEx.exam : needEx.status === 'unreachable' ? needEx.best : ''}|${examTarget}` : '');
+	const xdrop = $derived(!!semRule?.exam && (editable || needEx != null));
+
+	type Pane = 'summary' | 'exam' | 'gpa';
+	const PANES: readonly Pane[] = ['summary', 'exam', 'gpa'];
+	const OPEN_KEY = 'skylight:detail-open';
+	function readOpen(): Set<Pane> {
+		try {
+			const v = sessionStorage.getItem(OPEN_KEY);
+			if (v != null) return new Set((JSON.parse(v) as string[]).filter((k): k is Pane => PANES.includes(k as Pane)));
+		} catch {
+			/* blocked or not JSON */
+		}
+		return new Set(['summary']);
+	}
+	let opened = $state<ReadonlySet<Pane>>(readOpen());
+	function flip(k: Pane, id: string) {
+		const next = new Set(opened);
+		if (!next.delete(k)) next.add(k);
+		opened = next;
+		try {
+			sessionStorage.setItem(OPEN_KEY, JSON.stringify([...next]));
+		} catch {
+			/* blocked; the panels still remember until the popup closes */
+		}
+		loosen(ms(300));
+		if (next.has(k)) setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' }), ms(320));
+	}
+	let gpaPop = $state(false);
+	function gpaOutside(node: HTMLElement) {
+		const off = (e: Event) => {
+			if (e instanceof KeyboardEvent ? e.key === 'Escape' : !(e.target instanceof Element && e.target.closest('.gpwrap'))) gpaPop = false;
+		};
+		document.addEventListener('pointerdown', off, true);
+		document.addEventListener('keydown', off);
+		return { destroy: () => (document.removeEventListener('pointerdown', off, true), document.removeEventListener('keydown', off)) };
+	}
+	function reveal(node: Element) {
+		const s = slide(node, { duration: ms(300), easing: cubicOut });
+		return { ...s, css: (t: number, u: number) => `${s.css?.(t, u) ?? ''};opacity: ${t}` };
+	}
+	let flashN = $state(0);
+	let lastSem: number | null | undefined;
+	$effect(() => {
+		const v = semPct;
+		if (lastSem !== undefined && v !== lastSem) flashN = untrack(() => flashN) + 1;
+		lastSem = v;
+	});
+	// placed from the target, not aria-checked, so it never reads a stale attribute
+	function pillAt(node: HTMLElement, o: { t: number; n: number }) {
+		let cur = o.t;
+		const btn = () => node.querySelector<HTMLElement>(`[data-t="${cur}"]`);
+		const place = () => {
+			const b = btn();
+			node.style.setProperty('--px', `${b?.offsetLeft ?? 0}px`);
+			node.style.setProperty('--pw', `${b?.offsetWidth ?? 0}px`);
+			node.style.setProperty('--po', b ? '1' : '0');
+		};
+		const show = () => {
+			place();
+			const b = btn();
+			if (b) node.scrollTo({ left: b.offsetLeft - (node.clientWidth - b.offsetWidth) / 2, behavior: reducedMotion() ? 'auto' : 'smooth' });
+		};
+		place();
+		requestAnimationFrame(show);
+		const ro = new ResizeObserver(place);
+		ro.observe(node);
+		return {
+			// the option list can change in the same update, so measure after it renders
+			update: (next: { t: number; n: number }) => {
+				cur = next.t;
+				place();
+				requestAnimationFrame(show);
+			},
+			destroy: () => ro.disconnect()
+		};
+	}
 
 	// row enter/leave: the row slides on its own while everything laid out after it springs by its height;
 	// table rows can't collapse their height, so a leaving row stays in flow and the rows below ride up over it
@@ -434,6 +574,7 @@
 		whatIfMode = false;
 		confirmReset = false;
 		popup = null;
+		examPick = null;
 		openSec = untrack(arrivedSec);
 	});
 
@@ -446,7 +587,7 @@
 		const lvl = CFG.classify(course.name);
 		const base = basePoints(pct, CFG);
 		const pts = weightedPoints(course.name, pct, CFG);
-		const n = app.snapshot.courses.filter((c) => countsInGpa(c, CFG) && courseGrade(c, period, app.whatIf[c.id]) != null).length;
+		const n = app.snapshot.courses.filter((c) => countsInGpa(c, CFG) && courseGrade(c, period, app.whatIf[c.id], editable ? undefined : app.overall[c.id]) != null).length;
 		return { counted: true as const, level: LEVELS[lvl] ?? 'Regular', base, bonus: pts - base, pts, n, share: n ? pts / n : null };
 	});
 
@@ -505,6 +646,7 @@
 {#if !course || !view}
 	<p class="muted">Course not found. <a class="link" href="/app">Back to dashboard</a></p>
 {:else}
+<div class="cd" class:embedded>
 	<i class="tfade" class:on={cues.past} aria-hidden="true"></i>
 	<p class="vh" aria-live="polite">{said}</p>
 	<header class:embedded>
@@ -514,6 +656,19 @@
 				<h1>
 					{prettyCourse(course.name)}
 				</h1>
+				{#if gp && !app.hideGpa}
+					<span class="gpwrap">
+						<button type="button" class="gpchip" data-ig class:incog={app.incognito} aria-expanded={gpaPop} aria-haspopup="dialog" aria-label="Class GPA {gp.counted ? gp.pts.toFixed(2) : 'not counted'}" onclick={() => (gpaPop = !gpaPop)}>
+							<span class="faint">GPA</span><span class="num ib" class:gs={decoyOn}>{gp.counted ? gp.pts.toFixed(2) : '–'}</span>{#if wiOn}<em class="tag">what-if</em>{/if}
+							<span class="gchev" class:open={gpaPop}><Icon name="back" size={12} /></span>
+						</button>
+						{#if gpaPop}
+							<div class="card gpapop" role="dialog" aria-label="Class GPA" data-ig class:incog={app.incognito} use:gpaOutside transition:scale={{ start: 0.92, duration: ms(200), easing: backOut }}>
+								{@render gpaBody()}
+							</div>
+						{/if}
+					</span>
+				{/if}
 			</div>
 			{#if course.teacher}<p class="muted sub">{course.teacher}</p>{/if}
 		</div>
@@ -529,42 +684,125 @@
 		{/if}
 	{/snippet}
 
-	{#snippet gpaCard()}
-			{#if gp && !app.hideGpa}
-				<div class="card gpacard" data-ig class:incog={app.incognito}>
-					<div class="gphead">
-						<h2>Class GPA{#if dirty}<em class="tag">what-if</em>{/if}</h2>
-						{#if gp.counted}<span class="tag lvl">{gp.level}</span>{/if}
+	{#snippet gpaBody()}
+			{#if gp?.counted}
+				<div class="gpmain">
+					<span class="num gpbig ib" class:gs={decoyOn}>{gp.pts.toFixed(2)}</span>
+					<span class="faint small">weighted points</span>
+					<span class="tag lvl">{gp.level}</span>
+				</div>
+				<div class="gprows small">
+					<span class="muted">Base points</span><span class="num r ib" class:gs={decoyOn}>{gp.base.toFixed(2)}</span>
+					<span class="muted">{gp.level} bonus</span><span class="num r">{gp.bonus ? `+${gp.bonus.toFixed(2)}` : '–'}</span>
+					{#if gp.share != null}
+						<span class="muted">Adds to {periodLabel(period)} GPA</span><span class="num r ib" class:gs={decoyOn}>{gp.share.toFixed(2)}</span>
+					{/if}
+				</div>
+				{#if gp.n > 1}<p class="faint small gpnote">One of {gp.n} classes averaged into the GPA.</p>{/if}
+			{:else}
+				<p class="muted small gpnote">This class isn't counted in your GPA.</p>
+			{/if}
+		{/snippet}
+
+
+		{#snippet resetCtl()}
+			<span class="rswrap">
+				<button class="btn" type="button" aria-expanded={confirmReset} aria-haspopup="dialog" transition:fly={{ x: 16, duration: ms(260), easing: cubicOut }} onclick={() => (confirmReset ? (confirmReset = false) : startReset())}><Icon name="reset" size={14} />Reset</button>
+				{#if confirmReset}
+					<div class="card rspop" role="dialog" aria-label="Reset what-ifs" use:outside transition:scale={{ start: 0.92, duration: ms(220), easing: backOut }}>
+						<p class="small">Clear what-ifs in every grading period?</p>
+						<label class="small muted rsno"><input type="checkbox" bind:checked={noAsk} />Don't ask again</label>
+						<div class="rsbtns">
+							<button class="btn" type="button" use:focusNow onclick={() => (confirmReset = false)}>Cancel</button>
+							<button class="btn rmgo" type="button" onclick={resetAll}>Reset</button>
+						</div>
 					</div>
-					{#if gp.counted}
-						<div class="gpmain">
-							<span class="num gpbig ib" class:gs={decoyOn}>{gp.pts.toFixed(2)}</span>
-							<span class="faint small">weighted points</span>
+				{/if}
+			</span>
+		{/snippet}
+
+		{#snippet examIn()}
+			<span class="exin">
+				<Incog seed="{courseId}|{examId}" has={examVal != null} boxed><PctInput label="Semester exam percent" value={examVal} color={gradeColor(examVal)} onchange={setExam} /></Incog>
+				{#if examOv != null}
+					<button class="xb exrst" type="button" title="Revert to actual" aria-label="Revert semester exam to actual" onclick={() => setExam(null)}><Icon name="reset" size={14} /></button>
+				{/if}
+			</span>
+		{/snippet}
+
+		{#snippet examDrop()}
+			{#if xdrop && semRule}
+				<div class="card xdrop" data-ig class:incog={app.incognito} style:--xt={ms(1)}>
+					<button type="button" class="xhead" aria-expanded={opened.has('exam')} aria-controls="{uid}-exam" onclick={() => flip('exam', `${uid}-exam`)}>
+						<span class="xhtitle">{periodLabel(semRule.id)} exam{#if examOv != null}<em class="tag">what-if</em>{/if}</span>
+						{@render examChipVal()}
+						<span class="chev xchev" class:open={opened.has('exam')}><Icon name="back" size={16} /></span>
+					</button>
+					{#if opened.has('exam')}
+						<div class="xpanel" id="{uid}-exam" transition:reveal>
+							{@render examBody()}
 						</div>
-						<div class="gprows small">
-							<span class="muted">Base points</span><span class="num r ib" class:gs={decoyOn}>{gp.base.toFixed(2)}</span>
-							<span class="muted">{gp.level} bonus</span><span class="num r">{gp.bonus ? `+${gp.bonus.toFixed(2)}` : '–'}</span>
-							{#if gp.share != null}
-								<span class="muted">Adds to {periodLabel(period)} GPA</span><span class="num r ib" class:gs={decoyOn}>{gp.share.toFixed(2)}</span>
-							{/if}
-						</div>
-						{#if gp.n > 1}<p class="faint small gpnote">One of {gp.n} classes averaged into the GPA.</p>{/if}
-					{:else}
-						<p class="muted small">This class isn't counted in your GPA.</p>
 					{/if}
 				</div>
 			{/if}
 		{/snippet}
 
-		{#snippet resetCtl()}
-			{#if confirmReset}
-				<span class="rsask" role="group" aria-label="Reset what-ifs">
-					<span class="small muted">Clear what-ifs in every grading period?</span>
-					<button class="btn" type="button" use:focusNow onclick={() => (confirmReset = false)}>Cancel</button>
-					<button class="btn rmgo" type="button" onclick={resetAll}>Reset</button>
-				</span>
+		{#snippet examChipVal()}
+			{#if examVal != null}
+				<span class="num xhval" style:color={gradeColor(examVal)}><Incog seed="{courseId}|{examId}">{fmtPct(examVal)}</Incog></span>
 			{:else}
-				<button class="btn" type="button" transition:fly={{ x: 16, duration: ms(260), easing: cubicOut }} onclick={() => (confirmReset = true)}><Icon name="reset" size={14} />Reset</button>
+				<span class="faint small xhval">what if?</span>
+			{/if}
+		{/snippet}
+
+		{#snippet examBody()}
+			{#if editable && semRule}
+				<div class="xrow" style:--i={0}>
+					<span>Exam score</span>
+					{@render examIn()}
+				</div>
+				<p class="small muted xsemline" style:--i={1}>
+					{periodLabel(semRule.id)} grade
+					<strong class="num xsem" style:color={gradeColor(semPct)}>
+						{#key flashN}{#if flashN}<i class="xfl" style:--gc={gradeColor(semPct)} aria-hidden="true"></i>{/if}{/key}
+						<Incog seed="{courseId}|{semRule.id}|total" dp={GRADE_DP} has={semPct != null}><CountUp value={shownGrade(semPct)} decimals={GRADE_DP} suffix="%" id="sem:{courseId}:{semRule.id}" /></Incog>
+					</strong>
+				</p>
+			{/if}
+			{@render examNeed(editable ? 2 : 0)}
+		{/snippet}
+
+		{#snippet examNeed(i: number)}
+			{#if needEx}
+				<div class="xneed" style:--i={i} transition:slide={{ duration: ms(200), easing: cubicOut }}>
+					<h3 class="xh">What do I need on the exam?</h3>
+					<div class="xtg">
+						{#if reach.length}
+							<div class="xseg" role="radiogroup" aria-label="Target semester grade" use:pillAt={{ t: examTarget, n: reach.length }}>
+								{#each reach as o (o.t)}
+									<button type="button" role="radio" data-t={o.t} aria-checked={examTarget === o.t} aria-label="{o.t}%, {o.pts.toFixed(1)} GPA points" onclick={() => { examPick = o.t; trackFeature('exam-need'); }}>{o.t}<span class="faint">{o.pts.toFixed(1)}</span></button>
+								{/each}
+							</div>
+						{/if}
+						<PctInput label="Target semester grade percent" value={examTarget} onchange={(p) => { if (p != null) examPick = p; trackFeature('exam-need'); }} />
+					</div>
+					<p class="xres small" aria-live="polite">
+						{#key needKey}
+							<span class="xresin" in:fly={{ y: 8, duration: ms(240), delay: ms(60), easing: cubicOut }} out:fade={{ duration: ms(120) }}>
+								{#if needEx.status === 'reachable'}
+									You need <strong class="num ib">{needEx.exam}%</strong> on the exam for a {round(examTarget, 2)}% semester.
+								{:else if needEx.status === 'already-met'}
+									You'll stay at or above {round(examTarget, 2)}% for the semester even with a zero on the exam.
+								{:else}
+									{round(examTarget, 2)}% is out of reach. A 100 on the exam gets you to <span class="num ib">{needEx.best}%</span>.
+								{/if}
+							</span>
+						{/key}
+					</p>
+					{#if needEx.status === 'reachable'}
+						<button class="btn xuse" type="button" disabled={examOv === needEx.exam} onclick={() => needEx.status === 'reachable' && setExam(needEx.exam)} in:scale={{ start: 0.8, duration: ms(300), easing: backOut }} out:fade={{ duration: ms(120) }}>Try {needEx.exam}% on the exam</button>
+					{/if}
+				</div>
 			{/if}
 		{/snippet}
 
@@ -594,8 +832,8 @@
 					<p class="muted">{emptyMsg}</p>
 				</div>
 			{:else}
-		<div class="top stagger desktop-only">
-			<div class="main">
+		<div class="cols desktop-only">
+		<div class="icol stagger">
 			<div class="card overview" data-ig class:incog={app.incognito}>
 				<div class="ohead">
 					<!-- letter swaps to the decoy's letter the same way the chart and percent do -->
@@ -604,16 +842,16 @@
 						{#if decoyOn && view.percent != null}<span class="dc" aria-hidden="true" style:color={gradeColor(dpct)}>{letter(dpct)}</span>{/if}
 					</strong>
 					<span class="num grade" style:color={gradeColor(view.percent)}>
-						<Incog seed="{courseId}|{period}|total" dp={GRADE_DP} has={view.percent != null}><CountUp value={view.percent} decimals={GRADE_DP} suffix="%" /></Incog>
+						<Incog seed="{courseId}|{period}|total" dp={GRADE_DP} has={view.percent != null}><CountUp value={shownGrade(view.percent)} decimals={GRADE_DP} suffix="%" /></Incog>
 					</span>
-					{#if dirty && delta}
+					{#if wiOn && delta}
 						<span class="delta num ib" class:gs={decoyOn} class:up={delta > 0}>{fmtDelta(delta)} vs. actual</span>
 					{/if}
 					<span class="faint small per">{periodLabel(period)}</span>
 				</div>
 				{#if hist.length || baseHist.length}
 					<!-- real and decoy charts share one box like Incog, the decoy follows the real dates so the axis doesn't jump -->
-					<div class="cig" class:gs={decoyOn} class:has={decoyOn}>
+					<div class="cig ochart" class:gs={decoyOn} class:has={decoyOn}>
 						<div class="rv"><GradeChart points={hist} baseline={dirty ? baseHist : null} /></div>
 						{#if decoyOn}
 							<div class="dc" aria-hidden="true" inert><GradeChart points={dhist} /></div>
@@ -623,13 +861,7 @@
 					<p class="muted nochart">No graded assignments yet.</p>
 				{/if}
 			</div>
-
-			{@render toolButtons()}
-			</div>
-
-			<div class="side">
-			<div class="card summary" data-ig class:incog={app.incognito}>
-				<h2>Summary{#if dirty}<em class="tag">what-if</em>{/if}</h2>
+			<div class="card pnl summary" data-ig class:incog={app.incognito}>
 				{#if view.term}
 					<table>
 						<thead><tr><th>Category</th><th class="r">Grade</th><th class="r">Counts</th></tr></thead>
@@ -653,22 +885,36 @@
 						<thead><tr><th>Term</th><th class="r">Grade</th><th class="r">Counts</th></tr></thead>
 						<tbody>
 							{#each parts as pt (pt.id)}
-								<tr>
-									<td>{pt.label}</td>
-									<td class="r num" style:color={gradeColor(pt.percent)}><Incog seed="{courseId}|{pt.id}|total" dp={GRADE_DP} has={pt.percent != null}>{fmtGrade(pt.percent)}</Incog></td>
-									<td class="r num">{pt.weight == null ? '–' : `${round(pt.weight, 1)}%`}</td>
-								</tr>
+								{#if pt.id === examId}
+									<tr class="exrow" class:edited={examOv != null}>
+										<td>{pt.label}{#if examOv != null}<em class="tag">what-if</em>{/if}</td>
+										<td class="r">{@render examIn()}</td>
+										<td class="r num">{pt.weight == null ? '–' : `${round(pt.weight, 1)}%`}</td>
+									</tr>
+								{:else}
+									<tr>
+										<td>{pt.label}</td>
+										<td class="r num" style:color={gradeColor(pt.percent)}><Incog seed="{courseId}|{pt.id}|total" dp={GRADE_DP} has={pt.percent != null}>{fmtGrade(pt.percent)}</Incog></td>
+										<td class="r num">{pt.weight == null ? '–' : `${round(pt.weight, 1)}%`}</td>
+									</tr>
+								{/if}
 							{/each}
 							<tr class="total"><td>Total</td><td class="r num"><Incog seed="{courseId}|{period}|total" dp={GRADE_DP} has={view.percent != null}>{fmtGrade(view.percent)}</Incog></td><td class="r num">100%</td></tr>
 						</tbody>
 					</table>
 				{/if}
 			</div>
-			{@render gpaCard()}
+			<div class="share">
+				{#if xdrop && semRule}
+					<div class="card pnl xcard" data-ig class:incog={app.incognito} style:--xt={ms(1)}>
+						<h2 class="gph">{periodLabel(semRule.id)} exam{#if examOv != null}<em class="tag">what-if</em>{/if}</h2>
+						{@render examBody()}
+					</div>
+				{/if}
 			</div>
 		</div>
 
-		<div class="card desktop-only">
+		<div class="card list">
 			<div class="ahead">
 				<h2>Assignments</h2>
 				<div class="aacts">
@@ -678,6 +924,7 @@
 				</div>
 			</div>
 
+			<div class="ascroll" class:fdt={lcues.past} class:fdb={lcues.more} bind:this={listEl}>
 			<table class="at" class:split={sections.length > 1}>
 				<!-- widths only, the column titles are gone but the fixed layout still needs them from somewhere -->
 				<colgroup><col /><col class="cdue" /><col class="cpct" /><col class="cact" /></colgroup>
@@ -723,6 +970,9 @@
 			</table>
 			{#if tableRows.length === 0}<p class="muted">No assignments in this grading period.</p>{/if}
 			{#if !editable}<p class="faint small hint">Pick a grading period above to edit scores and run what-ifs.</p>{/if}
+			</div>
+			{@render toolButtons()}
+		</div>
 		</div>
 
 		<!-- mobile: no chart, percent only, summary below the assignments -->
@@ -732,9 +982,9 @@
 				{#if editable}<Toggle checked={whatIfMode} label="Try different scores" onchange={(v) => (whatIfMode = v)} />{/if}
 				<span class="mgrade" data-ig class:incog={app.incognito}>
 					<span class="num mpct" style:color={gradeColor(view.percent)}
-						><Incog seed="{courseId}|{period}|total" dp={GRADE_DP} has={view.percent != null}><CountUp value={view.percent} decimals={GRADE_DP} suffix="%" /></Incog></span
+						><Incog seed="{courseId}|{period}|total" dp={GRADE_DP} has={view.percent != null}><CountUp value={shownGrade(view.percent)} decimals={GRADE_DP} suffix="%" /></Incog></span
 					>
-					{#if dirty && delta}
+					{#if wiOn && delta}
 						<span class="num mdelta ib" class:gs={decoyOn} class:up={delta > 0}>{fmtDelta(delta)} vs. actual</span
 						>
 					{/if}
@@ -832,7 +1082,7 @@
 			{#if tableRows.length === 0}<p class="muted">No assignments in this grading period.</p>{/if}
 
 			<div class="msummary">
-				<h2 class="small">Summary{#if dirty}<em class="tag">what-if</em>{/if}</h2>
+				<h2 class="small">Summary{#if wiOn}<em class="tag">what-if</em>{/if}</h2>
 				<div class="card" data-ig class:incog={app.incognito}>
 					{#if view.term}
 						{#each view.term.categories as c (c.category)}
@@ -850,11 +1100,19 @@
 						{@render improve()}
 					{:else}
 						{#each parts as pt (pt.id)}
-							<div class="msumrow">
-								<span class="mname">{pt.label}</span>
-								<span class="num mgrade" style:color={gradeColor(pt.percent)}><Incog seed="{courseId}|{pt.id}|total" dp={GRADE_DP} has={pt.percent != null}>{fmtGrade(pt.percent)}</Incog></span>
-								<span class="num faint mcounts">{pt.weight == null ? '–' : `${round(pt.weight, 1)}%`}</span>
-							</div>
+							{#if pt.id === examId}
+								<div class="msumrow mexam" class:edited={examOv != null}>
+									<span class="mname">{pt.label}{#if examOv != null}<em class="tag">what-if</em>{/if}</span>
+									{@render examIn()}
+									<span class="num faint mcounts">{pt.weight == null ? '–' : `${round(pt.weight, 1)}%`}</span>
+								</div>
+							{:else}
+								<div class="msumrow">
+									<span class="mname">{pt.label}</span>
+									<span class="num mgrade" style:color={gradeColor(pt.percent)}><Incog seed="{courseId}|{pt.id}|total" dp={GRADE_DP} has={pt.percent != null}>{fmtGrade(pt.percent)}</Incog></span>
+									<span class="num faint mcounts">{pt.weight == null ? '–' : `${round(pt.weight, 1)}%`}</span>
+								</div>
+							{/if}
 						{/each}
 						<div class="msumrow total">
 							<span class="mname">Total</span>
@@ -863,8 +1121,8 @@
 						</div>
 					{/if}
 				</div>
+				{@render examDrop()}
 			</div>
-			{@render gpaCard()}
 			{@render toolButtons()}
 		</div>
 			{/if}
@@ -928,28 +1186,63 @@
 				</div>
 			</ToolPopup>
 		{/if}
+</div>
 {/if}
 
 <style>
+	.xrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 	header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
 	.identity { min-width: 0; }
 	.back { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 8px; color: var(--text-2); font-size: 0.82rem; }
 	.back :global(svg) { transform: rotate(180deg); }
 	@media (hover: hover) { .back:hover { color: var(--text); } }
 	header.embedded { margin-bottom: 12px; }
-	.titlerow { display: flex; align-items: center; gap: 10px; }
+	.titlerow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+	.gpwrap { position: relative; display: inline-flex; }
+	.gpchip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px 4px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer; transition: border-color 0.2s ease; }
+	@media (hover: hover) { .gpchip:hover { border-color: var(--text-3); } }
+	.gpchip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+	.gpchip .tag { margin: 0; }
+	.gchev { display: grid; color: var(--text-3); transform: rotate(-90deg); transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1); }
+	.gchev.open { transform: rotate(90deg); }
+	.gpapop { position: absolute; top: calc(100% + 8px); left: 0; z-index: 20; width: 260px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; box-shadow: var(--shadow); transform-origin: top left; }
+	:global(:root[data-motion='reduce']) .gchev { transition: none; }
 	h1 { min-width: 0; }
 	.sub { margin: 4px 0 0; font-size: 0.85rem; }
 	.link { text-decoration: underline; }
 	.small { font-size: 0.8rem; }
 	.stage { display: grid; }
 	.pane { grid-area: 1 / 1; min-width: 0; }
-	/* both columns stretch to the row, the last card soaks up the slack */
-	.top { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; margin-bottom: 16px; align-items: stretch; }
-	.main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-	.main > .overview { flex: 1; justify-content: center; }
-	.side > :last-child { flex: 1; }
-	.overview { display: flex; flex-direction: column; gap: 14px; }
+	.cols { display: grid; grid-template-columns: clamp(300px, 34%, 360px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 16px; flex: 1 1 auto; min-height: 0; }
+	.list { display: flex; flex-direction: column; min-height: 0; padding-bottom: 14px; }
+	.ascroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -10px; padding: 0 10px; }
+	/* a mask, not an overlay, so the fade matches the card in every theme and over the dopamine video */
+	.ascroll {
+		-webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--fd-t), #000 calc(100% - var(--fd-b)), transparent 100%);
+		mask-image: linear-gradient(to bottom, transparent 0, #000 var(--fd-t), #000 calc(100% - var(--fd-b)), transparent 100%);
+		transition: --fd-t 0.2s ease, --fd-b 0.2s ease;
+	}
+	.ascroll.fdt { --fd-t: 28px; }
+	.ascroll.fdb { --fd-b: 28px; }
+	:global(:root[data-motion='reduce']) .ascroll { transition: none; }
+	.list .tbtns { flex: none; margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--border); }
+	.icol { display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+	.icol > * { flex: none; }
+	/* exam and class gpa split what's left under the summary, opening the gpa details takes height from the exam card */
+	/* natural height, the column itself scrolls if a long panel ever doesn't fit */
+	.icol > .share { display: flex; flex-direction: column; gap: 10px; }
+	.xcard { gap: 4px; padding: 8px 10px; font-size: var(--fs-sm); }
+	.xcard .gph { font-size: var(--fs-sm); }
+	.xcard .xh { font-size: var(--fs-xs); }
+	.xcard .xseg button { font-size: 0.75rem; padding: 2px 7px; }
+	.xcard :global(input) { padding: 3px 6px; font-size: var(--fs-sm); }
+	.xcard .xneed { gap: 4px; margin-top: 2px; padding-top: 6px; }
+	.xcard .xres { font-size: var(--fs-xs); line-height: 1.4; }
+	.xcard .xuse { padding: 3px 10px; font-size: 0.8rem; }
+	.xcard .xseg button { flex-direction: row; align-items: baseline; gap: 4px; }
+	/* figures sit beside the chart, the chart keeps its aspect so a narrower box is a shorter one */
+	.overview { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: 10px; padding: 12px 14px 10px 16px; }
+	.ochart { min-width: 0; }
 	/* no decoy here (gpa points, delta), so grayscale hides the colour while decoys are on */
 	.ib { transition: filter 0.4s cubic-bezier(0.3, 0.7, 0.3, 1); }
 	:global([data-ig].incog:not(:hover):not(:focus-within)) .ib { filter: blur(var(--ig-blur, 7px)); }
@@ -968,28 +1261,100 @@
 	:global([data-ig].incog:not(:hover):not(:focus-within)) .cig.has .dc { opacity: 1; }
 	:global([data-ig].incog:not(:hover):not(:focus-within)) .cig.lt.has { filter: blur(var(--ig-blur, 7px)); }
 	:global(:root[data-motion='reduce']) .cig, :global(:root[data-motion='reduce']) .cig .rv, :global(:root[data-motion='reduce']) .cig .dc { transition: none; }
-	.ohead { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
-	.ohead strong { font-size: 2.6rem; line-height: 1; }
-	.ohead .grade { font-size: 1.4rem; font-weight: 600; }
-	.per { margin-left: auto; }
-	.delta { font-size: 0.8rem; color: var(--bad); }
+	.ohead { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
+	.ohead strong { font-size: 2.2rem; line-height: 1; }
+	.ohead .grade { font-size: 1.2rem; font-weight: 600; line-height: 1.1; }
+	.per { line-height: 1.25; }
+	.delta { font-size: 0.75rem; line-height: 1.25; color: var(--bad); }
 	.delta.up { color: var(--good); }
-	.nochart { margin: 0; min-height: 120px; display: flex; align-items: center; }
-	.summary td, .summary th { padding: 7px 8px; }
+	.nochart { margin: 0; min-height: 90px; display: flex; align-items: center; }
+	.pnl { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; }
+	.pnl > * { animation: xrise calc(var(--xt, 1) * 260ms) cubic-bezier(0.2, 0.7, 0.2, 1) both; animation-delay: calc(var(--xt, 1) * (60ms + var(--i, 0) * 45ms)); }
+	.pnl > p { margin: 0; }
+	.pnl > .xneed:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+	.pnl.summary { gap: 6px; }
+	.summary td, .summary th { padding: 5px 6px; }
+	.summary th { padding-top: 0; }
 	.total td { font-weight: 600; }
-	.tip { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--border); color: var(--text-2); line-height: 1.45; }
+	.tip { margin: 4px 0 0; padding-top: 8px; border-top: 1px solid var(--border); color: var(--text-2); line-height: 1.45; }
 	.tip strong { color: var(--text); font-weight: 600; }
+	.exin { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; }
+	.summary .exin :global(input) { width: 64px; padding: 3px 6px; }
+	.xb.exrst { opacity: 1; pointer-events: auto; }
+	.xneed { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+	.xh { margin: 0; font-size: var(--fs-sm); font-weight: 600; }
+	.xtg { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+	/* the option count varies by class, so it scrolls sideways, padded so focus rings aren't clipped */
+	.xseg { position: relative; display: flex; gap: 4px; padding: 3px; margin: -3px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+	.xseg::-webkit-scrollbar { display: none; }
+	.xseg::before {
+		content: '';
+		position: absolute;
+		top: 3px;
+		bottom: 3px;
+		left: 0;
+		width: var(--pw, 0);
+		border-radius: 999px;
+		background: var(--accent);
+		opacity: var(--po, 0);
+		transform: translateX(var(--px, 0));
+		transition: transform calc(var(--xt, 1) * 340ms) cubic-bezier(0.34, 1.56, 0.64, 1), width calc(var(--xt, 1) * 340ms) cubic-bezier(0.34, 1.56, 0.64, 1), opacity calc(var(--xt, 1) * 150ms) ease;
+	}
+	.xseg button {
+		display: inline-flex;
+		flex: none;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		padding: 3px 9px;
+		line-height: 1.15;
+		border-radius: 999px;
+		border: 1px solid var(--border);
+		background: var(--surface-2);
+		color: var(--text-2);
+		font: inherit;
+		font-size: 0.82rem;
+		font-weight: 600;
+		cursor: pointer;
+		position: relative;
+		z-index: 1;
+		transition: color 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+	}
+	.xseg button .faint { font-weight: 400; font-size: 0.68rem; }
+	.xseg button[aria-checked='true'] { background: transparent; border-color: var(--accent); color: var(--accent-text); }
+	.xseg button[aria-checked='true'] .faint { color: inherit; opacity: 0.7; }
+	@media (hover: hover) { .xseg button:hover { border-color: var(--text-3); } }
+	.xseg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+	:global(:root[data-motion='reduce']) .xseg button { transition: none; }
+	.xres { display: grid; margin: 0; color: var(--text-2); line-height: 1.45; }
+	.xresin { grid-area: 1 / 1; }
+	.xres strong { color: var(--text); font-weight: 600; }
+	.xuse { align-self: flex-start; padding: 5px 12px; font-size: 0.85rem; }
+	.xdrop { padding: 0; }
+	.msummary .xdrop { margin-top: 10px; }
+	.xhead { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 14px 12px 18px; background: none; border: 0; border-radius: var(--radius); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+	.xhead:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+	.xhtitle { flex: 1 1 auto; min-width: 0; font-weight: 600; letter-spacing: var(--ls-md); }
+	.xhval { font-weight: 700; }
+	.chev.xchev { transition: transform calc(var(--xt, 1) * 340ms) cubic-bezier(0.34, 1.56, 0.64, 1), color 0.2s ease; }
+	@media (hover: hover) { .xhead:hover .xchev { color: var(--text); } }
+	.xpanel { display: flex; flex-direction: column; gap: 10px; padding: 0 18px 16px; }
+	.xpanel > * { animation: xrise calc(var(--xt, 1) * 260ms) cubic-bezier(0.2, 0.7, 0.2, 1) both; animation-delay: calc(var(--xt, 1) * (60ms + var(--i, 0) * 45ms)); }
+	@keyframes xrise { from { opacity: 0; transform: translateY(6px); } }
+	.xpanel .xneed { margin-top: 2px; }
+	.xpanel > .xneed:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+	.xsemline { margin: 0; }
+	.xsem { position: relative; isolation: isolate; display: inline-block; padding: 1px 5px; border-radius: 6px; transition: color calc(var(--xt, 1) * 300ms) ease; }
+	.xfl { position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: color-mix(in srgb, var(--gc) 30%, transparent); opacity: 0; animation: xflash calc(var(--xt, 1) * 650ms) ease-out; }
+	@keyframes xflash { 15% { opacity: 1; } }
 	.blank { text-align: center; padding: 40px 20px; }
 	.blank h2 { margin: 0 0 6px; font-size: 1.05rem; }
 	.blank p { margin: 0; }
-	.side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 	.tbtns { display: flex; flex-wrap: wrap; gap: 6px; }
 	.tbtns .btn { flex: 1 1 auto; padding: 6px 10px; font-size: 0.82rem; white-space: nowrap; }
 	/* tight, this is a third card in a column that already has the summary and tools */
-	.gpacard { padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
-	.gphead { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-	.gphead h2 { margin: 0; font-size: var(--fs-base); }
-	.lvl { margin-left: 0; }
+	.gph { margin: 0; font-size: var(--fs-base); }
+	.lvl { margin-left: auto; }
 	.gpmain { display: flex; align-items: baseline; gap: 6px; }
 	.gpbig { font-size: 1.3rem; font-weight: 700; line-height: 1; }
 	/* label and value share one grid so the numbers line up in a column */
@@ -1086,7 +1451,8 @@
 	@media (hover: hover) { .xb:hover { color: var(--text); background: var(--surface-2); } }
 	tr.edited td:first-child { box-shadow: inset 2px 0 0 var(--text-3); }
 	/* not a real grade, so a dashed ring instead of the solid row hover */
-	tr.hyp { outline: 1px dashed transparent; outline-offset: -1px; border-radius: 8px; transition: outline-color 0.18s ease; }
+	tr.hyp { outline: 1px dashed transparent; outline-offset: -1px; transition: outline-color 0.18s ease; }
+	.at tbody.group tr:is(.hyp, .edited):not(.grp):not(.pulsing):hover td { border-radius: 0; }
 	.at tbody.group tr.hyp:not(.grp):not(.pulsing):hover { outline-color: var(--text-3); }
 	.at tbody.group tr.hyp:not(.grp):not(.pulsing):hover td { background: none; border-bottom-color: transparent; }
 	.at tbody.group tr.hyp:not(.grp):not(.pulsing):hover td:first-child::before { opacity: 0; }
@@ -1113,14 +1479,37 @@
 	@media (hover: hover) { .ico:hover { color: var(--text); background: var(--surface-2); } }
 	h2 .tag { vertical-align: 2px; font-weight: 500; }
 	.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-	.rsask { display: inline-flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+	.rswrap { position: relative; display: inline-flex; }
+	.rspop {
+		position: absolute;
+		top: calc(100% + 8px);
+		right: 0;
+		z-index: 20;
+		width: 240px;
+		padding: 12px 14px;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		box-shadow: var(--shadow);
+		transform-origin: top right;
+	}
+	.rspop p { margin: 0; }
+	.rsno { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+	.rsbtns { display: flex; justify-content: flex-end; gap: 8px; }
 	.mitem.edited { box-shadow: inset 2px 0 0 var(--text-3); }
 	.mwas { white-space: nowrap; }
 	.tag.miss { color: var(--bad); border-color: var(--bad); background: transparent; }
 	.tag { font-style: normal; font-size: 0.7rem; margin-left: 8px; padding: 2px 7px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border); }
 
-	@media (max-width: 760px) {
-		.top { grid-template-columns: minmax(0, 1fr); }
+	@media (min-width: 901px) {
+		/* the route page gets the viewport minus the shell and main padding, the sheet body has a fixed height of its own */
+		.cd { display: flex; flex-direction: column; height: max(480px, calc(100dvh - 80px)); }
+		.cd.embedded { height: 100%; }
+		.cd > header, .cd > .rm { flex: none; }
+		.stage { flex: 1 1 auto; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+		.pane { display: flex; flex-direction: column; min-height: 0; }
+		.rm { margin-top: 10px; padding-top: 6px; }
+		.rmbtn { padding: 4px 10px; }
 	}
 
 	.mobile-only { display: none; }
@@ -1164,6 +1553,16 @@
 	.msumrow.total .mname { font-weight: 700; }
 	.mgrade { width: 52px; text-align: right; font-weight: 700; }
 	.mcounts { width: 40px; text-align: right; }
+	.mexam .mname { display: flex; flex-wrap: wrap; align-items: center; row-gap: 4px; }
+	.mexam .exin { flex: none; }
+	.msumrow.edited { box-shadow: inset 2px 0 0 var(--text-3); padding-left: 8px; }
+	@media (max-width: 760px) {
+		.xb.exrst { width: 32px; height: 32px; }
+		.mexam :global(input), .xneed :global(input) { min-height: 40px; }
+		.xtg { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+		.xseg button { flex: 1; min-height: 40px; align-items: center; }
+		.xuse { align-self: stretch; justify-content: center; min-height: 44px; }
+	}
 
 	@media (max-width: 760px) {
 		/* zero height so it takes no room, the gradient hangs below it over the scrolling content */
@@ -1171,6 +1570,9 @@
 		.tfade::after { content: ''; position: absolute; left: -16px; right: -16px; top: -4px; height: 32px; background: linear-gradient(to bottom, var(--surface), color-mix(in srgb, var(--surface) 0%, transparent)); opacity: 0; transition: opacity 0.2s ease; }
 		.tfade.on::after { opacity: 1; }
 		:global(:root[data-motion='reduce']) .tfade::after { transition: none; }
+	}
+
+	@media (max-width: 900px) {
 		.desktop-only { display: none; }
 		.mobile-only { display: flex; }
 	}

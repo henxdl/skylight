@@ -1,13 +1,13 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE. -->
 <script lang="ts">
-	// one-time note on the grades page that the what-if now takes semester exam scores
+	// one-time note on the grades page that a class's popup now takes semester exam scores
 	import { backOut, cubicIn } from 'svelte/easing';
+	import { openCourseSheet } from '$lib/components/ClassDetailSheet.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
+	import { courseGrade, currentSemester, visibleCourses } from '$lib/derive';
 	import { ms } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
-
-	let { ontry }: { ontry?: () => void } = $props();
 
 	// fall exams are over by then, local midnight
 	const EXAM_WI_UNTIL = new Date(2026, 11, 20).getTime();
@@ -48,7 +48,11 @@
 	}
 	function tryIt() {
 		close();
-		ontry?.();
+		const snap = app.snapshot;
+		if (!snap) return;
+		const sem = currentSemester(snap);
+		const c = visibleCourses(snap).find((c) => courseGrade(c, sem) != null);
+		if (c) openCourseSheet(c.id, { period: sem, assignmentIds: [] });
 	}
 </script>
 
@@ -71,8 +75,9 @@
 			>
 		</div>
 		<p class="body" id="exwi-body">
-			You can now type a semester exam score in the what-if calculator and see what it does to your
-			semester grade. Open it with the What-if button next to the Grades title.
+			You can now try a semester exam score in a class's popup and see what it does to your semester
+			grade. Open a class, pick its semester, and type a score in the exam row. It also tells you
+			what you need on the exam for the grade you want.
 		</p>
 		<div class="actions">
 			<button class="btn primary" type="button" onclick={tryIt}>Try it</button>
