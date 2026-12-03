@@ -2,10 +2,10 @@
 <script lang="ts">
 	import { showToast, toast } from '$lib/toast.svelte';
 	import { dev } from '$app/environment';
-	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto, pushState, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { gotoApp } from '$lib/navigate';
-	import { appLocation, appPath } from '$lib/site';
+	import { appLocation, appPath, siteHref } from '$lib/site';
 	import { onMount, tick, type Component } from 'svelte';
 	import { backOut, cubicOut } from 'svelte/easing';
 	import { fade, fly } from 'svelte/transition';
@@ -208,6 +208,32 @@
 	// a block that is already there at hydration never plays its intro, so the banner waits for mount
 	let mounted = $state(false);
 	onMount(() => (mounted = true));
+
+	// chrome's back button skips a page that left before it was clicked, so the site's redirect can't be gone back to.
+	// the landing entry is kept as a marker and a fresh entry goes on top at the first click, when chrome counts it
+	let siteBack = false;
+	onMount(() => {
+		const u = new URL(location.href);
+		if (u.searchParams.get('from') !== 'site') return;
+		u.searchParams.delete('from');
+		replaceState(u.pathname + u.search + u.hash, { ...page.state, site: true });
+		const off = () => {
+			removeEventListener('pointerup', arm, true);
+			removeEventListener('keydown', arm, true);
+		};
+		const arm = () => {
+			off();
+			if (!page.state.site) return;
+			pushState('', {});
+			siteBack = true;
+		};
+		addEventListener('pointerup', arm, true);
+		addEventListener('keydown', arm, true);
+		return off;
+	});
+	$effect(() => {
+		if (page.state.site && siteBack) location.replace(siteHref(location.host, '/?site'));
+	});
 	let bannerH = $state(0);
 	$effect(() => {
 		toast.offset = banner && mounted && bannerH ? bannerH + 8 : 0;

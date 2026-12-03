@@ -36,6 +36,7 @@
 	import { BURST_MS, isBurst, recentOpens, rotateStatus } from '$lib/messages';
 	import { ms } from '$lib/motion';
 	import { isPeek } from '$lib/peek';
+	import { markReturning } from '$lib/returning';
 	import { app } from '$lib/state.svelte';
 	import {
 		SEMESTER_COLUMNS,
@@ -60,6 +61,7 @@
 	// which gpa rules apply depends on the graduating class
 	const CFG = $derived(app.gpaCfg);
 	const peek = isPeek();
+	if (!peek) markReturning(location.host);
 	// the class timer wants 15s, per second near the end; the app clock also wakes it on resume
 	let ticked = $state(Date.now());
 	$effect(() => {

@@ -10,6 +10,8 @@ declare global {
 		}
 		interface PageState {
 			courseId?: string;
+			// the entry the site redirect landed on, going back to it returns to the site
+			site?: boolean;
 			// set when a course is opened from an activity entry, to land on the changed rows
 			highlightPeriod?: string;
 			highlightIds?: string[];

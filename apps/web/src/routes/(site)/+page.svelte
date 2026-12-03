@@ -12,7 +12,28 @@
 	import { page } from '$app/state';
 	import { appHref } from '$lib/site';
 
+	let { data }: { data: { go: string | null } } = $props();
+
 	const appLink = (path: string) => appHref(page.url.host, path);
+
+	// navigating after load, not during it, keeps this page in history so back returns here
+	let stay = $state(false);
+	$effect(() => {
+		const to = data.go;
+		if (!to) return;
+		const leave = () => setTimeout(() => location.assign(to), 0);
+		const shown = (e: PageTransitionEvent) => {
+			if (e.persisted) stay = true;
+		};
+		addEventListener('pageshow', shown);
+		if (document.readyState === 'complete') leave();
+		else addEventListener('load', leave, { once: true });
+		return () => {
+			removeEventListener('pageshow', shown);
+			removeEventListener('load', leave);
+		};
+	});
+	const opening = $derived(!!data.go && !stay);
 
 	// played into a busy main thread at hydrate, the intro froze and then jumped to the end
 	let go = $state(false);
@@ -53,6 +74,9 @@
 	path="/"
 />
 
+{#if opening}
+	<div class="opening" role="status"><span class="muted">Opening Skylight…</span></div>
+{:else}
 <section class="hero" class:go>
 	<div class="wrap herogrid">
 		<div class="copy">
@@ -172,8 +196,17 @@
 		</div>
 	</div>
 </section>
+{/if}
 
 <style>
+	.opening {
+		position: fixed;
+		inset: 0;
+		z-index: 100;
+		display: grid;
+		place-items: center;
+		background: var(--bg);
+	}
 	.hero {
 		position: relative;
 		overflow: clip;
