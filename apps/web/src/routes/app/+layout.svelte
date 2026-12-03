@@ -25,10 +25,12 @@
 	import NotifyPrompt from '$lib/components/NotifyPrompt.svelte';
 	import ReleaseAlert from '$lib/components/ReleaseAlert.svelte';
 	import StatusBanner from '$lib/components/StatusBanner.svelte';
+	import TabAnimPicker from '$lib/components/TabAnimPicker.svelte';
 	import { bellNow, shortLeft } from '$lib/bell';
 	import { haptic } from '$lib/haptics';
 	import { applyMotion, ms, reducedMotion } from '$lib/motion';
 	import { handoff } from '$lib/peek';
+	import { pickTabAnim, setTabAnim, SHEET_CLOSE, SHEET_OPEN, TAB_ANIMS, type TabAnim, type TabAnimId, type TabMove, type Track } from '$lib/tabAnim';
 	import { app } from '$lib/state.svelte';
 	import { trackPageview } from '$lib/analytics';
 
@@ -130,10 +132,10 @@
 		if (narrow && n.type === 'popstate') return;
 		const i = nav.findIndex((t) => t.href === fromPath);
 		const j = nav.findIndex((t) => t.href === toPath);
-		const openSet = narrow && toPath.startsWith('/app/settings') && !leavingSettings;
-		const closeSet = narrow && leavingSettings && j >= 0;
+		const openSet = toPath.startsWith('/app/settings') && !fromPath.startsWith('/app/settings');
+		const closeSet = fromPath.startsWith('/app/settings') && j >= 0;
 		if (!openSet && !closeSet && (i < 0 || j < 0 || i === j)) return;
-		const mine = beginSlide(toPath, openSet ? 1 : closeSet || j > i ? -1 : 1);
+		const mine = beginSlide(toPath, j > i ? -1 : 1, openSet ? 'open' : closeSet ? 'close' : 'tab');
 		if (!mine) return;
 		n.complete.then(
 			() => arrive(mine),
@@ -148,6 +150,29 @@
 	const offTab = $derived(narrow && !onAuth && activeIdx < 0);
 	let tabTarget = $state<string | null>(null);
 	const litIdx = $derived(tabTarget ? nav.findIndex((n) => n.href === tabTarget) : activeIdx);
+	let indEl = $state<HTMLElement>();
+	let indAnim: Animation | null = null;
+	let lastLit = -1;
+	$effect(() => {
+		const to = litIdx;
+		const was = lastLit;
+		lastLit = to;
+		if (!indEl || !linksEl || !tabAnim.stretch || narrow || reducedMotion() || was < 0 || to < 0 || was === to) return;
+		const step = parseFloat(getComputedStyle(linksEl).getPropertyValue('--step')) || 52;
+		const live = indAnim?.playState === 'running' ? getComputedStyle(indEl) : null;
+		const y0 = live ? new DOMMatrixReadOnly(live.transform).m42 : was * step;
+		const h0 = live ? parseFloat(live.height) : 44;
+		const y1 = to * step;
+		indAnim?.cancel();
+		indAnim = indEl.animate(
+			[
+				{ transform: `translateY(${y0}px)`, height: `${h0}px`, easing: 'cubic-bezier(0.3, 0, 0.2, 1)' },
+				{ offset: 0.4, transform: `translateY(${Math.min(y0, y1)}px)`, height: `${Math.abs(y1 - y0) + 44}px`, easing: 'cubic-bezier(0.3, 1.6, 0.4, 1)' },
+				{ transform: `translateY(${y1}px)`, height: '44px' }
+			],
+			{ duration: ms(320) }
+		);
+	});
 	// stand-in for the next tab during a swipe, mounting real pages would refetch everything
 	const peekPrev = $derived(activeIdx > 0 ? nav[activeIdx - 1] : null);
 	const peekNext = $derived(
@@ -324,16 +349,22 @@
 	const TAB_MS = 340;
 	const TAB_MIN_MS = 170;
 	const TAB_SLOPE = 2.25; // TAB_EASE's starting slope, 0.72 / 0.32
-	const TAB_SHIFT = 64;
-	const TAB_SHIFT_PHONE = 0.3;
-	const FADE_OUT_MS = 160;
-	const FADE_IN_MS = 220;
+	// a page that mounts late joins its entrance this far in, so the switch still ends close to on time
+	const CATCH_UP_MS = 90;
+
+	let animId = $state<TabAnimId>(pickTabAnim(null));
+	$effect(() => {
+		animId = pickTabAnim(page.url.searchParams.get('tabanim'));
+	});
+	const tabAnim = $derived(TAB_ANIMS[animId]);
 
 	interface Pose {
 		x: number;
 		o: number;
 	}
+	type Kind = 'tab' | 'open' | 'close';
 	let pose = $state<Pose | null>(null);
+	let sheet = $state<Kind>('tab');
 	// pageKey of the outgoing page while its snapshot stands in for it, so only that page is hidden
 	let held = $state('');
 	interface SlideRun {
@@ -345,6 +376,10 @@
 		glide: boolean;
 		then: { href: string } | null;
 		anims: Animation[];
+		outs: Animation[];
+		spec: TabAnim;
+		move: TabMove;
+		t0: number;
 	}
 	// the real page components of the phone tabs, mounted live in the peek panels while dragging
 	// they read the shared app state, so a never-visited tab renders the same as one that was
@@ -386,7 +421,7 @@
 	}
 
 	// settings/admin aren't a sideways or popup move, so a quiet fade with a hair of scale
-	function settingsFade(_node: Element, { duration = 260 }: { duration?: number } = {}) {
+	function settingsFade(_node: Element, { duration = 200 }: { duration?: number } = {}) {
 		if (reducedMotion() || handoff.on || duration === 0) return { duration: 0, css: () => '' };
 		return {
 			duration: ms(duration),
@@ -432,13 +467,15 @@
 			if (a instanceof CSSAnimation && a.effect?.getComputedTiming().endTime !== Infinity) a.finish();
 	}
 
-	function snapshotPage(src: HTMLElement, area: HTMLElement, at: Pose): { wrap: HTMLElement; el: HTMLElement } {
+	const midOrigin = (top: number): string => `50% ${innerHeight / 2 - top}px`;
+
+	function snapshotPage(src: HTMLElement, area: HTMLElement, at: Pose, opaque: boolean): { wrap: HTMLElement; el: HTMLElement } {
 		const box = area.getBoundingClientRect();
 		const wrap = document.createElement('div');
 		wrap.setAttribute('aria-hidden', 'true');
 		wrap.inert = true;
-		// fixed to the visible column, below the nav (z-index 20) and the incoming page (2)
-		wrap.style.cssText = `position:fixed;z-index:1;top:0;bottom:0;left:${box.left}px;width:${box.width}px;overflow:hidden;pointer-events:none`;
+		// spans the viewport so the copy can slide through the margins, below the nav (z-index 20) and the incoming page (2)
+		wrap.style.cssText = `position:fixed;z-index:1;inset:0;overflow:hidden;pointer-events:none`;
 		const el = src.cloneNode(true) as HTMLElement;
 		for (const n of el.querySelectorAll('[id]')) n.removeAttribute('id');
 		// a cloned canvas comes out blank
@@ -450,7 +487,9 @@
 				/* tainted or detached, the copy just stays blank for the length of the slide */
 			}
 		});
-		el.style.cssText = `position:absolute;left:0;top:${src.getBoundingClientRect().top}px;width:${box.width}px;transform:translateX(${at.x}px);opacity:${at.o}`;
+		const top = src.getBoundingClientRect().top;
+		el.style.cssText = `position:absolute;left:${box.left}px;top:${top}px;width:${box.width}px;transform:translateX(${at.x}px);opacity:${at.o};transform-origin:${midOrigin(top)}`;
+		if (opaque) el.style.cssText += `;background:var(--bg);min-height:${innerHeight}px`;
 		const scrolled: [number, number, number][] = [];
 		src.querySelectorAll('*').forEach((n, i) => {
 			if (n.scrollTop || n.scrollLeft) scrolled.push([i, n.scrollTop, n.scrollLeft]);
@@ -512,6 +551,7 @@
 		}
 		run = null;
 		pose = null;
+		sheet = 'tab';
 		tabTarget = null;
 		held = '';
 		swipeX = 0;
@@ -524,26 +564,40 @@
 		return { x: new DOMMatrixReadOnly(c.transform).m41, o: parseFloat(c.opacity) || 0 };
 	}
 
-	function beginSlide(href: string, dir: -1 | 1): SlideRun | null {
+	function play(el: HTMLElement, tracks: readonly Track[], at: number): Animation[] {
+		return tracks.map((t) => {
+			const a = el.animate(t.kf, { duration: ms(t.ms), delay: ms(t.delay ?? 0), easing: t.ease, fill: 'both' });
+			if (at > 0) a.currentTime = at;
+			return a;
+		});
+	}
+
+	function newRun(href: string, from: Pose, spec: TabAnim, move: TabMove): SlideRun {
+		return { href, from, wrap: null, el: null, arrived: false, glide: false, then: null, anims: [], outs: [], spec, move, t0: performance.now() };
+	}
+
+	function beginSlide(href: string, dir: -1 | 1, kind: Kind = 'tab'): SlideRun | null {
 		const prev = run;
 		const area = swipeArea;
 		const src = pageEl;
 		if (!area || !src) return null;
 		settleId++;
 		settling.stop?.();
-		const mine: SlideRun = { href, from: { x: swipeX, o: 1 }, wrap: null, el: null, arrived: false, glide: false, then: null, anims: [] };
+		const spec = kind === 'open' ? SHEET_OPEN : kind === 'close' ? SHEET_CLOSE : tabAnim;
+		const from = prev && !prev.arrived ? prev.from : prev ? poseOf(src) : { x: swipeX, o: 1 };
+		const mine = newRun(href, from, spec, { dir, w: area.clientWidth, h: innerHeight, narrow, from });
 		if (prev && !prev.arrived) {
-			mine.from = prev.from;
 			mine.wrap = prev.wrap;
 			mine.el = prev.el;
+			mine.outs = prev.outs;
+			mine.t0 = prev.t0;
 		} else {
-			if (prev) {
-				mine.from = poseOf(src);
-				for (const a of prev.anims) a.cancel();
-			}
-			const snap = snapshotPage(src, area, mine.from);
+			if (prev) for (const a of prev.anims) a.cancel();
+			const snap = snapshotPage(src, area, from, kind === 'close');
 			mine.wrap = snap.wrap;
 			mine.el = snap.el;
+			mine.outs = play(snap.el, spec.out(mine.move), 0);
+			for (const a of mine.outs) ghosts.add(a);
 		}
 		run = mine;
 		navigating = true;
@@ -551,37 +605,28 @@
 		held = pageKey;
 		peeking = false;
 		swipeX = 0;
-		pose = { x: -dir * (narrow ? area.clientWidth * TAB_SHIFT_PHONE : TAB_SHIFT), o: 0 };
+		sheet = kind;
+		pose = { x: 0, o: 0 };
 		return mine;
 	}
 
-	// compositor clock starts at first paint, slow mounts lose no frames
 	async function arrive(mine: SlideRun) {
 		await tick();
 		const el = pageEl;
-		const at = pose;
-		if (run !== mine || !el || !at) return;
+		if (run !== mine || !el) return;
 		settle(el);
 		mine.arrived = true;
-		const move = { duration: TAB_MS, easing: TAB_EASE, fill: 'both' } as const;
-		mine.anims = [
-			el.animate({ transform: [`translateX(${at.x}px)`, 'translateX(0)'] }, move),
-			el.animate({ opacity: [at.o, 1] }, { duration: FADE_IN_MS, easing: 'ease-out', fill: 'both' })
-		];
-		const { wrap, el: old, from } = mine;
+		el.style.transformOrigin = midOrigin(el.getBoundingClientRect().top);
+		const lag = performance.now() - mine.t0;
+		mine.anims = play(el, mine.spec.in(mine.move), mine.spec.sync ? lag : Math.min(lag, ms(CATCH_UP_MS)));
+		if (mine.spec.sync) for (const a of mine.outs) a.currentTime = lag;
+		const { wrap, outs } = mine;
 		mine.wrap = null;
-		if (wrap && old) {
-			const out = old.animate({ transform: [`translateX(${from.x}px)`, `translateX(${from.x - at.x}px)`] }, move);
-			const fade = old.animate({ opacity: [from.o, 0] }, { duration: FADE_OUT_MS * from.o, easing: 'ease-out', fill: 'both' });
-			ghosts.add(out);
-			void out.finished
-				.catch(() => {})
-				.finally(() => {
-					ghosts.delete(out);
-					fade.cancel();
-					wrap.remove();
-				});
-		}
+		if (wrap)
+			void Promise.allSettled([...outs, ...mine.anims].map((a) => a.finished)).then(() => {
+				for (const a of outs) ghosts.delete(a);
+				wrap.remove();
+			});
 		try {
 			await Promise.all(mine.anims.map((a) => a.finished));
 		} catch {
@@ -598,6 +643,9 @@
 		}
 		const mine = reducedMotion() ? null : beginSlide(target.href, dir);
 		try {
+			// mounting the next page blocks the main thread, so let the pill and the outgoing page paint first
+			if (mine) await new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
+			if (mine && run !== mine) return;
 			await gotoApp(location.hostname, target.href);
 			if (mine) await arrive(mine);
 		} catch (e) {
@@ -613,7 +661,9 @@
 	async function commitSwipe(target: { href: string }, dir: -1 | 1, v0: number) {
 		const area = swipeArea;
 		const src = pageEl;
-		const mine: SlideRun = { href: target.href, from: { x: swipeX, o: 1 }, wrap: null, el: null, arrived: false, glide: true, then: null, anims: [] };
+		const from = { x: swipeX, o: 1 };
+		const mine = newRun(target.href, from, tabAnim, { dir, w: area?.clientWidth ?? 0, h: innerHeight, narrow, from });
+		mine.glide = true;
 		run = mine;
 		navigating = true;
 		tabTarget = target.href;
@@ -926,7 +976,7 @@
 			</a>
 
 			<div class="links" bind:this={linksEl} style:--idx={Math.max(litIdx, 0)} style:--sy="{setY}px">
-				<i class="ind" class:hidden={litIdx < 0} class:toset={onSettings} aria-hidden="true"></i>
+				<i class="ind" class:hidden={litIdx < 0} class:toset={onSettings} class:stretch={tabAnim.stretch} bind:this={indEl} aria-hidden="true"></i>
 				{#each nav as n, i (n.href)}
 					<a
 						href={n.href}
@@ -987,7 +1037,7 @@
 
 			<StatusBanner />
 
-			<div class="swipe-area" bind:this={swipeArea}>
+			<div class="swipe-area" class:sheeting={sheet === 'open'} bind:this={swipeArea}>
 				{#if underlay && backTo}
 					<div
 						class="peek"
@@ -1023,10 +1073,12 @@
 					<div
 						class="page"
 						class:sliding={pose}
+						class:sheet={pose && sheet === 'open'}
+						class:under={pose && sheet === 'close'}
 						class:switching={!!tabTarget}
 						class:back={underlay}
 						bind:this={pageEl}
-						in:chosenIn={{ duration: tabTarget ? 0 : settingsEdge ? 260 : 340 }}
+						in:chosenIn={{ duration: tabTarget ? 0 : settingsEdge ? 200 : 340 }}
 						style:visibility={held === pageKey ? 'hidden' : undefined}
 						style:min-height={underlay ? `calc(100vh - ${peekBox.top}px)` : undefined}
 						style:transform={pose ? `translateX(${pose.x}px)` : swipeX && (!backFrom || locKey === backFrom) ? `translateX(${swipeX}px)` : undefined}
@@ -1053,6 +1105,7 @@
 	<ReleaseAlert />
 	<NotifyPrompt />
 	<InstallPrompt />
+	{#if dev}<TabAnimPicker value={animId} onchange={(id) => (animId = setTabAnim(id))} />{/if}
 {:else if app.authFailed || app.outage}
 	<div class="cantreach"><AuthRetry /></div>
 {:else if !app.ready}
@@ -1090,6 +1143,8 @@
 		min-height: 100vh;
 		gap: 16px;
 		padding: max(16px, var(--st)) max(16px, var(--sr)) max(16px, var(--sb)) max(16px, var(--sl));
+		/* a sliding page clips at the screen edge, not the content column; clip, not hidden: hidden breaks sticky headers */
+		overflow-x: clip;
 	}
 	/* z-index needed or animated page cards paint on top of the sticky nav's menus */
 	nav {
@@ -1164,9 +1219,11 @@
 		background: var(--surface-2);
 		transform: translateY(calc(var(--idx) * var(--step)));
 		transition:
-			transform 0.34s cubic-bezier(0.32, 0.72, 0, 1),
+			transform 0.28s cubic-bezier(0.32, 0.72, 0, 1),
 			opacity 0.2s ease;
 	}
+	/* a css transition outranks the waapi stretch, so it steps aside */
+	.ind.stretch { transition: opacity 0.2s ease; }
 	.ind.hidden {
 		opacity: 0;
 	}
@@ -1176,8 +1233,8 @@
 	}
 	.ind.toset.hidden {
 		transition:
-			transform 0.34s cubic-bezier(0.32, 0.72, 0, 1),
-			opacity 0.2s ease 0.3s;
+			transform 0.28s cubic-bezier(0.32, 0.72, 0, 1),
+			opacity 0.2s ease 0.24s;
 	}
 	.foot {
 		display: flex;
@@ -1215,9 +1272,6 @@
 	}
 	.swipe-area {
 		position: relative;
-		/* clip, not hidden: hidden makes this the scroll container and breaks sticky headers inside */
-		overflow-x: clip;
-		overflow-y: visible;
 		/* the browser keeps vertical scroll, sideways drags are ours */
 		touch-action: pan-y;
 	}
@@ -1238,6 +1292,14 @@
 		z-index: 2;
 		will-change: transform, opacity;
 	}
+	.swipe-area.sheeting { overflow-y: clip; }
+	.page.sheet {
+		min-height: 100vh;
+		background: var(--bg);
+		border-radius: var(--radius) var(--radius) 0 0;
+		box-shadow: var(--shadow-popup);
+	}
+	.page.sliding.under { z-index: 0; }
 	/* opaque fill would wipe over the outgoing page as a solid bar */
 	.page.sliding :global(:is(.pghead, .gpahead, .head)) { background: none; box-shadow: none; }
 	.syncline {
