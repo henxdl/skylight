@@ -81,7 +81,6 @@
 	<div class="page">
 		<header class="head">
 			<h1>Releases</h1>
-			<p class="muted sub">Every signed-in user sees the latest release once. The version is the previous one plus 1.</p>
 		</header>
 		<div class="bodywrap">
 			<i class="fade top pgfade" class:on={cues.past} aria-hidden="true"></i>
@@ -172,7 +171,6 @@
 <style>
 	.page { display: flex; flex-direction: column; gap: 16px; flex: 1; min-height: 0; }
 	.head h1 { margin: 0; }
-	.sub { margin: 4px 0 0; }
 	.small { font-size: var(--fs-sm); }
 	/* the header stays put and only the body scrolls, same as the feedback page */
 	.bodywrap { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; }

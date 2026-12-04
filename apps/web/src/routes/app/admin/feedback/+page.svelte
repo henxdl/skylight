@@ -25,6 +25,28 @@
 	let denied = $state(false);
 	let busy = $state('');
 	let confirmId = $state<string | null>(null);
+
+	const DRAFTS_KEY = 'skylight:reply-drafts';
+	function loadDrafts(): Record<string, string> {
+		try {
+			const v: unknown = JSON.parse(localStorage.getItem(DRAFTS_KEY) ?? '{}');
+			return v && typeof v === 'object' ? (v as Record<string, string>) : {};
+		} catch {
+			return {};
+		}
+	}
+	let drafts = $state<Record<string, string>>(loadDrafts());
+	function saveDraft(id: string, text: string) {
+		const next = { ...drafts };
+		if (text.trim()) next[id] = text;
+		else delete next[id];
+		drafts = next;
+		try {
+			localStorage.setItem(DRAFTS_KEY, JSON.stringify(next));
+		} catch {
+			/* blocked or full; the draft still lives for this page load */
+		}
+	}
 	let replyId = $state<string | null>(null);
 	let replyText = $state('');
 	let shown = $state<string | null>(null);
@@ -33,7 +55,8 @@
 	let showResolved = $state(false);
 
 	const newest = (a: FeedbackView, b: FeedbackView) => b.createdAt - a.createdAt;
-	const open = $derived(items.filter((f) => f.status !== 'resolved').sort(newest));
+	const unreplied = (a: FeedbackView, b: FeedbackView) => Number(!!a.reply) - Number(!!b.reply) || newest(a, b);
+	const open = $derived(items.filter((f) => f.status !== 'resolved').sort(unreplied));
 	const done = $derived(items.filter((f) => f.status === 'resolved').sort(newest));
 
 	// resolve/reopen flies the card to the other list; with no counterpart (deleted, or resolved while
@@ -83,7 +106,7 @@
 	function startReply(f: FeedbackView) {
 		confirmId = null;
 		replyId = f.id;
-		replyText = '';
+		replyText = drafts[f.id] ?? '';
 	}
 
 	async function sendReply(f: FeedbackView) {
@@ -95,6 +118,7 @@
 			items = items.map((x) => (x.id === f.id ? { ...x, reply: { text, at: Date.now(), seen: false, seenAt: null } } : x));
 			feedbackCache.items = items;
 			replyId = null;
+			saveDraft(f.id, '');
 			showToast('Reply sent.');
 		} catch (e) {
 			showToast(errText(e, 'Could not send that reply.'), 'error');
@@ -178,6 +202,7 @@
 		>
 			<textarea
 				bind:value={replyText}
+				oninput={() => saveDraft(f.id, replyText)}
 				rows="3"
 				maxlength={FEEDBACK_MAX_LENGTH}
 				required
@@ -203,7 +228,7 @@
 			<button class="btn" disabled={busy === f.id} onclick={() => (confirmId = null)}>Cancel</button>
 		{:else}
 			{#if f.from === 'account' && !f.reply && replyId !== f.id}
-				<button class="btn" disabled={!!busy} onclick={() => startReply(f)}>Reply</button>
+				<button class="btn" disabled={!!busy} onclick={() => startReply(f)}>{drafts[f.id] ? 'Continue reply' : 'Reply'}</button>
 			{/if}
 			{#if f.status === 'new'}
 				<button class="btn" class:working={busy === f.id} disabled={!!busy} onclick={() => setStatus(f, 'read')}>Mark read</button>
@@ -230,7 +255,6 @@
 	<div class="page">
 		<header class="head">
 			<h1>Feedback</h1>
-			<p class="muted sub">Newest first. Entries from former guests or deleted accounts can't be replied to.</p>
 		</header>
 		<div class="bodywrap">
 			<i class="fade top pgfade" class:on={cues.past} aria-hidden="true"></i>
@@ -352,9 +376,6 @@
 	.fade.bottom {
 		bottom: 0;
 		background: linear-gradient(to top, var(--bg), transparent);
-	}
-	.sub {
-		margin: 4px 0 0;
 	}
 	.small {
 		font-size: var(--fs-sm);
