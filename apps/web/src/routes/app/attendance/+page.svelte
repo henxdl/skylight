@@ -422,7 +422,7 @@
 </div>
 
 {#if allOpen && att}
-	<Sheet bind:panel onclose={closeAll} labelledby="entries-popup-title" width="920px" maxh="min(85vh, 760px)" pad="18px 20px" phonePad="4px 16px calc(16px + env(safe-area-inset-bottom, 0px))">
+	<Sheet bind:panel onclose={closeAll} labelledby="entries-popup-title" width="1000px" maxh="min(85vh, 760px)" pad="18px 20px" phonePad="4px 16px calc(16px + env(safe-area-inset-bottom, 0px))">
 		<div class="phead">
 			<h2 id="entries-popup-title">
 				{cls ?? 'All entries'}
@@ -944,6 +944,12 @@
 		.prev th:nth-child(3) {
 			width: 28%;
 		}
+		/* the popup's table was auto width, so long class names squeezed the date */
+		.scroll.entries table { table-layout: fixed; width: 100%; }
+		.scroll.entries th:nth-child(1) { width: 34%; }
+		.scroll.entries th:nth-child(2) { width: 12%; }
+		.scroll.entries th.cls { width: 24%; }
+		.scroll.entries td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 		.prev td,
 		.prev th,
 		.cscroll td,
