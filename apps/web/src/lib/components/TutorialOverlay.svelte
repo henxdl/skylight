@@ -101,6 +101,13 @@
 						}
 					]),
 			{
+				title: 'Hide your GPA',
+				anchor: '#hidegpa',
+				// settings only mounts the open menu, so #hidegpa needs ?s=privacy
+				path: '/app/settings?s=privacy',
+				body: app.hideGpa ? 'Your GPA is hidden. Turn it back on here.' : 'Keep your GPA out of sight everywhere with one switch.'
+			},
+			{
 				title: !canPush ? 'Notifications' : 'Alerts',
 				anchor: '#notifications',
 				// settings only mounts the open menu, so #notifications needs ?s=push

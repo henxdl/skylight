@@ -20,6 +20,7 @@
 	import Toast from '$lib/components/Toast.svelte';
 	import TutorialOverlay from '$lib/components/TutorialOverlay.svelte';
 	import WhatsNewPopup from '$lib/components/WhatsNewPopup.svelte';
+	import HideGpaPopup from '$lib/components/HideGpaPopup.svelte';
 	import FeedbackReply from '$lib/components/FeedbackReply.svelte';
 	import InstallPrompt from '$lib/components/InstallPrompt.svelte';
 	import NotifyPrompt from '$lib/components/NotifyPrompt.svelte';
@@ -1131,6 +1132,7 @@
 	<ReleaseAlert />
 	<NotifyPrompt />
 	<InstallPrompt />
+	<HideGpaPopup />
 	{#if dev}<TabAnimPicker value={animId} onchange={(id) => (animId = setTabAnim(id))} />{/if}
 {:else if app.authFailed || app.outage}
 	<div class="cantreach"><AuthRetry /></div>

@@ -389,7 +389,7 @@
 		storage: 'Where your Skyward login and grades are kept',
 		delete: 'Permanently delete your account',
 		appearance: 'Theme, animations and the phone home screen',
-		privacy: 'Incognito and your profile picture',
+		privacy: 'Incognito, your profile picture and hiding your GPA',
 		hidden: 'Classes you removed from Skylight',
 		push: 'Phone, browser and desktop alerts',
 		sync: "Remember your last sync, and what's new",

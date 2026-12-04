@@ -36,6 +36,7 @@ const K = {
 	acctSnap: 'skylight:acct-snapshot',
 	acctActivity: 'skylight:acct-activity',
 	examWi: 'skylight:exam-wi-seen',
+	hideGpaWi: 'skylight:hide-gpa-seen',
 	popup: 'skylight:popup' // set once this tab session has shown its one unprompted popup
 } as const;
 
@@ -63,7 +64,7 @@ const MAX_SYNC_RUNS = 4;
 const TUTORIAL_VERSION = 1;
 const CLOCK_MS = 30 * 1000;
 
-export type PopupKind = 'whatsnew' | 'release' | 'reply' | 'notify' | 'install' | 'exam-wi';
+export type PopupKind = 'whatsnew' | 'release' | 'reply' | 'notify' | 'install' | 'exam-wi' | 'hide-gpa';
 
 type Store = 'session' | 'local';
 const store = (w: Store) => (w === 'session' ? sessionStorage : localStorage);
@@ -367,6 +368,14 @@ class AppState {
 
 	markExamWiSeen() {
 		write('local', K.examWi, '1');
+	}
+
+	get hideGpaSeen(): boolean {
+		return getRaw('local', K.hideGpaWi) === '1';
+	}
+
+	markHideGpaSeen() {
+		write('local', K.hideGpaWi, '1');
 	}
 
 	#tickClock = () => {
