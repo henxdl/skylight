@@ -85,7 +85,7 @@ const LATE: readonly string[] = [
 	'Burning the midnight oil, {name}?',
 	'Getting some work done, {name}?',
 	'Good night soon, {name}',
-	'One last look before bed, {name}',
+	'One last look before bed?',
 	'Night owl mode, {name}',
 	'Up late, {name}?',
 	'Quiet hours, {name}',
