@@ -7,6 +7,9 @@ import type {
 	SqlDriver
 } from '@skylight/ports';
 
+// d1 refuses a query with more than 100 bound parameters
+const MAX_PARAMS = 100;
+
 // on user delete the feedback loses its sender, not deleted
 const MIGRATIONS = [
 	`CREATE TABLE IF NOT EXISTS feedback (
@@ -104,12 +107,16 @@ export class SqlFeedbackStore implements FeedbackStore {
 	}
 
 	async imageMeta(ids: readonly string[]): Promise<FeedbackImageMeta[]> {
-		if (ids.length === 0) return [];
-		const rows = await this.#db.all<{ feedback_id: string; pos: number; mime: string }>(
-			`SELECT feedback_id, pos, mime FROM feedback_images WHERE feedback_id IN (${ids.map(() => '?').join(', ')}) ORDER BY feedback_id, pos`,
-			ids
-		);
-		return rows.map((r) => ({ feedbackId: r.feedback_id, pos: r.pos, mime: r.mime }));
+		const out: FeedbackImageMeta[] = [];
+		for (let i = 0; i < ids.length; i += MAX_PARAMS) {
+			const part = ids.slice(i, i + MAX_PARAMS);
+			const rows = await this.#db.all<{ feedback_id: string; pos: number; mime: string }>(
+				`SELECT feedback_id, pos, mime FROM feedback_images WHERE feedback_id IN (${part.map(() => '?').join(', ')}) ORDER BY feedback_id, pos`,
+				part
+			);
+			for (const r of rows) out.push({ feedbackId: r.feedback_id, pos: r.pos, mime: r.mime });
+		}
+		return out;
 	}
 
 	image(feedbackId: string, pos: number): Promise<FeedbackImageRecord | null> {

@@ -42,6 +42,22 @@ beforeEach(async () => {
 });
 
 describe('SqlFeedbackStore', () => {
+	it('reads image meta for more entries than d1 allows parameters in one query (admin list of 200)', async () => {
+		const ids = Array.from({ length: 150 }, (_, i) => `f${i}`);
+		for (const id of ids) await store.insert(rec({ id }));
+		await store.insertImages('f0', [{ mime: 'image/png', data: 'a' }]);
+		await store.insertImages('f149', [{ mime: 'image/png', data: 'b' }]);
+		let most = 0;
+		const all = db.all.bind(db);
+		db.all = (sql, params = []) => {
+			most = Math.max(most, params.length);
+			return all(sql, params);
+		};
+		const meta = await store.imageMeta(ids);
+		expect(meta.map((m) => m.feedbackId).sort()).toEqual(['f0', 'f149']);
+		expect(most).toBeLessThanOrEqual(100);
+	});
+
 	it('lists newest first and keeps the stored fields', async () => {
 		await store.insert(rec({ id: 'a', createdAt: 1_000 }));
 		await store.insert(rec({ id: 'b', createdAt: 3_000, category: 'bug', message: 'crash' }));
