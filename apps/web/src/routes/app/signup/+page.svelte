@@ -10,7 +10,7 @@
 	import Sheet from '$lib/components/Sheet.svelte';
 	import Progress from '$lib/components/Progress.svelte';
 	import Toggle from '$lib/components/Toggle.svelte';
-	import { AuthForm, codeOf } from '$lib/authform.svelte';
+	import { AuthForm, carryLogin, codeOf, takeLogin } from '$lib/authform.svelte';
 	import { layer } from '$lib/layers';
 	import { REPO_URL } from '$lib/marketing/nav';
 	import { trackSignupOk, trackSignupSubmit } from '$lib/analytics';
@@ -26,14 +26,15 @@
 	let stepEl = $state<HTMLElement>();
 	let step = $state(0);
 	let dir = $state(1);
-	let username = $state('');
+	const carried = takeLogin();
+	let username = $state(carried?.username ?? '');
 	let customName = $state(false);
 	let editName = $state(false);
 	let samePw = $state(true);
-	let password = $state('');
+	let password = $state(carried?.password ?? '');
 	let confirm = $state('');
-	let skyUser = $state('');
-	let skyPw = $state('');
+	let skyUser = $state(carried?.username ?? '');
+	let skyPw = $state(carried?.password ?? '');
 	const form = new AuthForm();
 	const CHECKING = 'Checking your Skyward login…';
 	// a resubmit after a taken username reuses the check instead of signing in again
@@ -282,7 +283,7 @@
 			<div class="divider">or</div>
 			<button bind:this={demoBtn} class="btn block" type="button" disabled={form.busy || form.done} onclick={() => shell.tryDemo(demoBtn)}>Try it with sample data</button>
 
-			<p class="foot">Already have an account? <a class="linkbtn" href="/app/login">Sign in</a></p>
+			<p class="foot">Already have an account? <a class="linkbtn" href="/app/login" onclick={() => carryLogin(username.trim() || loginName(skyUser.trim()), reuse ? skyPw : password)}>Sign in</a></p>
 		{/if}
 	</form>
 </AuthShell>

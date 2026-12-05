@@ -59,3 +59,14 @@ export class AuthForm {
 		}
 	}
 }
+
+// typed credentials carried between signup and sign in; module memory only, never the url or storage
+let carried: { username: string; password: string } | null = null;
+export const carryLogin = (username: string, password: string): void => {
+	carried = username || password ? { username, password } : null;
+};
+export function takeLogin(): { username: string; password: string } | null {
+	const c = carried;
+	carried = null;
+	return c;
+}

@@ -5,14 +5,15 @@
 	import Field from '$lib/components/Field.svelte';
 	import { onMount } from 'svelte';
 	import { trackLoginFail, trackLoginLeave, trackLoginOk } from '$lib/analytics';
-	import { AuthForm, codeOf } from '$lib/authform.svelte';
+	import { AuthForm, carryLogin, codeOf, takeLogin } from '$lib/authform.svelte';
 	import { loginName } from '@skylight/core';
 	import { app, apiCall, ApiError, type Account } from '$lib/state.svelte';
 
 	let shell: AuthShell;
 	let submitBtn = $state<HTMLButtonElement>();
-	let username = $state('');
-	let password = $state('');
+	const carried = takeLogin();
+	let username = $state(carried?.username ?? '');
+	let password = $state(carried?.password ?? '');
 	const form = new AuthForm();
 	const FIELD_OF: Record<string, string> = { 'invalid-credentials': 'password', 'bad-username': 'username' };
 
@@ -73,7 +74,7 @@
 		<div class="right"><a class="linkbtn" href="/app/reset">Forgot your password?</a></div>
 
 		<div class="divider">or</div>
-		<a class="btn block" href="/app/signup">Create an account</a>
+		<a class="btn block" href="/app/signup" onclick={() => carryLogin(username.trim(), password)}>Create an account</a>
 		<button bind:this={demoBtn} class="btn block" type="button" disabled={form.busy || form.done} onclick={() => shell.tryDemo(demoBtn)}>Try it with sample data</button>
 	</form>
 </AuthShell>
