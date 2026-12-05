@@ -8,7 +8,8 @@
 	import { appLocation, appPath, siteHref } from '$lib/site';
 	import { onMount, tick, type Component } from 'svelte';
 	import { backOut, cubicOut } from 'svelte/easing';
-	import { fade, fly } from 'svelte/transition';
+	import { flip } from 'svelte/animate';
+	import { fade, fly, scale } from 'svelte/transition';
 	import { briefEvent } from '@skylight/core';
 	import AccountMenu from '$lib/components/AccountMenu.svelte';
 	import AuthRetry from '$lib/components/AuthRetry.svelte';
@@ -1013,6 +1014,9 @@
 						title={n.label}
 						data-tab
 						onclick={(e) => void onTabClick(e, n, i)}
+						animate:flip={{ duration: ms(380), easing: backOut }}
+						in:scale={{ start: 0.4, duration: ms(380), delay: ms(120), easing: backOut }}
+						out:scale={{ start: 0.6, duration: ms(200), easing: cubicOut }}
 					>
 						<Icon name={n.icon} />
 						<span class="navlabel">{n.label}</span>
