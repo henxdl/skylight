@@ -316,6 +316,27 @@
 		};
 		requestAnimationFrame(step);
 	}
+	let findDate = $state('');
+	let findNear = $state<string | null>(null);
+	let findH = $state(0);
+	async function findDay(v: string) {
+		findDate = v;
+		findNear = null;
+		if (!v) return;
+		// newest first, so the first day on or before the pick is the closest earlier one with activity
+		const i = allGroups.findIndex((g) => g.key <= v);
+		const at = i >= 0 ? i : allGroups.length - 1;
+		const g = allGroups[at];
+		if (!g) return;
+		if (g.key !== v) findNear = g.label;
+		if (at >= shownDays) {
+			batchFrom = shownDays;
+			shownDays = at + 1;
+			await tick();
+		}
+		scrollToDay(g.key);
+	}
+
 	// day picker jumps within one continuous feed, side timeline on desktop, sticky date header + jump sheet on a phone
 	function scrollToDay(key: string) {
 		const sc = feedEl;
@@ -572,9 +593,17 @@
 			{/each}
 		{/snippet}
 
+		{#snippet daySearch(measure = false)}
+			<div class="dfind" bind:clientHeight={() => findH, (h) => { if (measure) findH = h; }}>
+				<input type="date" aria-label="Go to date" value={findDate} min={allGroups.at(-1)?.key} max={allGroups[0]?.key} oninput={(e) => findDay(e.currentTarget.value)} />
+				{#if findNear}<span class="faint small dnear" transition:fade={{ duration: ms(140) }}>Nothing that day, showing {findNear}</span>{/if}
+			</div>
+		{/snippet}
+
 		<!-- the label sticks on a phone (css below) so it shows which day you're on -->
 		<div class="dlayout">
-			<nav class="timeline edges desktop-only" class:fdt={tlPastTop} class:fdb={tlOverflowing} aria-label="Jump to day" bind:this={tlEl}>
+			<nav style:--dfh="{findH}px" class="timeline edges desktop-only" class:fdt={tlPastTop} class:fdb={tlOverflowing} aria-label="Jump to day" bind:this={tlEl}>
+				{@render daySearch(true)}
 				<i class="fade top pgfade" class:on={tlPastTop} aria-hidden="true"></i>
 				{#each groups as g, gi (g.key)}
 					<button
@@ -621,6 +650,7 @@
 			</button>
 			{#if jumpOpen}
 				<div class="jumplist popup-surface" id="jumplist" transition:fade={{ duration: ms(140) }}>
+					{@render daySearch()}
 					{#each groups as gd (gd.key)}
 						<button type="button" onclick={() => scrollToDay(gd.key)}>
 							{gd.label}
@@ -707,6 +737,23 @@
 		padding-right: 10px;
 		border-right: 1px solid var(--border);
 	}
+	/* sticks over the day list so the search stays reachable after scrolling the timeline */
+	.dfind { position: sticky; top: 0; z-index: 2; display: flex; flex-direction: column; gap: 4px; padding: 0 0 8px; background: var(--bg); }
+	.jumplist .dfind { background: inherit; padding: 4px 4px 8px; }
+	.dfind input {
+		width: 100%;
+		box-sizing: border-box;
+		padding: 7px 10px;
+		border: 1px solid var(--border);
+		border-radius: 10px;
+		background: var(--surface);
+		color: var(--text);
+		font: inherit;
+		font-size: var(--fs-sm);
+		transition: border-color 0.2s ease;
+	}
+	.dfind input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+	.dnear { padding: 0 2px; }
 	.timeline::-webkit-scrollbar {
 		display: none;
 	}
@@ -837,9 +884,12 @@
 		.feed .fade.top { margin-bottom: -4px; }
 		.feed .fade.bottom { margin-top: -4px; }
 	}
+	/* starts under the sticky date search, not over it */
 	.timeline .fade.top {
+		top: var(--dfh, 0px);
 		margin-bottom: -2px;
 	}
+	.timeline { --fd-a: var(--dfh, 0px); }
 	.timeline .fade.bottom {
 		margin-top: -2px;
 	}
