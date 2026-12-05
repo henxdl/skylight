@@ -206,11 +206,12 @@
 	});
 	// the phone header names the open menu, desktop keeps the plain title
 	const htitle = $derived(
-		narrow && urlMenu !== null ? (menus.find((m) => m.id === urlMenu)?.label ?? 'Settings') : 'Settings'
+		urlMenu !== null ? (menus.find((m) => m.id === urlMenu)?.label ?? 'Settings') : 'Settings'
 	);
 	const PUSH = bezier(0.32, 0.72, 0, 1); // fast off the mark, long soft settle
 	const SPRING = bezier(0.25, 1.15, 0.45, 1); // a hair of overshoot, same feel as the nav indicator
-	const SLIDE = 360;
+	const CARD_IN = 320;
+	const CARD_OUT = 240;
 	const MSTAGE_PAD = 24;
 	const off = { duration: 0 };
 	const still = (): boolean => handoff.on || app.tutorialOpen || reducedMotion();
@@ -231,14 +232,30 @@
 			fadeTop.style.removeProperty('transition');
 		});
 	}
-	function menuSlide(_node: Element) {
+	const clamp01 = (u: number): number => Math.max(0, Math.min(1, u));
+	// clip-path keeps only the leading edge's shadow, the solid one fills the gap the overshoot opens on the right
+	function card(_node: Element, { out = false }: { out?: boolean } = {}) {
 		if (still()) return off;
-		return { duration: ms(SLIDE), easing: PUSH, css: (_t: number, u: number) => `transform: translateX(${u * 100}%); background: var(--bg)`, tick: (_t: number, u: number) => wipeTo(u) };
+		return {
+			duration: ms(out ? CARD_OUT : CARD_IN),
+			easing: out ? PUSH : SPRING,
+			css: (_t: number, u: number) => {
+				const k = Math.min(1, clamp01(u) * 5);
+				return `transform: translateX(${u * 100}%); background: var(--bg); min-height: var(--room); border-radius: ${16 * k}px 0 0 ${16 * k}px; box-shadow: var(--shadow-popup), 40px 0 0 var(--bg); clip-path: inset(0 -40px 0 -${48 * k}px)`;
+			},
+			tick: (_t: number, u: number) => wipeTo(clamp01(u))
+		};
 	}
-	// the menu's edge sits 100 - 75u% across the drifted list
-	function listSlide(_node: Element) {
+	function cover(_node: Element, { out = false }: { out?: boolean } = {}) {
 		if (still()) return off;
-		return { duration: ms(SLIDE), easing: PUSH, css: (_t: number, u: number) => `opacity: ${1 - u * 0.45}; transform: translateX(${u * -25}%); clip-path: inset(0 ${u * 75}% 0 0)` };
+		return {
+			duration: ms(out ? CARD_IN : CARD_OUT),
+			easing: out ? SPRING : PUSH,
+			css: (t: number) => {
+				const c = 1 - clamp01(t);
+				return `opacity: ${1 - c * 0.4}; transform: scale(${1 - c * 0.02}); transform-origin: 50% 0`;
+			}
+		};
 	}
 	// the panel opens its own height, slide() would skip the parent flex gap
 	function grow(node: Element, { delay = 0, duration = 300 }: { delay?: number; duration?: number } = {}) {
@@ -365,6 +382,11 @@
 			window.removeEventListener('skylight:settings-back', onBack);
 			window.removeEventListener('skylight:settings-open', onAsk);
 		};
+	});
+
+	const subOpen = $derived(urlMenu !== null);
+	$effect(() => {
+		if (!peek && subOpen && !app.tutorialOpen) return layer(closeMenu);
 	});
 
 	// the tour highlights the push row, which only exists once its subpage is open
@@ -787,8 +809,8 @@
 <div>
 	<header class="head" class:peek>
 		<div class="htitle">
-			<!-- phone-only: settings isn't a bottom tab, so it needs its own way back, one step at a time -->
-			{#if narrow}
+			<!-- in the frozen header, not the sliding card, so the way back never moves -->
+			{#if narrow || urlMenu !== null}
 				{#if urlMenu !== null}
 					<button type="button" class="back" aria-label="Back to settings" onclick={closeMenu} bind:this={backEl}>
 						<Icon name="back" size={18} />
@@ -804,7 +826,8 @@
 						in:fly={{ x: 10, duration: handoffMs(220), easing: cubicOut }}
 						out:fade={{ duration: handoffMs(120) }}
 					>
-						{htitle}
+						<!-- the arrow beside it is the focusable back control, this is just a bigger target for the pointer -->
+						{#if urlMenu !== null}<button type="button" class="htback" tabindex="-1" onclick={closeMenu}>{htitle}</button>{:else}{htitle}{/if}
 					</h1>
 				{/key}
 			</div>
@@ -828,21 +851,31 @@
 		bind:this={bodyEl}
 	>
 
-	<!-- one setting on a subpage: label, description, then the control -->
-	<!-- id is its stable id (tour and #hash links), danger tints the destructive action -->
-	<!-- local marks settings that stay in this browser -->
+	<!-- id is each row's stable id (tour and #hash links) -->
+	{#snippet dev(local: boolean)}
+		{#if local && app.account}<span class="sdev">This device only</span>{/if}
+	{/snippet}
+
 	{#snippet setting(id: string, label: string, desc: string, body: Snippet, danger = false, local = false)}
 		<div class="setting" class:danger {id}>
-			<div class="shead">
-				<span class="stext">
-					<span class="slabel">{label}</span>
-					<span class="faint sdesc">{desc}</span>
-					{#if local && app.account}<span class="faint sdev">This device only</span>{/if}
-				</span>
-			</div>
+			<span class="stext">
+				<span class="slabel">{label}</span>
+				<span class="sdesc">{desc}</span>
+				{@render dev(local)}
+			</span>
 			<div class="sbody">
 				{@render body()}
 			</div>
+		</div>
+	{/snippet}
+
+	{#snippet action(id: string, label: string, desc: string, btn: string, onclick: () => void)}
+		<div class="setting row" {id}>
+			<span class="stext">
+				<span class="slabel">{label}</span>
+				<span class="sdesc">{desc}</span>
+			</span>
+			<button class="btn" type="button" {onclick}>{btn}</button>
 		</div>
 	{/snippet}
 
@@ -850,33 +883,34 @@
 		<ThemePicker onpick={() => showToast('Saved.')} />
 	{/snippet}
 
-	{#snippet hideAvatarBody()}
-		<div class="avprev">
-			<span class="avbox" aria-hidden="true"><Avatar photo={profile?.photo ?? null} name={fname} size={46} /></span>
-			<!-- one grid cell so the two lines cross over without the row changing size -->
-			<span class="avtxt muted">
-				{#key avPhoto === null}
-					<span in:fade={{ duration: ms(220), delay: ms(60) }} out:fade={{ duration: ms(120) }}
-						>{avPhoto ? 'Showing your photo' : 'Showing your initial'}</span
-					>
-				{/key}
-			</span>
+	{#snippet hideAvatarRow()}
+		<div class="setting" id="hideavatar">
+			<Toggle
+				label="Hide profile picture"
+				checked={app.hideAvatar}
+				onchange={(v) => {
+					app.setHideAvatar(v);
+					showToast('Saved.');
+				}}
+			>
+				Show your initial instead of your Skyward photo everywhere in the app.{@render dev(true)}
+			</Toggle>
+			<div class="avprev">
+				<span class="avbox" aria-hidden="true"><Avatar photo={profile?.photo ?? null} name={fname} size={46} /></span>
+				<!-- one grid cell so the two lines cross over without the row changing size -->
+				<span class="avtxt muted">
+					{#key avPhoto === null}
+						<span in:fade={{ duration: ms(220), delay: ms(60) }} out:fade={{ duration: ms(120) }}
+							>{avPhoto ? 'Showing your photo' : 'Showing your initial'}</span
+						>
+					{/key}
+				</span>
+			</div>
 		</div>
-		<Toggle
-			label="Hide profile picture"
-			checked={app.hideAvatar}
-			onchange={(v) => {
-				app.setHideAvatar(v);
-				showToast('Saved.');
-			}}
-		>
-			Show your initial instead of your Skyward photo everywhere in the app.
-		</Toggle>
 	{/snippet}
 
 	{#snippet motionBody()}
-		<label class="fb-field pick-field">
-			<span class="fb-l">Animations on this device</span>
+		<div class="pick-field">
 			<Select
 				value={motion}
 				options={MOTION_PREFS}
@@ -887,7 +921,7 @@
 					showToast('Saved.');
 				}}
 			/>
-		</label>
+		</div>
 	{/snippet}
 
 	{#snippet defaultGpaBody()}
@@ -918,8 +952,7 @@
 	{/snippet}
 
 	{#snippet gpaRulesBody()}
-		<label class="fb-field pick-field">
-			<span class="fb-l">GPA system</span>
+		<div class="pick-field">
 			<Select
 				value={app.gpaRules}
 				options={gpaRulesOptions}
@@ -929,7 +962,7 @@
 					showToast('Saved.');
 				}}
 			/>
-		</label>
+		</div>
 	{/snippet}
 
 	{#snippet localNote()}
@@ -943,9 +976,6 @@
 		{#if app.account?.localLogin}
 			{@render localNote()}
 		{:else}
-			<p class="muted fine">
-				Skylight signs in to Skyward with this. Update it when your PISD password changes.
-			</p>
 			<form
 				class="form"
 				onsubmit={(e) => {
@@ -965,7 +995,6 @@
 	{/snippet}
 
 	{#snippet usernameBody()}
-		<p class="muted fine">The name you sign in to Skylight with, not your PISD username.</p>
 		<form
 			class="form"
 			onsubmit={(e) => {
@@ -993,9 +1022,6 @@
 		{#if app.account?.localLogin}
 			{@render localNote()}
 		{:else}
-			<p class="muted fine">
-				Your Skylight password, not your Skyward one. Changing it signs out other devices.
-			</p>
 			<form
 				class="form"
 				onsubmit={(e) => {
@@ -1028,42 +1054,46 @@
 		{/if}
 	{/snippet}
 
-	{#snippet localBody()}
+	{#snippet pushOnNote()}
+		<p class="muted fine">
+			This can't be used while push is on. Remove every device under <button class="linkbtn" type="button" onclick={() => openMenu('push')}>Push</button> to turn it off.
+		</p>
+	{/snippet}
+
+	{#snippet localRow()}
 		{#if app.account?.tier === 2}
-			<p class="muted fine">
-				This can't be used while push is on. Remove every device under <button class="linkbtn" type="button" onclick={() => openMenu('push')}>Push</button> to turn it off.
-			</p>
+			{@render setting('locallogin', 'Browser-only login', 'Keep your Skyward login in this browser, not on the server.', pushOnNote)}
 		{:else}
-			<Toggle
-				label="Keep my Skyward login in this browser only"
-				checked={!!app.account?.localLogin}
-				disabled={!!busy}
-				onchange={openLocal}
-			>
-				The server stops keeping your Skyward login and your browser sends it with each refresh. It
-				only works if your Skylight password and your Skyward password are the same.
-			</Toggle>
-			<div class="trust-note">
-				<p>
-					<strong>Less secure for your browser.</strong> Anything that can read this browser's storage
-					can read your Skyward password: a malicious extension, a script injected into the page, or
-					someone using your device.
-				</p>
-				<p>
-					<strong>Nothing for the server to leak.</strong> The server keeps only a hash and no copy of
-					your login, even encrypted. This changes the threat model, and suits you if you trust your
-					device more than the server.
-				</p>
-				<p>The server still sees your password while you sign in and during each refresh.</p>
+			<div class="setting" id="locallogin">
+				<Toggle
+					label="Browser-only login"
+					checked={!!app.account?.localLogin}
+					disabled={!!busy}
+					onchange={openLocal}
+				>
+					The server stops keeping your Skyward login and your browser sends it with each refresh. It
+					only works if your Skylight password and your Skyward password are the same.
+				</Toggle>
+				<div class="trust-note">
+					<p>
+						<strong>Less secure for your browser.</strong> Anything that can read this browser's storage
+						can read your Skyward password: a malicious extension, a script injected into the page, or
+						someone using your device.
+					</p>
+					<p>
+						<strong>Nothing for the server to leak.</strong> The server keeps only a hash and no copy of
+						your login, even encrypted. This changes the threat model, and suits you if you trust your
+						device more than the server.
+					</p>
+					<p>The server still sees your password while you sign in and during each refresh.</p>
+				</div>
 			</div>
 		{/if}
 	{/snippet}
 
 	{#snippet noStoreBody()}
 		{#if app.account?.tier === 2}
-			<p class="muted fine">
-				This can't be used while push is on. Remove every device under <button class="linkbtn" type="button" onclick={() => openMenu('push')}>Push</button> to turn it off.
-			</p>
+			{@render pushOnNote()}
 		{:else if app.account?.noStore}
 			<p class="muted fine">
 				Your grades and activity are kept only in this browser. Turning this off drops the history
@@ -1146,9 +1176,6 @@
 	{/snippet}
 
 	{#snippet deleteBody()}
-		<p class="muted fine">
-			This permanently deletes your account and everything stored for it. It can't be undone.
-		</p>
 		<form
 			class="dform"
 			onsubmit={(e) => {
@@ -1181,43 +1208,53 @@
 		</div>
 	{/snippet}
 
-	{#snippet desktopBody()}
-		<Toggle
-			label="Desktop notifications"
-			checked={app.desktopAlerts}
-			busy={deskBusy}
-			disabled={!desktopSupported() || denied}
-			onchange={toggleDesktop}
-		>
-			{#if !desktopSupported()}Not supported by this browser.{:else if denied}Blocked; allow
-				notifications for this site in your browser settings.{:else}Shown when a check finds
-				changes while this tab is in the background.{/if}
-		</Toggle>
+	{#snippet desktopRow()}
+		<div class="setting" id="desktop">
+			<Toggle
+				label="Desktop notifications"
+				checked={app.desktopAlerts}
+				busy={deskBusy}
+				disabled={!desktopSupported() || denied}
+				onchange={toggleDesktop}
+			>
+				{#if !desktopSupported()}Not supported by this browser.{:else if denied}Blocked; allow
+					notifications for this site in your browser settings.{:else}Shown when a check finds
+					changes while this tab is in the background.{/if}{@render dev(true)}
+			</Toggle>
+		</div>
 	{/snippet}
 
-	{#snippet decoysBody()}
-		<Toggle label="Use decoys" checked={app.decoys} onchange={toggleDecoys}>
-			Incognito shows believable fake numbers instead of blurring your real ones, which looks a bit
-			less nice but keeps your grades much more private.
-		</Toggle>
+	{#snippet decoysRow()}
+		<div class="setting" id="decoys">
+			<Toggle label="Use decoys" checked={app.decoys} onchange={toggleDecoys}>
+				Incognito shows believable fake numbers instead of blurring your real ones, which looks a bit
+				less nice but keeps your grades much more private.{@render dev(true)}
+			</Toggle>
+		</div>
 	{/snippet}
 
-	{#snippet hideGpaBody()}
-		<Toggle label="Hide my GPA everywhere" checked={app.hideGpa} onchange={toggleHideGpa}>
-			GPA numbers, cards and the GPA tab stay hidden until you turn this off.
-		</Toggle>
+	{#snippet hideGpaRow()}
+		<div class="setting" id="hidegpa">
+			<Toggle label="Hide my GPA everywhere" checked={app.hideGpa} onchange={toggleHideGpa}>
+				GPA numbers, cards and the GPA tab stay hidden until you turn this off.
+			</Toggle>
+		</div>
 	{/snippet}
 
-	{#snippet whatsNewBody()}
-		<Toggle label="Show what's new when I open Skylight" checked={app.whatsNew} onchange={toggleWhatsNew}>
-			A short popup of the changes since your last visit.
-		</Toggle>
+	{#snippet whatsNewRow()}
+		<div class="setting" id="whatsnew">
+			<Toggle label="Show what's new when I open Skylight" checked={app.whatsNew} onchange={toggleWhatsNew}>
+				A short popup of the changes since your last visit.
+			</Toggle>
+		</div>
 	{/snippet}
 
-	{#snippet whatIfBody()}
-		<Toggle label="Save what-ifs to my account" checked={app.whatIfSave} onchange={toggleWhatIfSave}>
-			Keep your what-if grades and GPA changes encrypted on the server so they follow you to other devices. Turning this off deletes the saved copy.
-		</Toggle>
+	{#snippet whatIfRow()}
+		<div class="setting" id="whatif">
+			<Toggle label="Save what-ifs to my account" checked={app.whatIfSave} onchange={toggleWhatIfSave}>
+				Keep your what-if grades and GPA changes encrypted on the server so they follow you to other devices. Turning this off deletes the saved copy.
+			</Toggle>
+		</div>
 	{/snippet}
 
 	{#snippet hiddenBody()}
@@ -1225,27 +1262,17 @@
 			<ul class="hlist">
 				{#each app.hiddenCourses as c (c.id)}
 					<li class="hrow">
-						<span class="hname">{prettyCourse(c.name)}</span>
+						<span class="hcname">{prettyCourse(c.name)}</span>
 						<button class="btn" type="button" onclick={() => app.restoreCourse(c.id)}>Restore</button>
 					</li>
 				{/each}
 			</ul>
 			{#if app.hiddenCourses.length > 1}
-				<button class="btn" type="button" onclick={() => app.restoreAll()}>Restore all</button>
+				<button class="btn hall" type="button" onclick={() => app.restoreAll()}>Restore all</button>
 			{/if}
 		{:else}
 			<p class="muted fine">No hidden classes.</p>
 		{/if}
-	{/snippet}
-
-	{#snippet installBody()}
-		<p class="muted fine">Skylight opens from your home screen or desktop like any other app.</p>
-		<button class="btn" type="button" onclick={() => (app.installAsked = true)}>Show me how</button>
-	{/snippet}
-
-	{#snippet helpBody()}
-		<p class="muted fine">Walk through the main screens again, from grades to notifications.</p>
-		<button class="btn" type="button" onclick={() => app.replayTutorial()}>Replay the tour</button>
 	{/snippet}
 
 	{#snippet feedbackBody()}
@@ -1279,57 +1306,93 @@
 		</form>
 	{/snippet}
 
-	<!-- shared by the desktop pane and the phone drill-down, each branch is accordion settings closed by default -->
+	<!-- shared by the desktop pane and the phone drill-down -->
 	{#snippet categoryContent(id: MenuId)}
 		{#if id === 'logins'}
-			<h2 class="msubh">Skyward</h2>
-			{@render setting('skyward', 'Skyward login', 'Your PISD username and password', skywardBody)}
-			<h2 class="msubh">Skylight</h2>
-			{#if app.account}
-				{@render setting('username', 'Skylight username', `Signed in as ${app.account.username}`, usernameBody)}
-			{/if}
-			{@render setting('password', 'Skylight password', 'Change the password you sign in with', passwordBody)}
+			<section class="sgrp">
+				<h2 class="msubh">Skyward</h2>
+				<div class="scard">
+					{@render setting('skyward', 'Skyward login', 'Skylight signs in to Skyward with this. Update it when your PISD password changes.', skywardBody)}
+				</div>
+			</section>
+			<section class="sgrp">
+				<h2 class="msubh">Skylight</h2>
+				<div class="scard">
+					{#if app.account}
+						{@render setting('username', 'Skylight username', `Not your PISD username. Signed in as ${app.account.username}.`, usernameBody)}
+					{/if}
+					{@render setting('password', 'Skylight password', 'Not your Skyward one. Changing it signs out other devices.', passwordBody)}
+				</div>
+			</section>
 		{:else if id === 'storage'}
-			{@render setting('locallogin', 'Browser-only login', 'Keep your Skyward login in this browser, not on the server', localBody)}
-			{@render setting('nostore', 'Device-only grades', 'Keep your grades and activity in this browser, not on the server', noStoreBody)}
+			<div class="scard">
+				{@render localRow()}
+				{@render setting('nostore', 'Device-only grades', 'Keep your grades and activity in this browser, not on the server.', noStoreBody)}
+			</div>
 		{:else if id === 'delete'}
-			{@render setting('delete', 'Delete everything', 'Permanently delete your account and its data', deleteBody, true)}
+			<div class="scard danger">
+				{@render setting('delete', 'Delete everything', "This permanently deletes your account and everything stored for it. It can't be undone.", deleteBody, true)}
+			</div>
 		{:else if id === 'appearance'}
-			{@render setting('appearance', 'Theme', 'Pick a color theme', themeBody)}
-			{@render setting('motion', 'Animations', 'Match device turns them off when the device asks for less motion', motionBody, false, true)}
-			{@render setting('defaultgpa', 'Home screen', 'Which GPA and grade lead on the phone home screen', defaultGpaBody)}
-			{@render setting('gparules', 'GPA rules', 'Plano uses different GPA rules from the class of 2030 on. Pick yours if the automatic one is wrong.', gpaRulesBody)}
+			<section class="sgrp">
+				<h2 class="msubh">Theme</h2>
+				<div class="scard">
+					{@render setting('appearance', 'Theme', 'Pick a color theme.', themeBody)}
+				</div>
+			</section>
+			<section class="sgrp">
+				<h2 class="msubh">Display</h2>
+				<div class="scard">
+					{@render setting('motion', 'Animations', 'Match device turns them off when the device asks for less motion.', motionBody, false, true)}
+				</div>
+			</section>
+			<section class="sgrp">
+				<h2 class="msubh">Grades</h2>
+				<div class="scard">
+					{@render setting('defaultgpa', 'Home screen', 'Which GPA and grade lead on the phone home screen.', defaultGpaBody)}
+					{@render setting('gparules', 'GPA rules', 'Plano uses different GPA rules from the class of 2030 on. Pick yours if the automatic one is wrong.', gpaRulesBody)}
+				</div>
+			</section>
 		{:else if id === 'privacy'}
-			{@render setting('decoys', 'Use decoys', 'Fake numbers in incognito instead of blurred real ones', decoysBody, false, true)}
-			{@render setting('hideavatar', 'Hide profile picture', 'Show your initial instead of your photo, everywhere in the app', hideAvatarBody, false, true)}
-			{@render setting('hidegpa', 'Hide GPA', 'Keep GPA numbers out of sight everywhere in the app', hideGpaBody)}
+			<div class="scard">
+				{@render decoysRow()}
+				{@render hideAvatarRow()}
+				{@render hideGpaRow()}
+			</div>
 		{:else if id === 'hidden'}
-			{@render setting('hidden', 'Hidden classes', 'Classes you removed show up nowhere else in Skylight', hiddenBody)}
+			<div class="scard">
+				{@render setting('hidden', 'Hidden classes', 'Classes you removed show up nowhere else in Skylight.', hiddenBody)}
+			</div>
 		{:else if id === 'push'}
-			{@render setting('notifications', 'Push notifications', pushDesc, pushBody)}
-			{@render setting('kinds', 'Notify me about', 'Applies to push, desktop and in-app alerts. Activity still lists everything.', kindsBody)}
-			{#if !mobileOs}
-				{@render setting('desktop', 'Desktop notifications', 'Shown when a check finds changes in the background', desktopBody, false, true)}
-			{/if}
+			<div class="scard">
+				{@render setting('notifications', 'Push notifications', `${pushDesc}.`, pushBody)}
+				{@render setting('kinds', 'Notify me about', 'Applies to push, desktop and in-app alerts. Activity still lists everything.', kindsBody)}
+				{#if !mobileOs}
+					{@render desktopRow()}
+				{/if}
+			</div>
 		{:else if id === 'sync'}
-			{@render setting('whatsnew', "What's new", "Show what's changed when you open Skylight", whatsNewBody)}
-			{#if app.serverMode && !app.account?.noStore}
-				{@render setting('whatif', 'What-ifs', 'Keep what-if changes across devices', whatIfBody)}
-			{/if}
+			<div class="scard">
+				{@render whatsNewRow()}
+				{#if app.serverMode && !app.account?.noStore}
+					{@render whatIfRow()}
+				{/if}
+			</div>
 		{:else}
-			{#if !isInstalled()}
-				{@render setting('install', 'Install Skylight', 'Add it to your home screen or desktop', installBody)}
-			{/if}
-			{@render setting('help', 'Replay the tour', 'Walk through the main screens again', helpBody)}
-			{@render setting('feedback', 'Send feedback', 'A bug, an idea, or anything else', feedbackBody)}
+			<div class="scard">
+				{#if !isInstalled()}
+					{@render action('install', 'Install Skylight', 'Open it from your home screen or desktop like any other app.', 'Show me how', () => (app.installAsked = true))}
+				{/if}
+				{@render action('help', 'Replay the tour', 'Walk through the main screens again, from grades to notifications.', 'Replay', () => app.replayTutorial())}
+				{@render setting('feedback', 'Send feedback', 'A bug, an idea, or anything else.', feedbackBody)}
+			</div>
 		{/if}
 	{/snippet}
-
 
 	<!-- plain menu list that opens into a subpage at every width -->
 	<div class="mstage" class:open={urlMenu !== null} style:--pad="{MSTAGE_PAD}px" bind:this={stage}>
 		{#if urlMenu === null}
-			<div class="mlist" transition:listSlide>
+			<div class="mlist" in:cover out:cover={{ out: true }}>
 				<div class="mprofile">
 					<Avatar photo={profile?.photo ?? null} name={fname} size={46} />
 					<div class="mpwho">
@@ -1362,14 +1425,7 @@
 				<p class="ver faint">Skylight v{version} · Copyright 2026 henxdl</p>
 			</div>
 		{:else}
-			<div class="msub" transition:menuSlide onintroend={wipeEnd} onoutroend={wipeEnd}>
-				<!-- the phone header carries the name and the back arrow -->
-				{#if !narrow}
-					<button type="button" class="mback" aria-label="Back to settings" onclick={closeMenu} bind:this={backEl}>
-						<Icon name="back" size={16} />
-						<span>{menus.find((m) => m.id === urlMenu)?.label}</span>
-					</button>
-				{/if}
+			<div class="msub" in:card out:card={{ out: true }} onintroend={wipeEnd} onoutroend={wipeEnd}>
 				<div class="mcolumn">
 					{@render categoryContent(urlMenu)}
 				</div>
@@ -1668,47 +1724,31 @@
 		border-color: var(--bad);
 	}
 
-	/* one accordion row per setting, the body only mounts while open so a subpage never shows every control */
-	.setting {
+	.scard {
+		overflow: hidden;
 		border: 1px solid var(--border);
 		border-radius: 12px;
 		background: var(--surface);
-		overflow: hidden;
 	}
-	.setting.danger {
-		border-color: color-mix(in srgb, var(--bad) 35%, var(--border));
-	}
-	.setting.danger .slabel {
-		color: var(--bad);
-	}
-	.shead {
-		padding: 13px 14px 0;
-	}
-	.stext {
-		flex: 1 1 auto;
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 1px;
-	}
-	.slabel {
-		font-size: 0.9375rem;
-		font-weight: 600;
-	}
-	.sdesc {
-		font-size: 0.78rem;
-	}
-	.sdev { font-size: 0.72rem; }
-	.fine .linkbtn { font-size: inherit; }
-	.sbody {
+	.scard.danger { border-color: color-mix(in srgb, var(--bad) 35%, var(--border)); }
+	.sgrp { display: flex; flex-direction: column; gap: 6px; }
+	.setting {
 		display: flex;
 		flex-direction: column;
 		gap: 12px;
-		padding: 10px 14px 16px;
+		padding: 14px 16px;
 	}
-	.sbody p {
-		margin: 0;
-	}
+	.setting + .setting { border-top: 1px solid var(--border); }
+	.setting.row { flex-direction: row; align-items: center; justify-content: space-between; gap: 16px; }
+	.setting.row .btn { flex: none; }
+	.setting.danger .slabel { color: var(--bad); }
+	.stext { min-width: 0; display: flex; flex-direction: column; }
+	.slabel, .setting > :global(.tgl .lab) { font-size: 0.9375rem; font-weight: 600; }
+	.sdesc { margin-top: 3px; font-size: 0.82rem; line-height: 1.45; color: var(--text-3); }
+	.sdev { display: block; margin-top: 4px; font-size: 0.72rem; color: var(--text-3); }
+	.fine .linkbtn { font-size: inherit; }
+	.sbody { display: flex; flex-direction: column; gap: 12px; }
+	.sbody p { margin: 0; }
 
 	.fb-field {
 		display: flex;
@@ -1775,6 +1815,8 @@
 	.hname h1 {
 		grid-area: 1 / 1;
 	}
+	.htback { padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; cursor: pointer; transition: color 0.2s ease; }
+	@media (hover: hover) { .htback:hover { color: var(--text-2); } }
 	button.back {
 		padding: 0;
 		background: none;
@@ -1913,9 +1955,11 @@
 		border-radius: 12px;
 		background: var(--surface);
 	}
-	.hlist { display: flex; flex-direction: column; gap: 8px; margin: 0 0 12px; padding: 0; list-style: none; }
-	.hrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-	.hname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.hlist { margin: 0; padding: 0; list-style: none; }
+	.hrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; }
+	.hrow + .hrow { border-top: 1px solid var(--border); }
+	.hcname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.9rem; }
+	.hall { align-self: flex-start; }
 	.mcatrow {
 		display: flex;
 		align-items: center;
@@ -1971,29 +2015,7 @@
 	.mcatdesc {
 		font-size: 0.76rem;
 	}
-	.mback {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		margin-bottom: 14px;
-		padding: 4px 0;
-		background: none;
-		border: 0;
-		color: var(--text-2);
-		font: inherit;
-		font-size: 0.9rem;
-		font-weight: 600;
-		cursor: pointer;
-	}
-	.mback:hover {
-		color: var(--text);
-	}
-	.mback:focus-visible {
-		outline: 2px solid var(--accent);
-		outline-offset: 3px;
-		border-radius: 4px;
-	}
-	.kinds { display: flex; flex-direction: column; gap: 10px; }
+	.kinds { display: flex; flex-direction: column; gap: 14px; }
 	.avprev { display: flex; align-items: center; gap: 12px; }
 	.avbox { display: flex; flex: none; }
 	.avtxt { display: grid; font-size: 0.85rem; }
@@ -2001,10 +2023,9 @@
 	.mcolumn {
 		display: flex;
 		flex-direction: column;
-		gap: 12px;
+		gap: 18px;
 	}
 	.msubh { margin: 0; padding: 0 4px; color: var(--text-3); font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
-	.msubh:not(:first-child) { margin-top: 8px; }
 
 	@media (max-width: 760px) {
 		.head {
