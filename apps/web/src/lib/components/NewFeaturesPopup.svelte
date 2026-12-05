@@ -1,6 +1,6 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE. -->
 <script lang="ts">
-	// one-time note that the gpa can now be hidden everywhere, points at the privacy settings
+	// one-time roundup of hiding the gpa and the exam what-if, signed-in accounts only
 	import { backOut, cubicIn } from 'svelte/easing';
 	import { goto } from '$app/navigation';
 	import Icon from '$lib/components/Icon.svelte';
@@ -9,11 +9,16 @@
 	import { app } from '$lib/state.svelte';
 
 	let done = $state(false);
-	const cur = $derived(!done && app.popup === 'hide-gpa');
+	const cur = $derived(!done && app.popup === 'new-features');
+
+	const ITEMS: ReadonlyArray<{ icon: 'eye' | 'spark'; txt: string }> = [
+		{ icon: 'eye', txt: 'You can hide your GPA now, under Privacy.' },
+		{ icon: 'spark', txt: 'And you can try out a semester exam score in any class.' }
+	];
 
 	$effect(() => {
-		if (done || !app.account || app.hideGpa || app.hideGpaSeen || app.tutorialOpen) return;
-		if (app.popup !== 'hide-gpa') app.claimPopup('hide-gpa');
+		if (done || !app.account || app.newFeaturesSeen || app.tutorialOpen) return;
+		if (app.popup !== 'new-features') app.claimPopup('new-features');
 	});
 
 	function pop(_node: Element) {
@@ -36,8 +41,8 @@
 	function close() {
 		if (!cur) return;
 		done = true;
-		app.markHideGpaSeen();
-		app.releasePopup('hide-gpa');
+		app.markNewFeaturesSeen();
+		app.releasePopup('new-features');
 	}
 	function takeMe() {
 		close();
@@ -48,8 +53,8 @@
 {#if cur}
 	<Sheet
 		onclose={close}
-		labelledby="hgpa-title"
-		describedby="hgpa-body"
+		labelledby="nf-title"
+		describedby="nf-body"
 		z={41}
 		backMs={240}
 		gap="14px"
@@ -57,18 +62,20 @@
 		leave={away}
 	>
 		<div class="head">
-			<span class="badge" aria-hidden="true"><Icon name="eye" size={18} /></span>
-			<div class="ttl"><h2 id="hgpa-title">Hide your GPA</h2></div>
+			<span class="badge" aria-hidden="true"><Icon name="spark" size={18} /></span>
+			<div class="ttl"><h2 id="nf-title">New in Skylight</h2></div>
 			<button class="close" type="button" onclick={close} aria-label="Close"
 				><Icon name="x" size={18} /></button
 			>
 		</div>
-		<p class="body" id="hgpa-body">
-			You can now hide your GPA everywhere in Skylight. The GPA tab, cards and numbers stay out of
-			sight until you turn it back on in Privacy settings.
-		</p>
+		<ul class="body" id="nf-body">
+			{#each ITEMS as it (it.icon)}
+				<li><span class="ico" aria-hidden="true"><Icon name={it.icon} size={15} /></span>{it.txt}</li>
+			{/each}
+		</ul>
 		<div class="actions">
-			<button class="btn primary" type="button" onclick={takeMe}>Take me there</button>
+			<button class="btn" type="button" onclick={close}>Got it</button>
+			<button class="btn primary" type="button" onclick={takeMe}>Take me to settings</button>
 		</div>
 	</Sheet>
 {/if}
@@ -119,13 +126,22 @@
 	}
 	.body {
 		margin: 0;
+		padding: 0;
+		list-style: none;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
 		overflow-wrap: anywhere;
-		line-height: 1.55;
+		line-height: 1.5;
 	}
+	li { display: flex; gap: 10px; align-items: flex-start; }
+	.ico { flex: none; display: grid; place-items: center; height: 1.5em; color: var(--text-3); }
 	.actions {
 		margin-top: auto;
 		display: flex;
 		justify-content: flex-end;
+		gap: 8px;
+		flex-wrap: wrap;
 	}
 	@media (max-width: 760px) {
 		.close {

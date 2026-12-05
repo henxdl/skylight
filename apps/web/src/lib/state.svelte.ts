@@ -36,7 +36,7 @@ const K = {
 	acctSnap: 'skylight:acct-snapshot',
 	acctActivity: 'skylight:acct-activity',
 	examWi: 'skylight:exam-wi-seen',
-	hideGpaWi: 'skylight:hide-gpa-seen',
+	newFeatures: 'skylight:new-features-seen',
 	popup: 'skylight:popup' // set once this tab session has shown its one unprompted popup
 } as const;
 
@@ -64,7 +64,7 @@ const MAX_SYNC_RUNS = 4;
 const TUTORIAL_VERSION = 1;
 const CLOCK_MS = 30 * 1000;
 
-export type PopupKind = 'whatsnew' | 'release' | 'reply' | 'notify' | 'install' | 'exam-wi' | 'hide-gpa';
+export type PopupKind = 'whatsnew' | 'release' | 'reply' | 'notify' | 'install' | 'exam-wi' | 'new-features';
 
 type Store = 'session' | 'local';
 const store = (w: Store) => (w === 'session' ? sessionStorage : localStorage);
@@ -348,10 +348,11 @@ class AppState {
 		return this.ready && !this.popup && !this.popupSpent && !this.tourOpen && !this.tutorialOpen;
 	}
 
-	// one unprompted popup per tab session, the rest come back next time
-	claimPopup(kind: PopupKind): boolean {
+	// one unprompted popup per tab session, the rest come back next time; urgent ones answer something the user just did so they skip that
+	claimPopup(kind: PopupKind, urgent = false): boolean {
 		if (this.popup === kind) return true;
-		if (!this.popupFree) return false;
+		const free = urgent ? this.ready && !this.popup && !this.tourOpen && !this.tutorialOpen : this.popupFree;
+		if (!free) return false;
 		this.popup = kind;
 		this.popupSpent = true;
 		write('session', K.popup, '1');
@@ -370,12 +371,12 @@ class AppState {
 		write('local', K.examWi, '1');
 	}
 
-	get hideGpaSeen(): boolean {
-		return getRaw('local', K.hideGpaWi) === '1';
+	get newFeaturesSeen(): boolean {
+		return getRaw('local', K.newFeatures) === '1';
 	}
 
-	markHideGpaSeen() {
-		write('local', K.hideGpaWi, '1');
+	markNewFeaturesSeen() {
+		write('local', K.newFeatures, '1');
 	}
 
 	#tickClock = () => {
@@ -754,6 +755,7 @@ class AppState {
 		this.whatsNew = this.serverMode ? this.#serverSettings?.whatsNew !== false : getRaw('local', K.whatsNew) !== '0';
 		this.hideGpa = this.serverMode ? this.#serverSettings?.hideGpa === true : getRaw('local', K.hideGpa) === '1';
 	}
+
 
 	#applyDefaultGpa() {
 		const fromServer = this.#serverSettings?.defaultGpa;
