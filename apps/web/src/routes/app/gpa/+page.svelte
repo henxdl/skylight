@@ -514,7 +514,7 @@
 	</div>
 	{#if hiddenN}
 		<p class="muted faint small subnote">
-			{hiddenN} removed {hiddenN === 1 ? 'class is' : 'classes are'} left out. <a href="/app/settings">Restore</a>
+			{hiddenN} removed {hiddenN === 1 ? 'class is' : 'classes are'} left out. <a class="restore" href="/app/settings?s=hidden">Restore</a>
 		</p>
 	{/if}
 </div>
@@ -743,6 +743,9 @@
 		background: var(--bg);
 		margin: 0 0 16px;
 	}
+	.restore { margin-left: 4px; color: var(--text); font-weight: 700; text-decoration: none; text-underline-offset: 3px; }
+	@media (hover: hover) { .restore:hover { text-decoration: underline; } }
+	.restore:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
 	.subnote {
 		margin: 0;
 		/* right padding clears the floating feedback and incognito buttons */
