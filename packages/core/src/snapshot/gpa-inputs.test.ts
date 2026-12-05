@@ -70,6 +70,38 @@ describe('semesterFinished', () => {
 });
 
 describe('priorGpaCourses', () => {
+	const yr = (schoolYear: string, school: string, courses: AcademicHistory['terms'][number]['courses']) => ({ schoolYear, school, periods: ['S1', 'S2'], courses });
+	const row = (name: string, S1: number | null, S2: number | null) => ({ name, length: 'YR', studentSectionId: name, grades: { S1, S2, FIN: null } });
+
+	it('averages each year of spanish 1 split over two years into one semester (real 4.32 transcript case)', () => {
+		const h: AcademicHistory = {
+			terms: [
+				yr('2023-2024', 'Rice Middle School', [row('SPANISH 1A', 94, 96)]),
+				yr('2024-2025', 'Rice Middle School', [row('SPANISH 1B', 90, null), row('SPANISH 1B', null, 98), row('ALG 1 H', 97, 99)])
+			]
+		};
+		const span = priorGpaCourses(h, null).filter((c) => c.name.startsWith('SPANISH'));
+		expect(span.map((c) => [c.schoolYear, c.percent, c.credit])).toEqual([
+			['2023-2024', 95, 0.5],
+			['2024-2025', 94, 0.5]
+		]);
+		expect(priorGpaCourses(h, null).filter((c) => c.name === 'ALG 1 H')).toHaveLength(2);
+	});
+
+	it('uses the one listed semester as that year, and leaves a one-year spanish 1 or french 2 alone', () => {
+		const h: AcademicHistory = {
+			terms: [
+				yr('2023-2024', 'Rice Middle School', [row('FRENCH 1', null, 88), row('FRENCH 2', 90, 92)]),
+				yr('2024-2025', 'Rice Middle School', [row('FRENCH I', 91, 93)]),
+				yr('2025-2026', 'Plano West Senior High', [row('SPANISH 1', 80, 84)])
+			]
+		};
+		const r = priorGpaCourses(h, null);
+		expect(r.filter((c) => /^FRENCH (1|I)$/.test(c.name)).map((c) => c.percent)).toEqual([88, 92]);
+		expect(r.filter((c) => c.name === 'FRENCH 2')).toHaveLength(2);
+		expect(r.filter((c) => c.name === 'SPANISH 1').map((c) => c.percent)).toEqual([80, 84]);
+	});
+
 	const history: AcademicHistory = {
 		terms: [
 			{

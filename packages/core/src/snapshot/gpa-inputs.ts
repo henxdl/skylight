@@ -47,15 +47,41 @@ export function currentGpaCourses(
 	});
 }
 
+// level 1 spanish or french, the ones middle school spreads over two years
+const SPLIT_LANG = /^\s*(span(ish)?|fren(ch)?)\b\.?\s*(1|i)\s*[ab]?\b/i;
+
+const splitLang = (name: string): string | null => SPLIT_LANG.exec(name)?.[1]?.slice(0, 2).toLowerCase() ?? null;
+
+// one credit spread over two years, so each year's semesters average into a single semester
+function splitYears(history: AcademicHistory): Set<string> {
+	const years = new Map<string, Set<string>>();
+	for (const term of history.terms)
+		for (const c of term.courses) {
+			const k = splitLang(c.name);
+			if (k) (years.get(k) ?? years.set(k, new Set()).get(k)!).add(term.schoolYear);
+		}
+	return new Set([...years].filter(([, ys]) => ys.size > 1).map(([k]) => k));
+}
+
 // earlier years' grades; a final-only term counts as a full credit
 export function priorGpaCourses(history: AcademicHistory, currentYear: string | null): GpaCourse[] {
 	const out: GpaCourse[] = [];
+	const split = splitYears(history);
 	for (const term of history.terms) {
 		// current school year also shows up in history once grades post, don't double count
 		if (currentYear && term.schoolYear === currentYear) continue;
+		// skyward can list a split course twice in a year, each row with one semester filled
+		const merged = new Map<string, { name: string; sems: number[] }>();
 		for (const c of term.courses) {
 			const { S1, S2, FIN } = c.grades;
 			const base = { name: c.name, school: term.school, schoolYear: term.schoolYear };
+			const k = splitLang(c.name);
+			if (k && split.has(k)) {
+				const m = merged.get(k) ?? merged.set(k, { name: c.name, sems: [] }).get(k)!;
+				for (const v of [S1, S2]) if (v != null) m.sems.push(v);
+				if (S1 == null && S2 == null && FIN != null) m.sems.push(FIN);
+				continue;
+			}
 			if (S1 != null || S2 != null) {
 				if (S1 != null) out.push({ ...base, percent: S1, credit: HALF });
 				if (S2 != null) out.push({ ...base, percent: S2, credit: HALF });
@@ -63,6 +89,9 @@ export function priorGpaCourses(history: AcademicHistory, currentYear: string | 
 				out.push({ ...base, percent: FIN, credit: 1 });
 			}
 		}
+		for (const { name, sems } of merged.values())
+			if (sems.length)
+				out.push({ name, school: term.school, schoolYear: term.schoolYear, percent: sems.reduce((a, b) => a + b, 0) / sems.length, credit: HALF });
 	}
 	return out;
 }
