@@ -2,10 +2,13 @@
 <script lang="ts">
 	import { showToast } from '$lib/toast.svelte';
 	import { onMount, tick } from 'svelte';
-	import { codeMeaning, DEFAULT_DISTRICT, msBuckets, RETENTION_WEEKS, summarizeInsights, summarizeTour, WEEKDAYS, type AnalyticsReport } from '@skylight/core';
+	import { codeMeaning, DEFAULT_DISTRICT, msBuckets, RETENTION_WEEKS, summarizeInsights, summarizeTour, WEEKDAYS, type AnalyticsReport, type BucketRow } from '@skylight/core';
 	import { analyticsCache } from '$lib/adminCache';
 	import Icon from '$lib/components/Icon.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
+	import { ms } from '$lib/motion';
+	import { fly } from 'svelte/transition';
+	import { cubicOut } from 'svelte/easing';
 	import { scrollCues } from '$lib/scrollCues.svelte';
 	import { apiCall, ApiError, errText } from '$lib/state.svelte';
 	import { isTheme, themeInfo } from '$lib/themes';
@@ -14,13 +17,15 @@
 	const cues = scrollCues(() => scroller);
 
 	// access is gated server-side via ADMIN_USERNAMES, not in this component
-	const RANGES = [7, 30, 90] as const;
+	// 0 is all time
+	const RANGES = [7, 30, 0] as const;
+	const span = (d: number): string => (d ? `Last ${d} days` : 'All time');
 	let days = $state<(typeof RANGES)[number]>(30);
 	let report = $state<AnalyticsReport | null>(null);
 	let loading = $state(true);
 	let denied = $state(false);
 
-	// every range is fetched when the tab opens, so switching 7/30/90 never waits
+	// every range is fetched when the tab opens, so switching ranges never waits
 	async function fetchRange(d: (typeof RANGES)[number]) {
 		try {
 			const r = await apiCall<AnalyticsReport>('GET', `/app/api/admin/analytics?days=${d}`);
@@ -57,6 +62,7 @@
 		syncAccount: number;
 		syncBackground: number;
 	};
+	type KV = { key: string; n: number };
 
 	const table = $derived.by<Day[]>(() => {
 		if (!report) return [];
@@ -114,18 +120,18 @@
 		return [...m.values()].sort((a, b) => b.month.localeCompare(a.month));
 	});
 
-	function totals(event: string) {
+	function totals(event: string): KV[] {
 		if (!report) return [];
 		const sum = new Map<string, number>();
 		for (const row of report.rows)
 			if (row.event === event && row.day >= report.from)
 				sum.set(row.detail, (sum.get(row.detail) ?? 0) + row.n);
-		return [...sum].map(([detail, n]) => ({ detail, n })).sort((a, b) => b.n - a.n);
+		return [...sum].map(([key, n]) => ({ key, n })).sort((a, b) => b.n - a.n);
 	}
 	const pages = $derived(totals('pageview'));
 	const features = $derived(totals('feature'));
-	const codes = $derived(totals('attendance-code').filter((c) => codeMeaning(c.detail, null, DEFAULT_DISTRICT) == null));
-	const legend = $derived(totals('attendance-legend').map((r) => ({ ...r, code: r.detail.split('=')[0] ?? '', lab: r.detail.slice(r.detail.indexOf('=') + 1) })));
+	const codes = $derived(totals('attendance-code').filter((c) => codeMeaning(c.key, null, DEFAULT_DISTRICT) == null));
+	const legend = $derived(totals('attendance-legend').map((r) => ({ ...r, code: r.key.split('=')[0] ?? '', lab: r.key.slice(r.key.indexOf('=') + 1) })));
 	const fails = $derived([...totals('skyward-error'), ...totals('api-5xx')].sort((a, b) => b.n - a.n));
 	const tour = $derived(report ? summarizeTour(report.rows, report.from) : null);
 	// tour steps are counted by index, so the names live here in the same order as TutorialOverlay
@@ -196,6 +202,8 @@
 		'exam-need': '"What do I need on the exam?"',
 		'wi-reset-all': 'Reset all what-ifs'
 	};
+	const pageName = (k: string) => PAGE_NAMES[k] ?? k;
+	const featureName = (k: string) => FEATURE_NAMES[k] ?? k;
 
 	const ins = $derived(report ? summarizeInsights(report) : null);
 	const DWELL = msBuckets('dwell');
@@ -210,6 +218,7 @@
 		dopamine: 'Dopamine picker',
 		feedback: 'Feedback'
 	};
+	const PERMS = [['granted', 'Allowed'], ['denied', 'Blocked'], ['default', 'No answer']] as const;
 	const total = (rec: Record<string, number>) => Object.values(rec).reduce((a, n) => a + n, 0);
 	const share = (rec: Record<string, number>, k: string) => pctOf(rec[k] ?? 0, total(rec));
 	const ratio = (v: number | null) => (v == null ? '–' : `${Math.round(v * 100)}%`);
@@ -229,6 +238,12 @@
 	const chartDays = $derived.by(() => {
 		const firstReal = table.findIndex((d) => d.students > 0 || d.visitors > 0 || d.signups > 0);
 		return firstReal <= 0 ? table : table.slice(firstReal);
+	});
+	const spark = $derived.by(() => {
+		const v = chartDays.map((d) => d.signups);
+		if (v.length < 2) return '';
+		const top = Math.max(1, ...v);
+		return v.map((n, i) => `${(i / (v.length - 1)) * 100},${23 - (n / top) * 22}`).join(' ');
 	});
 	// same bars, unique students or new accounts
 	let metric = $state<'students' | 'signups'>('students');
@@ -257,21 +272,62 @@
 		((e.currentTarget as HTMLElement).parentElement?.children[j] as HTMLElement | undefined)?.focus();
 	}
 
-	// cards preview a few rows, "View all" opens the table in a popup so the page stays one screen
-	type Full = 'days' | 'months' | 'pages' | 'features' | 'themes';
+	const SECTIONS = [
+		{ id: 'overview', lab: 'Overview' },
+		{ id: 'growth', lab: 'Growth' },
+		{ id: 'usage', lab: 'Usage' },
+		{ id: 'reliability', lab: 'Reliability' },
+		{ id: 'data', lab: 'Data quality' },
+		{ id: 'audience', lab: 'Audience' }
+	] as const;
+	type Tab = (typeof SECTIONS)[number]['id'];
+	const TAB_KEY = 'skylight:admin-tab';
+	let tab = $state<Tab>(
+		((): Tab => {
+			try {
+				const v = sessionStorage.getItem(TAB_KEY);
+				if (SECTIONS.some((x) => x.id === v)) return v as Tab;
+			} catch {
+				/* blocked; starts on the overview */
+			}
+			return 'overview';
+		})()
+	);
+	function go(id: Tab) {
+		tab = id;
+		scroller?.scrollTo({ top: 0 });
+		try {
+			sessionStorage.setItem(TAB_KEY, id);
+		} catch {
+			/* blocked; stays for this visit */
+		}
+	}
+
+	// cards preview a few rows, "See all" opens the table in a popup so each card stays short
+	type Full = 'days' | 'months' | 'pages' | 'features' | 'themes' | 'schools' | 'codes' | 'legend' | 'fails' | 'errors' | 'slow' | 'dwell' | 'syncCodes' | 'loginCodes' | 'courses';
 	const FULL_TITLES: Record<Full, string> = {
 		days: 'Day by day',
 		months: 'By month',
 		pages: 'Pages',
 		features: 'Features',
-		themes: 'Themes now'
+		themes: 'Themes now',
+		schools: 'Schools',
+		codes: 'Unknown attendance codes',
+		legend: 'Attendance legend',
+		fails: 'Sign-in failures',
+		errors: 'Browser errors',
+		slow: 'Slow requests',
+		dwell: 'Time on each tab',
+		syncCodes: 'Sync failures by error',
+		loginCodes: 'Sign-up check failures',
+		courses: 'Class popups'
 	};
 	const themes = $derived(report?.themes ?? []);
 	const themeTotal = $derived(themes.reduce((a, t) => a + t.n, 0));
 	// '' is an account that never changed it, so it's still on the default
 	const themeName = (id: string) =>
 		id === '' ? `${themeInfo('dark').label} (never changed)` : isTheme(id) ? themeInfo(id).label : id;
-	const PREVIEW = 5;
+	const PREVIEW = 6;
 	let full = $state<Full | null>(null);
 	let panel = $state<HTMLDivElement | null>(null);
 	let opener: HTMLElement | null = null;
@@ -288,6 +344,21 @@
 	}
 </script>
 
+{#snippet ch(title: string, meta: string | null, which: Full | null = null, count = 0)}
+	<div class="ch">
+		<h3 class="ct">{title}</h3>
+		{#if which && count > PREVIEW}
+			<button class="all" type="button" onclick={(e) => openFull(which, e)}>See all {count}</button>
+		{:else if meta}
+			<span class="faint meta">{meta}</span>
+		{/if}
+	</div>
+{/snippet}
+
+{#snippet none()}
+	<p class="empty muted">No data yet.</p>
+{/snippet}
+
 {#snippet bars(list: Array<{ bucket: string; n: number }>)}
 	{@const top = Math.max(1, ...list.map((b) => b.n))}
 	<div class="blist">
@@ -297,15 +368,90 @@
 	</div>
 {/snippet}
 
+{#snippet kv(rows: readonly KV[], head: string, unit: string, name: (k: string) => string, mono = false)}
+	<div class="twrap">
+		<table>
+			<thead><tr><th>{head}</th><th class="r">{unit}</th></tr></thead>
+			<tbody>
+				{#each rows as r (r.key)}
+					<tr><td class:mono>{name(r.key)}</td><td class="r num">{fig(r.n)}</td></tr>
+				{/each}
+			</tbody>
+		</table>
+	</div>
+{/snippet}
+
+{#snippet buckets(rows: readonly BucketRow[], cols: readonly string[], head: string, name: (k: string) => string, mono = false)}
+	<div class="twrap">
+		<table>
+			<thead><tr><th>{head}</th>{#each cols as b (b)}<th class="r">{b}</th>{/each}</tr></thead>
+			<tbody>
+				{#each rows as r (r.key)}
+					<tr><td class:mono>{name(r.key)}</td>{#each cols as b (b)}<td class="r num">{r.buckets[b] ?? 0}</td>{/each}</tr>
+				{/each}
+			</tbody>
+		</table>
+	</div>
+{/snippet}
+
+{#snippet stat(label: string, value: string, note: string | null = null)}
+	<div class="st">
+		<span class="label">{label}</span>
+		<strong class="num">{value}</strong>
+		{#if note}<span class="faint note">{note}</span>{/if}
+	</div>
+{/snippet}
+
+{#snippet monthTable(rows: typeof months)}
+	<div class="twrap">
+		<table>
+			<thead><tr><th>Month</th><th class="r">Students</th><th class="r">Visitors</th></tr></thead>
+			<tbody>
+				{#each rows as m (m.month)}
+					<tr><td>{monthLabel(m.month)}</td><td class="r num">{m.students}</td><td class="r num">{m.visitors}</td></tr>
+				{/each}
+			</tbody>
+		</table>
+	</div>
+{/snippet}
+
+{#snippet schoolTable(rows: NonNullable<typeof report>['schools'])}
+	<div class="twrap">
+		<table>
+			<thead><tr><th>School</th><th class="r">All time</th><th class="r">7 days</th><th class="r">30 days</th></tr></thead>
+			<tbody>
+				{#each rows as sc (sc.school)}
+					<tr><td>{sc.school}</td><td class="r num">{sc.allTime}</td><td class="r num">{sc.week}</td><td class="r num">{sc.month}</td></tr>
+				{/each}
+			</tbody>
+		</table>
+	</div>
+{/snippet}
+
+{#snippet legendTable(rows: typeof legend)}
+	<div class="twrap">
+		<table>
+			<thead><tr><th>Code</th><th>Meaning</th><th class="r">Syncs</th></tr></thead>
+			<tbody>
+				{#each rows as l (l.key)}
+					<tr><td>{l.code}</td><td>{l.lab}</td><td class="r num">{l.n}</td></tr>
+				{/each}
+			</tbody>
+		</table>
+	</div>
+{/snippet}
+
 {#snippet themeTable(rows: typeof themes)}
-	<table>
-		<thead><tr><th>Theme</th><th class="r">Accounts</th><th class="r">Share</th></tr></thead>
-		<tbody>
-			{#each rows as t (t.theme)}
-				<tr><td>{themeName(t.theme)}</td><td class="r">{t.n}</td><td class="r">{pctOf(t.n, themeTotal)}</td></tr>
-			{/each}
-		</tbody>
-	</table>
+	<div class="twrap">
+		<table>
+			<thead><tr><th>Theme</th><th class="r">Accounts</th><th class="r">Share</th></tr></thead>
+			<tbody>
+				{#each rows as t (t.theme)}
+					<tr><td>{themeName(t.theme)}</td><td class="r num">{t.n}</td><td class="r num">{pctOf(t.n, themeTotal)}</td></tr>
+				{/each}
+			</tbody>
+		</table>
+	</div>
 {/snippet}
 
 <svelte:head>
@@ -323,20 +469,17 @@
 				<a href="/app/settings" class="back mobile-only" aria-label="Back to settings"
 					><Icon name="back" size={18} /></a
 				>
-				<div>
-					<h1>
-						Usage
-						<span class="tipwrap">
-							<button class="info" type="button" aria-label="How these numbers are counted" aria-describedby="usage-howto"
-								><Icon name="info" size={16} /></button
-							>
-							<span class="howto popup-surface" id="usage-howto" role="tooltip">
-								Students count once a day and once a month. Visitors are signed-out browsers, so a shared network can undercount. Browsers sending Do Not Track aren't counted.
-							</span>
+				<h1>
+					Usage
+					<span class="tipwrap">
+						<button class="info" type="button" aria-label="How these numbers are counted" aria-describedby="usage-howto"
+							><Icon name="info" size={16} /></button
+						>
+						<span class="howto popup-surface" id="usage-howto" role="tooltip">
+							Students count once a day and once a month. Visitors are signed-out browsers, so a shared network can undercount. Browsers sending Do Not Track aren't counted.
 						</span>
-					</h1>
-					<p class="muted sub">Anonymous counts. Nothing here can be traced to a student.</p>
-				</div>
+					</span>
+				</h1>
 			</div>
 			<div class="seg" role="radiogroup" aria-label="Range">
 				{#each RANGES as r (r)}
@@ -345,76 +488,66 @@
 						class:primary={days === r}
 						role="radio"
 						aria-checked={days === r}
-						onclick={() => (days = r)}>{r} days</button
+						onclick={() => (days = r)}>{r ? `${r} days` : 'All time'}</button
 					>
 				{/each}
 			</div>
 		</header>
+		{#if report}
+			<div class="chips" role="tablist" aria-label="Sections">
+				{#each SECTIONS as s (s.id)}
+					<button class="chip" type="button" role="tab" aria-selected={tab === s.id} onclick={() => go(s.id)}>{s.lab}</button>
+				{/each}
+			</div>
+		{/if}
 		<div class="bodywrap">
 			<i class="fade top pgfade" class:on={cues.past} aria-hidden="true"></i>
 			<div class="scroller edges" class:fdt={cues.past} class:fdb={cues.more} bind:this={scroller}>
-
-		{#if report}
+		{#if report && ins}
 			<div class="body" class:stale={loading}>
-				<section class="kpis">
-					<div class="card hero">
-						<span class="label">Monthly active students</span>
-						<strong class="value">{fig(report.live.activeStudents)}</strong>
-						<span class="faint note">Last 30 days</span>
+				{#if tab === 'overview'}
+				<div class="tabpane" in:fly={{ y: 8, duration: ms(220), easing: cubicOut }}>
+				<section class="kpis" aria-label="Key numbers">
+					<div class="card tile">
+						<span class="label">Students today</span>
+						<strong class="value">{fig(report.live.today.student)}</strong>
+						<span class="faint note">{fig(report.live.today.visitor)} visitors</span>
 					</div>
 					<div class="card tile">
-						<span class="label">Weekly active students</span>
+						<span class="label">Weekly active</span>
 						<strong class="value">{fig(report.live.weekStudents)}</strong>
 						<span class="faint note">Last 7 days</span>
 					</div>
 					<div class="card tile">
+						<span class="label">Monthly active</span>
+						<strong class="value">{fig(report.live.activeStudents)}</strong>
+						<span class="faint note">Last 30 days</span>
+					</div>
+					<div class="card tile">
 						<span class="label">Students, all time</span>
 						<strong class="value">{fig(report.live.allTime.student)}</strong>
+						<span class="faint note">{fig(report.live.thisMonth.student)} this month</span>
 					</div>
 					<div class="card tile">
-						<span class="label">Students today</span>
-						<strong class="value">{fig(report.live.today.student)}</strong>
-					</div>
-					<div class="card tile">
-						<span class="label">Visitors today</span>
-						<strong class="value">{fig(report.live.today.visitor)}</strong>
-					</div>
-					<div class="card tile">
-						<span class="label">Visitors this month</span>
-						<strong class="value">{fig(report.live.thisMonth.visitor)}</strong>
-					</div>
-					<div class="card tile">
-						<span class="label">Sign-ups, {days} days</span>
+						<span class="label">Sign-ups</span>
 						<strong class="value">{fig(sum('signups'))}</strong>
-					</div>
-					<div class="card tile">
-						<span class="label">Dopamine mode users</span>
-						<strong class="value">{fig(report.live.thisMonth.dopamine)}</strong>
-						<span class="faint note">this month, {fig(report.live.allTime.dopamine)} ever</span>
-					</div>
-					<div class="card tile">
-						<span class="label">Opened on mobile this month</span>
-						<strong class="value">{fig(report.live.thisMonth.mobile)}</strong>
-						{#if report.live.thisMonth.student > 0}
-							<span class="faint note"
-								>{pctOf(report.live.thisMonth.mobile, report.live.thisMonth.student)} of students</span
-							>
+						{#if spark}
+							<svg class="spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><polyline points={spark} /></svg>
 						{/if}
+						<span class="faint note">{span(days)}</span>
 					</div>
-					{#if report.background}
-						<div class="card tile">
-							<span class="label">Push accounts</span>
-							<strong class="value">{fig(report.background.users)}</strong>
-							<span class="faint note">{fig(report.background.withPush)} with phone alerts on</span>
-						</div>
-					{/if}
+					<div class="card tile">
+						<span class="label">Sync failures</span>
+						<strong class="value">{ins.sync.rate == null ? '–' : ratio(1 - ins.sync.rate)}</strong>
+						<span class="faint note">{fig(ins.sync.failed)} of {fig(ins.sync.ok + ins.sync.failed)}</span>
+					</div>
 				</section>
 
 				<section class="card">
-					<div class="row">
-						<h2>{METRICS[metric]} per day</h2>
+					<div class="ch">
+						<h2 class="ct">{METRICS[metric]} per day</h2>
 						<div class="cmeta">
-							<span class="faint small">{dayLabel(report.from)} to {dayLabel(report.to)}</span>
+							<span class="faint meta">{dayLabel(report.from)} to {dayLabel(report.to)}</span>
 							<div class="seg mini" role="radiogroup" aria-label="Chart">
 								{#each Object.entries(METRICS) as [k, lab] (k)}
 									<button
@@ -469,284 +602,14 @@
 					</div>
 				</section>
 
-				<div class="grid">
-					<section class="card peek">
-						<div class="row">
-							<h2>Day by day</h2>
-							<button class="all" type="button" onclick={(e) => openFull('days', e)}
-								>View all</button
-							>
-						</div>
-						<table>
-							<thead
-								><tr><th>Day</th><th class="r">Students</th><th class="r">Visitors</th></tr></thead
-							>
-							<tbody>
-								{#each recent.slice(0, PREVIEW) as d (d.day)}
-									<tr>
-										<td
-											>{dayLabel(d.day)}{#if d.day === report.live.day}
-												<span class="faint">(so far)</span>{/if}</td
-										>
-										<td class="r">{d.students}</td>
-										<td class="r">{d.visitors}</td>
-									</tr>
-								{/each}
-							</tbody>
-						</table>
-					</section>
-
-					<section class="card peek">
-						<div class="row">
-							<h2>By month</h2>
-							<button class="all" type="button" onclick={(e) => openFull('months', e)}
-								>View all</button
-							>
-						</div>
-						<table>
-							<thead
-								><tr><th>Month</th><th class="r">Students</th><th class="r">Visitors</th></tr
-								></thead
-							>
-							<tbody>
-								{#each months.slice(0, PREVIEW) as m (m.month)}
-									<tr
-										><td>{monthLabel(m.month)}</td><td class="r">{m.students}</td><td class="r"
-											>{m.visitors}</td
-										></tr
-									>
-								{/each}
-							</tbody>
-						</table>
-					</section>
-
-					<section class="card peek">
-						<div class="row">
-							<h2>Schools</h2>
-						</div>
-						{#if report.schools.length}
-							<table>
-								<thead><tr><th>School</th><th class="r">All time</th><th class="r">7 days</th><th class="r">30 days</th></tr></thead>
-								<tbody>
-									{#each report.schools as sc (sc.school)}
-										<tr><td>{sc.school}</td><td class="r">{sc.allTime}</td><td class="r">{sc.week}</td><td class="r">{sc.month}</td></tr>
-									{/each}
-								</tbody>
-							</table>
-						{:else}
-							<p class="muted">No schools yet.</p>
-						{/if}
-					</section>
-
-					<section class="card peek">
-						<div class="row">
-							<h2>Pages, {days} days</h2>
-							{#if pages.length > PREVIEW}
-								<button class="all" type="button" onclick={(e) => openFull('pages', e)}
-									>View all</button
-								>
-							{/if}
-						</div>
-						{#if pages.length}
-							<table>
-								<thead><tr><th>Page</th><th class="r">Views</th></tr></thead>
-								<tbody>
-									{#each pages.slice(0, PREVIEW) as p (p.detail)}
-										<tr><td>{PAGE_NAMES[p.detail] ?? p.detail}</td><td class="r">{p.n}</td></tr>
-									{/each}
-								</tbody>
-							</table>
-						{:else}
-							<p class="muted">No page views yet.</p>
-						{/if}
-					</section>
-
-					<section class="card peek">
-						<div class="row">
-							<h2>Features, {days} days</h2>
-							{#if features.length > PREVIEW}
-								<button class="all" type="button" onclick={(e) => openFull('features', e)}
-									>View all</button
-								>
-							{/if}
-						</div>
-						{#if features.length}
-							<table>
-								<thead><tr><th>Feature</th><th class="r">Uses</th></tr></thead>
-								<tbody>
-									{#each features.slice(0, PREVIEW) as f (f.detail)}
-										<tr><td>{FEATURE_NAMES[f.detail] ?? f.detail}</td><td class="r">{f.n}</td></tr>
-									{/each}
-								</tbody>
-							</table>
-						{:else}
-							<p class="muted">No feature use yet.</p>
-						{/if}
-					</section>
-
-					<section class="card peek">
-						<div class="row"><h2>Unknown attendance codes, {days} days</h2></div>
-						{#if codes.length}
-							<table>
-								<thead><tr><th>Code</th><th class="r">Syncs</th></tr></thead>
-								<tbody>
-									{#each codes as c (c.detail)}
-										<tr><td>{c.detail}</td><td class="r">{c.n}</td></tr>
-									{/each}
-								</tbody>
-							</table>
-						{:else}
-							<p class="muted">Every code seen has a name.</p>
-						{/if}
-					</section>
-
-					<section class="card peek">
-						<div class="row"><h2>Attendance legend, {days} days</h2></div>
-						{#if legend.length}
-							<table>
-								<thead><tr><th>Code</th><th>Meaning</th><th class="r">Syncs</th></tr></thead>
-								<tbody>
-									{#each legend as l (l.detail)}
-										<tr><td>{l.code}</td><td>{l.lab}</td><td class="r">{l.n}</td></tr>
-									{/each}
-								</tbody>
-							</table>
-						{:else}
-							<p class="muted">No legend entries yet.</p>
-						{/if}
-					</section>
-
-					<section class="card peek">
-						<div class="row"><h2>Sign-in failures, {days} days</h2></div>
-						{#if fails.length}
-							<table>
-								<thead><tr><th>Route, kind, step, status</th><th class="r">Count</th></tr></thead>
-								<tbody>
-									{#each fails as f (f.detail)}
-										<tr><td class="num fail">{f.detail}</td><td class="r">{f.n}</td></tr>
-									{/each}
-								</tbody>
-							</table>
-						{:else}
-							<p class="muted">No failed sign-ins or syncs.</p>
-						{/if}
-					</section>
-
-					<section class="card peek">
-						<div class="row">
-							<h2>Themes now</h2>
-							{#if themes.length > PREVIEW}
-								<button class="all" type="button" onclick={(e) => openFull('themes', e)}
-									>View all</button
-								>
-							{/if}
-						</div>
-						{#if themes.length}
-							{@render themeTable(themes.slice(0, PREVIEW))}
-						{:else}
-							<p class="muted">No accounts yet.</p>
-						{/if}
-					</section>
 				</div>
-
-				{#if tour}
-					<section class="card tour">
-						<h2>Tour, {days} days</h2>
-						<div class="tstats">
-							<div><span class="label">Started</span><strong>{fig(tour.started)}</strong></div>
-							<div><span class="label">Completed</span><strong>{fig(tour.completed)}</strong></div>
-							<div>
-								<span class="label">Completion rate</span>
-								<strong>{tour.completionRate == null ? '–' : pctOf(tour.completed, tour.started)}</strong>
-							</div>
-							<div><span class="label">Skipped</span><strong>{fig(tour.skipped)}</strong></div>
-							<div>
-								<span class="label">Steps seen before skip</span>
-								<strong>{tour.avgStepsBeforeSkip == null ? '–' : tour.avgStepsBeforeSkip.toFixed(1)}</strong>
-							</div>
-							<div>
-								<span class="label">Time to finish</span>
-								<strong>{secs(tour.avgCompleteMs)}</strong>
-							</div>
-							<div><span class="label">Replays</span><strong>{fig(tour.replays)}</strong></div>
-						</div>
-						{#if tour.steps.length}
-							<div class="twrap">
-								<table>
-									<thead>
-										<tr>
-											<th>Step</th>
-											<th class="r">Shown</th>
-											<th class="r">Avg time</th>
-											<th class="r">Next</th>
-											<th class="r">Back</th>
-											<th class="r">Skip</th>
-											<th class="r">Skip rate</th>
-										</tr>
-									</thead>
-									<tbody>
-										{#each tour.steps as t (t.step)}
-											<tr>
-												<td>{t.step + 1}. {TOUR_STEPS[t.step] ?? 'Step'}</td>
-												<td class="r">{t.shown}</td>
-												<td class="r">{secs(t.shown ? t.ms / t.shown : null)}</td>
-												<td class="r">{t.next}</td>
-												<td class="r">{t.back}</td>
-												<td class="r">{t.skip}</td>
-												<td class="r">{pctOf(t.skip, t.shown)}</td>
-											</tr>
-										{/each}
-									</tbody>
-								</table>
-							</div>
-						{:else}
-							<p class="muted">No tour views yet.</p>
-						{/if}
-					</section>
 				{/if}
-
-				{#if ins}
-					<section class="card">
-						<h2>Engagement, {days} days</h2>
-						<div class="tstats">
-							<div><span class="label">Students a day, average</span><strong>{ins.usage.dau == null ? '–' : fig(Math.round(ins.usage.dau))}</strong></div>
-							<div><span class="label">Weekly active</span><strong>{fig(ins.usage.wau)}</strong></div>
-							<div><span class="label">Monthly active</span><strong>{fig(ins.usage.mau)}</strong></div>
-							<div><span class="label">Stickiness, daily over monthly</span><strong>{ratio(ins.usage.stickiness)}</strong></div>
-							<div><span class="label">Installed app</span><strong>{share(ins.active.display, 'pwa')}</strong></div>
-							<div><span class="label">On a phone</span><strong>{share(ins.active.device, 'phone')}</strong></div>
-							<div>
-								<span class="label">Sample data to account</span><strong>{ratio(ins.sample.rate)}</strong>
-								<span class="faint note">{fig(ins.sample.converted)} of {fig(ins.sample.started)}</span>
-							</div>
-						</div>
-						<div class="split">
-							<table>
-								<thead><tr><th>Mode</th><th class="r">Browser days</th><th class="r">Share</th></tr></thead>
-								<tbody>
-									{#each Object.keys(MODE_NAMES) as k (k)}
-										<tr><td>{MODE_NAMES[k]}</td><td class="r">{fig(ins.active.mode[k] ?? 0)}</td><td class="r">{share(ins.active.mode, k)}</td></tr>
-									{/each}
-								</tbody>
-							</table>
-							{#if ins.gradeLevels.length}
-								<table>
-									<thead><tr><th>Grade</th><th class="r">Students, latest week</th></tr></thead>
-									<tbody>
-										{#each ins.gradeLevels as g (g.level)}
-											<tr><td>{g.level}</td><td class="r">{fig(g.n)}</td></tr>
-										{/each}
-									</tbody>
-								</table>
-							{:else}
-								<p class="muted">No grade levels yet.</p>
-							{/if}
-						</div>
-					</section>
-
+				{#if tab === 'growth'}
+				<section class="sec tabpane" id="sec-growth" in:fly={{ y: 8, duration: ms(220), easing: cubicOut }} aria-labelledby="sec-growth-h">
+					<h2 class="sect" id="sec-growth-h" tabindex="-1">Growth</h2>
 					<div class="grid">
-						<section class="card peek">
-							<div class="row"><h2>Sign-up funnel, {days} days</h2></div>
+						<article class="card c">
+							{@render ch('Sign-up funnel', null)}
 							<div class="blist">
 								{#each ins.funnel as f (f.step)}
 									<div class="frow wide">
@@ -757,61 +620,233 @@
 									</div>
 								{/each}
 							</div>
-							<p class="faint small">
-								Sign-ins: {fig(ins.login.ok)} on the first try, {fig(ins.login.okRetry)} after a wrong password, {fig(ins.login.gaveUp)} gave up.
-							</p>
-							<h3>Sign-up to first grades</h3>
-							{@render bars(ins.firstGrades)}
-						</section>
+							<h4>Sign-ins</h4>
+							<div class="stats">
+								{@render stat('First try', fig(ins.login.ok))}
+								{@render stat('After a wrong password', fig(ins.login.okRetry))}
+								{@render stat('Gave up', fig(ins.login.gaveUp))}
+							</div>
+						</article>
 
-						<section class="card peek">
-							<div class="row"><h2>Retention by sign-up week</h2></div>
-							{#if ins.cohorts.length}
-								<table class="cohorts">
-									<thead>
-										<tr>
-											<th>Week of</th><th class="r">Size</th>
-											{#each RETENTION_WEEKS as k (k)}<th class="r">Week {k}</th>{/each}
-										</tr>
-									</thead>
+						<article class="card c">
+							{@render ch('Sign-up to first grades', null)}
+							{@render bars(ins.firstGrades)}
+						</article>
+
+						<article class="card c">
+							{@render ch('Day by day', null, 'days', recent.length)}
+							<div class="twrap">
+								<table>
+									<thead><tr><th>Day</th><th class="r">Students</th><th class="r">Visitors</th></tr></thead>
 									<tbody>
-										{#each ins.cohorts as c (c.week)}
+										{#each recent.slice(0, PREVIEW) as d (d.day)}
 											<tr>
-												<td>{dayLabel(c.week)}</td>
-												<td class="r">{c.size}</td>
-												{#each RETENTION_WEEKS as k (k)}
-													{@const v = c.ret[k] ?? null}
-													<td class="r cell" style:--a={v ?? 0}>{ratio(v)}</td>
-												{/each}
+												<td>{dayLabel(d.day)}{#if d.day === report.live.day} <span class="faint">(so far)</span>{/if}</td>
+												<td class="r num">{d.students}</td>
+												<td class="r num">{d.visitors}</td>
 											</tr>
 										{/each}
 									</tbody>
 								</table>
-							{:else}
-								<p class="muted">No cohorts yet.</p>
-							{/if}
-						</section>
-
-						<section class="card peek">
-							<div class="row"><h2>Sync health, {days} days</h2></div>
-							<div class="tstats">
-								<div><span class="label">Success rate</span><strong>{ratio(ins.sync.rate)}</strong></div>
-								<div><span class="label">Finished</span><strong>{fig(ins.sync.ok)}</strong></div>
-								<div><span class="label">Failed</span><strong>{fig(ins.sync.failed)}</strong></div>
 							</div>
-							<table>
-								<thead><tr><th>Took</th><th class="r">Account</th><th class="r">Background</th></tr></thead>
-								<tbody>
-									{#each SYNC as b (b)}
-										<tr>
-											<td class="num">{b}</td>
-											<td class="r">{fig(ins.sync.ms.find((r) => r.key === 'account')?.buckets[b] ?? 0)}</td>
-											<td class="r">{fig(ins.sync.ms.find((r) => r.key === 'background')?.buckets[b] ?? 0)}</td>
-										</tr>
-									{/each}
-								</tbody>
-							</table>
-							<h3>Failures by hour, Plano time</h3>
+						</article>
+
+						<article class="card c">
+							{@render ch('By month', 'All months', 'months', months.length)}
+							{@render monthTable(months.slice(0, PREVIEW))}
+						</article>
+
+						<article class="card c span">
+							{@render ch('Retention by sign-up week', null)}
+							{#if ins.cohorts.length}
+								<div class="twrap">
+									<table class="cohorts">
+										<thead>
+											<tr>
+												<th>Week of</th><th class="r">Size</th>
+												{#each RETENTION_WEEKS as k (k)}<th class="r">Week {k}</th>{/each}
+											</tr>
+										</thead>
+										<tbody>
+											{#each ins.cohorts as c (c.week)}
+												<tr>
+													<td>{dayLabel(c.week)}</td>
+													<td class="r num">{c.size}</td>
+													{#each RETENTION_WEEKS as k (k)}
+														{@const v = c.ret[k] ?? null}
+														<td class="r num cell" style:--a={v ?? 0}>{ratio(v)}</td>
+													{/each}
+												</tr>
+											{/each}
+										</tbody>
+									</table>
+								</div>
+							{:else}
+								{@render none()}
+							{/if}
+						</article>
+					</div>
+				</section>
+				{/if}
+
+				{#if tab === 'usage'}
+				<section class="sec tabpane" id="sec-usage" in:fly={{ y: 8, duration: ms(220), easing: cubicOut }} aria-labelledby="sec-usage-h">
+					<h2 class="sect" id="sec-usage-h" tabindex="-1">Usage</h2>
+					<div class="grid">
+						<article class="card c">
+							{@render ch('Engagement', null)}
+							<div class="stats">
+								{@render stat('Students a day, average', ins.usage.dau == null ? '–' : fig(Math.round(ins.usage.dau)))}
+								{@render stat('Weekly active', fig(ins.usage.wau))}
+								{@render stat('Monthly active', fig(ins.usage.mau))}
+								{@render stat('Stickiness, daily over monthly', ratio(ins.usage.stickiness))}
+								{@render stat('Sample data to account', ratio(ins.sample.rate), `${fig(ins.sample.converted)} of ${fig(ins.sample.started)}`)}
+							</div>
+							<div class="twrap">
+								<table>
+									<thead><tr><th>Mode</th><th class="r">Browser days</th><th class="r">Share</th></tr></thead>
+									<tbody>
+										{#each Object.keys(MODE_NAMES) as k (k)}
+											<tr><td>{MODE_NAMES[k]}</td><td class="r num">{fig(ins.active.mode[k] ?? 0)}</td><td class="r num">{share(ins.active.mode, k)}</td></tr>
+										{/each}
+									</tbody>
+								</table>
+							</div>
+						</article>
+
+						<article class="card c">
+							{@render ch('Pages', null, 'pages', pages.length)}
+							{#if pages.length}
+								{@render kv(pages.slice(0, PREVIEW), 'Page', 'Views', pageName)}
+							{:else}
+								{@render none()}
+							{/if}
+						</article>
+
+						<article class="card c">
+							{@render ch('Features', null, 'features', features.length)}
+							{#if features.length}
+								{@render kv(features.slice(0, PREVIEW), 'Feature', 'Uses', featureName)}
+							{:else}
+								{@render none()}
+							{/if}
+						</article>
+
+						<article class="card c">
+							{@render ch('Time on each tab', null, 'dwell', ins.dwell.length)}
+							{#if ins.dwell.length}
+								{@render buckets(ins.dwell.slice(0, PREVIEW), DWELL, 'Tab', pageName)}
+							{:else}
+								{@render none()}
+							{/if}
+						</article>
+
+						<article class="card c">
+							{@render ch('Popups', null)}
+							<div class="twrap">
+								<table>
+									<thead><tr><th>Popup</th><th class="r">Acted</th><th class="r">Closed</th><th class="r">Never again</th></tr></thead>
+									<tbody>
+										{#each ins.popups as p (p.name)}
+											<tr><td>{POPUP_NAMES[p.name] ?? p.name}</td><td class="r num">{p.act}</td><td class="r num">{p.dismiss}</td><td class="r num">{p.never}</td></tr>
+										{/each}
+									</tbody>
+								</table>
+							</div>
+							<div class="stats after">
+								{@render stat('Feedback sent', fig(ins.feedbackSent))}
+								{@render stat('Release notes read', fig(ins.releaseSeen))}
+							</div>
+						</article>
+
+						<article class="card c">
+							{@render ch('Class popups', null, 'courses', ins.courseOpens.length)}
+							{#if ins.courseOpens.length}
+								{@render kv(ins.courseOpens.slice(0, PREVIEW), 'Opened', 'Count', courseFrom)}
+							{:else}
+								{@render none()}
+							{/if}
+						</article>
+
+						{#if tour}
+							<article class="card c span">
+								{@render ch('Tour', null)}
+								<div class="stats">
+									{@render stat('Started', fig(tour.started))}
+									{@render stat('Completed', fig(tour.completed))}
+									{@render stat('Completion rate', tour.completionRate == null ? '–' : pctOf(tour.completed, tour.started))}
+									{@render stat('Skipped', fig(tour.skipped))}
+									{@render stat('Steps seen before skip', tour.avgStepsBeforeSkip == null ? '–' : tour.avgStepsBeforeSkip.toFixed(1))}
+									{@render stat('Time to finish', secs(tour.avgCompleteMs))}
+									{@render stat('Replays', fig(tour.replays))}
+								</div>
+								{#if tour.steps.length}
+									<div class="twrap">
+										<table>
+											<thead>
+												<tr>
+													<th>Step</th>
+													<th class="r">Shown</th>
+													<th class="r">Avg time</th>
+													<th class="r">Next</th>
+													<th class="r">Back</th>
+													<th class="r">Skip</th>
+													<th class="r">Skip rate</th>
+												</tr>
+											</thead>
+											<tbody>
+												{#each tour.steps as t (t.step)}
+													<tr>
+														<td>{t.step + 1}. {TOUR_STEPS[t.step] ?? 'Step'}</td>
+														<td class="r num">{t.shown}</td>
+														<td class="r num">{secs(t.shown ? t.ms / t.shown : null)}</td>
+														<td class="r num">{t.next}</td>
+														<td class="r num">{t.back}</td>
+														<td class="r num">{t.skip}</td>
+														<td class="r num">{pctOf(t.skip, t.shown)}</td>
+													</tr>
+												{/each}
+											</tbody>
+										</table>
+									</div>
+								{:else}
+									{@render none()}
+								{/if}
+							</article>
+						{/if}
+					</div>
+				</section>
+				{/if}
+
+				{#if tab === 'reliability'}
+				<section class="sec tabpane" id="sec-reliability" in:fly={{ y: 8, duration: ms(220), easing: cubicOut }} aria-labelledby="sec-reliability-h">
+					<h2 class="sect" id="sec-reliability-h" tabindex="-1">Reliability</h2>
+					<div class="grid">
+						<article class="card c">
+							{@render ch('Sync health', null)}
+							<div class="stats">
+								{@render stat('Success rate', ratio(ins.sync.rate))}
+								{@render stat('Finished', fig(ins.sync.ok))}
+								{@render stat('Failed', fig(ins.sync.failed))}
+							</div>
+							<div class="twrap">
+								<table>
+									<thead><tr><th>Took</th><th class="r">Account</th><th class="r">Background</th></tr></thead>
+									<tbody>
+										{#each SYNC as b (b)}
+											<tr>
+												<td class="num">{b}</td>
+												<td class="r num">{fig(ins.sync.ms.find((r) => r.key === 'account')?.buckets[b] ?? 0)}</td>
+												<td class="r num">{fig(ins.sync.ms.find((r) => r.key === 'background')?.buckets[b] ?? 0)}</td>
+											</tr>
+										{/each}
+									</tbody>
+								</table>
+							</div>
+						</article>
+
+						<article class="card c">
+							{@render ch('Sync failures', 'Plano time', 'syncCodes', ins.sync.codes.length)}
 							<div class="hours" role="img" aria-label="Sync failures by hour of day. The same failures by error are in the table below.">
 								{#each ins.sync.hours as n, h (h)}
 									<i title="{hh(h)}: {n}" style:height="{(n / hourTop) * 100}%"></i>
@@ -819,164 +854,189 @@
 							</div>
 							<div class="hlabels faint" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>
 							{#if ins.sync.codes.length}
-								<table>
-									<thead><tr><th>Where, error</th><th class="r">Count</th></tr></thead>
-									<tbody>
-										{#each ins.sync.codes as c (c.key)}
-											<tr><td class="num fail">{c.key}</td><td class="r">{c.n}</td></tr>
-										{/each}
-									</tbody>
-								</table>
+								{@render kv(ins.sync.codes.slice(0, PREVIEW), 'Where, error', 'Count', String, true)}
 							{/if}
-						</section>
+						</article>
 
-						<section class="card peek">
-							<div class="row"><h2>Background sync, {days} days</h2></div>
-							<div class="tstats">
-								<div><span class="label">Cron runs</span><strong>{fig(ins.cron.runs)}</strong></div>
-								<div><span class="label">Skyward down, minutes</span><strong>{fig(ins.cron.outageMinutes)}</strong></div>
-								<div><span class="label">Students hit by it</span><strong>{fig(ins.cron.outageUsers)}</strong></div>
-								<div><span class="label">Alerts delivered</span><strong>{fig(ins.push.delivered)}</strong></div>
+						<article class="card c">
+							{@render ch('Background sync', null)}
+							<div class="stats">
+								{@render stat('Cron runs', fig(ins.cron.runs))}
+								{@render stat('Skyward down, minutes', fig(ins.cron.outageMinutes))}
+								{@render stat('Students hit by it', fig(ins.cron.outageUsers))}
+								{@render stat('Alerts delivered', fig(ins.push.delivered))}
 							</div>
-							<h3>New grades found in one sync</h3>
+							<h4>New grades found in one sync</h4>
 							{@render bars(ins.cron.grades)}
-							<h3>Sign-up Skyward check</h3>
+						</article>
+
+						<article class="card c">
+							{@render ch('Sign-up Skyward check', null, 'loginCodes', ins.loginTiming.codes.length)}
 							{@render bars(ins.loginTiming.ms)}
 							{#if ins.loginTiming.codes.length}
-								<table>
-									<thead><tr><th>Failed with</th><th class="r">Count</th></tr></thead>
-									<tbody>
-										{#each ins.loginTiming.codes as c (c.key)}
-											<tr><td class="num fail">{c.key}</td><td class="r">{c.n}</td></tr>
-										{/each}
-									</tbody>
-								</table>
+								<div class="after">{@render kv(ins.loginTiming.codes.slice(0, PREVIEW), 'Failed with', 'Count', String, true)}</div>
 							{/if}
-						</section>
+						</article>
 
-						<section class="card peek">
-							<div class="row"><h2>Slow requests, {days} days</h2></div>
-							{#if ins.slow.length}
-								<div class="twrap">
-									<table>
-										<thead><tr><th>Route</th>{#each SLOW as b (b)}<th class="r">{b}</th>{/each}</tr></thead>
-										<tbody>
-											{#each ins.slow as r (r.key)}
-												<tr><td class="num fail">{r.key}</td>{#each SLOW as b (b)}<td class="r">{r.buckets[b] ?? 0}</td>{/each}</tr>
-											{/each}
-										</tbody>
-									</table>
-								</div>
+						<article class="card c">
+							{@render ch('Sign-in failures', null, 'fails', fails.length)}
+							{#if fails.length}
+								{@render kv(fails.slice(0, PREVIEW), 'Route, kind, step, status', 'Count', String, true)}
 							{:else}
-								<p class="muted">Nothing took over a second.</p>
+								{@render none()}
 							{/if}
-						</section>
+						</article>
 
-						<section class="card peek">
-							<div class="row"><h2>Browser errors, {days} days</h2></div>
+						<article class="card c">
+							{@render ch('Browser errors', null, 'errors', ins.clientErrors.length)}
 							{#if ins.clientErrors.length}
-								<table>
-									<thead><tr><th>Page</th><th class="r">Errors</th></tr></thead>
-									<tbody>
-										{#each ins.clientErrors as c (c.key)}
-											<tr><td>{c.key}</td><td class="r">{c.n}</td></tr>
-										{/each}
-									</tbody>
-								</table>
+								{@render kv(ins.clientErrors.slice(0, PREVIEW), 'Page', 'Errors', String)}
 							{:else}
-								<p class="muted">No browser errors.</p>
+								{@render none()}
 							{/if}
-						</section>
+						</article>
 
-						<section class="card peek">
-							<div class="row"><h2>Time on each tab, {days} days</h2></div>
-							{#if ins.dwell.length}
-								<div class="twrap">
-									<table>
-										<thead><tr><th>Tab</th>{#each DWELL as b (b)}<th class="r">{b}</th>{/each}</tr></thead>
-										<tbody>
-											{#each ins.dwell as r (r.key)}
-												<tr><td>{PAGE_NAMES[r.key] ?? r.key}</td>{#each DWELL as b (b)}<td class="r">{r.buckets[b] ?? 0}</td>{/each}</tr>
-											{/each}
-										</tbody>
-									</table>
-								</div>
+						<article class="card c span">
+							{@render ch('Slow requests', null, 'slow', ins.slow.length)}
+							{#if ins.slow.length}
+								{@render buckets(ins.slow.slice(0, PREVIEW), SLOW, 'Route', String, true)}
 							{:else}
-								<p class="muted">No tab visits yet.</p>
+								{@render none()}
 							{/if}
-						</section>
+						</article>
 
-						<section class="card peek">
-							<div class="row"><h2>Popups, {days} days</h2></div>
-							<table>
-								<thead><tr><th>Popup</th><th class="r">Acted</th><th class="r">Closed</th><th class="r">Never again</th></tr></thead>
-								<tbody>
-									{#each ins.popups as p (p.name)}
-										<tr><td>{POPUP_NAMES[p.name] ?? p.name}</td><td class="r">{p.act}</td><td class="r">{p.dismiss}</td><td class="r">{p.never}</td></tr>
+						<article class="card c span">
+							{@render ch('New grades by weekday and hour', 'Plano time')}
+							<div
+								class="heat"
+								role="img"
+								aria-label={busiest ? `New grades by weekday and hour in Plano time. Busiest: ${WEEKDAYS[busiest.d]} ${hh(busiest.h)}, ${busiest.n} grades.` : 'No new grades yet.'}
+							>
+								{#each ins.gradesAt as row, d (d)}
+									<span class="hday faint">{WEEKDAYS[d]}</span>
+									{#each row as n, h (h)}
+										<i title="{WEEKDAYS[d]} {hh(h)}: {n}" style:--a={n / heatTop}></i>
 									{/each}
-								</tbody>
-							</table>
-							<p class="faint small">Feedback sent: {fig(ins.feedbackSent)}. Release notes read: {fig(ins.releaseSeen)}.</p>
-						</section>
-
-						<section class="card peek">
-							<div class="row"><h2>Alerts, {days} days</h2></div>
-							<table>
-								<thead><tr><th>Permission answer</th><th class="r">Count</th></tr></thead>
-								<tbody>
-									{#each [['granted', 'Allowed'], ['denied', 'Blocked'], ['default', 'No answer']] as [k, lab] (k)}
-										<tr><td>{lab}</td><td class="r">{ins.push.perm[k ?? ''] ?? 0}</td></tr>
-									{/each}
-								</tbody>
-							</table>
-							<h3>New grade to alert tapped</h3>
-							{@render bars(ins.push.opens)}
-						</section>
-
-						<section class="card peek">
-							<div class="row"><h2>Class popups, {days} days</h2></div>
-							{#if ins.courseOpens.length}
-								<table>
-									<thead><tr><th>Opened</th><th class="r">Count</th></tr></thead>
-									<tbody>
-										{#each ins.courseOpens as c (c.key)}
-											<tr><td>{courseFrom(c.key)}</td><td class="r">{c.n}</td></tr>
-										{/each}
-									</tbody>
-								</table>
-							{:else}
-								<p class="muted">No class popups opened yet.</p>
-							{/if}
-						</section>
-					</div>
-
-					<section class="card">
-						<h2>New grades by weekday and hour, {days} days</h2>
-						<div
-							class="heat"
-							role="img"
-							aria-label={busiest ? `New grades by weekday and hour in Plano time. Busiest: ${WEEKDAYS[busiest.d]} ${hh(busiest.h)}, ${busiest.n} grades.` : 'No new grades yet.'}
-						>
-							{#each ins.gradesAt as row, d (d)}
-								<span class="hday faint">{WEEKDAYS[d]}</span>
-								{#each row as n, h (h)}
-									<i title="{WEEKDAYS[d]} {hh(h)}: {n}" style:--a={n / heatTop}></i>
 								{/each}
-							{/each}
-						</div>
-						<div class="hlabels heatx faint" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>
-					</section>
+							</div>
+							<div class="hlabels heatx faint" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>
+						</article>
+					</div>
+				</section>
 				{/if}
 
+				{#if tab === 'data'}
+				<section class="sec tabpane" id="sec-data" in:fly={{ y: 8, duration: ms(220), easing: cubicOut }} aria-labelledby="sec-data-h">
+					<h2 class="sect" id="sec-data-h" tabindex="-1">Data quality</h2>
+					<div class="grid">
+						<article class="card c">
+							{@render ch('Unknown attendance codes', null, 'codes', codes.length)}
+							{#if codes.length}
+								{@render kv(codes.slice(0, PREVIEW), 'Code', 'Syncs', String)}
+							{:else}
+								{@render none()}
+							{/if}
+						</article>
+
+						<article class="card c">
+							{@render ch('Attendance legend', null, 'legend', legend.length)}
+							{#if legend.length}
+								{@render legendTable(legend.slice(0, PREVIEW))}
+							{:else}
+								{@render none()}
+							{/if}
+						</article>
+					</div>
+				</section>
+				{/if}
+
+				{#if tab === 'audience'}
+				<section class="sec tabpane" id="sec-audience" in:fly={{ y: 8, duration: ms(220), easing: cubicOut }} aria-labelledby="sec-audience-h">
+					<h2 class="sect" id="sec-audience-h" tabindex="-1">Audience</h2>
+					<div class="grid">
+						<article class="card c">
+							{@render ch('Right now', 'Live')}
+							<div class="stats">
+								{@render stat('Visitors today', fig(report.live.today.visitor))}
+								{@render stat('Visitors this month', fig(report.live.thisMonth.visitor))}
+								{@render stat('Dopamine mode this month', fig(report.live.thisMonth.dopamine), `${fig(report.live.allTime.dopamine)} ever`)}
+								{#if report.background}
+									{@render stat('Push accounts', fig(report.background.users), `${fig(report.background.withPush)} with phone alerts on`)}
+								{/if}
+							</div>
+						</article>
+
+						<article class="card c">
+							{@render ch('Devices', null)}
+							<div class="stats">
+								{@render stat('Installed app', share(ins.active.display, 'pwa'))}
+								{@render stat('On a phone', share(ins.active.device, 'phone'))}
+								{@render stat(
+									'Opened on mobile this month',
+									fig(report.live.thisMonth.mobile),
+									report.live.thisMonth.student > 0 ? `${pctOf(report.live.thisMonth.mobile, report.live.thisMonth.student)} of students` : null
+								)}
+							</div>
+						</article>
+
+						<article class="card c">
+							{@render ch('Schools', null, 'schools', report.schools.length)}
+							{#if report.schools.length}
+								{@render schoolTable(report.schools.slice(0, PREVIEW))}
+							{:else}
+								{@render none()}
+							{/if}
+						</article>
+
+						<article class="card c">
+							{@render ch('Grade levels', 'Latest week')}
+							{#if ins.gradeLevels.length}
+								<div class="twrap">
+									<table>
+										<thead><tr><th>Grade</th><th class="r">Students</th></tr></thead>
+										<tbody>
+											{#each ins.gradeLevels as g (g.level)}
+												<tr><td>{g.level}</td><td class="r num">{fig(g.n)}</td></tr>
+											{/each}
+										</tbody>
+									</table>
+								</div>
+							{:else}
+								{@render none()}
+							{/if}
+						</article>
+
+						<article class="card c">
+							{@render ch('Themes', 'Now', 'themes', themes.length)}
+							{#if themes.length}
+								{@render themeTable(themes.slice(0, PREVIEW))}
+							{:else}
+								{@render none()}
+							{/if}
+						</article>
+
+						<article class="card c">
+							{@render ch('Alerts', null)}
+							<div class="twrap">
+								<table>
+									<thead><tr><th>Permission answer</th><th class="r">Count</th></tr></thead>
+									<tbody>
+										{#each PERMS as [k, lab] (k)}
+											<tr><td>{lab}</td><td class="r num">{ins.push.perm[k] ?? 0}</td></tr>
+										{/each}
+									</tbody>
+								</table>
+							</div>
+							<h4>New grade to alert tapped</h4>
+							{@render bars(ins.push.opens)}
+						</article>
+					</div>
+				</section>
+				{/if}
 			</div>
 		{:else if loading}
 			<div class="kpis" role="status" aria-label="Loading usage">
-				<div class="card hero">
-					<i class="skeleton line small"></i>
-					<i class="skeleton big-num"></i>
-					<i class="skeleton line small"></i>
-				</div>
-				{#each [0, 1, 2, 3, 4, 5, 6, 7] as i (i)}
+				{#each [0, 1, 2, 3, 4, 5] as i (i)}
 					<div class="card tile">
 						<i class="skeleton line small"></i>
 						<i class="skeleton line med"></i>
@@ -988,7 +1048,7 @@
 			<i class="fade bottom pgfade" class:on={cues.more} aria-hidden="true"></i>
 		</div>
 		<!-- outside the scroller, dopamine mode masks it and would clip a fixed popup to its box -->
-		{#if full && report}
+		{#if full && report && ins}
 			<Sheet bind:panel onclose={closeFull} labelledby="usage-full-title" width="880px" maxh="min(85vh, 760px)" pad="18px 20px">
 				<div class="phead">
 					<h2 id="usage-full-title">{FULL_TITLES[full]}</h2>
@@ -1015,60 +1075,48 @@
 							<tbody>
 								{#each recent as d (d.day)}
 									<tr>
-										<td
-											>{dayLabel(d.day)}{#if d.day === report.live.day}
-												<span class="faint">(so far)</span>{/if}</td
-										>
-										<td class="r">{d.students}</td>
-										<td class="r">{d.visitors}</td>
-										<td class="r">{d.pageviews}</td>
-										<td class="r">{d.signups}</td>
-										<td class="r">{d.signins}</td>
-										<td class="r">{d.opens}</td>
-										<td class="r">{d.syncAccount}</td>
-										<td class="r">{d.syncBackground}</td>
+										<td>{dayLabel(d.day)}{#if d.day === report.live.day} <span class="faint">(so far)</span>{/if}</td>
+										<td class="r num">{d.students}</td>
+										<td class="r num">{d.visitors}</td>
+										<td class="r num">{d.pageviews}</td>
+										<td class="r num">{d.signups}</td>
+										<td class="r num">{d.signins}</td>
+										<td class="r num">{d.opens}</td>
+										<td class="r num">{d.syncAccount}</td>
+										<td class="r num">{d.syncBackground}</td>
 									</tr>
 								{/each}
 							</tbody>
 						</table>
 					{:else if full === 'months'}
-						<table>
-							<thead
-								><tr><th>Month</th><th class="r">Students</th><th class="r">Visitors</th></tr
-								></thead
-							>
-							<tbody>
-								{#each months as m (m.month)}
-									<tr
-										><td>{monthLabel(m.month)}</td><td class="r">{m.students}</td><td class="r"
-											>{m.visitors}</td
-										></tr
-									>
-								{/each}
-							</tbody>
-						</table>
+						{@render monthTable(months)}
 					{:else if full === 'pages'}
-						<table>
-							<thead><tr><th>Page</th><th class="r">Views</th></tr></thead>
-							<tbody>
-								{#each pages as p (p.detail)}
-									<tr><td>{PAGE_NAMES[p.detail] ?? p.detail}</td><td class="r">{p.n}</td></tr>
-								{/each}
-							</tbody>
-						</table>
+						{@render kv(pages, 'Page', 'Views', pageName)}
+					{:else if full === 'features'}
+						{@render kv(features, 'Feature', 'Uses', featureName)}
+						<p class="faint note">Counted once per page view, not once per keystroke.</p>
 					{:else if full === 'themes'}
 						{@render themeTable(themes)}
+					{:else if full === 'schools'}
+						{@render schoolTable(report.schools)}
+					{:else if full === 'codes'}
+						{@render kv(codes, 'Code', 'Syncs', String)}
+					{:else if full === 'legend'}
+						{@render legendTable(legend)}
+					{:else if full === 'fails'}
+						{@render kv(fails, 'Route, kind, step, status', 'Count', String, true)}
+					{:else if full === 'errors'}
+						{@render kv(ins.clientErrors, 'Page', 'Errors', String)}
+					{:else if full === 'slow'}
+						{@render buckets(ins.slow, SLOW, 'Route', String, true)}
+					{:else if full === 'dwell'}
+						{@render buckets(ins.dwell, DWELL, 'Tab', pageName)}
+					{:else if full === 'syncCodes'}
+						{@render kv(ins.sync.codes, 'Where, error', 'Count', String, true)}
+					{:else if full === 'loginCodes'}
+						{@render kv(ins.loginTiming.codes, 'Failed with', 'Count', String, true)}
 					{:else}
-						<table>
-							<thead><tr><th>Feature</th><th class="r">Uses</th></tr></thead>
-							<tbody>
-								{#each features as f (f.detail)}
-									<tr><td>{FEATURE_NAMES[f.detail] ?? f.detail}</td><td class="r">{f.n}</td></tr
-									>
-								{/each}
-							</tbody>
-						</table>
-						<p class="faint small">Counted once per page view, not once per keystroke.</p>
+						{@render kv(ins.courseOpens, 'Opened', 'Count', courseFrom)}
 					{/if}
 				</div>
 			</Sheet>
@@ -1080,14 +1128,14 @@
 	.page {
 		display: flex;
 		flex-direction: column;
-		gap: 16px;
+		gap: 12px;
 		flex: 1;
 		min-height: 0;
 	}
 	.head {
 		display: flex;
 		justify-content: space-between;
-		align-items: flex-end;
+		align-items: center;
 		gap: 12px;
 		flex-wrap: wrap;
 	}
@@ -1116,9 +1164,7 @@
 		opacity: 0;
 		transition: opacity 0.2s ease;
 	}
-	.fade.on {
-		opacity: 1;
-	}
+	.fade.on { opacity: 1; }
 	.fade.top {
 		top: 0;
 		background: linear-gradient(to bottom, var(--bg), transparent);
@@ -1127,78 +1173,58 @@
 		bottom: 0;
 		background: linear-gradient(to top, var(--bg), transparent);
 	}
-	.sub {
-		margin: 4px 0 0;
-	}
-	.seg {
-		display: flex;
-		gap: 6px;
-	}
+	.seg { display: flex; gap: 6px; }
 	.cmeta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
 	.seg.mini .btn { padding: 6px 12px; font-size: var(--fs-xs); }
+
+	.chips {
+		display: flex;
+		gap: 6px;
+		overflow-x: auto;
+		scrollbar-width: none;
+	}
+	.chip {
+		flex: none;
+		padding: 6px 12px;
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		background: var(--surface);
+		color: var(--text-2);
+		font: inherit;
+		font-size: var(--fs-sm);
+		cursor: pointer;
+		transition: color 0.2s ease, background-color 0.2s ease;
+	}
+	.chip:hover { color: var(--text); background: var(--surface-2); }
+	.chip[aria-selected='true'] { color: var(--text); background: var(--surface-2); border-color: var(--text-3); }
+	.tabpane { display: flex; flex-direction: column; gap: 12px; }
+	/* the selected tab already names the section */
+	.tabpane > .sect { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+	.chip:focus-visible { outline: 2px solid var(--text-3); outline-offset: 2px; }
+
 	.body {
 		display: flex;
 		flex-direction: column;
 		gap: 16px;
 		transition: opacity 0.2s ease;
 	}
-	.body.stale {
-		opacity: 0.55;
-	}
-	.row {
-		display: flex;
-		justify-content: space-between;
-		align-items: baseline;
-		gap: 12px;
-		margin-bottom: 12px;
-	}
-	.small {
-		font-size: var(--fs-sm);
-	}
-	h2 {
-		margin-bottom: 10px;
-	}
-	.row h2 {
-		margin: 0;
-	}
+	.body.stale { opacity: 0.55; }
 
 	.kpis {
 		display: grid;
-		grid-template-columns: 1.4fr repeat(4, 1fr);
+		grid-template-columns: repeat(6, 1fr);
 		gap: 12px;
-	}
-	/* hero spans both rows so eight tiles fill a 4 by 2 block beside it */
-	.kpis .hero {
-		grid-row: span 2;
-		justify-content: center;
 	}
 	.kpis .card {
 		display: flex;
 		flex-direction: column;
 		gap: 4px;
+		min-width: 0;
 	}
-	.kpis i.line {
-		display: block;
-		height: 12px;
-	}
-	.kpis i.line.small {
-		width: 110px;
-	}
-	.kpis i.line.med {
-		width: 140px;
-		height: 14px;
-	}
-	.kpis i.big-num {
-		display: block;
-		height: 34px;
-		width: 140px;
-		border-radius: 10px;
-		margin: 2px 0;
-	}
-	.label {
-		font-size: var(--fs-sm);
-		color: var(--text-2);
-	}
+	.kpis i.line { display: block; height: 12px; }
+	.kpis i.line.small { width: 90px; }
+	.kpis i.line.med { width: 60px; height: 26px; }
+	.label { font-size: var(--fs-sm); color: var(--text-2); }
 	.value {
 		font-weight: 600;
 		font-variant-numeric: proportional-nums lining-nums;
@@ -1206,13 +1232,30 @@
 		line-height: 1.1;
 		letter-spacing: var(--ls-2xl);
 	}
-	.hero .value {
-		font-size: 2.4rem;
-		letter-spacing: var(--ls-3xl);
+	.note { font-size: var(--fs-xs); }
+	.spark { display: block; width: 100%; height: 18px; overflow: visible; }
+	.spark polyline {
+		fill: none;
+		stroke: var(--text-3);
+		stroke-width: 1.5;
+		stroke-linejoin: round;
+		vector-effect: non-scaling-stroke;
 	}
-	.note {
-		font-size: var(--fs-sm);
+
+	.ch {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+		gap: 12px;
+		margin-bottom: 12px;
 	}
+	.ct { margin: 0; font-size: var(--fs-md); }
+	.meta { font-size: var(--fs-xs); white-space: nowrap; }
+	.sec { display: flex; flex-direction: column; gap: 10px; scroll-margin-top: 4px; }
+	.sect { margin: 8px 0 0; font-size: var(--fs-lg); }
+	.sect:focus { outline: none; }
+	h4 { margin: 14px 0 8px; font-size: var(--fs-sm); color: var(--text-2); font-weight: 500; }
+	.empty { margin: 0; font-size: var(--fs-sm); }
 
 	/* top padding holds the tooltip so it sits inside the chart, not above it where the card clips it */
 	.chart {
@@ -1241,7 +1284,7 @@
 		border-bottom: 1px solid var(--border);
 	}
 	/* hit area is the full slot height so short bars are easy to click */
-	/* no max-width, flex:1 1 0 splits the row evenly for 7 or 90 bars */
+	/* no max-width, flex:1 1 0 splits the row evenly for 7 bars or all of them */
 	.slot {
 		flex: 1 1 0;
 		height: 100%;
@@ -1264,9 +1307,7 @@
 		animation-delay: calc(var(--i) * 6ms);
 		transition: background-color 0.15s ease;
 	}
-	.slot.today i {
-		background: var(--text);
-	}
+	.slot.today i { background: var(--text); }
 	.slot:hover i,
 	.slot:focus-visible i {
 		background: var(--text-2);
@@ -1310,42 +1351,26 @@
 		from { transform: scaleY(0); }
 	}
 	:global(:root[data-motion='reduce']) .slot i, :global(:root[data-motion='reduce']) .tip { transition: none; animation: none; }
+	:global(:root[data-motion='reduce']) .chip { transition: none; }
 
-	.grid {
+	/* columns, not a grid, so a short card packs under the one above instead of leaving a row-height gap beside a tall one */
+	.grid { columns: 3 340px; column-gap: 12px; }
+	.grid > :global(*) { break-inside: avoid; margin: 0 0 12px; }
+	.c { min-width: 0; display: block; }
+	.c.span { column-span: all; }
+	.c td { padding: 7px 10px; }
+	.mono { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+	.stats {
 		display: grid;
-		grid-template-columns: repeat(2, 1fr);
-		gap: 12px;
-		align-items: start;
-	}
-	.peek .row {
-		margin-bottom: 8px;
-	}
-	.peek td {
-		padding: 7px 10px;
-	}
-	.fail { overflow-wrap: anywhere; }
-	.tour h2 {
-		margin-bottom: 10px;
-	}
-	.tstats {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
 		gap: 12px;
 		margin-bottom: 12px;
 	}
-	.tstats div {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-	}
-	.tstats strong {
-		font-size: var(--fs-lg);
-	}
-	.twrap {
-		overflow-x: auto;
-	}
-	h3 { margin: 14px 0 8px; font-size: var(--fs-sm); color: var(--text-2); font-weight: 500; }
-	.split { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; align-items: start; }
+	.stats.after { margin: 12px 0 0; }
+	.after { margin-top: 12px; }
+	.st { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+	.st strong { font-size: var(--fs-lg); }
+	.twrap { overflow-x: auto; }
 	.blist { display: flex; flex-direction: column; gap: 6px; }
 	.frow {
 		display: grid;
@@ -1366,7 +1391,7 @@
 		border-bottom: 1px solid var(--border);
 	}
 	.hours i { flex: 1 1 0; background: var(--text-3); border-radius: 3px 3px 0 0; }
-	.hlabels { display: flex; justify-content: space-between; font-size: var(--fs-xs); margin-top: 4px; }
+	.hlabels { display: flex; justify-content: space-between; font-size: var(--fs-xs); margin: 4px 0 12px; }
 	.heat {
 		display: grid;
 		grid-template-columns: 36px repeat(24, 1fr);
@@ -1380,20 +1405,19 @@
 		background: color-mix(in srgb, var(--text) calc(var(--a) * 85%), var(--surface-2));
 	}
 	.hday { font-size: var(--fs-xs); }
-	.heatx { margin-left: 38px; }
+	.heatx { margin: 4px 0 0 38px; }
 	.all {
 		padding: 2px 4px;
 		border: 0;
 		background: none;
 		color: var(--text-2);
 		font: inherit;
-		font-size: var(--fs-sm);
+		font-size: var(--fs-xs);
+		white-space: nowrap;
 		text-decoration: underline;
 		cursor: pointer;
 	}
-	.all:hover {
-		color: var(--text);
-	}
+	.all:hover { color: var(--text); }
 	.all:focus-visible {
 		outline: 2px solid var(--text-3);
 		outline-offset: 2px;
@@ -1407,9 +1431,7 @@
 		gap: 12px;
 		margin-bottom: 10px;
 	}
-	.phead h2 {
-		margin: 0;
-	}
+	.phead h2 { margin: 0; }
 	.close {
 		display: grid;
 		place-items: center;
@@ -1422,16 +1444,14 @@
 		color: var(--text-2);
 		cursor: pointer;
 	}
-	.close:hover {
-		color: var(--text);
-	}
+	.close:hover { color: var(--text); }
 	.scroll {
 		min-height: 0;
 		overflow: auto;
 	}
-	.scroll table.wide {
-		min-width: 720px;
-	}
+	.scroll table.wide { min-width: 720px; }
+	.scroll .twrap { overflow: visible; }
+	.scroll .note { margin: 10px 0 0; }
 	/* header stays put while a long table scrolls under it, so the columns stay labelled */
 	.scroll th {
 		position: sticky;
@@ -1441,31 +1461,17 @@
 	}
 
 	@media (max-width: 1100px) {
-		.kpis {
-			grid-template-columns: repeat(3, 1fr);
-		}
-		.kpis .hero {
-			grid-column: 1 / -1;
-			grid-row: auto;
-		}
+		.kpis { grid-template-columns: repeat(3, 1fr); }
 	}
 	@media (max-width: 760px) {
 		.seg .btn, .seg.mini .btn { min-height: 44px; }
-		.kpis {
-			grid-template-columns: repeat(2, 1fr);
-		}
-		.grid,
-		.split {
-			grid-template-columns: 1fr;
-		}
-	}
-	@media (max-width: 760px) {
+		.chip { min-height: 36px; }
+		.kpis { grid-template-columns: repeat(2, 1fr); }
+		.grid { columns: 1; }
 		.close { display: none; }
 	}
 
-	.mobile-only {
-		display: none;
-	}
+	.mobile-only { display: none; }
 	.tipwrap {
 		position: relative;
 		display: inline-block;
@@ -1517,7 +1523,7 @@
 	}
 	.htitle {
 		display: flex;
-		align-items: flex-start;
+		align-items: center;
 		gap: 10px;
 	}
 	.back {
@@ -1530,10 +1536,7 @@
 		color: var(--text-2);
 		flex: none;
 	}
-
 	@media (max-width: 760px) {
-		.mobile-only {
-			display: flex;
-		}
+		.mobile-only { display: flex; }
 	}
 </style>

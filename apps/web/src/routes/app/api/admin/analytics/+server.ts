@@ -7,7 +7,8 @@ export const GET = api(async (event) => {
 	const ctx = requireSession(event);
 	const { accounts, analytics, isAdmin } = event.locals.services;
 	if (!isAdmin(ctx.user.email)) throw new HttpFail(404, 'Not found.');
-	const days = Math.min(90, Math.max(7, Number(event.url.searchParams.get('days')) || 30));
+	const q = event.url.searchParams.get('days');
+	const days = q === '0' ? 0 : Math.min(90, Math.max(7, Number(q) || 30));
 	return json({
 		...(await analytics.report(days)),
 		background: await accounts.backgroundCounts(),

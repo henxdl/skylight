@@ -175,12 +175,15 @@ export class Analytics {
 		}
 	}
 
+	// days 0 is all time, from the first day with any count
 	async report(days = 30): Promise<AnalyticsReport> {
 		await this.rollup();
 		await this.#backfill();
 		const now = this.now();
 		const { day, month } = periodsAt(now);
-		const from = periodsAt(now - (days - 1) * 86_400_000).day;
+		const all = days <= 0;
+		const rows = await this.store.counts(all ? '0000-01-01' : `${periodsAt(now - (days - 1) * 86_400_000).day.slice(0, 7)}-01`, day);
+		const from = all ? (rows[0]?.day ?? day) : periodsAt(now - (days - 1) * 86_400_000).day;
 		const kinds = { day: {} as Record<string, number>, week: {} as Record<string, number> };
 		const live = async (scope: AnalyticsScope, period: string) => {
 			const out: Record<UniqueKind, number> = { student: 0, visitor: 0, mobile: 0, dopamine: 0 };
@@ -196,7 +199,7 @@ export class Analytics {
 		return {
 			from,
 			to: day,
-			rows: await this.store.counts(`${from.slice(0, 7)}-01`, day),
+			rows,
 			live: {
 				day,
 				month,
