@@ -4,10 +4,8 @@ import {
 	DEFAULT_DISTRICT,
 	SkywardError,
 	syncIntoVault,
-	legendEntries,
 	currentSchool,
 	schoolYearOf,
-	unknownCodes,
 	clockAt,
 	msBucket,
 	newGradeCount,
@@ -85,8 +83,6 @@ export const POST = api(async (event) => {
 			const h = r.snapshot.academicHistory;
 			// only year strings, to see why a school came back empty
 			await a.count('school-lookup', school ? 'found' : h ? `none:${h.terms.length}:${h.terms.map((t) => t.schoolYear).sort().at(-1) ?? ''}` : 'no-history');
-			for (const c of unknownCodes(r.snapshot.attendance, DEFAULT_DISTRICT)) await a.count('attendance-code', c);
-			for (const c of legendEntries(r.snapshot.attendance)) await a.count('attendance-legend', c);
 		});
 	};
 

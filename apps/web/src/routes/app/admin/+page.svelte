@@ -2,7 +2,7 @@
 <script lang="ts">
 	import { showToast } from '$lib/toast.svelte';
 	import { onMount, tick } from 'svelte';
-	import { codeMeaning, DEFAULT_DISTRICT, msBuckets, RETENTION_WEEKS, summarizeInsights, summarizeTour, WEEKDAYS, type AnalyticsReport, type BucketRow } from '@skylight/core';
+	import { msBuckets, RETENTION_WEEKS, summarizeInsights, summarizeTour, WEEKDAYS, type AnalyticsReport, type BucketRow } from '@skylight/core';
 	import { analyticsCache } from '$lib/adminCache';
 	import Icon from '$lib/components/Icon.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
@@ -130,8 +130,6 @@
 	}
 	const pages = $derived(totals('pageview'));
 	const features = $derived(totals('feature'));
-	const codes = $derived(totals('attendance-code').filter((c) => codeMeaning(c.key, null, DEFAULT_DISTRICT) == null));
-	const legend = $derived(totals('attendance-legend').map((r) => ({ ...r, code: r.key.split('=')[0] ?? '', lab: r.key.slice(r.key.indexOf('=') + 1) })));
 	const fails = $derived([...totals('skyward-error'), ...totals('api-5xx')].sort((a, b) => b.n - a.n));
 	const tour = $derived(report ? summarizeTour(report.rows, report.from) : null);
 	// tour steps are counted by index, so the names live here in the same order as TutorialOverlay
@@ -277,7 +275,6 @@
 		{ id: 'growth', lab: 'Growth' },
 		{ id: 'usage', lab: 'Usage' },
 		{ id: 'reliability', lab: 'Reliability' },
-		{ id: 'data', lab: 'Data quality' },
 		{ id: 'audience', lab: 'Audience' }
 	] as const;
 	type Tab = (typeof SECTIONS)[number]['id'];
@@ -304,7 +301,7 @@
 	}
 
 	// cards preview a few rows, "See all" opens the table in a popup so each card stays short
-	type Full = 'days' | 'months' | 'pages' | 'features' | 'themes' | 'schools' | 'codes' | 'legend' | 'fails' | 'errors' | 'slow' | 'dwell' | 'syncCodes' | 'loginCodes' | 'courses';
+	type Full = 'days' | 'months' | 'pages' | 'features' | 'themes' | 'schools' | 'fails' | 'errors' | 'slow' | 'dwell' | 'syncCodes' | 'loginCodes' | 'courses';
 	const FULL_TITLES: Record<Full, string> = {
 		days: 'Day by day',
 		months: 'By month',
@@ -312,8 +309,6 @@
 		features: 'Features',
 		themes: 'Themes now',
 		schools: 'Schools',
-		codes: 'Unknown attendance codes',
-		legend: 'Attendance legend',
 		fails: 'Sign-in failures',
 		errors: 'Browser errors',
 		slow: 'Slow requests',
@@ -428,18 +423,6 @@
 	</div>
 {/snippet}
 
-{#snippet legendTable(rows: typeof legend)}
-	<div class="twrap">
-		<table>
-			<thead><tr><th>Code</th><th>Meaning</th><th class="r">Syncs</th></tr></thead>
-			<tbody>
-				{#each rows as l (l.key)}
-					<tr><td>{l.code}</td><td>{l.lab}</td><td class="r num">{l.n}</td></tr>
-				{/each}
-			</tbody>
-		</table>
-	</div>
-{/snippet}
 
 {#snippet themeTable(rows: typeof themes)}
 	<div class="twrap">
@@ -925,30 +908,6 @@
 				</section>
 				{/if}
 
-				{#if tab === 'data'}
-				<section class="sec tabpane" id="sec-data" in:fly={{ y: 8, duration: ms(220), easing: cubicOut }} aria-labelledby="sec-data-h">
-					<h2 class="sect" id="sec-data-h" tabindex="-1">Data quality</h2>
-					<div class="grid">
-						<article class="card c">
-							{@render ch('Unknown attendance codes', null, 'codes', codes.length)}
-							{#if codes.length}
-								{@render kv(codes.slice(0, PREVIEW), 'Code', 'Syncs', String)}
-							{:else}
-								{@render none()}
-							{/if}
-						</article>
-
-						<article class="card c">
-							{@render ch('Attendance legend', null, 'legend', legend.length)}
-							{#if legend.length}
-								{@render legendTable(legend.slice(0, PREVIEW))}
-							{:else}
-								{@render none()}
-							{/if}
-						</article>
-					</div>
-				</section>
-				{/if}
 
 				{#if tab === 'audience'}
 				<section class="sec tabpane" id="sec-audience" in:fly={{ y: 8, duration: ms(220), easing: cubicOut }} aria-labelledby="sec-audience-h">
@@ -1099,10 +1058,6 @@
 						{@render themeTable(themes)}
 					{:else if full === 'schools'}
 						{@render schoolTable(report.schools)}
-					{:else if full === 'codes'}
-						{@render kv(codes, 'Code', 'Syncs', String)}
-					{:else if full === 'legend'}
-						{@render legendTable(legend)}
 					{:else if full === 'fails'}
 						{@render kv(fails, 'Route, kind, step, status', 'Count', String, true)}
 					{:else if full === 'errors'}
