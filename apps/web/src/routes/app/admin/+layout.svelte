@@ -44,7 +44,8 @@
 		/* 78px less the 40px main no longer pads under it on admin routes */
 		height: max(calc(100dvh - 38px), 420px);
 		min-height: 0;
-		overflow: clip;
+		/* only vertically, so the sideways slide between admin tabs isn't cut at the column edge */
+		overflow: visible clip;
 	}
 	/* phones pad 32px under main, not 40 */
 	@media (max-width: 760px) {
