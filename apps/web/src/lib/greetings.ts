@@ -45,7 +45,7 @@ const EARLY: readonly string[] = [
 	'Up and at it, {name}',
 	'Early start, {name}',
 	'Before the first bell, {name}',
-	'Checking in before class, {name}',
+	'Checking in before class, {name}?',
 	'Bright and early, {name}',
 	'Up early, {name}?'
 ];
