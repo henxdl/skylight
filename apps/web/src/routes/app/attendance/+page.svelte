@@ -33,6 +33,7 @@
 	const meaning = (code: string) => codeMeaning(code, att?.legend ?? null, DEFAULT_DISTRICT);
 	const reason = (code: string | null) => (code ? (codeMeaning(code, att?.legend ?? null, DEFAULT_DISTRICT) ?? code) : null);
 	const fmt = (n: number | null) => (n == null ? '–' : String(n));
+	const fmtShort = (iso: string): string => iso.slice(5).split('-').map(Number).join('/');
 	const LIMIT = ATTENDANCE_EXEMPTION_CONFIG.absenceThreshold;
 	const EXCLUDED = [...ATTENDANCE_EXEMPTION_CONFIG.excludedTypes].join(', ');
 	function tagOf(m: AttendanceMark): { txt: string; bad: boolean } | null {
@@ -41,6 +42,18 @@
 		if (kind === 'excused') return { txt: 'Excused', bad: false };
 		return m.reason ? { txt: reason(m.reason)!, bad: false } : null;
 	}
+
+	const codes = $derived.by(() => {
+		const out = new Map<string, string>();
+		for (const d of att?.days ?? [])
+			for (const m of d.marks)
+				for (const c of [m.type, m.reason]) {
+					if (!c || out.has(c)) continue;
+					const lab = meaning(c);
+					if (lab) out.set(c, lab);
+				}
+		return [...out].sort(([a], [b]) => a.localeCompare(b));
+	});
 
 	// only ap/math/english count for exemption, so `covered` filters the rest out, not just unmarks them
 	// sorted by period so the table reads like a schedule
@@ -257,17 +270,24 @@
 	{@const tag = tagOf(m)}
 	{@const cn = classFor(d.date, m.period)}
 	{@const off = !countsAgainstExemption(m, undefined, att?.legend)}
+	{@const lab = meaning(m.type) ?? m.type}
+	{#snippet body()}
+		<time class="mdate" datetime={d.date} title={fmtDate(d.date)}>{fmtShort(d.date)}<span class="faint">{d.weekday}</span></time>
+		<span class="mname">
+			<span class="mline"
+				>{lab}{#if tag && !lab.toLowerCase().includes(tag.txt.toLowerCase())}<span class="mtag" class:bad={tag.bad}> · {tag.txt}</span>{/if}</span
+			>
+			<span class="mline muted msub">Period {m.period}{noClass ? '' : ` · ${cn ?? '–'}`}{off ? ' · not counted' : ''}</span>
+		</span>
+		<span class="code" class:bad={tag?.bad}>{m.type}</span>
+	{/snippet}
 	{#if link && cn}
-		<button class="mrow" class:pulsing={isPulsing(d.id)} data-day-id={d.id} type="button" onclick={(e) => openClass(e, cn)}>
-			<span class="mdate faint">{fmtDate(d.date)}</span>
-			<span class="mname mtitle">{meaning(m.type) ?? m.type} · {cn}{#if off}<span class="faint"> · not counted</span>{/if}</span>
-			{#if tag}<span class="mtag" class:bad={tag.bad}>{tag.txt}</span>{/if}
+		<button class="mrow erow" class:pulsing={isPulsing(d.id)} data-day-id={d.id} type="button" onclick={(e) => openClass(e, cn)}>
+			{@render body()}
 		</button>
 	{:else}
-		<div class="mrow" class:pulsing={isPulsing(d.id)} data-day-id={d.id}>
-			<span class="mdate faint">{fmtDate(d.date)}</span>
-			<span class="mname mtitle">{meaning(m.type) ?? m.type}{noClass ? '' : ` · ${cn ?? '–'}`}{#if off}<span class="faint"> · not counted</span>{/if}</span>
-			{#if tag}<span class="mtag" class:bad={tag.bad}>{tag.txt}</span>{/if}
+		<div class="mrow erow" class:pulsing={isPulsing(d.id)} data-day-id={d.id}>
+			{@render body()}
 		</div>
 	{/if}
 {/snippet}
@@ -370,53 +390,65 @@
 	</div>
 
 	<!-- phone-only: card lists, no column headers to cram in -->
-	<div class="mobile-only">
+	<div class="mobile-only mpage">
 		{#if classRows.length > 0}
-			<div class="chead m">
-				<h2 class="msect">Exam exemption</h2>
-				<InfoTip label="About the exam exemption">
-					<p>Up to {LIMIT} periods absent in a class this school year keeps you eligible. {EXCLUDED} marks don't count.</p>
-					<p>Unofficial. Skylight isn't affiliated with Skyward or Plano ISD, and your school decides who is exempt.</p>
-				</InfoTip>
-			</div>
-			<div class="card mlist">
-				{#each classRows as r (r.course)}
-					<button class="mrow" type="button" onclick={(e) => openClass(e, prettyCourse(r.course))}>
-						<span class="mname">
-							<span class="mtitle">{prettyCourse(r.course)}</span>
-							<span class="faint mcap">{r.absences}/{LIMIT} periods absent this school year</span>
-						</span>
-						<span class="mchip" class:ok={r.exempt} class:bad={!r.exempt}>{r.exempt ? 'Eligible' : 'Over the limit'}</span>
+			<section class="msec">
+				<div class="chead m">
+					<h2 class="msect">Exam exemption</h2>
+					<InfoTip label="About the exam exemption">
+						<p>Up to {LIMIT} periods absent in a class this school year keeps you eligible. {EXCLUDED} marks don't count.</p>
+						<p>Unofficial. Skylight isn't affiliated with Skyward or Plano ISD, and your school decides who is exempt.</p>
+					</InfoTip>
+				</div>
+				<div class="card mcard mlist">
+					{#each classRows as r (r.course)}
+						<button class="mrow" type="button" onclick={(e) => openClass(e, prettyCourse(r.course))}>
+							<span class="mname">
+								<span class="mline mtitle">{prettyCourse(r.course)}</span>
+								<span class="mline muted msub"
+									>Period {r.periods.join('/')} · {r.absences}/{LIMIT} absent · {r.tardies}
+									{r.tardies === 1 ? 'tardy' : 'tardies'}</span
+								>
+							</span>
+							<span class="mchip" class:ok={r.exempt} class:bad={!r.exempt}>{r.exempt ? 'Eligible' : 'Over the limit'}</span>
 						</button>
-				{/each}
-			</div>
+					{/each}
+				</div>
+			</section>
 		{/if}
 
-		<div class="mehead">
+		<section class="msec">
 			<h2 class="msect">Recent entries</h2>
-			{#if cutOff}
-				<button class="btn rowbtn" type="button" onclick={openAll}
-					>View all<Icon name="arrow" size={13} /></button
-				>
-			{/if}
-		</div>
-		<div class="card mcard">
-			<div class="mlist cutwrap" class:cut={cutOff}>
-			{#if att.days.length === 0}
-				<p class="muted mempty">Nothing recorded. Perfect attendance so far.</p>
-			{/if}
-			{#each previewDays as d (d.id)}
-				{#each d.marks as m (m.period)}
-					{@render mrow(d, m, true)}
-				{/each}
-			{/each}
+			<div class="card mcard">
+				<div class="mlist cutwrap" class:cut={cutOff}>
+					{#if att.days.length === 0}
+						<p class="muted mempty">Nothing recorded. Perfect attendance so far.</p>
+					{/if}
+					{#each previewDays as d (d.id)}
+						{#each d.marks as m (m.period)}
+							{@render mrow(d, m, true)}
+						{/each}
+					{/each}
+				</div>
+				{#if cutOff}
+					<button class="btn all" type="button" onclick={openAll}
+						>View all {att.days.length} days<Icon name="arrow" size={13} /></button
+					>
+				{/if}
 			</div>
-			{#if cutOff}
-				<button class="btn all" type="button" onclick={openAll}
-					>View all {att.days.length} days<Icon name="arrow" size={13} /></button
-				>
-			{/if}
-		</div>
+		</section>
+
+		{#if codes.length > 0}
+			<details class="card codes">
+				<summary>What do the codes mean?<Icon name="arrow" size={13} /></summary>
+				<dl>
+					{#each codes as [c, lab] (c)}
+						<div><dt class="code">{c}</dt><dd class="muted">{lab}</dd></div>
+					{/each}
+				</dl>
+				<p class="faint">Entries marked not counted don't count toward the exam exemption.</p>
+			</details>
+		{/if}
 	</div>
 {/if}
 </div>
@@ -425,7 +457,7 @@
 	<Sheet bind:panel onclose={closeAll} labelledby="entries-popup-title" width="1000px" maxh="min(85vh, 760px)" pad="18px 20px" phonePad="4px 16px calc(16px + env(safe-area-inset-bottom, 0px))">
 		<div class="phead">
 			<h2 id="entries-popup-title">
-				{cls ?? 'All entries'}
+				<span class="ptitle">{cls ?? 'All entries'}</span>
 				<span class="faint count">{shownCount} {shownCount === 1 ? 'entry' : 'entries'}</span>
 			</h2>
 			<button class="close" type="button" onclick={closeAll} aria-label="Close"
@@ -678,7 +710,7 @@
 	.msect {
 		font-size: 0.9375rem;
 		font-weight: 600;
-		margin: 26px 0 10px;
+		margin: 0;
 	}
 	.mlist {
 		overflow: hidden;
@@ -687,7 +719,8 @@
 		display: flex;
 		align-items: center;
 		gap: 12px;
-		padding: 16px 14px;
+		min-height: 56px;
+		padding: 10px 14px;
 		border-top: 1px solid var(--border);
 	}
 	.mlist .mrow:first-child {
@@ -698,15 +731,11 @@
 		min-width: 0;
 		display: flex;
 		flex-direction: column;
-		gap: 3px;
+		gap: 2px;
 	}
-	.mtitle {
-		font-size: 1.0625rem;
-		font-weight: 600;
-	}
-	.mcap {
-		font-size: 12px;
-	}
+	.mline { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.875rem; font-weight: 500; }
+	.mtitle { font-size: 0.9375rem; font-weight: 600; }
+	.msub { font-size: 0.75rem; font-weight: 450; }
 	.mchip {
 		flex: none;
 		font-size: 11px;
@@ -734,6 +763,9 @@
 		text-align: left;
 		cursor: pointer;
 		transition: background-color 0.2s ease;
+	}
+	.mlist button.mrow:first-child {
+		border-top: 0;
 	}
 	.mlist button.mrow:not(.pulsing):hover {
 		background: var(--surface-2);
@@ -775,18 +807,22 @@
 	}
 	.mdate {
 		flex: none;
-		width: 72px;
-		font-size: 0.75rem;
-		font-weight: 700;
+		width: 40px;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		font-size: 0.875rem;
+		font-weight: 650;
+		font-variant-numeric: tabular-nums;
 	}
-	.mlist .mname {
-		font-size: 0.8125rem;
-		font-weight: 500;
+	.mdate span { font-size: 0.7rem; font-weight: 500; }
+	.erow .code { width: 44px; padding: 3px 0; }
+	.code.bad {
+		color: var(--bad);
+		border-color: color-mix(in srgb, var(--bad) 40%, transparent);
+		background: color-mix(in srgb, var(--bad) 12%, transparent);
 	}
 	.mtag {
-		flex: none;
-		font-size: 10.5px;
-		font-weight: 700;
 		color: var(--text-2);
 	}
 	.mempty {
@@ -795,8 +831,7 @@
 	.mtag.bad {
 		color: var(--bad);
 	}
-	.ehead,
-	.mehead {
+	.ehead {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
@@ -993,10 +1028,42 @@
 		.close { display: none; }
 	}
 	@media (max-width: 760px) {
-		.tiles { gap: 8px; margin-bottom: 0; }
-		.tile { min-height: 0; padding: 18px 6px 16px; text-align: center; }
-		.tile strong { font-size: 1.6rem; font-weight: 800; line-height: 1; }
-		.tile span { font-size: 11px; color: var(--text-3); }
+		.htitle { margin-bottom: 16px; }
+		.tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 0; }
+		.tile { min-height: 0; padding: 14px 10px 12px; text-align: center; }
+		.tile strong { font-size: 1.75rem; font-weight: 800; line-height: 1; }
+		.tile span { font-size: 0.75rem; color: var(--text-3); white-space: nowrap; }
+		.mpage { flex-direction: column; gap: 16px; margin-top: 16px; }
+		.mobile-only.mpage { display: flex; }
+		.msec { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+		.chead.m { margin: 0; }
+		.mcard .all { min-height: 44px; }
+		.codes { padding: 0; overflow: hidden; }
+		.codes summary {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 12px;
+			min-height: 44px;
+			padding: 0 14px;
+			font-size: 0.875rem;
+			font-weight: 600;
+			cursor: pointer;
+			list-style: none;
+		}
+		.codes summary::-webkit-details-marker { display: none; }
+		.codes summary :global(svg) { flex: none; color: var(--text-3); transform: rotate(90deg); transition: transform 0.2s ease; }
+		.codes[open] summary :global(svg) { transform: rotate(-90deg); }
+		.codes summary:focus-visible { outline: 2px solid var(--text-3); outline-offset: -2px; border-radius: var(--radius); }
+		.codes dl { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 4px 14px 0; }
+		.codes dl div { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+		.codes dt { width: 44px; }
+		.codes dd { flex: 1; min-width: 0; margin: 0; font-size: 0.8125rem; }
+		.codes p { margin: 0; padding: 12px 14px 14px; font-size: 0.75rem; }
+		.phead h2 { display: flex; align-items: baseline; min-width: 0; }
+		.ptitle { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+		.count { flex: none; }
+		.scroll .mlist .mrow { padding-inline: 0; }
 		/* same sizing as the gpa tab */
 		h1 {
 			font-size: 1.75rem;
@@ -1011,6 +1078,10 @@
 		}
 		.back {
 			display: flex;
+			width: 40px;
+			height: 40px;
+			margin-left: -10px;
 		}
 	}
+	:global(:root[data-motion='reduce']) .codes summary :global(svg) { transition: none; }
 </style>
