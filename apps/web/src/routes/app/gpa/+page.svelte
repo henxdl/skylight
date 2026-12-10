@@ -5,6 +5,7 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { flip } from 'svelte/animate';
 	import { fade, fly, slide } from 'svelte/transition';
+	import AddedClasses from '$lib/components/AddedClasses.svelte';
 	import CountUp from '$lib/components/CountUp.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import Incog from '$lib/components/Incog.svelte';
@@ -19,7 +20,7 @@
 	import { isPeek } from '$lib/peek';
 	import { scrollCues } from '$lib/scrollCues.svelte';
 	import { app } from '$lib/state.svelte';
-	import { courseGrade, extraCourse, fmtPct, isoToday, prettyCourse } from '$lib/derive';
+	import { addedGpaCourses, courseGrade, currentSemester, extraCourse, fmtPct, isoToday, prettyCourse, skywardCourses } from '$lib/derive';
 	import { DEFAULT_GPAS } from '$lib/defaultGpa';
 	import {
 		basePoints,
@@ -55,27 +56,30 @@
 	const today = isoToday();
 	const schoolYear = schoolYearOf(today);
 
-	type Row = GpaCourse & { sem: 'S1' | 'S2'; wi: 'what-if' | 'added' | null };
+	type Row = GpaCourse & { id: string; sem: 'S1' | 'S2'; wi: 'what-if' | 'added' | null; mine: string | null };
 
 	const rowsOf = (wi: boolean): Row[] => {
 		const extras = wi ? app.extra.map(extraCourse) : [];
 		const added = new Set(extras.map((c) => c.id));
-		return [...(snap?.courses ?? []), ...extras].flatMap((c) =>
+		const mine = addedGpaCourses(app.added, snap ? currentSemester(snap) : 'S1').map(({ label, ...r }): Row => ({ ...r, wi: null, mine: label }));
+		return [...skywardCourses(snap?.courses ?? [], app.added), ...extras].flatMap((c) =>
 			(['S1', 'S2'] as const)
 				.map((sem): Row => {
 					const real = courseGrade(c, sem, undefined);
 					const percent = wi ? courseGrade(c, sem, app.whatIf[c.id], app.overall[c.id]) : real;
 					return {
+						id: c.id,
 						name: c.name,
 						sem,
 						percent,
 						credit: 0.5,
 						finished: semesterFinished(c, sem, today),
-						wi: added.has(c.id) ? 'added' : percent !== real ? 'what-if' : null
+						wi: added.has(c.id) ? 'added' : percent !== real ? 'what-if' : null,
+						mine: null
 					};
 				})
 				.filter((x) => x.percent != null)
-		);
+		).concat(mine);
 	};
 	const current = $derived(rowsOf(true));
 	const curWi = $derived(current.some((r) => r.wi));
@@ -158,7 +162,9 @@
 	// one accordion per year with fall/spring blocks, shared by desktop and phone
 	// semester gpa is a plain mean of weightedPoints over counting courses, same as the tiles above
 	interface AccCourse {
+		id: string;
 		name: string;
+		mine: string | null;
 		level: string;
 		rank: boolean;
 		counted: boolean;
@@ -184,7 +190,7 @@
 		gpa: number | null;
 		semesters: AccSem[];
 	}
-	type Entry = { name: string; percent: number; school?: string; schoolYear?: string; key?: string; base?: number };
+	type Entry = { name: string; percent: number; id?: string; mine?: string | null; school?: string; schoolYear?: string; key?: string; base?: number };
 	// the year and semester figures follow the GPA picked as the default in settings
 	const gpaKind = $derived(app.defaultGpa);
 	const gpaKindLabel = $derived(DEFAULT_GPAS.find((g) => g.id === gpaKind)?.label ?? 'Cumulative');
@@ -195,7 +201,9 @@
 		return vals.length ? vals.reduce((s, v) => s + v, 0) / vals.length : null;
 	}
 	const toAccCourse = (e: Entry): AccCourse => ({
+		id: e.id ?? e.name,
 		name: e.name,
+		mine: e.mine ?? null,
 		level: levelLabel(e.name),
 		rank: CFG.countsForRank(e.name),
 		counted: countsInGpa(e, CFG),
@@ -463,6 +471,7 @@
 		<p>Your GPA is hidden.</p>
 		<button class="btn" type="button" onclick={() => app.toggleHideGpa(false)}>Show it</button>
 	</div>
+	<AddedClasses />
 {:else}
 <div class="gpapage">
 <div class="gpahead">
@@ -549,11 +558,11 @@
 				>
 			</thead>
 			<tbody>
-				{#each counted as c, i (c.name + c.sem)}
+				{#each counted as c, i (c.id + c.sem)}
 					<!-- a course's second semester sits under the first, so its name, level and rank aren't repeated -->
-					{@const first = counted[i - 1]?.name !== c.name}
+					{@const first = counted[i - 1]?.id !== c.id}
 					<tr data-ig class:incog={app.incognito} class:cont={!first} animate:flip={{ duration: ms(320), easing: cubicOut }} in:fade={{ duration: ms(260), delay: ms(120) }} out:fade={{ duration: ms(140) }}>
-						<td>{first ? prettyCourse(c.name) : ''}</td>
+						<td>{#if first}{c.mine ?? prettyCourse(c.name)}{#if c.mine != null}<em class="tag">added by you</em>{/if}{/if}</td>
 						<td class="muted">{first ? levelLabel(c.name) : ''}</td>
 						<td class="muted"
 							>{c.sem === 'S1' ? 'Sem 1' : 'Sem 2'}{#if c.finished === false}<em class="tag">in progress</em>{/if}{#if c.wi}<em class="tag">{c.wi}</em>{/if}</td
@@ -599,6 +608,7 @@
 	{/each}
 {/snippet}
 
+<div class="histrow">
 <div class="desktop-only histbox">
 	{#if priorAccYears.length}
 		<h2 class="sect">Academic history</h2>
@@ -619,6 +629,9 @@
 	<div class="acc" class:incog={app.incognito}>
 		{@render yearList(accYears)}
 	</div>
+</div>
+
+<div class="addcol"><AddedClasses /></div>
 </div>
 
 </div>
@@ -686,13 +699,14 @@
 							<div class="chead">
 								<span>Course</span><span class="c"><abbr title="Counts toward rank">Rk</abbr></span><span class="r">Grade</span><span class="r"><abbr title="{gpaKindLabel} points">Pts</abbr></span>
 							</div>
-					{#each s.courses as c (c.name)}
+					{#each s.courses as c (c.id)}
 						{@const ds = dseed(historyYear.id, s.id, c.name)}
 						{@const dpct = decoyPct(ds)}
 						<div class="crow" data-ig class:incog={app.incognito} class:off={!c.counted} class:edited={c.edited} title={c.counted ? undefined : 'Not counted in GPA'}>
 							<span class="cname">
-								{prettyCourse(c.name)}
+								{c.mine ?? prettyCourse(c.name)}
 								{#if c.level !== 'Regular'}<em class="levelchip">{c.level}</em>{/if}
+								{#if c.mine != null}<em class="levelchip">added by you</em>{/if}
 							</span>
 							<span class="c">{c.rank && c.counted ? '✓' : '–'}</span>
 								{#if c.key}
@@ -970,10 +984,10 @@
 	   don't turn into slabs */
 	.acc {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
 		align-items: stretch;
-		grid-auto-rows: minmax(auto, 112px);
-		gap: 10px;
+		grid-auto-rows: minmax(auto, 72px);
+		gap: 8px;
 		margin-top: 16px;
 	}
 	/* the row is the button, clicking opens the popup so there's no open/closed state here */
@@ -983,8 +997,8 @@
 		gap: 10px;
 		width: 100%;
 		/* the two-line height, so a year with no school line still matches the rest */
-		min-height: 56px;
-		padding: 10px 16px;
+		min-height: 46px;
+		padding: 7px 12px;
 		color: inherit;
 		font: inherit;
 		text-align: left;
@@ -1008,7 +1022,7 @@
 		gap: 2px;
 	}
 	.ytitle strong {
-		font-size: 1.05rem;
+		font-size: 0.95rem;
 		font-weight: 700;
 	}
 	.ysub {
@@ -1024,7 +1038,7 @@
 		font-size: 0.7rem;
 	}
 	.ygpa .num {
-		font-size: 1.15rem;
+		font-size: 1.05rem;
 		font-weight: 700;
 		color: var(--text);
 	}
@@ -1445,15 +1459,16 @@
 	.hscroll > * { flex: none; }
 	/* the year list takes what the table leaves so its rows can grow (capped by .acc), and pushes past it when there are
 	   many (the area scrolls). breakpoints match the desktop-only/mobile-only switch, display here would beat its none */
+	/* added classes sit beside the history at their own width, the history takes the rest */
 	@media (min-width: 761px) {
-		.hscroll > .histbox {
-			flex: 1 0 auto;
-			display: flex;
-			flex-direction: column;
-		}
+		.hscroll > .histrow { flex: 1 0 auto; display: flex; align-items: stretch; gap: 20px; }
+		.histrow > .histbox { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+		.addcol { flex: none; max-width: 340px; align-self: flex-start; }
+		.addcol :global(.added) { margin-top: 24px; }
 	}
 	@media (max-width: 760px) {
-		.hscroll > .mobile-only {
+		.hscroll > .histrow { flex: 1 0 auto; display: flex; flex-direction: column; }
+		.histrow > .mobile-only {
 			flex: 1 0 auto;
 			display: flex;
 			flex-direction: column;

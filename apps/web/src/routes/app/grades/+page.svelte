@@ -11,7 +11,7 @@
 	import { trackFeature } from '$lib/analytics';
 	import { gradeColor, letter } from '$lib/color';
 	import { decoyPct } from '$lib/decoy';
-	import { GRADE_DP, coursePeriod, currentSemester, fmtNum, gridGrade, ovEdited, prettyCourse, visibleCourses, wiEdited } from '$lib/derive';
+	import { GRADE_DP, coursePeriod, currentSemester, emptyDualCredit, fmtNum, gridGrade, ovEdited, prettyCourse, visibleCourses, wiEdited } from '$lib/derive';
 	import { ms, reducedMotion } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
 
@@ -59,6 +59,12 @@
 	}
 
 	const snap = $derived(app.snapshot!);
+	const emptyDc = $derived(new Set(emptyDualCredit(snap, app.added).map((c) => c.id)));
+	function addFor(e: MouseEvent, c: SnapshotCourse) {
+		e.preventDefault();
+		e.stopPropagation();
+		app.openAddClass({ label: prettyCourse(c.name), level: 'ap' });
+	}
 
 	// all-dash exam column is filtered out, so it slides in once a grade exists
 	const examGraded = $derived({
@@ -562,6 +568,7 @@
 						<span class="name">
 							<span class="nm" use:fadeLong>{prettyCourse(r.c.name)}</span>
 							{#if isWhatIf(r.c.id)}<em class="tag">what-if</em>{/if}
+							{#if emptyDc.has(r.c.id)}<button class="tag addit" type="button" title="No grade in Skyward yet. Add it" onclick={(e) => addFor(e, r.c)}>No grade in Skyward yet. Add it</button>{/if}
 							{#if r.c.missingAssignments}<em class="tag miss">{r.c.missingAssignments} missing</em
 								>{/if}
 						</span>
@@ -864,6 +871,9 @@
 	.tag.miss {
 		color: var(--bad);
 	}
+	.addit { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: inherit; font-weight: 600; cursor: pointer; transition: color 0.2s ease, border-color 0.2s ease; }
+	.addit:hover { color: var(--text); border-color: var(--text-3); }
+	.addit:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 	/* same centring as the chips beneath, so labels sit over their values */
 	.r {
 		text-align: center;

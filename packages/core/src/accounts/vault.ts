@@ -5,6 +5,7 @@ import type { ChangeSet } from '../changes/diff.js';
 import type { SkywardCredentials } from '../skyward/session.js';
 import type { Checkpoint } from './checkpoint.js';
 import type { WhatIfState } from '../grades/whatif-state.js';
+import { readAddedCourses, type AddedCourse } from '../grades/added.js';
 import type { Snapshot } from '../snapshot/types.js';
 
 // each blob is bound to owner+kind via the aes-gcm aad, so rows can't get swapped between users even with db access
@@ -50,6 +51,13 @@ export class Vault {
 
 	saveWhatIf = (s: WhatIfState) => this.put('whatif', s);
 	dropWhatIf = () => this.store.deleteBlob(this.userId, 'whatif');
+
+	async loadAdded(): Promise<AddedCourse[]> {
+		return readAddedCourses(await this.get<unknown>('added').catch(() => null));
+	}
+
+	saveAdded = (list: readonly AddedCourse[]) => this.put('added', list);
+	dropAdded = () => this.store.deleteBlob(this.userId, 'added');
 
 	async loadActivity(): Promise<ChangeSet[]> {
 		return (await this.get<ChangeSet[]>('activity')) ?? [];

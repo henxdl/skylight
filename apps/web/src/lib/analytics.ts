@@ -12,7 +12,8 @@ export type Feature =
 	| 'dopamine-gta'
 	| 'exam-wi'
 	| 'exam-need'
-	| 'wi-reset-all';
+	| 'wi-reset-all'
+	| 'added-class';
 
 interface Item {
 	type: 'pageview' | 'feature' | 'tour' | 'ctx' | 'funnel' | 'dwell' | 'course' | 'push' | 'popup';

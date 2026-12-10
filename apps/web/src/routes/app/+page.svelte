@@ -40,6 +40,7 @@
 	import { app } from '$lib/state.svelte';
 	import {
 		SEMESTER_COLUMNS,
+		addedGpaCourses,
 		buildDigest,
 		courseGrade,
 		coursePeriod,
@@ -51,6 +52,7 @@
 		periodLabel,
 		periodView,
 		prettyCourse,
+		skywardCourses,
 		timeAgo,
 		untilLabel,
 		visibleCourses,
@@ -288,7 +290,7 @@
 
 	const gpa = $derived(
 		computeGpaReport(
-			currentGpaCourses(snap, today),
+			[...currentGpaCourses({ ...snap, courses: skywardCourses(snap.courses, app.added) }, today), ...addedGpaCourses(app.added, currentSemester(snap))],
 			snap.academicHistory ? priorGpaCourses(snap.academicHistory, schoolYearOf(today)) : [],
 			CFG
 		)

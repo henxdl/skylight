@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { countsInGpa, gpaConfigFor } from '@skylight/core';
 import type { SnapshotCourse } from '@skylight/core';
-import { courseGrade, extraCourse, fmtDelta, gridGrade, inOrder, moveId, type ExtraCourse } from './derive';
+import { addedGpaCourses, courseGrade, extraCourse, fmtDelta, gridGrade, inOrder, moveId, readGrade, skywardCourses, type ExtraCourse } from './derive';
 
 const x = (id: string, more: Partial<ExtraCourse> = {}): ExtraCourse => ({ id, label: '', level: 'regular', ...more });
 const rows = (...ids: string[]) => ids.map((id) => ({ id }));
@@ -85,5 +85,40 @@ describe('fmtDelta', () => {
 		expect(fmtDelta(2.4)).toBe('+2');
 		expect(fmtDelta(-1.6)).toBe('−2');
 		expect(fmtDelta(-0.25, 1)).toBe('−0.3');
+	});
+});
+
+describe('readGrade', () => {
+	it('reads a percent, and a letter as the middle of its band', () => {
+		expect(readGrade('92.5')).toBe(92.5);
+		expect(readGrade('88%')).toBe(88);
+		expect(readGrade('a')).toBe(95);
+		expect(readGrade('B+')).toBe(85);
+		expect(readGrade(' c- ')).toBe(75);
+		expect(readGrade('F')).toBe(69);
+		expect(readGrade('D')).toBeUndefined();
+	});
+
+	it('is null when empty and undefined when it cannot be read', () => {
+		expect(readGrade('  ')).toBeNull();
+		expect(readGrade('E')).toBeUndefined();
+		expect(readGrade('111')).toBeUndefined();
+		expect(readGrade('-3')).toBeUndefined();
+	});
+});
+
+describe('added classes', () => {
+	const added = [{ id: 'add-1', label: 'Dc English 1301', level: 'ap' as const, S1: 95, S2: null }];
+
+	it('leaves a skyward class to the added one with the same name, so it never counts twice', () => {
+		const sky = [{ ...COURSE, id: 'dc', name: 'DC ENGLISH  1301' }, COURSE];
+		expect(skywardCourses(sky, added).map((c) => c.id)).toEqual(['c1']);
+	});
+
+	it('turns each graded semester into a weighted gpa row', () => {
+		const rows = addedGpaCourses(added, 'S2');
+		expect(rows).toHaveLength(1);
+		expect(rows[0]).toMatchObject({ name: 'Dc English 1301 AP', sem: 'S1', percent: 95, credit: 0.5, finished: true });
+		expect(gpaConfigFor(null).classify(rows[0]!.name)).toBe('ap');
 	});
 });

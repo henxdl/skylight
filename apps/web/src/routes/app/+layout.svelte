@@ -13,6 +13,7 @@
 	import { briefEvent } from '@skylight/core';
 	import AccountMenu from '$lib/components/AccountMenu.svelte';
 	import AuthRetry from '$lib/components/AuthRetry.svelte';
+	import AddClassSheet from '$lib/components/AddClassSheet.svelte';
 	import ClassDetailSheet from '$lib/components/ClassDetailSheet.svelte';
 	import DashboardSkeleton from '$lib/components/DashboardSkeleton.svelte';
 	import Icon from '$lib/components/Icon.svelte';
@@ -1127,6 +1128,7 @@
 		</main>
 
 		<ClassDetailSheet />
+		{#if app.addOpen}<AddClassSheet />{/if}
 	</div>
 
 	<IncognitoToggle />

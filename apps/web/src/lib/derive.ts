@@ -4,6 +4,7 @@ import {
 	PLANO_PERIOD_RULES,
 	examInputs,
 	applyWhatIf,
+	isDualCredit,
 	computeTermGrade,
 	gradeHistory,
 	labelSemester,
@@ -13,6 +14,8 @@ import {
 	round,
 	termDates,
 	wholePercent,
+	type AddedCourse,
+	type GpaCourse,
 	type HistoryPoint,
 	type Snapshot,
 	type SnapshotAssignment,
@@ -67,6 +70,46 @@ const LEVEL_TAG: Record<ExtraLevel, string> = { regular: '', honors: ' Honors', 
 export function extraCourse(x: ExtraCourse): SnapshotCourse {
 	const name = `${x.label.trim() || 'New course'}${LEVEL_TAG[x.level]}`;
 	return { id: x.id, code: '', name, teacher: '', schedule: '', missingAssignments: null, grid: {}, periods: {} };
+}
+
+export const addedName = (x: Pick<AddedCourse, 'label' | 'level'>): string => `${x.label.trim() || 'New class'}${LEVEL_TAG[x.level]}`;
+
+// a passing letter is the middle of its band, F is just under the 70 cutoff since any F is 0 gpa points
+export const LETTER_PCT: Readonly<Record<string, number>> = { A: 95, B: 85, C: 75, F: 69 };
+const MAX_TYPED = 110;
+
+// null when empty, undefined when it can't be read
+export function readGrade(raw: string): number | null | undefined {
+	const t = raw.trim().toUpperCase();
+	if (!t) return null;
+	const l = /^([ABCF])[+-]?$/.exec(t)?.[1];
+	if (l) return LETTER_PCT[l];
+	const n = Number(t.replace(/%$/, ''));
+	return Number.isFinite(n) && n >= 0 && n <= MAX_TYPED ? n : undefined;
+}
+
+const sameName = (s: string): string => s.trim().replace(/\s+/g, ' ').toUpperCase();
+
+// a skyward class the student also added by hand is left to the added one, so nothing counts twice
+export function skywardCourses(courses: readonly SnapshotCourse[], added: readonly AddedCourse[]): SnapshotCourse[] {
+	if (!added.length) return [...courses];
+	const mine = new Set(added.map((x) => sameName(x.label)).filter(Boolean));
+	return courses.filter((c) => !mine.has(sameName(c.name)));
+}
+
+export function addedGpaCourses(added: readonly AddedCourse[], now: Semester): Array<GpaCourse & { id: string; label: string; sem: Semester; percent: number }> {
+	return added.flatMap((x) =>
+		(['S1', 'S2'] as const).flatMap((sem) => {
+			const percent = x[sem];
+			if (percent == null) return [];
+			return [{ id: x.id, label: x.label.trim() || 'New class', name: addedName(x), sem, percent, credit: 0.5, finished: sem === 'S1' && now === 'S2' }];
+		})
+	);
+}
+
+export function emptyDualCredit(snap: Snapshot, added: readonly AddedCourse[]): SnapshotCourse[] {
+	const sem = currentSemester(snap);
+	return skywardCourses(visibleCourses(snap), added).filter((c) => isDualCredit(c.name) && (courseGrade(c, sem) ?? c.grid[sem]?.percent ?? null) == null);
 }
 
 // a class that showed up after reordering isn't in the order yet, it goes last
@@ -175,7 +218,7 @@ export function prettyCourse(name: string): string {
 	return name
 		.toLowerCase()
 		.replace(/\b([a-z])/g, (m) => m.toUpperCase())
-		.replace(/\b(Ap|Apgt|Ii|Iii|Iv|Bc|Ab|Pe)\b/g, (m) => m.toUpperCase());
+		.replace(/\b(Ap|Apgt|Ii|Iii|Iv|Bc|Ab|Pe|Dc)\b/g, (m) => m.toUpperCase());
 }
 
 export type Semester = 'S1' | 'S2';

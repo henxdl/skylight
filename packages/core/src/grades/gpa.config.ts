@@ -83,6 +83,9 @@ const NOT_CORE = /ENGINEERING|COMPUTER SCIENCE|ROBOTICS|\bPE\b/;
 
 const norm = (s: string) => s.trim().toUpperCase();
 
+const DUAL_CREDIT = /\bDC\b|DUAL CREDIT/;
+export const isDualCredit = (name: string): boolean => DUAL_CREDIT.test(norm(name));
+
 // classes graduating before this use the legacy rules, 9th grade in 2026-27 is the first class on the new ones
 export const NEW_GPA_FROM_CLASS = 2030;
 
@@ -100,7 +103,7 @@ export const PLANO_GPA_CONFIG: GpaConfig = {
 		if (forced) return forced;
 		// pre-ap is honors, check first since the hyphen makes "ap" look like a separate word
 		if (/PRE[- ]?AP|\bPAP\b/.test(n)) return 'honors';
-		if (CSA.test(n) || /\bAP\b|\bAPGT\b|CAPSTONE|\bDC\b|DUAL CREDIT|\bIB\b|ONRAMPS/.test(n)) return 'ap';
+		if (CSA.test(n) || DUAL_CREDIT.test(n) || /\bAP\b|\bAPGT\b|CAPSTONE|\bIB\b|ONRAMPS/.test(n)) return 'ap';
 		if (/\bH\b|\bIH\b|\bHON(?:ORS)?\b|\bGT\b|\bPAP\b|PRE-?AP/.test(n)) return 'honors';
 		return 'regular';
 	},

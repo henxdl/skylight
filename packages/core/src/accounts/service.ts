@@ -342,7 +342,7 @@ export class AccountService {
 		if (on) next.noStore = true;
 		else delete next.noStore;
 		await this.#store.putSettings(user.id, next);
-		if (on) for (const k of ['snapshot', 'activity', 'checkpoint', 'whatif'] as const) await this.#store.deleteBlob(user.id, k);
+		if (on) for (const k of ['snapshot', 'activity', 'checkpoint', 'whatif', 'added'] as const) await this.#store.deleteBlob(user.id, k);
 		await this.#store.audit(user.id, on ? 'no-store-on' : 'no-store-off', this.#cfg.now());
 	}
 

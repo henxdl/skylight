@@ -1,6 +1,6 @@
 // Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
-import { applyGpaRules, classYearOf, DEFAULT_NOTIFY, gpaConfigFor, hasWhatIfState, isGpaRules, notifyFilter, readNotifyPrefs, readWhatIfState, schoolYearOf, type ChangeSet, type GpaRules, type NotifyKind, type NotifyPrefs, type Snapshot, type SnapshotAssignment, type SyncProgress, type WhatIf, type WhatIfState } from '@skylight/core';
-import { latestPeriod, prettyCourse, selectablePeriods, type CourseWhatIf, type ExtraCourse, type PeriodOverrides } from './derive';
+import { applyGpaRules, classYearOf, DEFAULT_NOTIFY, gpaConfigFor, hasWhatIfState, isGpaRules, MAX_ADDED, notifyFilter, readAddedCourses, readNotifyPrefs, readWhatIfState, schoolYearOf, type AddedCourse, type ChangeSet, type GpaRules, type NotifyKind, type NotifyPrefs, type Snapshot, type SnapshotAssignment, type SyncProgress, type WhatIf, type WhatIfState } from '@skylight/core';
+import { latestPeriod, prettyCourse, selectablePeriods, type CourseWhatIf, type ExtraCourse, type ExtraLevel, type PeriodOverrides } from './derive';
 import { trackFeature } from './analytics';
 import { demoActivity, demoSnapshot } from './demo';
 import { isDefaultGpa, readDefaultGpa, writeDefaultGpa, type DefaultGpa } from './defaultGpa';
@@ -37,6 +37,7 @@ const K = {
 	acctActivity: 'skylight:acct-activity',
 	examWi: 'skylight:exam-wi-seen',
 	newFeatures: 'skylight:new-features-seen',
+	added: 'skylight:added',
 	popup: 'skylight:popup' // set once this tab session has shown its one unprompted popup
 } as const;
 
@@ -117,6 +118,12 @@ interface OfflineSnap {
 	settings: Record<string, unknown> | null;
 	snapshot: Snapshot;
 	wi: WhatIfState | null;
+	added?: AddedCourse[] | null;
+}
+
+export interface AddPrefill {
+	label: string;
+	level: ExtraLevel;
 }
 
 interface TutorialLocalState {
@@ -234,6 +241,17 @@ class AppState {
 	extra = $state<ExtraCourse[]>([]);
 	wiOrder = $state<string[]>([]);
 	#extraSeq = 0;
+	// classes skyward doesn't list, real gpa input kept apart from what-if so its resets never touch them
+	added = $state<AddedCourse[]>([]);
+	addOpen = $state<AddPrefill | null>(null);
+	#addedSeq = 0;
+	#addedTimer: ReturnType<typeof setTimeout> | null = null;
+	#addedDirty = false;
+	#addedLoaded = false;
+	#addedFailed = false;
+	#addedHide = () => {
+		if (document.visibilityState === 'hidden') void this.#flushAdded();
+	};
 	whatIfSave = $state(true);
 	#wiTimer: ReturnType<typeof setTimeout> | null = null;
 	#wiDirty = false;
@@ -564,6 +582,10 @@ class AppState {
 		const a = c?.parts.activity;
 		this.activity = Array.isArray(a) ? (a as ChangeSet[]) : [];
 		if (s.wi) this.#setWi(readWhatIfState(s.wi, new Set(s.snapshot.courses.map((x) => x.id))));
+		if (s.added) {
+			this.#setAdded(readAddedCourses(s.added));
+			this.#addedLoaded = true;
+		}
 		this.syncError = '';
 		this.#setOffline(true, s.at ?? s.snapshot.fetchedAt);
 		return true;
@@ -604,7 +626,9 @@ class AppState {
 				this.seenAt = '';
 				this.#setWi({ whatIf: {}, overall: {}, extra: [], order: [] });
 				this.#wiDirty = false;
+				this.#resetAdded();
 			}
+			if (!this.#addedDirty) this.#addedLoaded = false;
 			this.#applyWhatsNew();
 			this.#applyDefaultGpa();
 			this.#applyNotify();
@@ -618,6 +642,7 @@ class AppState {
 				this.syncError = errText(e, 'Load failed.');
 			}
 			if (this.#wiDirty) void this.#flushWi();
+			if (this.#addedDirty) void this.#flushAdded();
 			if (!this.rawSnapshot && !this.syncError) void this.beginSync();
 			this.#schedule();
 			this.#refreshTutorialOpen();
@@ -788,6 +813,7 @@ class AppState {
 			this.period = this.rawSnapshot && selectablePeriods(this.rawSnapshot).includes(this.period) ? this.period : latestPeriod(d.snapshot);
 		}
 		if (this.rawSnapshot && this.persistWhatIf && !this.#wiLoaded) await this.#loadWhatIf();
+		if (this.persistAdded && !this.#addedLoaded) await this.#loadAdded();
 		const fresh = d.activity[0];
 		if (announce && fresh && fresh.at > known) this.announce(fresh);
 		this.#saveOffline();
@@ -802,7 +828,8 @@ class AppState {
 			account: { ...acct },
 			settings: $state.snapshot(this.#serverSettings),
 			snapshot: $state.snapshot(this.rawSnapshot),
-			wi: this.persistWhatIf ? this.#wiState() : null
+			wi: this.persistWhatIf ? this.#wiState() : null,
+			added: $state.snapshot(this.added)
 		};
 		void saveOffline(hashUsername(acct.username), { snap, activity: $state.snapshot(this.activity) });
 	}
@@ -1105,6 +1132,9 @@ class AppState {
 		this.#owner = await hashUsername(this.account!.username);
 		const s = read<DeviceCopy<Snapshot>>('local', K.acctSnap);
 		const a = read<DeviceCopy<ChangeSet[]>>('local', K.acctActivity);
+		const ad = read<DeviceCopy<unknown>>('local', K.added);
+		if (ad && ad.owner === this.#owner) this.#setAdded(readAddedCourses(ad.data));
+		else if (ad) drop('local', K.added);
 		if ((s && s.owner !== this.#owner) || (a && a.owner !== this.#owner)) {
 			drop('local', K.acctSnap, K.acctActivity);
 			return;
@@ -1124,7 +1154,7 @@ class AppState {
 
 	#dropDevice() {
 		this.#owner = null;
-		drop('local', K.acctSnap, K.acctActivity);
+		drop('local', K.acctSnap, K.acctActivity, K.added);
 	}
 
 	async setNoStore(on: boolean, password: string): Promise<void> {
@@ -1134,10 +1164,14 @@ class AppState {
 			void clearOffline();
 			this.#owner = await hashUsername(r.user.username);
 			this.#saveDevice();
+			this.#saveAddedDevice();
 		} else {
 			this.#dropDevice();
 			this.activity = [];
 			this.arrivals = [];
+			// the server dropped its copy when this was turned on, the browser's is the one to keep
+			this.#addedLoaded = true;
+			if (this.added.length) this.#touchAdded();
 		}
 	}
 
@@ -1240,6 +1274,7 @@ class AppState {
 		this.rawSnapshot = null;
 		this.activity = [];
 		this.seenAt = '';
+		this.#resetAdded();
 		drop('session', K.snap);
 		await this.refreshMe().catch(() => {});
 		this.#applyWhatsNew();
@@ -1310,6 +1345,7 @@ class AppState {
 		this.#wiTimer = null;
 		this.#wiDirty = false;
 		this.#wiLoaded = false;
+		this.#resetAdded();
 		this.toast = null;
 		this.syncError = '';
 		drop('session', K.snap);
@@ -1520,6 +1556,103 @@ class AppState {
 
 	hasWhatIf(courseId: string): boolean {
 		return this.hasEdits(courseId) || Object.keys(this.overall[courseId] ?? {}).length > 0;
+	}
+
+	get persistAdded(): boolean {
+		return this.serverMode && !this.account?.noStore;
+	}
+
+	openAddClass(prefill: Partial<AddPrefill> = {}) {
+		this.addOpen = { label: prefill.label ?? '', level: prefill.level ?? 'regular' };
+	}
+
+	closeAddClass() {
+		this.addOpen = null;
+	}
+
+	addCourse(x: Omit<AddedCourse, 'id'>): string | null {
+		if (this.added.length >= MAX_ADDED) return null;
+		const id = `add-${++this.#addedSeq}`;
+		this.added = [...this.added, { id, ...x }];
+		trackFeature('added-class');
+		this.#touchAdded();
+		return id;
+	}
+
+	editAdded(id: string, patch: Partial<Omit<AddedCourse, 'id'>>) {
+		const x = this.added.find((e) => e.id === id);
+		if (!x) return;
+		Object.assign(x, patch);
+		this.#touchAdded();
+	}
+
+	removeAdded(id: string) {
+		this.added = this.added.filter((e) => e.id !== id);
+		this.#touchAdded();
+	}
+
+	#setAdded(list: AddedCourse[]) {
+		this.added = list;
+		this.#addedSeq = Math.max(this.#addedSeq, ...list.map((x) => Number(x.id.slice(4)) || 0));
+	}
+
+	#resetAdded() {
+		if (this.#addedTimer) clearTimeout(this.#addedTimer);
+		this.#addedTimer = null;
+		this.#addedDirty = false;
+		this.#addedLoaded = false;
+		this.#addedSeq = 0;
+		this.added = [];
+		this.addOpen = null;
+	}
+
+	#saveAddedDevice() {
+		if (!this.account?.noStore || !this.#owner) return;
+		if (this.added.length) write('local', K.added, { owner: this.#owner, data: $state.snapshot(this.added) });
+		else drop('local', K.added);
+	}
+
+	#touchAdded() {
+		if (!this.serverMode) return;
+		if (this.account?.noStore) return this.#saveAddedDevice();
+		this.#addedDirty = true;
+		if (this.#addedTimer) clearTimeout(this.#addedTimer);
+		this.#addedTimer = setTimeout(() => void this.#flushAdded(), WI_SAVE_MS);
+		if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.#addedHide);
+	}
+
+	async #loadAdded(): Promise<boolean> {
+		try {
+			const r = await apiCall<{ added: unknown }>('GET', '/app/api/account/added');
+			const kept = readAddedCourses(r.added);
+			const mine = $state.snapshot(this.added);
+			this.#addedLoaded = true;
+			this.#setAdded(kept);
+			if (!this.#addedDirty) return true;
+			// added before the saved list arrived, keep both and give clashing ids fresh ones
+			const ids = new Set(kept.map((x) => x.id));
+			this.added = [...kept, ...mine.map((x) => (ids.has(x.id) ? { ...x, id: `add-${++this.#addedSeq}` } : x))].slice(0, MAX_ADDED);
+			return true;
+		} catch {
+			return false;
+		}
+	}
+
+	async #flushAdded() {
+		if (this.#addedTimer) clearTimeout(this.#addedTimer);
+		this.#addedTimer = null;
+		if (!this.#addedDirty || !this.persistAdded || this.offline) return;
+		const fail = () => {
+			this.#addedDirty = true;
+			if (!this.#addedFailed) showToast("Couldn't save your added classes.", 'error');
+			this.#addedFailed = true;
+		};
+		if (!this.#addedLoaded && !(await this.#loadAdded())) return fail();
+		this.#addedDirty = false;
+		await apiCall('POST', '/app/api/account/added', { added: $state.snapshot(this.added) }).then(() => {
+			this.#addedFailed = false;
+			this.#saveOffline();
+		}, fail);
 	}
 }
 
