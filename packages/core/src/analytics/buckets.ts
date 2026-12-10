@@ -21,6 +21,22 @@ function fmtMs(ms: number): string {
 	return `${ms / 86_400_000}d`;
 }
 
+const UNITS = [
+	['d', 86_400_000],
+	['h', 3_600_000],
+	['m', 60_000],
+	['s', 1000]
+] as const;
+
+// stored keys keep fmtMs's form (80s is "<1.3333333333333333m"), only the display rounds to a whole unit
+export function bucketLabel(key: string): string {
+	const m = /^(<?)([\d.]+)([smhd])(\+?)$/.exec(key);
+	if (!m) return key;
+	const ms = Math.round(Number(m[2]) * UNITS.find((u) => u[0] === m[3])![1]);
+	const [u, size] = UNITS.find(([, size]) => ms % size === 0) ?? ['s', 1000];
+	return `${m[1]}${u === 's' ? Math.round(ms / 1000) : ms / size}${u}${m[4]}`;
+}
+
 export function msBuckets(set: MsBucketSet): string[] {
 	const edges = MS_BUCKETS[set];
 	return [...edges.map((e) => `<${fmtMs(e)}`), `${fmtMs(edges.at(-1)!)}+`];

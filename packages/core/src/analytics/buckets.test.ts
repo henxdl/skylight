@@ -1,7 +1,7 @@
 // Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
 import { describe, expect, it } from 'vitest';
 import type { ChangeSet } from '../changes/diff.js';
-import { clockAt, countBucket, msBucket, msBuckets, newGradeCount } from './buckets.js';
+import { bucketLabel, clockAt, countBucket, msBucket, msBuckets, newGradeCount } from './buckets.js';
 
 describe('msBucket', () => {
 	it('labels each edge as an upper bound and the rest as open-ended', () => {
@@ -45,5 +45,15 @@ describe('newGradeCount', () => {
 		} as unknown as ChangeSet;
 		expect(newGradeCount(set)).toBe(3);
 		expect(newGradeCount(null)).toBe(0);
+	});
+});
+
+describe('bucketLabel', () => {
+	it('shows a fractional minute edge in whole seconds', () => {
+		expect(msBuckets('login').map(bucketLabel)).toEqual(['<5s', '<10s', '<20s', '<40s', '<80s', '80s+']);
+	});
+	it('keeps labels that are already whole units', () => {
+		expect(msBuckets('open').map(bucketLabel)).toEqual(['<1m', '<10m', '<1h', '<6h', '<1d', '1d+']);
+		expect(bucketLabel('account:<5s')).toBe('account:<5s');
 	});
 });

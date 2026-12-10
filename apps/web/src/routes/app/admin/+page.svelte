@@ -2,7 +2,7 @@
 <script lang="ts">
 	import { showToast } from '$lib/toast.svelte';
 	import { onMount, tick } from 'svelte';
-	import { msBuckets, RETENTION_WEEKS, summarizeInsights, summarizeTour, WEEKDAYS, type AnalyticsReport, type BucketRow } from '@skylight/core';
+	import { bucketLabel, msBuckets, RETENTION_WEEKS, summarizeInsights, summarizeTour, WEEKDAYS, type AnalyticsReport, type BucketRow } from '@skylight/core';
 	import { analyticsCache } from '$lib/adminCache';
 	import Icon from '$lib/components/Icon.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
@@ -120,6 +120,8 @@
 		return [...m.values()].sort((a, b) => b.month.localeCompare(a.month));
 	});
 
+	const SIGNAL_NAMES: Record<string, string> = { dnt: 'Do Not Track', gpc: 'Global Privacy Control', both: 'Both' };
+	const signals = $derived(totals('privacy-signal'));
 	function totals(event: string): KV[] {
 		if (!report) return [];
 		const sum = new Map<string, number>();
@@ -358,7 +360,7 @@
 	{@const top = Math.max(1, ...list.map((b) => b.n))}
 	<div class="blist">
 		{#each list as b (b.bucket)}
-			<div class="frow"><span class="num">{b.bucket}</span><span class="fbar"><i style:width="{(b.n / top) * 100}%"></i></span><span class="r num">{fig(b.n)}</span></div>
+			<div class="frow"><span class="num">{bucketLabel(b.bucket)}</span><span class="fbar"><i style:width="{(b.n / top) * 100}%"></i></span><span class="r num">{fig(b.n)}</span></div>
 		{/each}
 	</div>
 {/snippet}
@@ -379,7 +381,7 @@
 {#snippet buckets(rows: readonly BucketRow[], cols: readonly string[], head: string, name: (k: string) => string, mono = false)}
 	<div class="twrap">
 		<table>
-			<thead><tr><th>{head}</th>{#each cols as b (b)}<th class="r">{b}</th>{/each}</tr></thead>
+			<thead><tr><th>{head}</th>{#each cols as b (b)}<th class="r">{bucketLabel(b)}</th>{/each}</tr></thead>
 			<tbody>
 				{#each rows as r (r.key)}
 					<tr><td class:mono>{name(r.key)}</td>{#each cols as b (b)}<td class="r num">{r.buckets[b] ?? 0}</td>{/each}</tr>
@@ -818,7 +820,7 @@
 									<tbody>
 										{#each SYNC as b (b)}
 											<tr>
-												<td class="num">{b}</td>
+												<td class="num">{bucketLabel(b)}</td>
 												<td class="r num">{fig(ins.sync.ms.find((r) => r.key === 'account')?.buckets[b] ?? 0)}</td>
 												<td class="r num">{fig(ins.sync.ms.find((r) => r.key === 'background')?.buckets[b] ?? 0)}</td>
 											</tr>
@@ -960,6 +962,15 @@
 										</tbody>
 									</table>
 								</div>
+							{:else}
+								{@render none()}
+							{/if}
+						</article>
+
+						<article class="card c">
+							{@render ch('Do Not Track', null)}
+							{#if signals.length}
+								{@render kv(signals, 'Browser sends', 'App opens', (k) => SIGNAL_NAMES[k] ?? k)}
 							{:else}
 								{@render none()}
 							{/if}

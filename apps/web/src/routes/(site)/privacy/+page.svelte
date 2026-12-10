@@ -103,7 +103,7 @@
 					without knowing who they are, each visitor becomes a random code under a key that's
 					replaced every day, week and month. When the period ends, the codes are counted and
 					deleted along with the key, so visits on different days can't be linked. No cookie is set.
-					If your browser sends Do Not Track or Global Privacy Control, nothing is counted. Tour
+					If your browser sends Do Not Track or Global Privacy Control, the only thing counted is a daily total of app opens that sent it, with nothing else attached. Tour
 					progress, such as which steps are viewed and skipped, is counted the same way,
 					anonymously. Turning on dopamine mode is also counted with a code, and one code is kept
 					so each person counts once ever. Students active in the last 30 days are counted with a
