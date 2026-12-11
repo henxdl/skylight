@@ -46,7 +46,7 @@
 
 	$effect(() => {
 		const d = digest;
-		if (!app.features.ai || app.syncing || app.signingIn) return;
+		if (!app.features.ai) return;
 		const mem = remembered();
 		const hit = cache.get(d) ?? (mem?.digest === d ? mem.text : null);
 		if (hit) {
@@ -56,10 +56,11 @@
 			return;
 		}
 		if (peek) return;
-		// skeleton shows right away, not only once the debounced call starts
+		// skeleton shows right away, through the sync too, not only once the debounced call starts
 		text = '';
 		err = '';
 		busy = true;
+		if (app.syncing || app.signingIn) return;
 		const t = setTimeout(() => void generate(d), 400);
 		return () => clearTimeout(t);
 	});
@@ -82,5 +83,6 @@
 	.out { margin: 0; display: flex; gap: 7px; align-items: flex-start; line-height: 1.45; color: var(--text-2); }
 	.out :global(svg) { flex: none; margin-top: 2px; }
 	.out span { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-	.line { display: block; height: 1em; width: 70%; margin-top: 0.25em; border-radius: 6px; }
+	/* 1em bar plus 0.225em either side is one text line box (1.45em), the height a one-line overview lands at */
+	.line { display: block; flex: none; height: 1em; width: 70%; margin: 0.225em 0; border-radius: 6px; }
 </style>
