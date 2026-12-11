@@ -2,7 +2,6 @@
 <script lang="ts">
 	import { onDestroy, tick } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
-	import { MediaQuery } from 'svelte/reactivity';
 	import { flip } from 'svelte/animate';
 	import { fade, fly, slide } from 'svelte/transition';
 	import AddedClasses from '$lib/components/AddedClasses.svelte';
@@ -286,13 +285,40 @@
 		if (historyId) return layer(closeYear);
 	});
 
-	const phone = new MediaQuery('(max-width: 760px)', false);
-	let semOpen = $state<Record<string, boolean>>({});
-	const isSemOpen = (id: string, i: number) => !phone.current || (semOpen[id] ?? i === 0);
 	let histScroller = $state<HTMLDivElement | null>(null);
 	const histCues = scrollCues(() => histScroller);
-	// a slide ending is neither a resize nor a mutation, so scrollCues wouldn't recheck
-	const recue = () => histScroller?.dispatchEvent(new Event('scroll'));
+
+	interface YearRow {
+		id: string;
+		name: string;
+		mine: string | null;
+		level: string;
+		rank: boolean;
+		counted: boolean;
+		edited: boolean;
+		cells: (AccCourse | null)[];
+	}
+	const yearRows = $derived.by(() => {
+		const y = historyYear;
+		if (!y) return [];
+		const byId = new Map<string, YearRow>();
+		y.semesters.forEach((s, si) => {
+			for (const c of s.courses) {
+				let r = byId.get(c.id);
+				if (!r) {
+					r = { id: c.id, name: c.name, mine: c.mine, level: c.level, rank: c.rank, counted: false, edited: false, cells: y.semesters.map(() => null) };
+					byId.set(c.id, r);
+				}
+				r.cells[si] = c;
+				r.counted ||= c.counted;
+				r.edited ||= c.edited;
+			}
+		});
+		return [...byId.values()];
+	});
+	const countedRows = $derived(yearRows.filter((r) => r.counted));
+	const offRows = $derived(yearRows.filter((r) => !r.counted));
+	const editable = $derived(historyYear?.semesters.some((s) => s.courses.some((c) => c.key)) ?? false);
 
 	// same popover pattern as AccountMenu
 	let infoOpen = $state(false);
@@ -647,86 +673,99 @@
 	</span>
 {/snippet}
 
-{#snippet semHead(s: AccSem)}
-	<span>{s.label}{#if s.current}<em class="inprog">In progress</em>{/if}</span>
-	<span class="sgpa"><span class="num">{@render fig(s.gpa, s.dgpa)}</span> <span class="faint small">{gpaKindLabel}</span></span>
+{#snippet cell(y: AccYear, s: AccSem, c: AccCourse | null)}
+	{#if c}
+		{@const ds = dseed(y.id, s.id, c.name)}
+		{@const dpct = decoyPct(ds)}
+		<span class="cell" class:ed={c.edited}>
+			{#if c.key}
+				{@const k = c.key}
+				<span class="gcell gedit">
+					<span class="pcw" class:on={wiOn}>
+						<Incog seed={ds} has={c.percent != null} boxed={wiOn}><PctInput ghost={!wiOn} color={gradeColor(c.percent)} label="{prettyCourse(c.name)} {s.label}" value={c.percent} onchange={(v) => setHwi(k, v, c.base)} /></Incog>
+						<button class="rs" type="button" tabindex={wiOn && c.edited ? 0 : -1} aria-hidden={!wiOn || !c.edited} aria-label="Reset {prettyCourse(c.name)} {s.label}" title="Reset" onclick={() => setHwi(k, null, c.base)}><Icon name="x" size={12} /></button>
+					</span>
+				</span>
+			{:else}
+				<span class="gcell num" style:color={gradeColor(c.percent)}><Incog seed={ds} has={c.percent != null}>{fmtPct(c.percent)}</Incog></span>
+			{/if}
+			<span class="pts num">{@render fig(c.pts, c.pts != null ? kindPts(c.name, dpct) : null)}</span>
+		</span>
+	{:else}
+		<span class="cell"><span class="gcell faint">–</span><span class="pts faint">–</span></span>
+	{/if}
+{/snippet}
+
+{#snippet crow(y: AccYear, r: YearRow, i: number)}
+	<div class="crow" data-ig class:incog={app.incognito} class:off={!r.counted} class:edited={r.edited} style:--i={Math.min(i, 14)}>
+		<span class="cname">
+			<span class="nm" title={r.mine ?? prettyCourse(r.name)}>{r.mine ?? prettyCourse(r.name)}</span>
+			{#if r.level !== 'Regular'}<em class="tag">{r.level}</em>{/if}
+			{#if r.mine != null}<em class="tag">added by you</em>{/if}
+			{#if r.counted && !r.rank}<em class="tag">not ranked</em>{/if}
+			{#if r.edited}<em class="tag">what-if</em>{/if}
+		</span>
+		{#each y.semesters as s, si (s.id)}{@render cell(y, s, r.cells[si] ?? null)}{/each}
+	</div>
 {/snippet}
 
 {#if historyYear && !app.hideGpa}
-	<Sheet bind:panel={historyPanel} onclose={closeYear} labelledby="history-popup-title" fill width="920px" maxh="min(88vh, 820px)" pad="24px 28px" phonePad="4px 16px calc(18px + env(safe-area-inset-bottom, 0px))">
-		<div class="phead">
-			<div>
-				<h2 id="history-popup-title">{historyYear.label}</h2>
-				<p class="faint small ysubtitle">
-					{#if historyYear.current}In progress{:else if historyYear.school}{historyYear.school}{/if}
-				</p>
+	{@const hy = historyYear}
+	<Sheet bind:panel={historyPanel} onclose={closeYear} labelledby="history-popup-title" fill width="760px" maxh="min(88vh, 820px)" pad="20px 24px" phonePad="4px 16px calc(16px + env(safe-area-inset-bottom, 0px))">
+		<header class="phead">
+			<div class="ptitle">
+				<h2 id="history-popup-title">{hy.label}</h2>
+				{#if hy.current || hy.school}<p class="faint small psub">{hy.current ? 'In progress' : hy.school}</p>{/if}
 			</div>
-			<div class="pbtns">
-					{#if hasHwi}<button class="btn" type="button" transition:fly={{ x: 16, duration: ms(260), easing: cubicOut }} onclick={resetAll}>Reset all</button>{:else if undoHwi}<button class="btn" type="button" transition:fly={{ x: 16, duration: ms(260), easing: cubicOut }} onclick={undoReset}>Undo reset</button>{/if}
-				<button class="close" type="button" onclick={closeYear} aria-label="Close"
-					><Icon name="x" size={18} /></button
-				>
+			<div class="yg" class:incog={app.incognito}>
+				<span class="num">{fmt(hy.gpa)}</span>
+				<span class="faint">{gpaKindLabel}</span>
 			</div>
-		</div>
-		{#if historyYear.semesters.some((s) => s.courses.some((c) => c.key))}
-			<div class="witog">
-				<Toggle
-					label="What-if"
-					checked={wiOn}
-					onchange={(v) => {
-						wiOn = v;
-						if (!v) hwi = {};
-					}}
-				>
-					Type a grade to see how it would change your GPA. Nothing is saved.
-				</Toggle>
+			<button class="close" type="button" onclick={closeYear} aria-label="Close"><Icon name="x" size={18} /></button>
+		</header>
+		<dl class="strip" class:incog={app.incognito}>
+			{#each hy.semesters as s (s.id)}
+				<div class="st">
+					<dt>{s.label} GPA{#if s.current}<em class="inprog">In progress</em>{/if}</dt>
+					<dd class="num g">{@render fig(s.gpa, s.dgpa)}</dd>
+				</div>
+			{/each}
+			<div class="st">
+				<dt>Classes counted</dt>
+				<dd class="num">{countedRows.length}{#if offRows.length}<span class="faint"> of {yearRows.length}</span>{/if}</dd>
+			</div>
+		</dl>
+		{#if editable || hasHwi || undoHwi}
+			<div class="tools">
+				{#if editable}
+					<div class="witog">
+						<Toggle
+							label="What-if"
+							checked={wiOn}
+							onchange={(v) => {
+								wiOn = v;
+								if (!v) hwi = {};
+							}}
+						>
+							Type a grade to see how it would change your GPA. Nothing is saved.
+						</Toggle>
+					</div>
+				{/if}
+				{#if hasHwi}<button class="btn" type="button" transition:fly={{ x: 16, duration: ms(260), easing: cubicOut }} onclick={resetAll}>Reset all</button>{:else if undoHwi}<button class="btn" type="button" transition:fly={{ x: 16, duration: ms(260), easing: cubicOut }} onclick={undoReset}>Undo reset</button>{/if}
 			</div>
 		{/if}
-		<div class="scroll" class:dcon={decoyOn} class:wi={wiOn} class:incog={app.incognito} class:fdt={histCues.past} class:fdb={histCues.more} bind:this={histScroller}>
-			{#each historyYear.semesters as s, si (s.id)}
-				{@const on = isSemOpen(s.id, si)}
-				<section class="sem" class:dd={phone.current} aria-label="{s.label} {historyYear.label}">
-					{#if phone.current}
-						<button class="shead shbtn" type="button" aria-expanded={on} aria-controls="sem-body-{si}" onclick={() => (semOpen[s.id] = !on)}>
-							{@render semHead(s)}
-							<span class="schev" class:on><Icon name="back" size={15} /></span>
-						</button>
-					{:else}
-						<header class="shead">{@render semHead(s)}</header>
-					{/if}
-					{#if on}
-						<div class="sbody" id="sem-body-{si}" transition:slide={{ duration: ms(220), easing: cubicOut }} onintroend={recue} onoutroend={recue}>
-							<div class="chead">
-								<span>Course</span><span class="c"><abbr title="Counts toward rank">Rk</abbr></span><span class="r">Grade</span><span class="r"><abbr title="{gpaKindLabel} points">Pts</abbr></span>
-							</div>
-					{#each s.courses as c (c.id)}
-						{@const ds = dseed(historyYear.id, s.id, c.name)}
-						{@const dpct = decoyPct(ds)}
-						<div class="crow" data-ig class:incog={app.incognito} class:off={!c.counted} class:edited={c.edited} title={c.counted ? undefined : 'Not counted in GPA'}>
-							<span class="cname">
-								{c.mine ?? prettyCourse(c.name)}
-								{#if c.level !== 'Regular'}<em class="levelchip">{c.level}</em>{/if}
-								{#if c.mine != null}<em class="levelchip">added by you</em>{/if}
-							</span>
-							<span class="c">{c.rank && c.counted ? '✓' : '–'}</span>
-								{#if c.key}
-									{@const k = c.key}
-									<span class="r gedit gcell">
-										<span class="pcw" class:on={wiOn}>
-											<Incog seed={ds} has={c.percent != null} boxed={wiOn}><PctInput ghost={!wiOn} label="{prettyCourse(c.name)} {s.label}" value={c.percent} onchange={(v) => setHwi(k, v, c.base)} /></Incog>
-											<button class="rs" type="button" tabindex={wiOn && c.edited ? 0 : -1} aria-hidden={!wiOn || !c.edited} aria-label="Reset {prettyCourse(c.name)}" title="Reset" onclick={() => setHwi(k, null, c.base)}><Icon name="x" size={12} /></button>
-										</span>
-									</span>
-								{:else}
-									<span class="r num faint gcell"><Incog seed={ds} has={c.percent != null}>{fmtPct(c.percent)}</Incog></span>
-								{/if}
-							<span class="r num">{@render fig(c.pts, c.pts != null ? kindPts(c.name, dpct) : null, c.pts != null ? gradeColor(c.percent) : undefined, gradeColor(dpct))}</span>
-						</div>
-					{/each}
-						</div>
-					{/if}
-				</section>
-			{/each}
+		<div class="list" style:--n={hy.semesters.length}>
+			<div class="chead" aria-hidden="true">
+				<span class="hname">Class</span>
+				{#each hy.semesters as s (s.id)}<span class="cell"><span class="gcell">{s.label}</span><span class="pts" title="{gpaKindLabel} points">Pts</span></span>{/each}
+			</div>
+			<div class="scroll" class:dcon={decoyOn} class:wi={wiOn} class:incog={app.incognito} class:fdt={histCues.past} class:fdb={histCues.more} bind:this={histScroller}>
+				{#each countedRows as r, i (r.id)}{@render crow(hy, r, i)}{/each}
+				{#if offRows.length}
+					<p class="grp">Not counted in GPA</p>
+					{#each offRows as r, i (r.id)}{@render crow(hy, r, countedRows.length + i)}{/each}
+				{/if}
+			</div>
 		</div>
 	</Sheet>
 {/if}
@@ -1049,23 +1088,30 @@
 		color: var(--text-3);
 	}
 
-	/* year popup, same shape as the admin "view all" popups */
-	@media (max-width: 760px) {
-		.close { display: none; }
-	}
 	.phead {
 		display: flex;
 		align-items: flex-start;
-		justify-content: space-between;
-		gap: 12px;
-		margin-bottom: 10px;
+		gap: 16px;
+		flex: none;
+		margin-bottom: 16px;
 	}
+	.ptitle { flex: 1 1 auto; min-width: 0; }
 	.phead h2 {
 		margin: 0;
+		font-size: var(--fs-xl);
+		line-height: 1.15;
+		letter-spacing: var(--ls-xl);
 	}
-	.ysubtitle {
-		margin: 2px 0 0;
+	.psub { margin: 4px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.yg { display: flex; flex-direction: column; align-items: flex-end; flex: none; font-size: var(--fs-xs); }
+	.yg .num {
+		font-size: var(--fs-xl);
+		font-weight: 700;
+		line-height: 1.15;
+		color: var(--text);
+		transition: filter 0.2s ease;
 	}
+	.yg.incog:not(:hover) .num { filter: blur(7.5px); }
 	.close {
 		display: grid;
 		place-items: center;
@@ -1077,106 +1123,45 @@
 		border-radius: 999px;
 		color: var(--text-2);
 		cursor: pointer;
+		transition: color 0.2s ease;
 	}
-	.close:hover {
-		color: var(--text);
+	.close:hover { color: var(--text); }
+	.close:focus-visible { outline: 2px solid var(--text-3); outline-offset: 2px; }
+	@media (max-width: 760px) {
+		.close { display: none; }
 	}
-	.scroll {
-		min-height: 0;
-		overflow-y: auto;
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr));
-		align-content: start;
-		gap: 16px;
-	}
-	.sem {
-		min-width: 0;
-		padding: 14px 16px 10px;
-		background: var(--surface-2);
-		border: 1px solid var(--border);
-		border-radius: 12px;
-	}
-	.shead {
+	.strip {
 		display: flex;
-		justify-content: space-between;
-		align-items: baseline;
-		margin-bottom: 6px;
-		font-size: 0.78rem;
-		font-weight: 700;
-		color: var(--text-2);
+		flex: none;
+		margin: 0 0 12px;
+		padding: 12px 0;
+		border-block: 1px solid var(--border);
 	}
-	.sgpa {
-		font-size: 0.9rem;
-		color: var(--text);
-	}
+	.st { flex: 1 1 0; min-width: 0; padding: 0 12px; }
+	.st:first-child { padding-left: 0; }
+	.st + .st { border-left: 1px solid var(--border); }
+	.st dt { font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; }
+	.st dd { margin: 4px 0 0; font-size: 1.15rem; font-weight: 700; }
+	.st dd .faint { font-size: var(--fs-xs); font-weight: 500; }
+	.st .g { transition: filter 0.2s ease; }
+	.strip.incog .st:not(:hover) .g { filter: blur(6px); }
+	.strip.incog .st:not(:hover) .fig.has .rv { opacity: 0; }
+	.strip.incog .st:not(:hover) .fig.has .dc { opacity: 1; }
 	.inprog {
 		margin-left: 8px;
 		font-style: normal;
-		font-size: 0.7rem;
 		font-weight: 600;
 		color: var(--warn);
 	}
-	/* denser rows, a popup can pack courses tighter since it doesn't compete for page height */
-	.chead,
-	.crow {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) 20px 112px 36px;
-		align-items: center;
-		gap: 6px;
-	}
-	.chead {
-		padding: 0 0 3px;
-		font-size: 0.64rem;
-		color: var(--text-3);
-		border-bottom: 1px solid var(--border);
-	}
-	.crow {
-		padding: 5px 0;
-		font-size: 0.78rem;
-	}
-	.crow + .crow {
-		border-top: 1px solid var(--border);
-	}
-	/* bleeds a little past the column edges so the highlight isn't flush with the text */
-	.crow {
-		margin: 0 -6px;
-		padding-left: 6px;
-		padding-right: 6px;
-		border-radius: 8px;
-		transition: background-color 0.15s ease, box-shadow 0.2s ease;
-	}
-	@media (hover: hover) {
-		.crow:hover { background: var(--surface-2); }
-	}
-	/* grayed out, not hidden, so you can still see what the school recorded */
-	.crow.off {
-		opacity: 0.45;
-	}
-	.cname {
-		min-width: 0;
-		font-weight: 500;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.levelchip {
-		font-style: normal;
-		font-size: 11px;
-		font-weight: 800;
-		letter-spacing: 0.02em;
-		padding: 2px 5px;
-		margin-left: 5px;
-		border-radius: 5px;
-		background: var(--surface);
-		border: 1px solid var(--border);
-		color: var(--text-2);
-	}
-	.pbtns {
+	.tools {
 		display: flex;
 		align-items: center;
-		gap: 8px;
+		gap: 12px;
+		flex: none;
+		margin-bottom: 12px;
 	}
-	.witog { margin: 0 0 10px; }
+	.witog { flex: 1 1 auto; min-width: 0; }
+	.tools > .btn { margin-left: auto; }
 	.wibar {
 		display: flex;
 		align-items: center;
@@ -1187,13 +1172,76 @@
 	.wibar .small {
 		margin: 0;
 	}
+	.list { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+	.chead,
+	.crow {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) repeat(var(--n), 156px);
+		align-items: center;
+		column-gap: 12px;
+	}
+	/* same gutter as the scroller below, so the columns stay aligned when a scrollbar shows */
+	.chead {
+		flex: none;
+		padding: 0 8px 8px;
+		overflow: hidden;
+		scrollbar-gutter: stable;
+		font-size: var(--fs-xs);
+		color: var(--text-3);
+		border-bottom: 1px solid var(--border);
+	}
+	.cell {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 40px;
+		align-items: center;
+		justify-items: end;
+		column-gap: 8px;
+	}
+	.pts { color: var(--text-2); font-size: var(--fs-xs); }
+	.chead .pts { color: var(--text-3); }
+	.scroll {
+		flex: 1 1 auto;
+		min-height: 0;
+		overflow-y: auto;
+		overflow-x: hidden;
+		scrollbar-gutter: stable;
+		padding: 4px 0;
+		-webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--fd-t), #000 calc(100% - var(--fd-b)), transparent);
+		mask-image: linear-gradient(to bottom, transparent, #000 var(--fd-t), #000 calc(100% - var(--fd-b)), transparent);
+		transition: --fd-t 0.2s ease, --fd-b 0.2s ease;
+	}
+	.scroll.fdt { --fd-t: 28px; }
+	.scroll.fdb { --fd-b: 36px; }
+	.crow {
+		min-height: 40px;
+		padding: 4px 8px;
+		font-size: 0.85rem;
+		border-radius: 8px;
+		transition: background-color 0.15s ease, box-shadow 0.2s ease;
+		animation: rowin 0.3s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+		animation-delay: calc(var(--i) * 18ms);
+	}
+	@keyframes rowin { from { opacity: 0; transform: translateY(4px); } }
+	@media (hover: hover) {
+		.crow:hover { background: var(--surface-2); }
+	}
+	/* grayed out, not hidden, so you can still see what the school recorded */
+	.crow.off { opacity: 0.5; }
 	/* same marker as an edited assignment in the class what-if */
 	.crow.edited { box-shadow: inset 2px 0 0 var(--text-3); }
-	.gedit {
-		display: flex;
-		align-items: center;
-		justify-content: flex-end;
+	.grp {
+		margin: 12px 0 4px;
+		padding: 0 8px;
+		font-size: var(--fs-xs);
+		font-weight: 600;
+		color: var(--text-3);
 	}
+	.cname { display: flex; align-items: center; gap: 8px; min-width: 0; }
+	.nm { min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.cname .tag { flex: none; margin: 0; font-size: 0.68rem; padding: 1px 7px; }
+	.gcell { min-width: 0; }
+	.gedit { display: flex; align-items: center; justify-content: flex-end; }
+	.cell.ed .pcw.on :global(input) { border-color: var(--text-3); }
 	.rs {
 		position: relative;
 		display: grid;
@@ -1214,20 +1262,20 @@
 	.rs::after {
 		content: '';
 		position: absolute;
-		inset: -13px -22px -13px -4px;
+		inset: -13px -10px -13px -4px;
 	}
-	.crow.edited .pcw.on .rs { opacity: 1; pointer-events: auto; }
+	.cell.ed .pcw.on .rs { opacity: 1; pointer-events: auto; }
 	.pcw {
 		display: inline-flex;
 		align-items: center;
 		gap: 4px;
-		color: var(--text-3);
 		transform: translateX(22px);
-		transition: transform 0.7s cubic-bezier(0.3, 2.4, 0.5, 1), color 0.3s ease;
+		transition: transform 0.7s cubic-bezier(0.3, 2.4, 0.5, 1);
 	}
-	.pcw.on { color: var(--text); transform: none; }
+	.pcw.on { transform: none; }
 	.pcw :global(input) { padding: 2px 8px; }
 	.rs:hover { color: var(--text); background: var(--surface); }
+	.rs:focus-visible { outline: 2px solid var(--text-3); outline-offset: 1px; }
 	.fig { display: inline-grid; justify-items: end; }
 	.fig > * { grid-area: 1 / 1; transition: opacity 0.32s ease, color 0.4s ease; }
 	.fig .dc { opacity: 0; pointer-events: none; }
@@ -1237,17 +1285,9 @@
 		transition: color 0.2s ease;
 	}
 	.delta.up { color: var(--good); }
-	.chead .c,
-	.crow .c {
-		text-align: center;
-	}
-	.chead .r,
-	.crow .r {
-		text-align: right;
-	}
 
 	/* incognito: the three headline tiles blur their numbers as a unit, labels stay legible */
-	/* year GPAs blur in the row list (.acc), an open popup's semester GPAs and course rows blur and reveal on hover/focus under .scroll */
+	/* year GPAs blur in the row list (.acc), an open popup's figures blur and reveal on hover/focus */
 	/* transition is on the plain selector, a selector that only exists once .incog is set has nothing to transition from */
 	.tile .tyline,
 	.tile strong,
@@ -1298,35 +1338,21 @@
 	.acc.incog .yr:focus-visible .ygpa .num {
 		filter: none;
 	}
-	.scroll .sgpa .num {
+	.scroll .crow .pts,
+	.scroll .crow .gcell {
 		transition: filter 0.2s ease;
 	}
-	.scroll .crow .num {
-		transition: filter 0.2s ease;
-	}
-	.scroll.incog .sgpa .num,
-	.scroll.incog .crow .num:not(.gcell) {
+	.scroll.incog .crow:not(:hover):not(:focus-within) .pts {
 		filter: blur(6px);
 	}
-	/* on a phone a tap leaves the dropdown hovered and focused, that isn't a reveal */
-	.scroll.incog .sem:not(.dd):hover .sgpa .num,
-	.scroll.incog .sem:not(.dd):focus-within .sgpa .num,
-	.scroll.incog .crow:hover .num:not(.gcell),
-	.scroll.incog .crow:focus-within .num:not(.gcell) {
-		filter: none;
-	}
-	.scroll.incog .sem.dd .sgpa .fig.has .rv,
-	.scroll.incog .sem:not(:hover):not(:focus-within) .sgpa .fig.has .rv,
 	.scroll.incog .crow:not(:hover):not(:focus-within) .fig.has .rv {
 		opacity: 0;
 	}
-	.scroll.incog .sem.dd .sgpa .fig.has .dc,
-	.scroll.incog .sem:not(:hover):not(:focus-within) .sgpa .fig.has .dc,
 	.scroll.incog .crow:not(:hover):not(:focus-within) .fig.has .dc {
 		opacity: 1;
 	}
 	/* no decoy to swap to, so the grade colour goes too */
-	.scroll.dcon.incog .crow:not(:hover):not(:focus-within) .fig:not(.has) .rv {
+	.scroll.incog:not(.dcon) .crow:not(:hover):not(:focus-within) .gcell {
 		filter: grayscale(1);
 	}
 	:global(:root[data-motion='reduce']) .tile .tyline,
@@ -1336,80 +1362,37 @@
 	:global(:root[data-motion='reduce']) .fig > *,
 	:global(:root[data-motion='reduce']) tr .num,
 	:global(:root[data-motion='reduce']) .acc .ygpa .num,
-	:global(:root[data-motion='reduce']) .scroll .sgpa .num,
-	:global(:root[data-motion='reduce']) .scroll .crow .num,
-	:global(:root[data-motion='reduce']) .crow,
+	:global(:root[data-motion='reduce']) .yg .num,
+	:global(:root[data-motion='reduce']) .st .g,
+	:global(:root[data-motion='reduce']) .scroll,
+	:global(:root[data-motion='reduce']) .scroll .crow .pts,
+	:global(:root[data-motion='reduce']) .scroll .crow .gcell,
 	:global(:root[data-motion='reduce']) .rs,
 	:global(:root[data-motion='reduce']) .pcw,
 	:global(:root[data-motion='reduce']) .scroll .pcw :global(.pi input) {
 		transition: none;
 	}
+	:global(:root[data-motion='reduce']) .crow { transition: none; animation: none; }
 
-	/* .scroll takes the overflow, the sheet's body never scrolls so its own fades stay off */
 	@media (max-width: 760px) {
-		.scroll {
-			flex: 1 1 auto;
-			min-height: 120px;
-			overflow-x: hidden;
-			gap: 8px;
-			-webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--fd-t), #000 calc(100% - var(--fd-b)), transparent);
-			mask-image: linear-gradient(to bottom, transparent, #000 var(--fd-t), #000 calc(100% - var(--fd-b)), transparent);
-			transition: --fd-t 0.2s ease, --fd-b 0.2s ease;
-		}
-		.scroll.fdt { --fd-t: 28px; }
-		.scroll.fdb { --fd-b: 36px; }
-		.sem { padding: 0 12px; }
-		.shead { margin-bottom: 0; }
-		.shbtn {
-			justify-content: flex-start;
-			align-items: center;
-			gap: 8px;
-			width: calc(100% + 24px);
-			min-height: 48px;
-			margin: 0 -12px;
-			padding: 0 12px;
-			border: 0;
-			border-radius: 12px;
-			background: none;
-			text-align: left;
-			cursor: pointer;
-		}
-		.shbtn:focus-visible {
-			outline: 2px solid var(--text-3);
-			outline-offset: -2px;
-		}
-		.shbtn .sgpa { margin-left: auto; }
-		.schev {
-			flex: none;
-			display: flex;
-			color: var(--text-3);
-			transform: rotate(-90deg);
-			transition: transform 0.2s ease;
-		}
-		.schev.on { transform: rotate(90deg); }
-		.sbody { padding-bottom: 8px; }
+		.phead { gap: 12px; margin-bottom: 12px; }
+		.phead h2, .yg .num { font-size: var(--fs-lg); }
+		.st { padding: 0 8px; }
+		.st dd { font-size: 1rem; }
 		.chead,
 		.crow {
-			grid-template-columns: minmax(0, 1fr) 14px 64px 34px;
-			column-gap: 5px;
-			transition: grid-template-columns 0.25s ease, background-color 0.15s ease, box-shadow 0.2s ease;
+			grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+			column-gap: 12px;
 		}
-		.scroll.wi :is(.chead, .crow) { grid-template-columns: minmax(0, 1fr) 14px 104px 34px; }
-		.crow {
-			min-height: 44px;
-			padding-top: 2px;
-			padding-bottom: 2px;
-			font-size: 0.85rem;
-		}
-		.cname {
-			display: -webkit-box;
-			-webkit-box-orient: vertical;
-			-webkit-line-clamp: 2;
-			line-clamp: 2;
-			white-space: normal;
-			overflow-wrap: break-word;
-		}
-		.crow .gcell { font-size: 16px; }
+		.chead { padding: 0 0 8px; }
+		.hname { display: none; }
+		.crow { row-gap: 4px; min-height: 0; padding: 8px 0; border-radius: 0; }
+		.crow + .crow { border-top: 1px solid var(--border); }
+		.cname { grid-column: 1 / -1; flex-wrap: wrap; row-gap: 4px; }
+		.nm { flex: 0 1 auto; }
+		.cell { grid-template-columns: minmax(0, 1fr) 34px; column-gap: 6px; }
+		.gcell { font-size: 16px; }
+		.grp { padding: 0; }
 		.pcw {
 			gap: 3px;
 			transform: translateX(25px);
@@ -1429,14 +1412,7 @@
 			height: 40px;
 			border-radius: 8px;
 		}
-		.rs::after { inset: -2px -19px -2px -3px; }
-	}
-	@media (max-width: 760px) {
-		:global(:root[data-motion='reduce']) .scroll,
-		:global(:root[data-motion='reduce']) :is(.chead, .crow),
-		:global(:root[data-motion='reduce']) .schev {
-			transition: none;
-		}
+		.rs::after { inset: -2px -8px -2px -3px; }
 	}
 
 	.bodywrap {
