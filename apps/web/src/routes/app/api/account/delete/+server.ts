@@ -6,7 +6,7 @@ export const POST = api(async (event) => {
 	const ctx = requireSession(event);
 	await enforce(event, `acct:${ctx.user.id}`, 10, 900);
 	const b = await readJson<{ password: string }>(event);
-	await event.locals.services.accounts.deleteAccount(ctx, str(b.password));
+	const { restore, until } = await event.locals.services.accounts.deleteAccount(ctx, str(b.password));
 	clearSessionCookie(event);
-	return json({ ok: true });
+	return json({ ok: true, restore, until });
 });

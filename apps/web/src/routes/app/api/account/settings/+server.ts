@@ -32,6 +32,8 @@ export const POST = api(async (event) => {
 		hiddenCourses: unknown;
 		notify: unknown;
 		phoneInstall: unknown;
+		phoneUsed: unknown;
+		securitySeen: unknown;
 		whatIfSave: unknown;
 		hideGpa: unknown;
 		activitySeen: unknown;
@@ -50,6 +52,8 @@ export const POST = api(async (event) => {
 	if (typeof b.hideGpa === 'boolean') next.hideGpa = b.hideGpa;
 	if (isGpaRules(b.gpaRules)) next.gpaRules = b.gpaRules;
 	if (newerSeen(b.activitySeen, current.activitySeen)) next.activitySeen = b.activitySeen;
+	if (b.phoneUsed === true) next.phoneUsed = true;
+	if (b.securitySeen === true) next.securitySeen = true;
 	if (b.phoneInstall === true) next.phoneInstall = Date.now() + PHONE_INSTALL_MS;
 	else if (b.phoneInstall === false) delete next.phoneInstall;
 	await event.locals.services.accounts.putSettings(ctx, next);

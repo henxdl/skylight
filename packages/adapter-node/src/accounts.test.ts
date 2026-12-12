@@ -463,12 +463,106 @@ describe('changing things', () => {
 
 		await rejects(svc.deleteAccount(ctx, 'wrong wrong wrong'), 'wrong-password');
 		await svc.deleteAccount(ctx, PW);
+		clock += 5 * 60_000;
+		expect(await svc.purgeDeleted()).toBe(1);
 
-		for (const t of ['users', 'user_keys', 'blobs', 'settings', 'sessions', 'audit_log', 'push_subscriptions']) {
+		for (const t of ['users', 'user_keys', 'blobs', 'settings', 'sessions', 'audit_log', 'push_subscriptions', 'deletions']) {
 			expect(await count(t, t === 'users' ? 'id = ?' : 'user_id = ?', [user.id])).toBe(0);
 		}
 		expect(await svc.resolve(cookie)).toBeNull();
 		await svc.signup({ username: 'a@b.co', password: PW, tier: 1, skyward: SKYWARD });
+	});
+});
+
+describe('deleting is restorable for 5 minutes', () => {
+	const MIN = 60_000;
+	const signedIn = async (tier: 1 | 2 = 1, n = 1) => {
+		const { cookie } = await svc.signup({ username: `user${n}`, password: PW, tier, skyward: sky(n) });
+		return (await svc.resolve(cookie))!;
+	};
+
+	it('restores the same vault within the window, with a fresh session', async () => {
+		const ctx = await signedIn();
+		await (await svc.vault(ctx)).saveSnapshot({ version: 3 } as never);
+		const { restore, until } = await svc.deleteAccount(ctx, PW);
+		expect(until).toBe(clock + 5 * MIN);
+		clock += 4 * MIN;
+		const issued = (await svc.restore(restore))!;
+		expect(issued.user.id).toBe(ctx.user.id);
+		const again = (await svc.resolve(issued.cookie))!;
+		expect(again.sessionId).not.toBe(ctx.sessionId);
+		expect(await (await svc.vault(again)).loadSnapshot()).toEqual({ version: 3 });
+		expect(await svc.restore(restore)).toBeNull();
+		expect(await count('deletions')).toBe(0);
+	});
+
+	it('is gone for good after 5 minutes, and the purge removes it', async () => {
+		const ctx = await signedIn();
+		const { restore } = await svc.deleteAccount(ctx, PW);
+		clock += 5 * MIN;
+		expect(await svc.purgeDeleted()).toBe(1);
+		expect(await svc.restore(restore)).toBeNull();
+		expect(await count('users')).toBe(0);
+	});
+
+	it('purges lazily when a restore comes in after the window', async () => {
+		const ctx = await signedIn();
+		const { restore } = await svc.deleteAccount(ctx, PW);
+		clock += 6 * MIN;
+		expect(await svc.restore(restore)).toBeNull();
+		expect(await count('users')).toBe(0);
+	});
+
+	it('keeps a deleted account out of login, sessions and background sync', async () => {
+		const ctx = await signedIn(2);
+		const { cookie } = await svc.login({ username: 'user1', password: PW });
+		await svc.deleteAccount(ctx, PW);
+		await rejects(svc.login({ username: 'user1', password: PW }), 'invalid-credentials');
+		expect(await svc.resolve(cookie)).toBeNull();
+		expect(await svc.listBackgroundUsers()).toEqual([]);
+		expect(await svc.backgroundUser(ctx.user.id)).toBeNull();
+		expect(await svc.backgroundCounts()).toEqual({ users: 0, withPush: 0 });
+		expect(await svc.pushChanges(ctx.user.id, { events: [] } as unknown as ChangeSet)).toBe(0);
+	});
+
+	it('lets a new signup take the username and Skyward login during the window', async () => {
+		const ctx = await signedIn();
+		const { restore } = await svc.deleteAccount(ctx, PW);
+		const next = await svc.signup({ username: 'user1', password: PW, tier: 1, skyward: sky(1) });
+		expect(next.user.id).not.toBe(ctx.user.id);
+		expect(await count('users', 'id = ?', [ctx.user.id])).toBe(0);
+		expect(await svc.restore(restore)).toBeNull();
+	});
+
+	it('lets someone rename into a deleted username', async () => {
+		const ctx = await signedIn(1, 1);
+		const other = await signedIn(1, 2);
+		await svc.deleteAccount(ctx, PW);
+		expect((await svc.changeUsername(other, PW, 'user1')).email).toBe('user1');
+		expect(await count('users')).toBe(1);
+	});
+
+	it('takes one farewell per token, only while restorable, without restoring', async () => {
+		const ctx = await signedIn();
+		const { restore } = await svc.deleteAccount(ctx, PW);
+		expect(await svc.farewell(restore)).toBe(ctx.user.id);
+		expect(await svc.farewell(restore)).toBeNull();
+		expect(await svc.resolve((await svc.restore(restore))!.cookie)).not.toBeNull();
+
+		const again = (await svc.resolve((await svc.login({ username: 'user1', password: PW })).cookie))!;
+		const second = await svc.deleteAccount(again, PW);
+		clock += 5 * MIN;
+		expect(await svc.farewell(second.restore)).toBeNull();
+	});
+
+	it('rejects a wrong or malformed token', async () => {
+		const ctx = await signedIn();
+		const { restore } = await svc.deleteAccount(ctx, PW);
+		expect(await svc.restore(toB64Url(new Uint8Array(32)))).toBeNull();
+		expect(await svc.restore('not a token')).toBeNull();
+		expect(await svc.restore('')).toBeNull();
+		expect(await svc.farewell('x')).toBeNull();
+		expect(await svc.restore(restore)).not.toBeNull();
 	});
 });
 

@@ -133,8 +133,9 @@
 			<section class="prose" use:rise={{ y: 18 }}>
 				<h2 id="deleting-your-data">Deleting your data</h2>
 				<p>
-					Settings has a Delete everything button. It removes your account, keys, encrypted data,
-					settings, sessions and audit log, and none of it can be recovered.
+					Settings has a Delete everything button. It signs you out everywhere right away, and 5
+					minutes later it erases your account, keys, encrypted data, settings, sessions and audit
+					log for good. Until then you can undo it from the page you land on after deleting.
 				</p>
 			</section>
 

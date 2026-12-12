@@ -7,6 +7,8 @@ import {
 	type BackgroundCounts,
 	type BlobKind,
 	type BlobRecord,
+	type DeletionRecord,
+	type HandoffRecord,
 	type KeyRecord,
 	type SessionRecord,
 	type SqlDriver,
@@ -71,8 +73,47 @@ export const MIGRATIONS: readonly string[] = [
 	`CREATE TABLE IF NOT EXISTS push_labels (
 		endpoint TEXT PRIMARY KEY REFERENCES push_subscriptions(endpoint) ON DELETE CASCADE,
 		label TEXT NOT NULL
-	)`
+	)`,
+	`CREATE TABLE IF NOT EXISTS handoffs (
+		id_hash TEXT PRIMARY KEY,
+		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		ciphertext TEXT NOT NULL,
+		expires_at INTEGER NOT NULL,
+		used INTEGER NOT NULL DEFAULT 0
+	)`,
+	`CREATE INDEX IF NOT EXISTS handoffs_expires ON handoffs(expires_at)`,
+	`CREATE INDEX IF NOT EXISTS handoffs_user ON handoffs(user_id)`,
+	// a row here is a soft-deleted user; own table, no ALTER
+	`CREATE TABLE IF NOT EXISTS deletions (
+		user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+		token_hash TEXT NOT NULL UNIQUE,
+		ciphertext TEXT NOT NULL,
+		deleted_at INTEGER NOT NULL,
+		expires_at INTEGER NOT NULL,
+		farewell INTEGER NOT NULL DEFAULT 0
+	)`,
+	`CREATE INDEX IF NOT EXISTS deletions_expires ON deletions(expires_at)`
 ];
+
+const LIVE = 'NOT EXISTS (SELECT 1 FROM deletions d WHERE d.user_id = users.id)';
+
+interface DeletionRow {
+	user_id: string;
+	token_hash: string;
+	ciphertext: string;
+	deleted_at: number;
+	expires_at: number;
+	farewell: number;
+}
+
+const toDeletion = (r: DeletionRow): DeletionRecord => ({
+	userId: r.user_id,
+	tokenHash: r.token_hash,
+	ciphertext: r.ciphertext,
+	deletedAt: r.deleted_at,
+	expiresAt: r.expires_at,
+	farewell: r.farewell === 1
+});
 
 const UNKNOWN_DEVICE = 'Unknown device';
 
@@ -131,17 +172,17 @@ export class SqlAccountStore implements AccountStore {
 	}
 
 	async findUserByEmail(email: string): Promise<UserRecord | null> {
-		const r = await this.db.first<UserRow>('SELECT * FROM users WHERE email = ?', [email]);
+		const r = await this.db.first<UserRow>(`SELECT * FROM users WHERE email = ? AND ${LIVE}`, [email]);
 		return r ? toUser(r) : null;
 	}
 
 	async findUserBySkywardHash(hash: string): Promise<UserRecord | null> {
-		const r = await this.db.first<UserRow>('SELECT * FROM users WHERE skyward_hash = ?', [hash]);
+		const r = await this.db.first<UserRow>(`SELECT * FROM users WHERE skyward_hash = ? AND ${LIVE}`, [hash]);
 		return r ? toUser(r) : null;
 	}
 
 	async getUser(id: string): Promise<UserRecord | null> {
-		const r = await this.db.first<UserRow>('SELECT * FROM users WHERE id = ?', [id]);
+		const r = await this.db.first<UserRow>(`SELECT * FROM users WHERE id = ? AND ${LIVE}`, [id]);
 		return r ? toUser(r) : null;
 	}
 
@@ -221,13 +262,13 @@ export class SqlAccountStore implements AccountStore {
 	}
 
 	async listUsersByTier(tier: Tier): Promise<UserRecord[]> {
-		return (await this.db.all<UserRow>('SELECT * FROM users WHERE tier = ? ORDER BY created_at', [tier])).map(toUser);
+		return (await this.db.all<UserRow>(`SELECT * FROM users WHERE tier = ? AND ${LIVE} ORDER BY created_at`, [tier])).map(toUser);
 	}
 
 	async countBackground(): Promise<BackgroundCounts> {
 		const r = await this.db.first<{ users: number; with_push: number }>(
-			`SELECT (SELECT COUNT(*) FROM users WHERE tier = 2) AS users,
-			        (SELECT COUNT(DISTINCT p.user_id) FROM push_subscriptions p JOIN users u ON u.id = p.user_id WHERE u.tier = 2) AS with_push`
+			`SELECT (SELECT COUNT(*) FROM users WHERE tier = 2 AND ${LIVE}) AS users,
+			        (SELECT COUNT(DISTINCT p.user_id) FROM push_subscriptions p JOIN users ON users.id = p.user_id WHERE users.tier = 2 AND ${LIVE}) AS with_push`
 		);
 		return { users: r?.users ?? 0, withPush: r?.with_push ?? 0 };
 	}
@@ -344,8 +385,85 @@ export class SqlAccountStore implements AccountStore {
 		await this.db.run('UPDATE sessions SET revoked = 1 WHERE user_id = ?', [userId]);
 	}
 
+	async createHandoff(h: HandoffRecord, now: number): Promise<void> {
+		await this.db.batch([
+			{ sql: 'DELETE FROM handoffs WHERE expires_at <= ?', params: [now] },
+			{
+				sql: 'INSERT INTO handoffs (id_hash, user_id, ciphertext, expires_at, used) VALUES (?, ?, ?, ?, ?)',
+				params: [h.idHash, h.userId, h.ciphertext, h.expiresAt, h.used ? 1 : 0]
+			}
+		]);
+	}
+
+	async getHandoff(idHash: string): Promise<HandoffRecord | null> {
+		const r = await this.db.first<{ id_hash: string; user_id: string; ciphertext: string; expires_at: number; used: number }>(
+			'SELECT * FROM handoffs WHERE id_hash = ?',
+			[idHash]
+		);
+		return r ? { idHash: r.id_hash, userId: r.user_id, ciphertext: r.ciphertext, expiresAt: r.expires_at, used: r.used === 1 } : null;
+	}
+
+	async claimHandoff(idHash: string, now: number): Promise<boolean> {
+		const r = await this.db.first<{ id_hash: string }>(
+			`UPDATE handoffs SET used = 1, ciphertext = '' WHERE id_hash = ? AND used = 0 AND expires_at > ? RETURNING id_hash`,
+			[idHash, now]
+		);
+		return r !== null;
+	}
+
 	async audit(userId: string | null, event: string, at: number): Promise<void> {
 		await this.db.run('INSERT INTO audit_log (user_id, event, at) VALUES (?, ?, ?)', [userId, event, at]);
+	}
+
+	async softDeleteUser(userId: string, d: DeletionRecord): Promise<void> {
+		await this.db.batch([
+			{ sql: 'UPDATE sessions SET revoked = 1 WHERE user_id = ?', params: [userId] },
+			{ sql: 'DELETE FROM handoffs WHERE user_id = ?', params: [userId] },
+			{
+				sql: `INSERT INTO deletions (user_id, token_hash, ciphertext, deleted_at, expires_at, farewell) VALUES (?, ?, ?, ?, ?, ?)
+					 ON CONFLICT (user_id) DO UPDATE SET token_hash = excluded.token_hash, ciphertext = excluded.ciphertext,
+					 deleted_at = excluded.deleted_at, expires_at = excluded.expires_at, farewell = excluded.farewell`,
+				params: [userId, d.tokenHash, d.ciphertext, d.deletedAt, d.expiresAt, d.farewell ? 1 : 0]
+			}
+		]);
+	}
+
+	async getDeletion(tokenHash: string): Promise<DeletionRecord | null> {
+		const r = await this.db.first<DeletionRow>('SELECT * FROM deletions WHERE token_hash = ?', [tokenHash]);
+		return r ? toDeletion(r) : null;
+	}
+
+	async claimRestore(tokenHash: string, now: number): Promise<boolean> {
+		const r = await this.db.first<{ user_id: string }>(
+			'DELETE FROM deletions WHERE token_hash = ? AND expires_at > ? RETURNING user_id',
+			[tokenHash, now]
+		);
+		return r !== null;
+	}
+
+	async claimFarewell(tokenHash: string, now: number): Promise<string | null> {
+		const r = await this.db.first<{ user_id: string }>(
+			'UPDATE deletions SET farewell = 1 WHERE token_hash = ? AND farewell = 0 AND expires_at > ? RETURNING user_id',
+			[tokenHash, now]
+		);
+		return r?.user_id ?? null;
+	}
+
+	async expiredDeletions(now: number, limit: number): Promise<string[]> {
+		const rows = await this.db.all<{ user_id: string }>(
+			'SELECT user_id FROM deletions WHERE expires_at <= ? ORDER BY expires_at LIMIT ?',
+			[now, limit]
+		);
+		return rows.map((r) => r.user_id);
+	}
+
+	async deletedHolders(email: string, skywardHash: string): Promise<string[]> {
+		const rows = await this.db.all<{ user_id: string }>(
+			`SELECT d.user_id FROM users u JOIN deletions d ON d.user_id = u.id WHERE u.email = ?
+			 UNION SELECT d.user_id FROM users u JOIN deletions d ON d.user_id = u.id WHERE u.skyward_hash = ?`,
+			[email, skywardHash]
+		);
+		return rows.map((r) => r.user_id);
 	}
 
 	async deleteUser(userId: string): Promise<void> {
@@ -358,6 +476,8 @@ export class SqlAccountStore implements AccountStore {
 			{ sql: 'DELETE FROM push_subscriptions WHERE user_id = ?', params: [userId] },
 			{ sql: 'DELETE FROM settings WHERE user_id = ?', params: [userId] },
 			{ sql: 'DELETE FROM sessions WHERE user_id = ?', params: [userId] },
+			{ sql: 'DELETE FROM handoffs WHERE user_id = ?', params: [userId] },
+			{ sql: 'DELETE FROM deletions WHERE user_id = ?', params: [userId] },
 			{ sql: 'DELETE FROM user_keys WHERE user_id = ?', params: [userId] },
 			{ sql: 'DELETE FROM audit_log WHERE user_id = ?', params: [userId] },
 			{ sql: 'DELETE FROM users WHERE id = ?', params: [userId] }

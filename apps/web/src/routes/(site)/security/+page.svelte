@@ -99,6 +99,28 @@
 <section class="band">
 	<div class="wrap narrow">
 		<div class="prose" use:rise={{ y: 18 }}>
+			<h2>Signing in on your phone</h2>
+			<p>
+				When you're signed in on a computer, you can sign in on your phone by scanning a QR code.
+				The code holds a one-time key that exists only in the code. The server keeps an encrypted
+				copy of what your phone needs to sign in, and it can't open that copy without the key.
+			</p>
+			<p>
+				The code works once, for 2 minutes. When your phone signs in, it gets its own session and
+				the server deletes the encrypted copy. Signing out on the computer before you scan cancels
+				it.
+			</p>
+			<p>
+				Anyone who can see your screen in those 2 minutes could scan the code too. It closes as
+				soon as your phone signs in.
+			</p>
+		</div>
+	</div>
+</section>
+
+<section class="band tint">
+	<div class="wrap narrow">
+		<div class="prose" use:rise={{ y: 18 }}>
 			<h2>The code is public</h2>
 			<p>
 				The encryption, the Skyward sign-in and what the server logs are all in the repository.

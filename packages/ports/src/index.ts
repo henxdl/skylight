@@ -68,8 +68,26 @@ export class EmailTakenError extends Error {
 	}
 }
 
+export interface HandoffRecord {
+	idHash: string;
+	userId: string;
+	ciphertext: string;
+	expiresAt: number;
+	used: boolean;
+}
+
+export interface DeletionRecord {
+	userId: string;
+	tokenHash: string;
+	ciphertext: string;
+	deletedAt: number;
+	expiresAt: number;
+	farewell: boolean;
+}
+
 export interface AccountStore {
 	createUser(user: UserRecord, keys: KeyRecord): Promise<void>;
+	// these three and listUsersByTier never return a soft-deleted user
 	findUserByEmail(email: string): Promise<UserRecord | null>;
 	findUserBySkywardHash(hash: string): Promise<UserRecord | null>;
 	getUser(id: string): Promise<UserRecord | null>;
@@ -111,8 +129,22 @@ export interface AccountStore {
 	revokeSession(id: string): Promise<void>;
 	revokeUserSessions(userId: string): Promise<void>;
 
+	// also drops expired handoffs, so the table never grows past a couple of minutes of them
+	createHandoff(h: HandoffRecord, now: number): Promise<void>;
+	getHandoff(idHash: string): Promise<HandoffRecord | null>;
+	// marks it used and drops the ciphertext in one statement, false when it was already used or expired
+	claimHandoff(idHash: string, now: number): Promise<boolean>;
+
 	audit(userId: string | null, event: string, at: number): Promise<void>;
 
+	// revokes every session and handoff in the same batch
+	softDeleteUser(userId: string, d: DeletionRecord): Promise<void>;
+	getDeletion(tokenHash: string): Promise<DeletionRecord | null>;
+	// drops the row so the user is back, false when it was already used or expired
+	claimRestore(tokenHash: string, now: number): Promise<boolean>;
+	claimFarewell(tokenHash: string, now: number): Promise<string | null>;
+	expiredDeletions(now: number, limit: number): Promise<string[]>;
+	deletedHolders(email: string, skywardHash: string): Promise<string[]>;
 	deleteUser(userId: string): Promise<void>;
 }
 

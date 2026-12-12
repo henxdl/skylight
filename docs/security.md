@@ -144,6 +144,18 @@ subscriptions when they leave tier 2 or delete their account. A failed push neve
 triggered it. This has been tested end to end through Microsoft's push service in Edge: subscribe, encrypted
 delivery and display all worked.
 
+## Phone sign-in (QR handoff)
+
+A signed-in browser can sign the same account in on a phone without typing anything. `POST /app/api/handoff` (session required, 20 per account per 15 minutes) makes a random 16-byte id and a random 32-byte one-time key, and returns both with the expiry. The desktop shows them as a QR code for `/app/handoff#<id>.<key>`. The key is in the URL fragment, so the browser never sends it in a request, and the phone page removes it from the address bar and history before doing anything else.
+
+The server seals `{ sid, kek }` of the desktop session with AES-256-GCM under the one-time key, with AAD `handoff:<id hash>:<user id>`, and stores only that ciphertext, the user id, the expiry (2 minutes) and a used flag in the `handoffs` table. The row is keyed by a SHA-256 hash of the id. **The key is never stored**, so a database leak alone can't open a pending handoff.
+
+`POST /app/api/handoff/redeem` with `{ id, key }` needs no session. It looks the row up by the id hash, refuses it if it is used or expired, decrypts with the given key, and checks that the desktop session is still live (signing out on the computer cancels a pending code). It then claims the row with a single `UPDATE ... SET used = 1, ciphertext = '' WHERE used = 0 AND expires_at > now RETURNING`, so of two redeems racing for the same code only one gets a row back. The winner gets a brand new session for the phone through the normal session path, audited as `handoff`. The emptied row stays until it expires so the desktop can read its state, and expired rows are deleted on the next create through an index on `expires_at`.
+
+Every failure (unknown id, wrong or malformed key, used, expired, desktop signed out) returns the same generic error. Only failures count toward a per-IP limit (20 per 15 minutes), so a classroom on one school IP can all scan at once. `GET /app/api/handoff?id=` returns `waiting`, `used` or `expired` to the account that made it, and `expired` for anyone else's id, so the desktop can close the code once the phone is in.
+
+The limit: the QR code is a bearer token for 2 minutes. Anyone who can see or photograph the screen in that window can scan it first and get a session for the account. The desktop closes the code as soon as it reads `used`, and the session it hands out can be ended like any other by changing the password.
+
 ## Abuse controls
 
 Rate limiting goes through the `RateLimiter` port (a D1 table on Cloudflare, in-memory in dev). It covers logins per

@@ -63,6 +63,24 @@ const BACKGROUND_TIER: Tier = 2;
 // time to fix a taken username, short so a changed skyward password soon stops counting
 const PROOF_TTL_MS = 600_000;
 
+export interface Handoff {
+	id: string;
+	key: string;
+	exp: number;
+}
+
+export type HandoffState = 'waiting' | 'used' | 'expired';
+
+const HANDOFF_TTL_MS = 120_000;
+
+export interface Deleted {
+	restore: string;
+	until: number;
+}
+
+const RESTORE_MS = 300_000;
+const PURGE_BATCH = 20;
+
 export interface PushTestResult {
 	tried: number;
 	delivered: number;
@@ -114,6 +132,7 @@ export class AccountService {
 		if (!opts.verified) await this.#verifySkyward(input.skyward);
 		const skywardHash = await this.#skywardHash(input.skyward.username);
 		if (await this.#store.findUserBySkywardHash(skywardHash)) throw new AuthError('skyward-taken');
+		await this.#purgeHolders(email, skywardHash);
 
 		const id = toB64Url(randomBytes(16));
 		const salt = randomBytes(16);
@@ -245,6 +264,47 @@ export class AccountService {
 		return { cookie, maxAge: ttl };
 	}
 
+	// the key only ever lives in the qr code, the server keeps a ciphertext it can't open on its own
+	async createHandoff(ctx: SessionContext): Promise<Handoff> {
+		const now = this.#cfg.now();
+		const id = toB64Url(randomBytes(16));
+		const key = randomBytes(32);
+		const idHash = await handoffHash(id);
+		const ciphertext = await sealJson(key, { sid: ctx.sessionId, kek: toB64Url(ctx.kek) }, handoffAad(idHash, ctx.user.id));
+		const exp = now + HANDOFF_TTL_MS;
+		await this.#store.createHandoff({ idHash, userId: ctx.user.id, ciphertext, expiresAt: exp, used: false }, now);
+		return { id, key: toB64Url(key), exp };
+	}
+
+	// someone else's handoff reads the same as an unknown one
+	async handoffState(ctx: SessionContext, id: string): Promise<HandoffState> {
+		const h = id ? await this.#store.getHandoff(await handoffHash(id)) : null;
+		if (!h || h.userId !== ctx.user.id) return 'expired';
+		if (h.used) return 'used';
+		return h.expiresAt > this.#cfg.now() ? 'waiting' : 'expired';
+	}
+
+	async redeemHandoff(id: string, key: string): Promise<Issued | null> {
+		if (!id || !key) return null;
+		const now = this.#cfg.now();
+		const idHash = await handoffHash(id);
+		const h = await this.#store.getHandoff(idHash);
+		if (!h || h.used || h.expiresAt <= now) return null;
+		let p: { sid: string; kek: string };
+		try {
+			p = await openJson<{ sid: string; kek: string }>(fromB64Url(key), h.ciphertext, handoffAad(idHash, h.userId));
+		} catch {
+			return null;
+		}
+		// signing out on the computer before the phone scans cancels it
+		const session = await this.#store.getSession(p.sid);
+		if (!session || session.revoked || session.expiresAt <= now || session.userId !== h.userId) return null;
+		const user = await this.#store.getUser(h.userId);
+		if (!user || !(await this.#store.claimHandoff(idHash, now))) return null;
+		await this.#store.audit(user.id, 'handoff', now);
+		return this.#issue(user, fromB64Url(p.kek));
+	}
+
 	async logout(ctx: SessionContext): Promise<void> {
 		await this.#store.revokeSession(ctx.sessionId);
 	}
@@ -274,6 +334,7 @@ export class AccountService {
 		if (!email) throw new AuthError('bad-username');
 		if (email === user.email) throw new AuthError('username-unchanged');
 		if (await this.#store.findUserByEmail(email)) throw new AuthError('username-taken');
+		await this.#purgeHolders(email, '');
 		try {
 			await this.#store.updateUsername(user.id, email);
 		} catch (e) {
@@ -357,9 +418,58 @@ export class AccountService {
 		await vault.saveCredentials(creds);
 	}
 
-	async deleteAccount(ctx: SessionContext, password: string): Promise<void> {
-		await this.#verify(ctx.user, password);
-		await this.#store.deleteUser(ctx.user.id);
+	// the kek is sealed under a key only the user gets back, so the server alone can't restore or read anything
+	async deleteAccount(ctx: SessionContext, password: string): Promise<Deleted> {
+		const { user } = ctx;
+		await this.#verify(user, password);
+		const now = this.#cfg.now();
+		const key = randomBytes(32);
+		const tokenHash = await restoreHash(key);
+		const ciphertext = await sealJson(key, { kek: toB64Url(ctx.kek) }, restoreAad(user.id));
+		const until = now + RESTORE_MS;
+		await this.#store.softDeleteUser(user.id, { userId: user.id, tokenHash, ciphertext, deletedAt: now, expiresAt: until, farewell: false });
+		await this.#store.audit(user.id, 'deleted', now);
+		return { restore: toB64Url(key), until };
+	}
+
+	async restore(token: string): Promise<Issued | null> {
+		const key = restoreKey(token);
+		if (!key) return null;
+		const now = this.#cfg.now();
+		const tokenHash = await restoreHash(key);
+		const d = await this.#store.getDeletion(tokenHash);
+		if (!d) return null;
+		if (d.expiresAt <= now) {
+			await this.#store.deleteUser(d.userId);
+			return null;
+		}
+		let kek: Uint8Array<ArrayBuffer>;
+		try {
+			kek = fromB64Url((await openJson<{ kek: string }>(key, d.ciphertext, restoreAad(d.userId))).kek);
+		} catch {
+			return null;
+		}
+		if (!(await this.#store.claimRestore(tokenHash, now))) return null;
+		const user = await this.#store.getUser(d.userId);
+		if (!user) return null;
+		await this.#store.audit(user.id, 'restored', now);
+		return this.#issue(user, kek);
+	}
+
+	async farewell(token: string): Promise<string | null> {
+		const key = restoreKey(token);
+		return key ? this.#store.claimFarewell(await restoreHash(key), this.#cfg.now()) : null;
+	}
+
+	async purgeDeleted(limit = PURGE_BATCH): Promise<number> {
+		const ids = await this.#store.expiredDeletions(this.#cfg.now(), limit);
+		for (const id of ids) await this.#store.deleteUser(id);
+		return ids.length;
+	}
+
+	// a soft-deleted account gives up its username and skyward login to whoever signs up next
+	async #purgeHolders(email: string, skywardHash: string): Promise<void> {
+		for (const id of await this.#store.deletedHolders(email, skywardHash)) await this.#store.deleteUser(id);
 	}
 
 	async vault(ctx: SessionContext): Promise<Vault> {
@@ -425,6 +535,8 @@ export class AccountService {
 	}
 
 	async pushChanges(userId: string, set: ChangeSet): Promise<number> {
+		// a sync that started before the account was deleted
+		if (!(await this.#store.getUser(userId))) return 0;
 		const settings = await this.#store.getSettings(userId);
 		const shown = notifyFilter(set, readNotifyPrefs(settings.notify));
 		if (!shown) return 0;
@@ -536,6 +648,27 @@ export class AccountService {
 		await this.#store.createSession({ id: sid, userId: user.id, expiresAt: now + ttl * 1000, revoked: false });
 		const cookie = await sealCookie(this.#cfg.sessionSecret, { sid, uid: user.id, kek: toB64Url(kek) }, ttl, now);
 		return { cookie, maxAge: ttl, user };
+	}
+}
+
+async function handoffHash(id: string): Promise<string> {
+	return toB64Url(new Uint8Array(await crypto.subtle.digest('SHA-256', utf8.encode(id))));
+}
+
+const handoffAad = (idHash: string, userId: string): string => `handoff:${idHash}:${userId}`;
+
+async function restoreHash(key: Uint8Array<ArrayBuffer>): Promise<string> {
+	return toB64Url(new Uint8Array(await crypto.subtle.digest('SHA-256', key)));
+}
+
+const restoreAad = (userId: string): string => `restore:${userId}`;
+
+function restoreKey(token: string): Uint8Array<ArrayBuffer> | null {
+	try {
+		const key = fromB64Url(token);
+		return key.length === 32 ? key : null;
+	} catch {
+		return null;
 	}
 }
 

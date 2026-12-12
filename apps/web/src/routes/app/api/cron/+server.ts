@@ -2,7 +2,7 @@
 import { json } from '@sveltejs/kit';
 import { listBackgroundUserIds, rollupDue, runBackgroundSync } from '@skylight/core';
 import { clockAt, countBucket, msBucket, type Analytics, type BackgroundSummary } from '@skylight/core';
-import { HttpFail, api, record } from '$lib/server/api';
+import { HttpFail, api, errName, record } from '$lib/server/api';
 
 // constant-time compare against the shared secret from the scheduler
 export const POST = api(async (event) => {
@@ -17,6 +17,8 @@ export const POST = api(async (event) => {
 	} catch {
 		/* missing or malformed body falls back to defaults */
 	}
+	// once a minute, not per user call; deleted accounts get wiped here once their restore window ends
+	if (typeof b.userId !== 'string') await accounts.purgeDeleted().catch((e) => console.error('purge', errName(e)));
 	const budget = subrequestBudget === undefined ? {} : { budget: subrequestBudget };
 
 	// minute ticks ask for their own slots of the window; a bare { list: true } still lists everyone
