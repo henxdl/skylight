@@ -1,7 +1,7 @@
 // Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
 import { periodsAt, weekOf, type AnalyticsReport, type AnalyticsRow } from './analytics.js';
 import { COUNT_BUCKETS, WEEKDAYS, msBuckets } from './buckets.js';
-import { POPUPS } from './client.js';
+import { PHONE_STEPS, POPUPS, type PhoneStep } from './client.js';
 
 export interface FunnelStep {
 	step: string;
@@ -26,6 +26,7 @@ export interface Insights {
 	usage: { dau: number | null; wau: number; mau: number; stickiness: number | null };
 	active: { display: Record<string, number>; device: Record<string, number>; mode: Record<string, number> };
 	funnel: FunnelStep[];
+	phone: FunnelStep[];
 	sample: { started: number; converted: number; rate: number | null };
 	login: { ok: number; okRetry: number; gaveUp: number };
 	firstGrades: Array<{ bucket: string; n: number }>;
@@ -58,6 +59,13 @@ const DAY_MS = 86_400_000;
 const COHORT = /^c(\d{4}-\d{2}-\d{2})$/;
 const LEVEL = /^g(\d{1,2})$/;
 const MAX_COHORT_WEEKS = 12;
+const PHONE_NAMES: Record<PhoneStep, string> = {
+	'prompt-shown': 'Prompt shown',
+	'qr-shown': 'QR code shown',
+	'qr-redeemed': 'Signed in on phone',
+	installed: 'Installed',
+	'push-on': 'Alerts on'
+};
 
 const addDays = (day: string, n: number): string => new Date(Date.parse(`${day}T12:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
 
@@ -69,6 +77,7 @@ export function cohortKind(createdAt: number, now: number): string | null {
 }
 
 const rate = (n: number, d: number): number | null => (d > 0 ? n / d : null);
+const chain = (steps: ReadonlyArray<[string, number]>): FunnelStep[] => steps.map(([step, n], i) => ({ step, n, rate: i === 0 ? null : rate(n, steps[i - 1]![1]) }));
 const bump = (m: Map<string, number>, k: string, n: number) => m.set(k, (m.get(k) ?? 0) + n);
 const ranked = (m: Map<string, number>) => [...m].map(([key, n]) => ({ key, n })).sort((a, b) => b.n - a.n || a.key.localeCompare(b.key));
 const inOrder = (labels: readonly string[], m: Map<string, number>) => labels.map((bucket) => ({ bucket, n: m.get(bucket) ?? 0 }));
@@ -152,7 +161,8 @@ export function summarizeInsights(report: AnalyticsReport): Insights {
 		['Tour started', get('tour', 'start')],
 		['Tour done', get('tour', 'done')]
 	];
-	const funnel = steps.map(([step, n], i) => ({ step, n, rate: i === 0 ? null : rate(n, steps[i - 1]![1]) }));
+	const funnel = chain(steps);
+	const phone = chain(PHONE_STEPS.map((k): [string, number] => [PHONE_NAMES[k], get('phone', k)]));
 	const started = get('funnel', 'sample');
 	const converted = get('funnel', 'signup-ok-sample');
 
@@ -195,6 +205,7 @@ export function summarizeInsights(report: AnalyticsReport): Insights {
 		usage: { dau, wau: report.live.weekStudents, mau, stickiness: dau == null ? null : rate(dau, mau) },
 		active,
 		funnel,
+		phone,
 		sample: { started, converted, rate: rate(converted, started) },
 		login: { ok: get('funnel', 'login-ok'), okRetry: get('funnel', 'login-ok-retry'), gaveUp: get('funnel', 'login-gave-up') },
 		firstGrades: inOrder(msBuckets('first'), of('first-grades')),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectPlatform, installAuto, installDue, installGuide, NO_MEMO, type InstallEnv } from './install';
+import { detectPlatform, districtDay, installAuto, installDue, installGuide, missedDue, nextEvening, NO_MEMO, outsideSchool, phoneDue, type InstallEnv } from './install';
 
 const IPHONE_18 = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
 const IPHONE_26 = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1';
@@ -208,24 +208,95 @@ describe('installDue', () => {
 	});
 
 	it('comes back a week after it was last shown', () => {
-		const m = { opens: 9, at: 1000, done: false };
+		const m = { ...NO_MEMO, opens: 9, at: 1000 };
 		expect(installDue(m, 1000 + 6 * DAY, true, null)).toBe(false);
 		expect(installDue(m, 1000 + 7 * DAY, true, null)).toBe(true);
 	});
 
 	it('never shows again once installed or turned off', () => {
-		expect(installDue({ opens: 9, at: 0, done: true }, 400 * DAY, false, null)).toBe(false);
+		expect(installDue({ ...NO_MEMO, opens: 9, done: true }, 400 * DAY, false, null)).toBe(false);
 	});
 
 	it('shows on the first phone open after asking from a desktop, inside a week of the last show', () => {
-		const m = { opens: 0, at: 1000, done: false };
+		const m = { ...NO_MEMO, at: 1000 };
 		const until = 1000 + 30 * 60_000;
 		expect(installDue(m, 2000, true, until)).toBe(true);
 		expect(installDue(m, until, true, until)).toBe(false);
 	});
 
 	it('ignores the phone request on a desktop and once turned off', () => {
-		expect(installDue({ opens: 9, at: 1000, done: false }, 2000, false, 9e9)).toBe(false);
-		expect(installDue({ opens: 9, at: 0, done: true }, 2000, true, 9e9)).toBe(false);
+		expect(installDue({ ...NO_MEMO, opens: 9, at: 1000 }, 2000, false, 9e9)).toBe(false);
+		expect(installDue({ ...NO_MEMO, opens: 9, done: true }, 2000, true, 9e9)).toBe(false);
+	});
+});
+
+const t = (iso: string) => Date.parse(iso);
+
+describe('outsideSchool', () => {
+	it('counts a weekday from 7:30 to 16:15 chicago time as school hours', () => {
+		expect(outsideSchool(t('2026-10-14T12:29:00Z'))).toBe(true);
+		expect(outsideSchool(t('2026-10-14T12:30:00Z'))).toBe(false);
+		expect(outsideSchool(t('2026-10-14T21:14:00Z'))).toBe(false);
+		expect(outsideSchool(t('2026-10-14T21:15:00Z'))).toBe(true);
+	});
+
+	it('follows the shift back to central standard time', () => {
+		expect(outsideSchool(t('2026-11-04T13:15:00Z'))).toBe(true);
+		expect(outsideSchool(t('2026-11-04T13:30:00Z'))).toBe(false);
+	});
+
+	it('treats weekends and winter break as outside school hours', () => {
+		expect(outsideSchool(t('2026-10-17T16:00:00Z'))).toBe(true);
+		expect(outsideSchool(t('2026-12-18T16:00:00Z'))).toBe(false);
+		expect(outsideSchool(t('2026-12-21T16:00:00Z'))).toBe(true);
+		expect(outsideSchool(t('2027-01-05T16:00:00Z'))).toBe(true);
+		expect(outsideSchool(t('2027-01-06T16:00:00Z'))).toBe(false);
+	});
+});
+
+describe('nextEvening', () => {
+	it('lands on 18:00 chicago time the next day', () => {
+		expect(nextEvening(t('2026-10-14T15:00:00Z'))).toBe(t('2026-10-15T23:00:00Z'));
+		expect(nextEvening(t('2026-10-15T03:00:00Z'))).toBe(t('2026-10-15T23:00:00Z'));
+	});
+
+	it('handles month ends and the clocks going back', () => {
+		expect(nextEvening(t('2026-10-31T15:00:00Z'))).toBe(t('2026-11-02T00:00:00Z'));
+		expect(nextEvening(t('2026-12-31T20:00:00Z'))).toBe(t('2027-01-02T00:00:00Z'));
+		expect(nextEvening(t('2026-10-14T15:00:00Z'), 5)).toBe(t('2026-10-19T23:00:00Z'));
+	});
+});
+
+describe('phoneDue', () => {
+	const evening = t('2026-10-14T23:00:00Z');
+	const school = t('2026-10-14T15:00:00Z');
+
+	it('shows on an open outside school hours but not during class', () => {
+		expect(phoneDue(NO_MEMO, evening, 'open')).toBe(true);
+		expect(phoneDue(NO_MEMO, school, 'open')).toBe(false);
+	});
+
+	it('shows after new grades at any hour, once a district day', () => {
+		expect(phoneDue(NO_MEMO, school, 'grades')).toBe(true);
+		const m = { ...NO_MEMO, shownDay: districtDay(school) };
+		expect(phoneDue(m, evening, 'grades')).toBe(false);
+		expect(phoneDue(m, t('2026-10-15T15:00:00Z'), 'grades')).toBe(true);
+	});
+
+	it('waits out a snooze and never comes back once turned off', () => {
+		const snooze = nextEvening(school);
+		expect(phoneDue({ ...NO_MEMO, snooze }, evening, 'open')).toBe(false);
+		expect(phoneDue({ ...NO_MEMO, snooze }, snooze, 'open')).toBe(true);
+		expect(phoneDue({ ...NO_MEMO, done: true }, evening, 'grades')).toBe(false);
+	});
+});
+
+describe('missedDue', () => {
+	it('shows once a district day, not while snoozed or turned off', () => {
+		const now = t('2026-10-14T15:00:00Z');
+		expect(missedDue(NO_MEMO, now)).toBe(true);
+		expect(missedDue({ ...NO_MEMO, missedDay: '2026-10-14' }, now)).toBe(false);
+		expect(missedDue({ ...NO_MEMO, snooze: now + 1 }, now)).toBe(false);
+		expect(missedDue({ ...NO_MEMO, done: true }, now)).toBe(false);
 	});
 });

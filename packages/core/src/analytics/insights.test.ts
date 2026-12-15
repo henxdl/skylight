@@ -64,6 +64,22 @@ describe('summarizeInsights', () => {
 		expect(s.sample).toEqual({ started: 10, converted: 2, rate: 0.2 });
 	});
 
+	it('builds the phone funnel in order with the server-counted redeem step', () => {
+		const s = summarizeInsights(
+			report([
+				row('phone', 'prompt-shown', 50),
+				row('phone', 'qr-shown', 20),
+				row('phone', 'qr-redeemed', 10),
+				row('phone', 'installed', 4),
+				row('phone', 'push-on', 3)
+			])
+		);
+		expect(s.phone.map((f) => f.n)).toEqual([50, 20, 10, 4, 3]);
+		expect(s.phone[0]!.rate).toBeNull();
+		expect(s.phone[1]!.rate).toBe(0.4);
+		expect(s.phone[2]!.step).toBe('Signed in on phone');
+	});
+
 	it('reads retention from weekly cohort uniques plus the live week', () => {
 		const s = summarizeInsights(
 			report(

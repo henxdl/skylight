@@ -122,6 +122,8 @@
 
 	const SIGNAL_NAMES: Record<string, string> = { dnt: 'Do Not Track', gpc: 'Global Privacy Control', both: 'Both' };
 	const signals = $derived(totals('privacy-signal'));
+	const LEAVE_NAMES: Record<string, string> = { 'not-needed': "Don't need it", graduated: 'Graduated or left PISD', privacy: 'Privacy or security', broken: 'Broken or wrong', 'skyward-fine': 'Skyward is fine', other: 'Something else' };
+	const leaves = $derived(totals('leave'));
 	function totals(event: string): KV[] {
 		if (!report) return [];
 		const sum = new Map<string, number>();
@@ -224,6 +226,9 @@
 	const ratio = (v: number | null) => (v == null ? '–' : `${Math.round(v * 100)}%`);
 	const courseFrom = (k: string) => (k === 'plain' ? 'From a list' : `From an alert, ${k.slice(6)}`);
 	const funnelTop = $derived(Math.max(1, ...(ins?.funnel.map((f) => f.n) ?? [])));
+	const phoneTop = $derived(Math.max(1, ...(ins?.phone.map((f) => f.n) ?? [])));
+	// redeem is counted server-side, so a step can outrun the one before it
+	const drop = (v: number | null) => (v == null ? '' : ratio(Math.max(0, 1 - v)));
 	const hourTop = $derived(Math.max(1, ...(ins?.sync.hours ?? [])));
 	const heatTop = $derived(Math.max(1, ...(ins?.gradesAt.flat() ?? [])));
 	const busiest = $derived.by(() => {
@@ -614,6 +619,27 @@
 						</article>
 
 						<article class="card c">
+							{@render ch('Phone', 'Drop-off')}
+							<div class="blist">
+								{#each ins.phone as f (f.step)}
+									<div class="frow wide">
+										<span>{f.step}</span>
+										<span class="fbar"><i style:width="{(f.n / phoneTop) * 100}%"></i></span>
+										<span class="r num">{fig(f.n)}</span>
+										<span class="r num faint">{drop(f.rate)}</span>
+									</div>
+								{/each}
+							</div>
+							<div class="stats">
+								{@render stat(
+									'Students on a phone this month',
+									pctOf(report.live.thisMonth.mobile, report.live.thisMonth.student),
+									`${fig(report.live.thisMonth.mobile)} of ${fig(report.live.thisMonth.student)}`
+								)}
+							</div>
+						</article>
+
+						<article class="card c">
 							{@render ch('Sign-up to first grades', null)}
 							{@render bars(ins.firstGrades)}
 						</article>
@@ -962,6 +988,15 @@
 										</tbody>
 									</table>
 								</div>
+							{:else}
+								{@render none()}
+							{/if}
+						</article>
+
+						<article class="card c">
+							{@render ch('Why people deleted their account', null)}
+							{#if leaves.length}
+								{@render kv(leaves, 'Reason', 'Accounts', (k) => LEAVE_NAMES[k] ?? k)}
 							{:else}
 								{@render none()}
 							{/if}

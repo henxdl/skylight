@@ -27,7 +27,8 @@
 		| 'shield'
 		| 'user'
 		| 'lock'
-		| 'grip';
+		| 'grip'
+		| 'phone';
 	let { name, size = 20 }: { name: Name; size?: number } = $props();
 	const filled = $derived(name === 'github');
 	const paths: Record<Name, string> = {
@@ -65,7 +66,8 @@
 		shield: 'M12 3.5 5 6v6c0 4.7 3 8.3 7 9.5 4-1.2 7-4.8 7-9.5V6l-7-2.5Zm-1.6 10.9L7.8 11.8l1.1-1.1 1.5 1.5 4-4 1.1 1.1-5.1 5.1Z',
 		user: 'M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm-8 9c0-4 3.6-7 8-7s8 3 8 7',
 		lock: 'M6 11V8a6 6 0 1 1 12 0v3M5 11h14a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1Z',
-		grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01'
+		grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
+		phone: 'M8 2.5h8a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2Zm3 15.5h2'
 	};
 </script>
 

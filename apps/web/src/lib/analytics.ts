@@ -16,7 +16,7 @@ export type Feature =
 	| 'added-class';
 
 interface Item {
-	type: 'pageview' | 'feature' | 'tour' | 'ctx' | 'funnel' | 'dwell' | 'course' | 'push' | 'popup';
+	type: 'pageview' | 'feature' | 'tour' | 'ctx' | 'funnel' | 'dwell' | 'course' | 'push' | 'popup' | 'phone';
 	detail: string;
 }
 
@@ -148,6 +148,8 @@ export function trackSample(): void {
 }
 
 export const trackSignupSubmit = (): void => send('funnel', 'signup-submit');
+
+export const trackPhone = (step: 'prompt-shown' | 'qr-shown' | 'installed' | 'push-on'): void => send('phone', step);
 
 export function trackSignupOk(): void {
 	send('funnel', flag('local', K.sample) ? 'signup-ok-sample' : 'signup-ok');

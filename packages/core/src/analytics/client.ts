@@ -29,6 +29,11 @@ export const FUNNEL_STEPS = [
 ] as const;
 const STEPS: ReadonlySet<string> = new Set(FUNNEL_STEPS);
 
+// qr-redeemed is only counted by the redeem handler, so a browser can't inflate it
+export const PHONE_STEPS = ['prompt-shown', 'qr-shown', 'qr-redeemed', 'installed', 'push-on'] as const;
+export type PhoneStep = (typeof PHONE_STEPS)[number];
+const PHONE: ReadonlySet<string> = new Set(PHONE_STEPS.filter((k) => k !== 'qr-redeemed'));
+
 export const POPUPS = ['whatsnew', 'notify', 'install', 'dopamine', 'feedback'] as const;
 const POPUP: ReadonlySet<string> = new Set(POPUPS);
 const OUTCOMES: ReadonlySet<string> = new Set(['act', 'dismiss', 'never']);
@@ -72,6 +77,8 @@ export function parseClient(type: string, detail: string, ctx: ClientCtx): Count
 			if (p[0] === 'click') return one('push-open', INT.test(p[1]!) ? msBucket('open', Number(p[1])) : 'unknown');
 			return null;
 		}
+		case 'phone':
+			return PHONE.has(detail) ? one('phone', detail) : null;
 		case 'popup':
 			return p.length === 2 && POPUP.has(p[0]!) && OUTCOMES.has(p[1]!) ? one('popup', detail) : null;
 	}

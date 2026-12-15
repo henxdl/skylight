@@ -49,7 +49,14 @@ export interface InstallMemo {
 	opens: number;
 	at: number;
 	done: boolean;
+	snooze: number;
+	shownDay: string;
+	missedDay: string;
+	sentInstalled: boolean;
+	sentPush: boolean;
 }
+
+export type PhoneTrigger = 'open' | 'grades';
 
 // chromium only, not in lib.dom
 export interface InstallPromptEvent extends Event {
@@ -57,9 +64,16 @@ export interface InstallPromptEvent extends Event {
 	userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
-export const NO_MEMO: InstallMemo = { opens: 0, at: 0, done: false };
+export const NO_MEMO: InstallMemo = { opens: 0, at: 0, done: false, snooze: 0, shownDay: '', missedDay: '', sentInstalled: false, sentPush: false };
 const MOBILE_OPENS = 2;
 const WAIT_MS = 7 * 86_400_000;
+const DISTRICT_TZ = 'America/Chicago';
+const SCHOOL_START = 7 * 60 + 30;
+const SCHOOL_END = 16 * 60 + 15;
+const EVENING_HOUR = 18;
+// plano's winter break, mm-dd, wraps the new year
+const BREAK_FROM = '12-19';
+const BREAK_TO = '01-05';
 // first ios that lets browsers other than safari add to the home screen
 const OTHER_BROWSERS_IOS = [16, 4] as const;
 
@@ -354,3 +368,47 @@ export function isInstalled(): boolean {
 	const modes = ['standalone', 'fullscreen', 'minimal-ui', 'window-controls-overlay'];
 	return modes.some((m) => matchMedia(`(display-mode: ${m})`).matches);
 }
+
+const WALL = new Intl.DateTimeFormat('en-US', {
+	timeZone: DISTRICT_TZ,
+	hourCycle: 'h23',
+	year: 'numeric',
+	month: '2-digit',
+	day: '2-digit',
+	hour: '2-digit',
+	minute: '2-digit',
+	weekday: 'short'
+});
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+function wall(now: number): { day: string; md: string; dow: number; min: number; y: number; m: number; d: number } {
+	const p = Object.fromEntries(WALL.formatToParts(now).map((x) => [x.type, x.value]));
+	const y = Number(p.year);
+	const m = Number(p.month);
+	const d = Number(p.day);
+	return { day: `${p.year}-${p.month}-${p.day}`, md: `${p.month}-${p.day}`, dow: DAYS.indexOf(p.weekday ?? ''), min: Number(p.hour) * 60 + Number(p.minute), y, m, d };
+}
+
+export const districtDay = (now: number): string => wall(now).day;
+
+export function outsideSchool(now: number): boolean {
+	const w = wall(now);
+	if (w.md >= BREAK_FROM || w.md <= BREAK_TO) return true;
+	return w.dow === 0 || w.dow === 6 || w.min < SCHOOL_START || w.min >= SCHOOL_END;
+}
+
+export function nextEvening(now: number, days = 1): number {
+	const w = wall(now);
+	const guess = Date.UTC(w.y, w.m - 1, w.d + days, EVENING_HOUR);
+	const at = wall(guess);
+	const off = Date.UTC(at.y, at.m - 1, at.d, Math.floor(at.min / 60), at.min % 60) - guess;
+	return guess - off;
+}
+
+export function phoneDue(m: InstallMemo, now: number, why: PhoneTrigger): boolean {
+	if (m.done || now < m.snooze || m.shownDay === districtDay(now)) return false;
+	return why === 'grades' || outsideSchool(now);
+}
+
+export const missedDue = (m: InstallMemo, now: number): boolean =>
+	!m.done && now >= m.snooze && m.missedDay !== districtDay(now);

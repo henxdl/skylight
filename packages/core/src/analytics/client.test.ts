@@ -35,6 +35,12 @@ describe('parseClient', () => {
 		expect(parseClient('popup', 'install:never', phone)![0]!.detail).toBe('install:never');
 	});
 
+	it('counts phone steps but leaves qr-redeemed to the server', () => {
+		expect(parseClient('phone', 'qr-shown', phone)).toEqual([{ event: 'phone', detail: 'qr-shown', n: 1 }]);
+		expect(parseClient('phone', 'push-on', t2)![0]!.detail).toBe('push-on');
+		expect(parseClient('phone', 'qr-redeemed', phone)).toBeNull();
+	});
+
 	it('refuses anything typed or unknown', () => {
 		const bad: Array<[string, string]> = [
 			['ctx', 'pwa'],
@@ -48,6 +54,8 @@ describe('parseClient', () => {
 			['push', 'perm:maybe'],
 			['popup', 'whatsnew:maybe'],
 			['popup', 'evil:act'],
+			['phone', 'installed:1'],
+			['phone', 'scanned'],
 			['nope', 'x']
 		];
 		for (const [type, detail] of bad) expect(parseClient(type, detail, phone)).toBeNull();
