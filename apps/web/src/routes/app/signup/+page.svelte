@@ -8,12 +8,13 @@
 	import Field from '$lib/components/Field.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
+	import PasswordWhy from '$lib/components/PasswordWhy.svelte';
 	import Progress from '$lib/components/Progress.svelte';
 	import Toggle from '$lib/components/Toggle.svelte';
 	import { AuthForm, carryLogin, codeOf, takeLogin } from '$lib/authform.svelte';
 	import { layer } from '$lib/layers';
 	import { REPO_URL } from '$lib/marketing/nav';
-	import { trackSignupOk, trackSignupSubmit } from '$lib/analytics';
+	import { trackLoginOk, trackSignupOk, trackSignupSubmit } from '$lib/analytics';
 	import { ms } from '$lib/motion';
 	import { loginName } from '@skylight/core';
 	import { app, apiCall, checkSkyward, type Account } from '$lib/state.svelte';
@@ -90,7 +91,6 @@
 	let gate = $state(false);
 	let agreed = $state(false);
 	let agree: (() => void) | null = null;
-	let more = $state(false);
 	// long enough to read the first lines before the button unlocks
 	const GATE_WAIT_S = 5;
 	let wait = $state(0);
@@ -121,12 +121,38 @@
 		stepEl?.querySelector<HTMLElement>('input:not(.pm)')?.focus();
 	}
 
+	let existing = $state(false);
+
+	// most people reuse their pisd login as their skylight one, so a returning student just gets signed in
+	async function tryExisting(): Promise<boolean> {
+		try {
+			const r = await apiCall<{ user: Account }>('POST', '/app/api/auth/login', { username: skyUser, password: skyPw, probe: true });
+			existing = true;
+			if (r.user.localLogin && !app.hasLocalLogin) app.keepLocalLogin({ username: skyUser, password: skyPw });
+			skyPw = '';
+			await app.adoptAccount(r.user);
+			trackLoginOk();
+			form.done = true;
+			if (!app.snapshot) void app.beginSync();
+			await gotoApp(location.hostname, '/app');
+			return true;
+		} catch {
+			return false;
+		}
+	}
+
 	const submit = (e: SubmitEvent) => {
 		e.preventDefault();
 		if (step === 0) {
 			skyUser = loginName(skyUser);
 			if (!customName) username = skyUser;
-			return void go(1);
+			if (!skyUser || !skyPw) return void go(1);
+			form.busy = true;
+			void tryExisting().then((ok) => {
+				form.busy = false;
+				if (!ok) void go(1);
+			});
+			return;
 		}
 		username = loginName(username);
 		if (!reuse && password !== confirm) return form.fail('confirm', 'The passwords do not match.');
@@ -153,6 +179,10 @@
 				const code = codeOf(err) ?? '';
 				const to = STEP_OF[code];
 				if (FIELD_OF[code] === 'username') editName = true;
+				// the check can fail a second in, the explanation stays up until it's been read
+				if (!agreed) await new Promise<void>((r) => (agree = r));
+				agree = null;
+				agreed = false;
 				await ungate();
 				// form.run sets the error after this rethrow, so it shows on the step we land on
 				if (to != null) await go(to);
@@ -161,6 +191,7 @@
 			skyPw = password = confirm = '';
 			proven = null;
 			await app.adoptAccount(r.user);
+			void app.markSecuritySeen();
 			trackSignupOk();
 			await app.suppressTutorialIfAlreadySeen(skyUser);
 			form.tally.handoff();
@@ -181,11 +212,15 @@
 
 <svelte:head><title>Create account · Skylight</title></svelte:head>
 
+{#if existing}
+	<div class="opening" role="status"><span class="muted">Logging in…</span></div>
+{/if}
+
 <AuthShell bind:this={shell}>
 	<form class="auth-form stagger" onsubmit={submit}>
 		<div class="swap">
 			{#key gate}
-				<div in:fly={{ y: gate ? 18 : -18, duration: ms(460), delay: ms(120), easing: cubicOut }} out:fly={{ y: gate ? -18 : 18, duration: ms(240) }}>
+				<div in:fly={{ y: gate ? 18 : -18, duration: ms(420), delay: ms(170), easing: cubicOut }} out:fly={{ y: gate ? -18 : 18, duration: ms(170) }}>
 					{#if gate}
 						<h1 id="gate-title" class="auth-title">Wait a second; why do you need my password?</h1>
 					{:else}
@@ -196,28 +231,17 @@
 			{/key}
 		</div>
 
-		{#if !gate}
-			<div class="track" aria-hidden="true">
-				{#each STEPS as s, i (s)}
-					<i class:on={i <= step}></i>
-				{/each}
-			</div>
-		{/if}
+		<!-- stays mounted through the gate, .stagger replays its rise on every re-insert and the card jumps -->
+		<div class="track" aria-hidden="true">
+			{#each STEPS as s, i (s)}
+				<i class:on={gate || i <= step}></i>
+			{/each}
+		</div>
 
 		<div class="stage">
 			{#if gate}
 				<div class="gate" bind:this={gateEl} tabindex="-1" aria-labelledby="gate-title" role="group" in:fly={{ y: 14, duration: ms(420), delay: ms(200), easing: cubicOut }}>
-					<p>Skyward has no way for other apps to read your grades, so Skylight signs in to Skyward for you, the same way you do.</p>
-					<p>Your Skyward login is locked with military-grade encryption, using a key made from your Skylight password. Nobody can open your login or your grades without that password, including me. It would take billions of years for someone to retrieve it.</p>
-					<p>Don't believe me? <a class="linkbtn" href={REPO_URL} target="_blank" rel="noopener noreferrer">Read the code yourself on GitHub</a>.</p>
-					<button type="button" class="linkbtn more" aria-expanded={more} aria-controls="gate-more" onclick={() => (more = !more)}>Learn more<span class="mchev" class:open={more}><Icon name="back" size={12} /></span></button>
-					{#if more}
-						<div class="gmore" id="gate-more" transition:slide={{ duration: ms(260), easing: cubicOut }}>
-							<p>Your password goes through 600,000 rounds of PBKDF2 (SHA-256) to make a 256-bit key. That key unlocks a second key, which encrypts your Skyward login and grades with AES-256-GCM. Each encrypted value is bound to your account, so it can't be moved onto someone else's.</p>
-							<p>The key from your password is never stored. It rides in your encrypted session cookie and is gone when you sign out.</p>
-							<p><a class="linkbtn" href="/security" target="_blank" rel="noopener noreferrer">Read the full security write-up</a></p>
-						</div>
-					{/if}
+					<PasswordWhy />
 					{#if agreed}<Progress value={form.progress} label={form.message} />{/if}
 					<button bind:this={okBtn} class="btn primary block" type="button" disabled={agreed || wait > 0} onclick={understand}>
 						{#if agreed}<span class="spinner"></span> Creating…{:else if wait > 0}I understand ({wait}){:else}I understand{/if}
@@ -276,7 +300,7 @@
 					<button class="btn" type="button" onclick={() => go(step - 1)} disabled={form.busy || form.done}>Back</button>
 				{/if}
 				<button bind:this={submitBtn} class="btn primary block" type="submit" disabled={form.busy || form.done}>
-					{#if form.busy}<span class="spinner"></span> Creating…{:else if step < STEPS.length - 1}Next{:else}Create account{/if}
+					{#if form.busy && step === 0}<span class="spinner"></span> Checking…{:else if form.busy}<span class="spinner"></span> Creating…{:else if step < STEPS.length - 1}Next{:else}Create account{/if}
 				</button>
 			</div>
 
@@ -324,14 +348,7 @@
 	.swap { display: grid; }
 	.swap > * { grid-area: 1 / 1; }
 	.gate { display: flex; flex-direction: column; gap: 12px; outline: none; }
-	.gate p { margin: 0; font-size: 0.92rem; line-height: 1.55; color: var(--text-2); }
 	.gate .btn { margin-top: 6px; }
-	.more { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; }
-	.mchev { display: grid; transform: rotate(-90deg); transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1); }
-	.mchev.open { transform: rotate(90deg); }
-	:global(:root[data-motion='reduce']) .mchev { transition: none; }
-	.gmore { display: flex; flex-direction: column; gap: 10px; padding-left: 12px; border-left: 2px solid var(--border); }
-	.gmore p { font-size: 0.86rem; }
 	.pm { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
 
 
@@ -347,4 +364,5 @@
 	.body p { margin: 12px 0 0; font-size: 0.9rem; line-height: 1.5; color: var(--text-2); }
 	.links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 	.links .btn { padding: 8px 14px; font-size: 0.88rem; }
+	.opening { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: var(--bg); }
 </style>

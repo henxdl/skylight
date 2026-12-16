@@ -28,6 +28,7 @@
 	import { layer } from '$lib/layers';
 	import { needsHomeScreen, pushSupported } from '$lib/push';
 	import { gotoApp } from '$lib/navigate';
+	import { holdFarewell } from '$lib/farewell';
 	import { app, apiCall, type Account } from '$lib/state.svelte';
 	import { incogWave } from '$lib/sheetGesture.svelte';
 	import { showToast } from '$lib/toast.svelte';
@@ -438,6 +439,7 @@
 	let skyPw = $state('');
 	let delPw = $state('');
 
+
 	// ceiling on every action, a hung step would leave busy set and make act() ignore later clicks
 	async function act(name: string, fn: () => Promise<string | void>) {
 		if (busy) return;
@@ -558,10 +560,12 @@
 
 	const deleteAccount = () =>
 		act('del', async () => {
-			await apiCall('POST', '/app/api/account/delete', { password: delPw });
+			const r = await apiCall<{ restore: string; until: number }>('POST', '/app/api/account/delete', { password: delPw });
+			holdFarewell({ token: r.restore, until: r.until });
+			// leave first, signing out here trips the layout's redirect to the login page
+			await gotoApp(location.hostname, '/app/goodbye');
 			app.account = null;
 			app.signOut(true);
-			await gotoApp(location.hostname, '/app/login');
 		});
 
 	// device-only accounts keep the only copy in this browser, and signing out erases it
@@ -1331,7 +1335,7 @@
 			</div>
 		{:else if id === 'delete'}
 			<div class="scard danger">
-				{@render setting('delete', 'Delete everything', "This permanently deletes your account and everything stored for it. It can't be undone.", deleteBody, true)}
+				{@render setting('delete', 'Delete everything', "This deletes your account and everything stored for it. You can undo it for 5 minutes, then it's gone for good.", deleteBody, true)}
 			</div>
 		{:else if id === 'appearance'}
 			<section class="sgrp">

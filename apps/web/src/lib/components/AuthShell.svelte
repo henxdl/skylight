@@ -131,7 +131,8 @@
 				<!-- hidden until we know you're not signed in, so the form doesn't flash before the redirect -->
 				{#if app.authFailed || app.outage}
 					<AuthRetry ondemo={() => tryDemo()} />
-				{:else if app.meChecked && !app.serverMode}
+				<!-- a submit signs in before its page is done (signup's password explanation), so keep it up -->
+				{:else if (app.meChecked && !app.serverMode) || submitted}
 					{@render children()}
 				{:else}
 					<div class="checking"><span class="spinner bigspinner" aria-label="Checking sign-in status"></span></div>
