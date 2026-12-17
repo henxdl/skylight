@@ -85,7 +85,8 @@
 	.box { position: relative; display: block; }
 	input { width: 100%; padding: 12px 14px; border-radius: 12px; font-size: max(1rem, 16px); }
 	input[type='password'], input[type='text'] { padding-right: 48px; }
-	.bad input { border-color: var(--bad); }
+	.bad input, .bad input:focus { border-color: var(--bad); }
+	.bad input:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--bad) 16%, transparent); }
 	.err { font-size: 0.82rem; line-height: 1.4; color: var(--bad); }
 	.eye { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; background: none; border: 0; color: var(--text-3); cursor: pointer; padding: 0; border-radius: 10px; display: grid; place-items: center; }
 	.eye:hover:not(:disabled) { color: var(--text); background: var(--surface-2); }

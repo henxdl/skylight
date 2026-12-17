@@ -496,11 +496,24 @@ button, input, select { font: inherit; color: inherit; }
 	border-color: color-mix(in srgb, var(--accent) 86%, var(--bg));
 }
 .btn:disabled { opacity: 0.55; cursor: default; }
-input[type='text'], input[type='password'], input[type='number'], select {
+input[type='text'], input[type='password'], input[type='number'], input[type='email'], input[type='search'], select {
 	background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
 	padding: 9px 12px; width: 100%;
 }
-input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, summary:focus-visible,
+/* typing fields get a quiet border and soft lift instead of the offset ring, which read as a stray box */
+:is(input:is([type='text'], [type='password'], [type='number'], [type='email'], [type='search'], [type='date']), textarea) {
+	transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+}
+:is(input:is([type='text'], [type='password'], [type='number'], [type='email'], [type='search'], [type='date']), textarea):hover:not(:disabled):not(:focus) {
+	border-color: color-mix(in srgb, var(--text) 22%, var(--border));
+}
+:is(input:is([type='text'], [type='password'], [type='number'], [type='email'], [type='search'], [type='date']), textarea):focus {
+	outline: none;
+	background: var(--surface-2);
+	border-color: color-mix(in srgb, var(--text) 60%, var(--border));
+	box-shadow: 0 0 0 4px color-mix(in srgb, var(--text) 9%, transparent);
+}
+input:focus-visible, select:focus-visible, button:focus-visible, summary:focus-visible,
 .btn:focus-visible, a:focus-visible, [tabindex]:not([tabindex='-1']):focus-visible {
 	outline: 2px solid var(--ring); outline-offset: 2px;
 }

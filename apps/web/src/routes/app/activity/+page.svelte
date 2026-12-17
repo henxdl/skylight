@@ -752,7 +752,6 @@
 		font-size: var(--fs-sm);
 		transition: border-color 0.2s ease;
 	}
-	.dfind input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 	.dnear { padding: 0 2px; }
 	.timeline::-webkit-scrollbar {
 		display: none;
