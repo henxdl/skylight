@@ -23,7 +23,6 @@
 	import TutorialOverlay from '$lib/components/TutorialOverlay.svelte';
 	import WhatsNewPopup from '$lib/components/WhatsNewPopup.svelte';
 	import NewFeaturesPopup from '$lib/components/NewFeaturesPopup.svelte';
-	import SecurityRefresher from '$lib/components/SecurityRefresher.svelte';
 	import FeedbackReply from '$lib/components/FeedbackReply.svelte';
 	import InstallPrompt from '$lib/components/InstallPrompt.svelte';
 	import NotifyPrompt from '$lib/components/NotifyPrompt.svelte';
@@ -1153,7 +1152,6 @@
 	<ReleaseAlert />
 	<NotifyPrompt />
 	<InstallPrompt />
-	<SecurityRefresher />
 	<NewFeaturesPopup />
 	{#if dev}<TabAnimPicker value={animId} onchange={(id) => (animId = setTabAnim(id))} />{/if}
 {:else if app.authFailed || app.outage}
