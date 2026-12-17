@@ -34,8 +34,8 @@ export const RANK_INCLUDE: readonly string[] = [
 	'ENGINEERING SCIENCE',
 	'DIGITAL ELECTRONICS'
 ];
-// ap csa is spelled several ways across schedule and history (comp sci a ap, apcsa, cs a)
-const CSA = /\bAP ?CSA\b|\b(?:COMP(?:UTER)?\.? ?SCI(?:ENCE)?\.?|CS) ?A\b/;
+// ap csa is spelled several ways across schedule and history (comp sci a ap, apcsa, cs a, comp sc-a)
+const CSA = /\bAP ?CSA\b|\b(?:COMP(?:UTER)?\.? ?SC(?:I(?:ENCE)?)?\.?|C\.?S(?:CI)?\.?) ?-? ?A\b/;
 export const RANK_EXCLUDE: readonly string[] = ['EUROPEAN HIST'];
 
 // forced by hand since the name alone can't tell you the level (both ap-weighted, 5.0 at 100)
@@ -79,9 +79,17 @@ const CORE_SUBJECTS: readonly RegExp[] = [
 	/\bHIST(ORY)?\b|\bGEO(GRAPHY)?\b|GOVERNMENT|\bGOVT\b|ECONOMICS|\bECON\b/
 ];
 
-const NOT_CORE = /ENGINEERING|COMPUTER SCIENCE|ROBOTICS|\bPE\b/;
+// comp sci would otherwise read as science through \bSCI\b
+const NOT_CORE = /ENGINEERING|\bCOMP(?:UTER)?\.? ?SC(?:I|IENCE)?\b|ROBOTICS|\bPE\b/;
 
-const norm = (s: string) => s.trim().toUpperCase();
+// a web page shows odd spaces, soft hyphens and other invisible marks as plain text, but the patterns would miss them
+const norm = (s: string) =>
+	s
+		.normalize('NFKC')
+		.replace(/[\s\p{Z}\u200b-\u200d\ufeff]+/gu, ' ')
+		.replace(/\p{Cf}+/gu, '')
+		.trim()
+		.toUpperCase();
 
 const DUAL_CREDIT = /\bDC\b|DUAL CREDIT/;
 export const isDualCredit = (name: string): boolean => DUAL_CREDIT.test(norm(name));
@@ -124,7 +132,7 @@ export const PLANO_GPA_CONFIG: GpaConfig = {
 	rankSubject(name) {
 		if (!this.countsForRank(name)) return null;
 		const n = norm(name);
-		const i = CORE_SUBJECTS.findIndex((re) => re.test(n));
+		const i = NOT_CORE.test(n) ? -1 : CORE_SUBJECTS.findIndex((re) => re.test(n));
 		// the hand-picked rank exceptions (engineering science and so on) get a bucket of their own
 		return i >= 0 ? i : CORE_SUBJECTS.length;
 	}

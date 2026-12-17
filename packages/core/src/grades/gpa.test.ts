@@ -106,6 +106,30 @@ describe('which courses count', () => {
 		for (const n of other) expect(CFG.countsForRank(n), n).toBe(false);
 	});
 
+	it('ranks ap computer science a under every spelling, ap-weighted, in its own subject on both systems', () => {
+		const csa = ['AP Computer Science A', 'AP COMPUTER SCIENCE A', 'AP COMP SCI A', 'Comp Sci A AP', 'COMP SCI A AP', 'APCSA', 'AP CSA',
+			'AP CS A', 'AP CS-A', 'AP COMPSCI A', 'AP COMP SC A', 'AP CSCI A', 'AP COMPUTER SCIENCE-A', 'AP Comp. Sci. A',
+			'AP Computer\u00a0Science A', 'AP Computer  Science A', 'AP Computer\u200b Science A', ' AP COMPUTER SCIENCE A\u00a0', 'AP Computer Scien\u00adce A',
+			'AP Computer\u2060 Science A', 'ＡＰ Computer Science Ａ', 'AP Computer\u2003Science A'];
+		const own = CFG.rankSubject('ENGINEERING SCIENCE');
+		for (const n of csa) {
+			expect(CFG.countsForRank(n), n).toBe(true);
+			expect(PLANO_GPA_CONFIG_2030.countsForRank(n), n).toBe(true);
+			expect(CFG.classify(n), n).toBe('ap');
+			expect(CFG.rankSubject(n), n).toBe(own);
+			expect(PLANO_GPA_CONFIG_2030.rankSubject(n), n).toBe(own);
+		}
+	});
+
+	it('keeps non-ap computer science out of rank however it is abbreviated', () => {
+		const cs = ['COMPUTER SCIENCE 1', 'COMP SCI 1', 'COMP SCI 2 H', 'COMPSCI 3', 'AP COMPUTER SCIENCE PRINCIPLES',
+			'AP COMP SCI PRIN', 'COMP SCI PRINCIPLES AP', 'COMPUTER SCIENCE PRINCIPLES AP'];
+		for (const n of cs) {
+			expect(CFG.countsForRank(n), n).toBe(false);
+			expect(CFG.rankSubject(n), n).toBeNull();
+		}
+	});
+
 	it('keeps ap european history out of rank but still counts it for gpa', () => {
 		expect(CFG.countsForRank('AP EUROPEAN HISTORY')).toBe(false);
 		expect(CFG.excludedFromGpa('AP EUROPEAN HISTORY')).toBe(false);
