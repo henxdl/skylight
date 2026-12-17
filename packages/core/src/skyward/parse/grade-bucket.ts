@@ -1,6 +1,6 @@
 // Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
 import { SkywardError } from '../errors.js';
-import { attr, parseHtml, queryAll, queryOne, text } from './dom.js';
+import { attr, parseHtml, queryAll, queryOne, text, type Element } from './dom.js';
 
 // parsers for the three fragments behind one grade cell: panel header, assignments grid, weights
 
@@ -74,6 +74,16 @@ export function parseBucketHeader(html: string): BucketHeader {
 
 const MISSING_SCORE = /^m(issing)?$/i;
 
+// skyward's indicator set has its own dropped and no count icons besides the shared exclamation
+const FLAG_ICONS =
+	'.assignmentRowRendererExclamationIcon, use[href="#svg-Exclamation"], svg.droppedAssignment, svg.noCount, use[href*="Dropped" i], use[href*="NoCount" i]';
+
+// skyward can render every indicator and hide the unused ones with a hidden* class on a wrapper
+function shown(el: Element, cell: Element): boolean {
+	for (let n: Element | null = el; n && n !== cell; n = n.parent as Element | null) if (/\bhidden/i.test(n.attribs.class ?? '')) return false;
+	return true;
+}
+
 export interface BucketAssignment {
 	name: string;
 	dueDate: string | null;
@@ -88,6 +98,7 @@ export interface BucketAssignment {
 	detailsForm: Record<string, string> | null;
 	// always false out of this parser, fetchGradeBucket fills it in after checking the popup
 	noCount: boolean;
+	dropped: boolean;
 	// the score cell reads M, the popup's checkbox can add to it
 	missing: boolean;
 }
@@ -128,7 +139,7 @@ export function parseBucketAssignments(html: string): BucketCategory[] {
 		if (!cur) continue;
 		const link = queryOne(row, 'a[data-assignment-id]');
 		const first = queryAll(row, ':scope > td')[0];
-		const flagged = !!first && !!queryOne(first, '.assignmentRowRendererExclamationIcon, use[href="#svg-Exclamation"]');
+		const flagged = !!first && queryAll(first, FLAG_ICONS).some((el) => shown(el, first));
 		let detailsForm: Record<string, string> | null = null;
 		if (link) {
 			detailsForm = {};
@@ -146,10 +157,35 @@ export function parseBucketAssignments(html: string): BucketCategory[] {
 			flagged,
 			detailsForm,
 			noCount: false,
+			dropped: false,
 			missing: MISSING_SCORE.test(score.trim())
 		});
 	}
 	return categories;
+}
+
+const near = (a: number, b: number): boolean => Math.abs(a - b) < 0.005;
+
+// skyward's category row leaves out what doesn't count, a gap the lowest unflagged scores fill exactly is a drop-lowest rule
+export function inferDropped(categories: readonly BucketCategory[]): void {
+	for (const cat of categories) {
+		if (cat.earned == null || cat.possible == null) continue;
+		const counted = cat.assignments.filter((a) => !a.noCount && a.earned != null && a.possible != null);
+		const gapE = counted.reduce((n, a) => n + a.earned!, 0) - cat.earned;
+		const gapP = counted.reduce((n, a) => n + a.possible!, 0) - cat.possible;
+		if (gapP < 0.005 || gapE < -0.005) continue;
+		const low = counted.filter((a) => !a.flagged && a.possible! > 0).sort((a, b) => a.earned! / a.possible! - b.earned! / b.possible!);
+		let e = 0;
+		let p = 0;
+		for (const [i, a] of low.entries()) {
+			e += a.earned!;
+			p += a.possible!;
+			if (p > gapP + 0.005) break;
+			if (!near(e, gapE) || !near(p, gapP)) continue;
+			for (const d of low.slice(0, i + 1)) d.noCount = d.dropped = true;
+			break;
+		}
+	}
 }
 
 export interface AssignmentFlags {

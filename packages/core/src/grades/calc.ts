@@ -7,6 +7,8 @@ export interface GradedItem {
 	earned: number | null;
 	possible: number | null;
 	noCount?: boolean;
+	// only ever set together with noCount, kept apart so the ui can say which
+	dropped?: boolean;
 	missing?: boolean;
 }
 

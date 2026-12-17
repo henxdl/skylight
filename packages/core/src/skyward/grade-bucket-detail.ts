@@ -4,6 +4,7 @@ import { SkywardError } from './errors.js';
 import type { HttpClient } from './http/client.js';
 import { fetchBrowse, fetchPanel, findBrowseKeys, type ScreenPage } from './browse.js';
 import {
+	inferDropped,
 	parseAssignmentDetails,
 	parseBucketAssignments,
 	parseBucketHeader,
@@ -67,8 +68,10 @@ export async function fetchGradeBucket(
 		});
 		const flags = parseAssignmentDetails(html);
 		a.noCount = flags.noCount || flags.dropped;
+		a.dropped = flags.dropped;
 		a.missing ||= flags.missing;
 	}
+	if (detailsComplete) inferDropped(categories);
 
 	// a teacher can add a category mid-term, cached weights would leave it out of the grade
 	const known = new Set((options.knownCategories ?? []).map(norm));

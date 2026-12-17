@@ -156,7 +156,8 @@ describe('fetchGradeBucket', () => {
 			const boxes = { '22': detailsPopup({ noCount: true }), '23': detailsPopup({ dropped: true }) };
 			const http = new HttpClient({ fetch: fakeSkyward([], FLAGGED_ASSIGNMENTS_HTML, boxes), jar: new CookieJar() });
 			const d = await fetchGradeBucket(http, PLANO_ISD, page, cell, { skipWeights: true });
-			expect(d.categories[0]!.assignments.find((a) => a.name === 'Unit 1 Test')).toMatchObject({ noCount: true, earned: 90 });
+			expect(d.categories[0]!.assignments.find((a) => a.name === 'Unit 1 Test')).toMatchObject({ noCount: true, dropped: true, earned: 90 });
+			expect(d.categories[0]!.assignments.find((a) => a.name === 'Test cover EC')).toMatchObject({ noCount: true, dropped: false });
 		});
 
 		it('opens nothing when no row is flagged', async () => {

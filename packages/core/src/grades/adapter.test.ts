@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import type { GradeBucketDetail } from '../skyward/grade-bucket-detail.js';
 import { parseBucketAssignments } from '../skyward/parse/grade-bucket.js';
 import { bucketIds, bucketToEngine } from './adapter.js';
-import { applyWhatIf } from './whatif.js';
+import { computeTermGrade } from './calc.js';
+import { gradeHistory } from './history.js';
+import { applyWhatIf, neededScore } from './whatif.js';
 
 const G = 'detailsPanel_SegmentedGradeBucketAssignments';
 const tr = (n: number, cls: string, cells: string[], link = '') =>
@@ -64,6 +66,25 @@ describe('bucketToEngine', () => {
 			detail(row(0, 'Orphan', '10/01/2026', 90) + cat(1, 'Major Grades'))
 		);
 		expect(items).toEqual([]);
+	});
+});
+
+describe('a dropped score', () => {
+	const d = detail(cat(0, 'Minor Grades') + row(1, 'Quiz 1', '10/01/2026', 90, '1') + row(2, 'Quiz 2', '10/02/2026', 40, '2'));
+	const q2 = d.categories[0]!.assignments[1]!;
+	q2.noCount = q2.dropped = true;
+	const { items } = bucketToEngine(d);
+
+	it('stays apart from a plain No Count in the data', () => {
+		expect(items[1]).toMatchObject({ noCount: true, dropped: true, earned: 40 });
+		expect(items[0]!.dropped).toBeUndefined();
+	});
+
+	it('counts nowhere: grade, history, what-if and what you need', () => {
+		expect(computeTermGrade(items, null).percent).toBe(90);
+		expect(gradeHistory(items, null).map((p) => p.percent)).toEqual([90]);
+		expect(computeTermGrade(applyWhatIf(items, { edits: { '1': { earned: 80 } } }), null).percent).toBe(80);
+		expect(neededScore(items, null, { category: 'Minor Grades', possible: 100, target: 90 })).toMatchObject({ status: 'reachable', earned: 90 });
 	});
 });
 
