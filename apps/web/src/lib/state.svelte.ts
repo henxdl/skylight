@@ -65,7 +65,7 @@ const MAX_SYNC_RUNS = 4;
 const TUTORIAL_VERSION = 1;
 const CLOCK_MS = 30 * 1000;
 
-export type PopupKind = 'whatsnew' | 'release' | 'reply' | 'notify' | 'install' | 'exam-wi' | 'new-features';
+export type PopupKind = 'whatsnew' | 'release' | 'reply' | 'notify' | 'install' | 'exam-wi' | 'new-features' | 'security';
 
 type Store = 'session' | 'local';
 const store = (w: Store) => (w === 'session' ? sessionStorage : localStorage);
@@ -286,6 +286,7 @@ class AppState {
 	arrivals = $state<ChangeSet[]>([]);
 	whatsNewOpen = $state(false);
 	installAsked = $state(false);
+	gradesAt = $state(0);
 
 	// set when a stored guest session was found and dropped, the layout sends them to /app/guest
 	legacyGuest = $state(false);
@@ -421,6 +422,26 @@ class AppState {
 
 	get persistWhatIf(): boolean {
 		return this.serverMode && !this.account?.noStore && this.whatIfSave;
+	}
+
+	// signed in on a phone at least once, by qr or by hand, synced so the desktop stops offering it
+	phoneUsed = $state(false);
+
+	// null until account settings load, so the refresher never flashes before we know
+	securitySeen = $state<boolean | null>(null);
+
+	async markSecuritySeen(): Promise<void> {
+		if (!this.serverMode || this.securitySeen) return;
+		this.securitySeen = true;
+		const r = await apiCall<{ settings: Record<string, unknown> }>('POST', '/app/api/account/settings', { securitySeen: true }).catch(() => null);
+		if (r) this.#serverSettings = r.settings;
+	}
+
+	async markPhoneUsed(): Promise<void> {
+		if (!this.serverMode || this.phoneUsed) return;
+		this.phoneUsed = true;
+		const r = await apiCall<{ settings: Record<string, unknown> }>('POST', '/app/api/account/settings', { phoneUsed: true }).catch(() => null);
+		if (r) this.#serverSettings = r.settings;
 	}
 
 	get phoneInstallUntil(): number | null {
@@ -576,6 +597,8 @@ class AppState {
 		if (!this.account) {
 			this.account = s.account;
 			this.#serverSettings = s.settings ?? null;
+			this.phoneUsed = s.settings?.phoneUsed === true;
+			this.securitySeen = s.settings?.securitySeen === true;
 		}
 		this.rawSnapshot = s.snapshot;
 		this.period = latestPeriod(s.snapshot);
@@ -772,6 +795,8 @@ class AppState {
 		this.pushDevices = me.pushDevices;
 		// not applied here, would race a settings write still in flight, callers reapply it themselves
 		this.#serverSettings = me.settings;
+		this.phoneUsed = me.settings?.phoneUsed === true;
+		this.securitySeen = me.settings?.securitySeen === true;
 	}
 
 	#applyWhatsNew() {
@@ -835,6 +860,7 @@ class AppState {
 	}
 
 	private announce(set: ChangeSet) {
+		if (set.events.some((e) => e.type === 'grade')) this.gradesAt = Date.now();
 		const shown = notifyFilter(set, this.notify);
 		if (!shown) return;
 		this.toast = shown;
@@ -855,7 +881,29 @@ class AppState {
 		this.period = selectablePeriods(next).includes(this.period) ? this.period : latestPeriod(next);
 	}
 
-	async sync(onProgress?: (p: SyncProgress) => void, tally = new SyncTally()): Promise<void> {
+	#syncRun: Promise<void> | null = null;
+	#syncJoiners = new Set<(p: SyncProgress) => void>();
+
+	// skyward allows one session per student, a second sync logging in at the same time expires the first
+	sync(onProgress?: (p: SyncProgress) => void, tally = new SyncTally()): Promise<void> {
+		if (this.#syncRun) {
+			const join = (p: SyncProgress) => {
+				tally.update(p);
+				this.loadText = tally.text;
+				this.loadFraction = tally.fraction;
+				onProgress?.(p);
+			};
+			this.#syncJoiners.add(join);
+			return this.#syncRun.finally(() => this.#syncJoiners.delete(join));
+		}
+		const run = this.#syncOnce(onProgress, tally).finally(() => {
+			this.#syncRun = null;
+		});
+		this.#syncRun = run;
+		return run;
+	}
+
+	async #syncOnce(onProgress: ((p: SyncProgress) => void) | undefined, tally: SyncTally): Promise<void> {
 		if (this.offline) throw new Error("You're offline. Grades refresh once you're back online.");
 		const acct = this.account;
 		if (!acct) throw new Error('Sign in again to refresh.');
@@ -869,6 +917,7 @@ class AppState {
 			this.loadText = tally.text;
 			this.loadFraction = tally.fraction;
 			onProgress?.(p);
+			for (const j of this.#syncJoiners) j(p);
 		};
 		try {
 			// a sync too big for one request budget comes back flagged incomplete, re-run with
@@ -1240,7 +1289,10 @@ class AppState {
 
 	#refreshTutorialOpen(): void {
 		const v = this.#serverSettings?.tutorialVersion;
-		this.tutorialOpen = this.serverMode && (typeof v === 'number' ? v : 0) < TUTORIAL_VERSION;
+		const due = (typeof v === 'number' ? v : 0) < TUTORIAL_VERSION;
+		// a reconnect after tabbing away re-runs this, only finishing or skipping closes a running tour
+		if (this.tutorialOpen && due) return;
+		this.tutorialOpen = this.serverMode && due;
 	}
 
 	async markTutorialSeen(): Promise<void> {

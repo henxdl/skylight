@@ -23,6 +23,7 @@
 	import TutorialOverlay from '$lib/components/TutorialOverlay.svelte';
 	import WhatsNewPopup from '$lib/components/WhatsNewPopup.svelte';
 	import NewFeaturesPopup from '$lib/components/NewFeaturesPopup.svelte';
+	import SecurityRefresher from '$lib/components/SecurityRefresher.svelte';
 	import FeedbackReply from '$lib/components/FeedbackReply.svelte';
 	import InstallPrompt from '$lib/components/InstallPrompt.svelte';
 	import NotifyPrompt from '$lib/components/NotifyPrompt.svelte';
@@ -30,6 +31,7 @@
 	import StatusBanner from '$lib/components/StatusBanner.svelte';
 	import TabAnimPicker from '$lib/components/TabAnimPicker.svelte';
 	import { bellNow, shortLeft } from '$lib/bell';
+	import { detectPlatform, isInstalled } from '$lib/install';
 	import { haptic } from '$lib/haptics';
 	import { applyMotion, ms, reducedMotion } from '$lib/motion';
 	import { handoff } from '$lib/peek';
@@ -88,7 +90,17 @@
 	});
 	const nav = $derived((narrow ? mobile : navWide).filter((n) => !app.hideGpa || n.href !== '/app/gpa'));
 
-	const AUTH = ['/app/login', '/app/signup', '/app/guest', '/app/reset'];
+	const onPhone = ['iphone', 'ipad', 'android'].includes(detectPlatform({ ua: navigator.userAgent, touch: navigator.maxTouchPoints }).os);
+	const onComputer = !isInstalled() && !onPhone;
+	$effect(() => {
+		if (onPhone && app.account && !app.phoneUsed) void app.markPhoneUsed();
+	});
+	function askPhone() {
+		haptic('tap');
+		app.installAsked = true;
+	}
+
+	const AUTH = ['/app/login', '/app/signup', '/app/guest', '/app/reset', '/app/handoff', '/app/goodbye'];
 	const onAuth = $derived(AUTH.some((p) => appPath(page.url).startsWith(p)));
 	const active = (href: string) =>
 		href === '/app' ? appPath(page.url) === '/app' : appPath(page.url).startsWith(href);
@@ -1040,6 +1052,9 @@
 					onclick={() => haptic('tap')}
 					title="Settings"><Icon name="settings" /></a
 				>
+				{#if onComputer && !app.phoneUsed}
+					<button class="onphone" type="button" aria-label="On your phone" title="On your phone" onclick={askPhone}><Icon name="phone" /></button>
+				{/if}
 				<AccountMenu />
 			</div>
 		</nav>
@@ -1138,6 +1153,7 @@
 	<ReleaseAlert />
 	<NotifyPrompt />
 	<InstallPrompt />
+	<SecurityRefresher />
 	<NewFeaturesPopup />
 	{#if dev}<TabAnimPicker value={animId} onchange={(id) => (animId = setTabAnim(id))} />{/if}
 {:else if app.authFailed || app.outage}
@@ -1213,7 +1229,8 @@
 		gap: 8px;
 	}
 	.links a,
-	.settings {
+	.settings,
+	.onphone {
 		position: relative;
 		z-index: 1;
 		width: 44px;
@@ -1230,7 +1247,8 @@
 	/* hover only where there is one, a phone keeps :hover on the last tab tapped, so after a swipe two tabs looked selected */
 	@media (hover: hover) {
 		.links a:hover,
-		.settings:hover {
+		.settings:hover,
+		.onphone:hover {
 			color: var(--text);
 			transform: scale(1.08);
 		}
@@ -1242,6 +1260,7 @@
 	.settings.active {
 		background: var(--surface-2);
 	}
+	.onphone { padding: 0; background: none; border: 0; cursor: pointer; }
 	.ind {
 		position: absolute;
 		z-index: 0;
@@ -1482,7 +1501,8 @@
 	}
 	/* home has its own settings shortcut at this width, so the nav skips it */
 	@media (max-width: 760px) {
-		.settings {
+		.settings,
+		.onphone {
 			display: none;
 		}
 	}

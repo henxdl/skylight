@@ -28,6 +28,7 @@
 		anchor?: string;
 		path?: string;
 		notify?: boolean;
+		hideGpa?: boolean;
 		theme?: boolean;
 		whatsNew?: boolean;
 		defaultGpa?: boolean;
@@ -54,6 +55,8 @@
 
 	const phone = new MediaQuery('(max-width: 760px)', false);
 
+	// fixed when the tour opens, flipping hide gpa mid-tour would add or drop steps and shift the index
+	let gpaHiddenAtOpen = $state(app.hideGpa);
 	const steps = $derived.by<Step[]>(() => {
 		return [
 			{
@@ -89,7 +92,7 @@
 				path: '/app',
 				body: 'Tap a class for assignments or a what-if.'
 			},
-			...(app.hideGpa
+			...(gpaHiddenAtOpen
 				? []
 				: [
 						{
@@ -105,6 +108,7 @@
 				anchor: '#hidegpa',
 				// settings only mounts the open menu, so #hidegpa needs ?s=privacy
 				path: '/app/settings?s=privacy',
+				hideGpa: true,
 				body: app.hideGpa ? 'Your GPA is hidden. Turn it back on here.' : 'Keep your GPA out of sight everywhere with one switch.'
 			},
 			{
@@ -134,7 +138,7 @@
 				body: phone.current ? 'Settings are in the account menu. Replay this tour there any time.' : 'Replay this tour here any time.'
 			},
 			{
-				title: 'Done',
+				title: "That's all!",
 				path: '/app',
 				body: 'Go check your grades.'
 			}
@@ -142,6 +146,7 @@
 	});
 
 	let index = $state(0);
+	let resume = false;
 	// last anchor box, kept when a step has none so the spotlight fades out instead of snapping
 	let rect = $state({ top: 0, left: 0, width: 0, height: 0 });
 	let has = $state(false);
@@ -262,17 +267,27 @@
 		if (!target) return;
 		const id = ++runId;
 		index = i;
-		if (target.path && !here(target.path)) {
+		const moved = !!target.path && !here(target.path);
+		// the card leaves on the click: straight to the anchor when it's already on screen, else to the dock while the page changes
+		if (moved) {
+			has = false;
+			place();
+		} else measure();
+		if (moved) {
 			navigating = true;
 			try {
-				await gotoApp(location.hostname, target.path);
+				await gotoApp(location.hostname, target.path!);
 			} finally {
 				navigating = false;
 			}
 		}
 		await tick();
 		await frame();
-		await settle();
+		if (moved) {
+			const early = target.anchor ? document.querySelector(target.anchor) : null;
+			if (early && id === runId) measure();
+			await settle();
+		}
 		const el = await findAnchor(target.anchor);
 		if (id !== runId) return;
 		if (el) {
@@ -328,6 +343,7 @@
 		void finish();
 	}
 	async function finish() {
+		resume = false;
 		await app.markTutorialSeen();
 		// app root is inert until the close effect runs, let it flush before refocusing
 		await tick();
@@ -404,6 +420,9 @@
 		if (!app.tutorialOpen) return;
 		// only opening should start the tour; reading steps or page state here would reset it on every sync
 		untrack(() => {
+			if (resume) return void goToStep(index);
+			resume = true;
+			gpaHiddenAtOpen = app.hideGpa;
 			opener = document.activeElement as HTMLElement | null;
 			// opened from settings means a replay, anything else is the first run
 			trackTour(appPath(page.url).startsWith('/app/settings') ? 'replay' : 'start');
@@ -436,7 +455,7 @@
 	$effect(() => {
 		if (!app.tutorialOpen || !root) return;
 		const appRoot = root;
-		appRoot.inert = true;
+		appRoot.inert = !(step.hideGpa && has);
 		return () => {
 			appRoot.inert = false;
 		};
@@ -456,6 +475,14 @@
 		in:fade={{ duration: ms(150) }}
 		out:fade={{ duration: ms(300) }}
 	></div>
+	{#if step.hideGpa && has}
+		<!-- the app isn't inert on this step, this catches every click outside the real switch -->
+		<div
+			class="shield"
+			aria-hidden="true"
+			style:clip-path="polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, {rect.left}px {rect.top}px, {rect.left + rect.width}px {rect.top}px, {rect.left + rect.width}px {rect.top + rect.height}px, {rect.left}px {rect.top + rect.height}px, {rect.left}px {rect.top}px)"
+		></div>
+	{/if}
 	<div
 		class="spotlight"
 		class:off={!has}
@@ -493,11 +520,16 @@
 		{/if}
 		<div class="tbody" bind:this={bodyEl}>
 			<div class="topline">
-				<span class="pill">Tour · {index + 1}/{steps.length}</span>
+				<span class="count">Tour · {index + 1}/{steps.length}</span>
 				<div class="bar"><span style:width="{progress}%"></span></div>
 			</div>
 			<h2>{step.title}</h2>
-			<p>{step.body}</p>
+			<!-- keyed on the text so a body that changes in place, like hide gpa's, swaps instead of snapping -->
+			<div class="bodyswap">
+				{#key step.body}
+					<p in:fly={{ y: 6, duration: ms(220), delay: ms(90), easing: cubicOut }} out:fade={{ duration: ms(90) }}>{step.body}</p>
+				{/key}
+			</div>
 
 			{#if step.theme}
 				<div class="theme-row"><ThemePicker fade /></div>
@@ -600,6 +632,7 @@
 			opacity 0.25s ease;
 	}
 	.off { opacity: 0; }
+	.backdrop.off { pointer-events: none; }
 	.panel {
 		position: fixed;
 		z-index: 45;
@@ -619,13 +652,10 @@
 		gap: 10px;
 		margin-bottom: 10px;
 	}
-	.pill {
+	.count {
 		display: inline-flex;
-		padding: 4px 8px;
-		border-radius: 999px;
-		background: var(--surface-2);
-		border: 1px solid var(--border);
 		font-size: 0.68rem;
+		font-weight: 600;
 		letter-spacing: 0.05em;
 		text-transform: uppercase;
 		color: var(--text-2);
@@ -731,4 +761,7 @@
 		/* the theme step can outgrow the sheet, the buttons stay reachable */
 		.actions { position: sticky; bottom: 0; padding-top: 8px; background: var(--surface); }
 	}
+	.shield { position: fixed; inset: 0; z-index: 44; }
+	.bodyswap { display: grid; }
+	.bodyswap > p { grid-area: 1 / 1; }
 </style>
