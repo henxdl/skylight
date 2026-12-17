@@ -8,10 +8,11 @@ import {
 	computeTermGrade,
 	gradeHistory,
 	labelSemester,
-	periodPercent,
+	postedPercent,
 	periodOf,
 	rollUpPeriods,
 	round,
+	teacherOverride,
 	termDates,
 	wholePercent,
 	type AddedCourse,
@@ -20,6 +21,7 @@ import {
 	type Snapshot,
 	type SnapshotAssignment,
 	type SnapshotCourse,
+	type TeacherOverride,
 	type TermResult,
 	type WhatIf
 } from '@skylight/core';
@@ -133,7 +135,7 @@ export function periodView(course: SnapshotCourse, period: string, wi: CourseWha
 		const w = wi[period] ?? {};
 		const items = applyWhatIf(p.assignments, w);
 		const term = computeTermGrade(items, p.weights);
-		return { percent: typed ?? (wiEdited({ [period]: w }) ? term.percent : periodPercent(p)), term, items, history: gradeHistory(items, p.weights) };
+		return { percent: typed ?? (wiEdited({ [period]: w }) ? term.percent : postedPercent(course, period, p)), term, items, history: gradeHistory(items, p.weights) };
 	}
 	const inputs: Record<string, number | null> = {};
 	const items: SnapshotAssignment[] = [];
@@ -204,6 +206,14 @@ export const GRADE_DP = 0;
 export const fmtGrade = (n: number | null | undefined) => fmtPct(n, GRADE_DP);
 export const shownGrade = (n: number | null | undefined): number | null => (n == null ? null : GRADE_DP === 0 ? wholePercent(n) : round(n, GRADE_DP));
 export const fmtDelta = (d: number, dp = GRADE_DP) => `${d > 0 ? '+' : d < 0 ? '−' : '±'}${Math.abs(d).toFixed(dp)}`;
+
+export function overrideOf(course: SnapshotCourse, period: string, wi?: CourseWhatIf, ov?: PeriodOverrides): TeacherOverride | null {
+	const w = wi?.[period];
+	if (!isNineWeeks(period) || ov?.[period] != null || (w && wiEdited({ [period]: w }))) return null;
+	return teacherOverride(course, period);
+}
+
+export const overrideNote = (o: TeacherOverride): string => `Calculated ${fmtPct(o.calculated, 2)}, teacher posted ${fmtPct(o.posted, Number.isInteger(o.posted) ? 0 : 2)}`;
 
 export function periodLabel(p: string): string {
 	if (/^NW\d/.test(p)) return `Nine weeks ${p.slice(2)}`;

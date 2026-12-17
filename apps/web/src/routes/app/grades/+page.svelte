@@ -11,7 +11,7 @@
 	import { trackFeature } from '$lib/analytics';
 	import { gradeColor, letter } from '$lib/color';
 	import { decoyPct } from '$lib/decoy';
-	import { GRADE_DP, coursePeriod, currentSemester, emptyDualCredit, fmtNum, gridGrade, ovEdited, prettyCourse, visibleCourses, wiEdited } from '$lib/derive';
+	import { GRADE_DP, coursePeriod, currentSemester, emptyDualCredit, fmtNum, gridGrade, ovEdited, overrideNote, overrideOf, prettyCourse, visibleCourses, wiEdited } from '$lib/derive';
 	import { ms, reducedMotion } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
 
@@ -88,11 +88,12 @@
 	const valueFor = (course: SnapshotCourse, col: ColId): number | null =>
 		gridGrade(course, col, app.whatIf[course.id], app.overall[course.id]);
 	const isWhatIf = (id: string): boolean => wiEdited(app.whatIf[id]) || ovEdited(app.overall[id]);
+	const adjOf = (course: SnapshotCourse, col: ColId) => overrideOf(course, col, app.whatIf[course.id], app.overall[course.id]);
 	const fmtV = (v: number): string => fmtNum(v, GRADE_DP);
 	function rowLabel(c: SnapshotCourse, period: string | null): string {
 		const vals = shown.map((col) => {
 			const v = valueFor(c, col.id);
-			return `${col.label} ${v == null ? 'no grade' : fmtV(v)}`;
+			return `${col.label} ${v == null ? 'no grade' : fmtV(v)}${adjOf(c, col.id) ? ' adjusted by teacher' : ''}`;
 		});
 		const miss = c.missingAssignments ? `${c.missingAssignments} missing` : '';
 		return [prettyCourse(c.name), period ? `period ${period}` : '', isWhatIf(c.id) ? 'what-if' : '', miss, ...vals].filter(Boolean).join(', ');
@@ -576,9 +577,12 @@
 							{#each shown as col, ci (col.id)}
 								{@const v = valueFor(r.c, col.id)}
 								{@const dv = decoyPct(`${r.c.id}|${col.id}`)}
+								{@const adj = v == null ? null : adjOf(r.c, col.id)}
 								<span
 									class="chip"
 									class:empty={v == null}
+									class:adj={!!adj}
+									title={adj ? `Adjusted by teacher. ${overrideNote(adj)}.` : undefined}
 									style:color={gradeColor(v)}
 									in:colIn={{ sem: col.sem, delay: Math.min(ri * 7 + ci * 24, 180), pop: true }}
 									onoutroend={outroEnded}
@@ -588,7 +592,7 @@
 									data-col={col.id}
 									>
 										<span class="rv"
-											>{#if v == null}<i class="dash" aria-hidden="true"></i>{:else}<b class="letter">{letter(v)}</b>{fmtV(v)}{/if}</span
+											>{#if v == null}<i class="dash" aria-hidden="true"></i>{:else}<b class="letter">{letter(v)}</b>{fmtV(v)}{#if adj}<i class="adjm" aria-hidden="true"></i>{/if}{/if}</span
 										>{#if v != null && app.decoys !== false}<span class="dc" aria-hidden="true" style:color={gradeColor(dv)}>{fmtV(dv)}</span>{/if}
 									</span
 								>
@@ -893,6 +897,16 @@
 	}
 	.chip.empty .rv {
 		opacity: 0.5;
+	}
+	.chip.adj .rv { position: relative; }
+	.adjm {
+		position: absolute;
+		top: 2px;
+		right: -7px;
+		width: 5px;
+		height: 5px;
+		border-radius: 50%;
+		background: var(--text-3);
 	}
 	/* never shown, the percent stands alone */
 	.letter {

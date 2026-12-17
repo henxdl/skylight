@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { countsInGpa, gpaConfigFor } from '@skylight/core';
 import type { SnapshotCourse } from '@skylight/core';
-import { addedGpaCourses, courseGrade, extraCourse, fmtDelta, gridGrade, inOrder, moveId, readGrade, skywardCourses, type ExtraCourse } from './derive';
+import { addedGpaCourses, courseGrade, extraCourse, fmtDelta, gridGrade, inOrder, moveId, overrideNote, overrideOf, readGrade, skywardCourses, type ExtraCourse } from './derive';
 
 const x = (id: string, more: Partial<ExtraCourse> = {}): ExtraCourse => ({ id, label: '', level: 'regular', ...more });
 const rows = (...ids: string[]) => ids.map((id) => ({ id }));
@@ -120,5 +120,36 @@ describe('added classes', () => {
 		expect(rows).toHaveLength(1);
 		expect(rows[0]).toMatchObject({ name: 'Dc English 1301 AP', sem: 'S1', percent: 95, credit: 0.5, finished: true });
 		expect(gpaConfigFor(null).classify(rows[0]!.name)).toBe('ap');
+	});
+});
+
+describe('teacher override', () => {
+	const c: SnapshotCourse = {
+		id: 'c1', code: '', name: 'AP CALCULUS BC', teacher: '', schedule: '', missingAssignments: 0,
+		grid: { NW1: { raw: '90', percent: 90 } },
+		periods: {
+			NW1: {
+				period: 'NW1', term: 'NW1', termStart: null, termEnd: null, skywardPercent: 88.6, parseRev: 7, readRaw: '90',
+				weights: [{ category: 'Major', weight: 60 }, { category: 'Minor', weight: 40 }],
+				assignments: [
+					{ id: '1', name: 'Test', category: 'Major', dueDate: '2026-09-01', earned: 85, possible: 100 },
+					{ id: '2', name: 'Quiz', category: 'Minor', dueDate: '2026-09-02', earned: 188, possible: 200 }
+				]
+			}
+		}
+	};
+
+	it('shows the posted grade and says what the assignments add up to', () => {
+		expect(courseGrade(c, 'NW1')).toBe(90);
+		const o = overrideOf(c, 'NW1');
+		expect(o).toEqual({ calculated: 88.6, posted: 90 });
+		expect(overrideNote(o!)).toBe('Calculated 88.60%, teacher posted 90%');
+	});
+
+	it('steps aside for a what-if or a typed grade, and for derived periods', () => {
+		expect(overrideOf(c, 'NW1', { NW1: { edits: { '1': { earned: 100 } } } })).toBeNull();
+		expect(overrideOf(c, 'NW1', {}, { NW1: 95 })).toBeNull();
+		expect(overrideOf(c, 'S1')).toBeNull();
+		expect(overrideOf(c, 'NW1', { NW2: { edits: { x: { earned: 1 } } } })).not.toBeNull();
 	});
 });

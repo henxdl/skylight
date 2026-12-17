@@ -26,8 +26,8 @@
 	import { scrollCues } from '$lib/scrollCues.svelte';
 	import { app } from '$lib/state.svelte';
 	import { trackFeature } from '$lib/analytics';
-	import { GRADE_DP, courseGrade, fmtDate, fmtDelta, fmtGrade, fmtPct, isNineWeeks, latestPeriod, ovEdited, periodLabel, periodName, periodView, prettyCourse, selectablePeriods, shownGrade, wiEdited } from '$lib/derive';
-	import { PLANO_PERIOD_RULES, basePoints, countsInGpa, improveTip, neededExamFor, neededScore, round, weightedPoints, type HistoryPoint, type SnapshotAssignment } from '@skylight/core';
+	import { GRADE_DP, courseGrade, fmtDate, fmtDelta, fmtGrade, fmtPct, isNineWeeks, latestPeriod, ovEdited, overrideNote, overrideOf, periodLabel, periodName, periodView, prettyCourse, selectablePeriods, shownGrade, wiEdited } from '$lib/derive';
+	import { PLANO_PERIOD_RULES, basePoints, countsInGpa, improveTip, neededExamFor, neededScore, round, weightedPoints, type HistoryPoint, type SnapshotAssignment, type TeacherOverride } from '@skylight/core';
 
 	let { courseId, highlightIds = null, highlightPeriod = null, embedded = false }: { courseId: string; highlightIds?: readonly string[] | null; highlightPeriod?: string | null; embedded?: boolean } = $props();
 	const highlightSet = $derived(highlightIds?.length ? new Set(highlightIds) : null);
@@ -231,8 +231,12 @@
 	const base = $derived(course ? periodView(course, period, {}) : null);
 	const dirty = $derived(course ? wiEdited(app.whatIf[course.id]) : false);
 	const wiOn = $derived(dirty || ovEdited(ov));
+	const posted = $derived(course ? overrideOf(course, period) : null);
+	const shownPosted = $derived(course && posted ? overrideOf(course, period, app.whatIf[course.id], ov) : null);
+	// a what-if is computed from the assignments, so it's measured against the calculated grade, not the teacher's
+	const actual = $derived(posted && !shownPosted ? posted.calculated : (base?.percent ?? null));
 	// from the shown whole percents, so the delta always matches the two numbers on screen
-	const delta = $derived(view?.percent != null && base?.percent != null ? shownGrade(view.percent)! - shownGrade(base.percent)! : null);
+	const delta = $derived(view?.percent != null && actual != null ? shownGrade(view.percent)! - shownGrade(actual)! : null);
 	const said = $derived(wiOn && view ? `What-if grade ${fmtGrade(view.percent)}, actual ${fmtGrade(base?.percent)}` : '');
 	let confirmReset = $state(false);
 	let noAsk = $state(false);
@@ -684,6 +688,10 @@
 		{/if}
 	{/snippet}
 
+	{#snippet postedNote(o: TeacherOverride)}
+		<p class="posted small"><em class="tag">Adjusted by teacher</em> <span class="muted">{overrideNote(o)}.</span> <span class="faint">Your GPA uses the posted grade.</span></p>
+	{/snippet}
+
 	{#snippet gpaBody()}
 			{#if gp?.counted}
 				<div class="gpmain">
@@ -848,6 +856,7 @@
 						<span class="delta num ib" class:gs={decoyOn} class:up={delta > 0}>{fmtDelta(delta)} vs. actual</span>
 					{/if}
 					<span class="faint small per">{periodLabel(period)}</span>
+					{#if shownPosted && !app.incognito}{@render postedNote(shownPosted)}{/if}
 				</div>
 				{#if hist.length || baseHist.length}
 					<!-- real and decoy charts share one box like Incog, the decoy follows the real dates so the axis doesn't jump -->
@@ -947,7 +956,7 @@
 							{@const pct = pctOf(r.item)}
 							{@const on = editable && (whatIfMode || !r.original)}
 							<tr in:rowIn out:rowOut use:settle data-assignment-id={r.original?.id} data-ig class:incog={app.incognito} class:deleted={r.deleted} class:edited={r.edited && editable} class:hyp={!r.original} class:nocount={r.item.noCount} class:pulsing={pulsing(r.original?.id)} onanimationend={(e) => pulseEnd(e, r.original?.id)}>
-								<td class="nm">{r.item.name}{#if !r.original}<em class="tag">added</em>{/if}{#if r.item.noCount}<em class="tag" title="This is marked No Count or dropped in Skyward, so it is not part of your grade.">no count</em>{/if}{#if r.item.missing}<em class="tag miss">Missing</em>{/if}</td>
+								<td class="nm">{r.item.name}{#if !r.original}<em class="tag">added</em>{/if}{#if r.item.dropped}<em class="tag" title="Your teacher dropped this score in Skyward, so it is not part of your grade.">dropped</em>{:else if r.item.noCount}<em class="tag" title="This is marked No Count in Skyward, so it is not part of your grade.">no count</em>{/if}{#if r.item.missing}<em class="tag miss">Missing</em>{/if}</td>
 								<td class="muted num">{fmtDate(r.item.dueDate)}</td>
 								<td class="r pc">
 									<span class="pcw" class:on>
@@ -990,6 +999,7 @@
 					{/if}
 				</span>
 			</div>
+			{#if shownPosted && !app.incognito}<div class="mposted">{@render postedNote(shownPosted)}</div>{/if}
 
 			{#if editable}
 				{#if dirty}
@@ -1045,9 +1055,13 @@
 							>
 								<div class="mitemname">
 									<span
-										>{r.item.name}{#if !r.original}<em class="tag">added</em>{/if}{#if r.item.noCount}<em
+										>{r.item.name}{#if !r.original}<em class="tag">added</em>{/if}{#if r.item.dropped}<em
 												class="tag"
-												title="This is marked No Count or dropped in Skyward, so it is not part of your grade."
+												title="Your teacher dropped this score in Skyward, so it is not part of your grade."
+												>dropped</em
+											>{:else if r.item.noCount}<em
+												class="tag"
+												title="This is marked No Count in Skyward, so it is not part of your grade."
 												>no count</em
 											>{/if}{#if r.item.missing}<em class="tag miss">Missing</em>{/if}</span
 									>
@@ -1265,6 +1279,10 @@
 	.ohead strong { font-size: 2.2rem; line-height: 1; }
 	.ohead .grade { font-size: 1.2rem; font-weight: 600; line-height: 1.1; }
 	.per { line-height: 1.25; }
+	.posted { margin: 4px 0 0; line-height: 1.4; }
+	.posted .tag { margin: 0 4px 0 0; }
+	.mposted { padding: 0 2px; }
+	.mposted .posted { margin: 0; }
 	.delta { font-size: 0.75rem; line-height: 1.25; color: var(--bad); }
 	.delta.up { color: var(--good); }
 	.nochart { margin: 0; min-height: 90px; display: flex; align-items: center; }
