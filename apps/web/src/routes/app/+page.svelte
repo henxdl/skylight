@@ -10,6 +10,7 @@
 		computeGpaReport,
 		currentGpaCourses,
 		isTardy,
+		MAX_ADDED,
 		priorGpaCourses,
 		schoolYearOf,
 		type Brief,
@@ -32,12 +33,14 @@
 	import { gradeColor, letter } from '$lib/color';
 	import { decoyPct, fmtDecoy } from '$lib/decoy';
 	import { decoyActivity } from '$lib/decoyRow';
+	import { dcGrade, isDc, setDcGrade, type DcPeriod } from '$lib/dualCredit';
 	import { greeting } from '$lib/greetings';
 	import { BURST_MS, isBurst, recentOpens, rotateStatus } from '$lib/messages';
 	import { ms } from '$lib/motion';
 	import { isPeek } from '$lib/peek';
 	import { markReturning } from '$lib/returning';
 	import { app } from '$lib/state.svelte';
+	import { showToast } from '$lib/toast.svelte';
 	import {
 		SEMESTER_COLUMNS,
 		addedGpaCourses,
@@ -52,6 +55,7 @@
 		periodLabel,
 		periodView,
 		prettyCourse,
+		readGrade,
 		skywardCourses,
 		timeAgo,
 		untilLabel,
@@ -96,19 +100,74 @@
 		return s.length ? s.reduce((a, g) => a + g, 0) / s.length : null;
 	}
 
+	function dcRow(c: SnapshotCourse) {
+		const g = dcGrade(c, sem, app.added);
+		const both = (['S1', 'S2'] as const).map((p) => dcGrade(c, p, app.added)).filter((v): v is number => v != null);
+		const year = c.grid.FIN?.percent ?? (both.length ? both.reduce((a, v) => a + v, 0) / both.length : null);
+		const nw = cols.nw.map((p) => dcGrade(c, p as DcPeriod, app.added));
+		return { c, dc: true, period: coursePeriod(snap, c), nw, exam: c.grid[cols.exam]?.percent ?? null, sem: g, cur: dcGrade(c, mPeriod as DcPeriod, app.added), year };
+	}
+
 	const rows = $derived(
 		visibleCourses(snap)
-			.map((c) => ({
-				c,
-				period: coursePeriod(snap, c),
-				nw: cols.nw.map((p) => courseGrade(c, p, app.whatIf[c.id])),
-				exam: c.grid[cols.exam]?.percent ?? null,
-				sem: courseGrade(c, sem, app.whatIf[c.id]),
-				cur: courseGrade(c, mPeriod, app.whatIf[c.id]),
-				year: yearGrade(c)
-			}))
+			.map((c) =>
+				isDc(c)
+					? dcRow(c)
+					: {
+							c,
+							dc: false,
+							period: coursePeriod(snap, c),
+							nw: cols.nw.map((p) => courseGrade(c, p, app.whatIf[c.id])),
+							exam: c.grid[cols.exam]?.percent ?? null,
+							sem: courseGrade(c, sem, app.whatIf[c.id]),
+							cur: courseGrade(c, mPeriod, app.whatIf[c.id]),
+							year: yearGrade(c)
+						}
+			)
 			.sort((a, b) => (a.period ? Number(a.period.split('/')[0]) : 99) - (b.period ? Number(b.period.split('/')[0]) : 99))
 	);
+
+	// key is view:courseId, the desktop table and the phone list both render the row
+	let editing = $state('');
+	let draft = $state('');
+	let orig = '';
+	let bad = $state(false);
+	const draftOf = (v: number | null): string => (v == null ? '' : String(Math.round(v * 10) / 10));
+	function startDc(key: string, v: number | null) {
+		orig = draft = draftOf(v);
+		bad = false;
+		editing = key;
+	}
+	function grab(node: HTMLInputElement) {
+		node.focus();
+		node.select();
+	}
+	function refocus(key: string) {
+		void tick().then(() => document.querySelector<HTMLElement>(`[data-dcedit="${key}"]`)?.focus());
+	}
+	function saveDc(c: SnapshotCourse, key: string, p: DcPeriod, enter: boolean) {
+		if (editing !== key) return;
+		const v = readGrade(draft);
+		if (v === undefined && enter) {
+			bad = true;
+			return;
+		}
+		editing = '';
+		if (enter) refocus(key);
+		if (v === undefined || draft.trim() === orig) return;
+		if (!setDcGrade(c, p, v)) showToast(`You can add up to ${MAX_ADDED} classes.`, 'error');
+	}
+	function onDcKey(e: KeyboardEvent, c: SnapshotCourse, key: string, p: DcPeriod) {
+		if (e.key === 'Enter') {
+			e.preventDefault();
+			saveDc(c, key, p, true);
+		} else if (e.key === 'Escape') {
+			e.preventDefault();
+			e.stopPropagation();
+			editing = '';
+			refocus(key);
+		}
+	}
 
 	// sheet over home, so back closes it and lands here instead of on grades
 	function openSheet(e: MouseEvent, id: string) {
@@ -116,9 +175,11 @@
 		e.preventDefault();
 		openCourseSheet(id);
 	}
-	const rowLabel = (r: (typeof rows)[number]): string => {
+	type HomeRow = (typeof rows)[number];
+	const rowLabel = (r: HomeRow): string => {
 		const g = (lab: string, v: number | null) => `${lab} ${v == null ? 'no grade' : fmtPct(v)}`;
-		const parts = [prettyCourse(r.c.name), ...cols.nw.map((p, i) => g(p, r.nw[i] ?? null)), ...(hasExam ? [g('Exam', r.exam)] : []), g(semLab, r.sem)];
+		const nws = cols.nw.map((p, i) => g(p, r.nw[i] ?? null));
+		const parts = [prettyCourse(r.c.name), ...nws, ...(hasExam ? [g('Exam', r.exam)] : []), g(semLab, r.sem)];
 		if (r.period) parts.unshift(`Period ${r.period}`);
 		return parts.join(', ');
 	};
@@ -675,6 +736,75 @@
 
 <svelte:head><title>Dashboard · Skylight</title></svelte:head>
 
+{#snippet trow(r: HomeRow, ri: number)}
+	<a class="trow" class:no-exam={!hasExam} class:incog={app.incognito} style:--i={ri} href="/app/courses/{r.c.id}" aria-label={rowLabel(r)} data-sheet-link onclick={(e) => openSheet(e, r.c.id)}>
+		<span class="per" title="Class period">{r.period ?? '–'}</span>
+		<span class="name">
+			{prettyCourse(r.c.name)}
+			{#if app.hasWhatIf(r.c.id)}<em class="tag">what-if</em>{/if}
+			{#if r.c.missingAssignments}<em class="tag miss">{r.c.missingAssignments} missing</em>{/if}
+		</span>
+		{#if r.dc}{#each cols.nw as p, i (p)}<span class="nwcell" style:grid-column={3 + i} aria-hidden="true"></span>{/each}{:else}{#each r.nw as g, i (i)}<span class="r num sm nwcell" class:dc={g != null} data-label={cols.nw[i]} data-decoy={dt(`${r.c.id}:${cols.nw[i]}`)} style:--dc={dcol(`${r.c.id}:${cols.nw[i]}`)} style:grid-column={3 + i} style:color={gradeColor(g)}>{#if g == null && filling && r.c.grid[cols.nw[i]!]}<i class="skeleton cell"></i>{:else}{fmtPct(g)}{/if}</span>{/each}{/if}
+		{#if hasExam}<span class="r num sm examcell" class:dc={r.exam != null} data-label="Exam" data-decoy={dt(`${r.c.id}:exam`)} style:--dc={dcol(`${r.c.id}:exam`)} style:color={gradeColor(r.exam)}>{fmtPct(r.exam)}</span>{/if}
+		{#if r.dc}<span class="semcell" aria-hidden="true"></span>{:else}<span class="r semcell num" class:dc={r.sem != null} data-label="Sem" style:--dc={dcol(`${r.c.id}:${sem}`)} style:color={gradeColor(r.sem)}>
+			{#if r.sem == null && filling && cols.nw.some((p) => r.c.grid[p])}<i class="skeleton cell wide"></i>{:else}<b>{fmtPct(r.sem)}</b><i>{letter(r.sem)}</i>{/if}
+			{#if decoyOn && r.sem != null}<small class="alt" aria-hidden="true"><b>{fmtDecoy(`${r.c.id}:${sem}`)}%</b><i>{letter(decoyPct(`${r.c.id}:${sem}`))}</i></small>{/if}
+		</span>{/if}
+		<span class="go" aria-hidden="true"><Icon name="arrow" size={15} /></span>
+	</a>
+{/snippet}
+
+{#snippet mrow(r: HomeRow, ri: number)}
+	{@const first = r.nw.find((g) => g != null) ?? null}
+	{@const last = r.nw.at(-1) ?? null}
+	{@const trend = last != null && first != null && last !== first ? Math.round(last - first) : null}
+	{@const shown = r.dc ? (app.phoneGrade === 'nineweeks' ? r.cur : r.sem) : app.phoneGrade === 'nineweeks' ? r.cur : app.phoneGrade === 'year' ? r.year : r.sem}
+	{@const pending = shown == null && filling && (app.phoneGrade === 'nineweeks' ? !!r.c.grid[mPeriod] : (app.phoneGrade === 'year' ? YEAR_NW : cols.nw).some((p) => r.c.grid[p]))}
+	<a class="mrow" class:incog={app.incognito} style:--i={ri} href="/app/courses/{r.c.id}" aria-label="{r.period ? `Period ${r.period}, ` : ''}{prettyCourse(r.c.name)}, {r.dc && app.phoneGrade !== 'nineweeks' ? semLab : mHead} {shown == null ? 'no grade' : fmtPct(shown)}" data-sheet-link onclick={(e) => openSheet(e, r.c.id)}>
+		<span class="per" title="Class period">{r.period ?? '–'}</span>
+		<span class="mname">
+			<span class="mtitle">{prettyCourse(r.c.name)}</span>
+		</span>
+		{#if r.dc}<span class="mgrade dcgap" aria-hidden="true"></span>{:else}<span class="mgrade" class:dc={shown != null} style:--dc={dcol(`${r.c.id}:${mKey}`)}>
+			{#if pending}<i class="skeleton cell"></i>{:else}<span class="num" style:color={gradeColor(shown)}>{fmtPct(shown)}</span>{/if}
+			{#if decoyOn && shown != null}<small class="alt" aria-hidden="true"><span class="num">{fmtDecoy(`${r.c.id}:${mKey}`)}%</span></small>{/if}
+		</span>{/if}
+		<span class="mtrend num" class:dc={trend != null} data-decoy={decoyOn ? `+${Math.max(1, Math.round(dnudge(`${r.c.id}:trend`)))}` : undefined} style:--dc="var(--text-3)" style:color={trend == null ? 'var(--text-3)' : trend > 0 ? 'var(--good)' : trend < 0 ? 'var(--bad)' : 'var(--text-3)'}>
+			{trend == null ? '' : trend > 0 ? `+${trend}` : trend < 0 ? `−${-trend}` : '±0'}
+		</span>
+	</a>
+{/snippet}
+
+{#snippet dcEdit(r: HomeRow, v: 'd' | 'm')}
+	{#if v === 'd'}
+		<div class="dcgrid" class:no-exam={!hasExam}>
+			{#each cols.nw as p, i (p)}{@render dcCell(r, v, p as DcPeriod, r.nw[i] ?? null, 3 + i)}{/each}
+			{@render dcCell(r, v, sem, r.sem, hasExam ? 6 : 5)}
+		</div>
+	{:else if app.phoneGrade === 'nineweeks'}
+		{@render dcCell(r, v, mPeriod as DcPeriod, r.cur, 0)}
+	{:else}
+		{@render dcCell(r, v, sem, r.sem, 0)}
+	{/if}
+{/snippet}
+
+{#snippet dcCell(r: HomeRow, v: 'd' | 'm', p: DcPeriod, g: number | null, col: number)}
+	{@const key = `${v}:${r.c.id}:${p}`}
+	{@const name = prettyCourse(r.c.name)}
+	{@const isSem = p === 'S1' || p === 'S2'}
+	{@const lab = isSem ? semLab : periodLabel(p)}
+	<span class="dcslot {v}" class:nw={!isSem} style:grid-column={col || undefined}>
+		{#if editing === key}
+			<input class="dcin num" class:bad use:grab bind:value={draft} aria-label="{name} {lab} grade, a percent or a letter" aria-invalid={bad} autocomplete="off" enterkeyhint="done" spellcheck="false" maxlength="6" oninput={() => (bad = false)} onkeydown={(e) => onDcKey(e, r.c, key, p)} onblur={() => saveDc(r.c, key, p, false)} />
+		{:else}
+			<button class="dcedit" class:dc={g != null} type="button" data-dcedit={key} title={isSem ? `Set your ${lab} grade, or enter both nine weeks and it's their average` : `Set your ${lab} grade`} aria-label="Edit {name} {lab} grade, {g == null ? 'not set' : fmtPct(g)}" data-decoy={g != null ? dt(`${r.c.id}:${p}`) : undefined} style:--dc={dcol(`${r.c.id}:${p}`)} onclick={() => startDc(key, g)}>
+				{#if g == null}<span class="dcadd">{v === 'd' && !isSem ? 'Add' : 'Add grade'}</span>{:else}<b class="num" style:color={gradeColor(g)}>{fmtPct(g)}</b>{#if v === 'd' && isSem}<i style:color={gradeColor(g)}>{letter(g)}</i>{/if}{/if}
+				{#if v === 'm'}<small class="faint">{lab}</small>{/if}
+			</button>
+		{/if}
+	</span>
+{/snippet}
+
 <div class="home" class:dcon={decoyOn} class:tog class:syncing={app.syncing} bind:this={homeEl}>
 	<header class="rise">
 		<Avatar photo={profile?.photo ?? null} name={fname} size={56} />
@@ -794,45 +924,14 @@
 				<div class="cascade" role="presentation" bind:this={cascadeEl} onpointerover={onHover} onpointermove={onHover} onpointerleave={onLeave} onfocusin={onFocusIn} onfocusout={onFocusOut}>
 					<div class="rowhi" class:on={hi.on} class:snap={hi.snap} class:ring={app.incognito} bind:this={hiEl} style:transform="translateY({hi.top}px)" style:height="{hi.height}px" aria-hidden="true">{#key hi.n}<i class="bar"></i>{/key}</div>
 					{#each rows as r, ri (r.c.id)}
-						<a class="trow" class:no-exam={!hasExam} class:incog={app.incognito} style:--i={ri} href="/app/courses/{r.c.id}" aria-label={rowLabel(r)} data-sheet-link onclick={(e) => openSheet(e, r.c.id)}>
-							<span class="per" title="Class period">{r.period ?? '–'}</span>
-							<span class="name">
-								{prettyCourse(r.c.name)}
-								{#if app.hasWhatIf(r.c.id)}<em class="tag">what-if</em>{/if}
-								{#if r.c.missingAssignments}<em class="tag miss">{r.c.missingAssignments} missing</em>{/if}
-							</span>
-							{#each r.nw as g, i (i)}<span class="r num sm nwcell" class:dc={g != null} data-label={cols.nw[i]} data-decoy={dt(`${r.c.id}:${cols.nw[i]}`)} style:--dc={dcol(`${r.c.id}:${cols.nw[i]}`)} style:grid-column={3 + i} style:color={gradeColor(g)}>{#if g == null && filling && r.c.grid[cols.nw[i]!]}<i class="skeleton cell"></i>{:else}{fmtPct(g)}{/if}</span>{/each}
-							{#if hasExam}<span class="r num sm examcell" class:dc={r.exam != null} data-label="Exam" data-decoy={dt(`${r.c.id}:exam`)} style:--dc={dcol(`${r.c.id}:exam`)} style:color={gradeColor(r.exam)}>{fmtPct(r.exam)}</span>{/if}
-							<span class="r semcell num" class:dc={r.sem != null} data-label="Sem" style:--dc={dcol(`${r.c.id}:${sem}`)} style:color={gradeColor(r.sem)}>
-								{#if r.sem == null && filling && cols.nw.some((p) => r.c.grid[p])}<i class="skeleton cell wide"></i>{:else}<b>{fmtPct(r.sem)}</b><i>{letter(r.sem)}</i>{/if}
-								{#if decoyOn && r.sem != null}<small class="alt" aria-hidden="true"><b>{fmtDecoy(`${r.c.id}:${sem}`)}%</b><i>{letter(decoyPct(`${r.c.id}:${sem}`))}</i></small>{/if}
-							</span>
-							<span class="go" aria-hidden="true"><Icon name="arrow" size={15} /></span>
-						</a>
+						{#if r.dc}<div class="dcrow" class:incog={app.incognito}>{@render trow(r, ri)}{@render dcEdit(r, 'd')}</div>{:else}{@render trow(r, ri)}{/if}
 					{/each}
 				</div>
 			</div>
 			<!-- phone-only: same rows as the table above with fewer columns -->
 			<div class="mclasses mobile-only">
 				{#each rows as r, ri (r.c.id)}
-					{@const first = r.nw.find((g) => g != null) ?? null}
-					{@const last = r.nw.at(-1) ?? null}
-					{@const trend = last != null && first != null && last !== first ? Math.round(last - first) : null}
-					{@const shown = app.phoneGrade === 'nineweeks' ? r.cur : app.phoneGrade === 'year' ? r.year : r.sem}
-					{@const pending = shown == null && filling && (app.phoneGrade === 'nineweeks' ? !!r.c.grid[mPeriod] : (app.phoneGrade === 'year' ? YEAR_NW : cols.nw).some((p) => r.c.grid[p]))}
-					<a class="mrow" class:incog={app.incognito} style:--i={ri} href="/app/courses/{r.c.id}" aria-label="{r.period ? `Period ${r.period}, ` : ''}{prettyCourse(r.c.name)}, {mHead} {shown == null ? 'no grade' : fmtPct(shown)}" data-sheet-link onclick={(e) => openSheet(e, r.c.id)}>
-						<span class="per" title="Class period">{r.period ?? '–'}</span>
-						<span class="mname">
-							<span class="mtitle">{prettyCourse(r.c.name)}</span>
-						</span>
-						<span class="mgrade" class:dc={shown != null} style:--dc={dcol(`${r.c.id}:${mKey}`)}>
-							{#if pending}<i class="skeleton cell"></i>{:else}<span class="num" style:color={gradeColor(shown)}>{fmtPct(shown)}</span>{/if}
-							{#if decoyOn && shown != null}<small class="alt" aria-hidden="true"><span class="num">{fmtDecoy(`${r.c.id}:${mKey}`)}%</span></small>{/if}
-						</span>
-						<span class="mtrend num" class:dc={trend != null} data-decoy={decoyOn ? `+${Math.max(1, Math.round(dnudge(`${r.c.id}:trend`)))}` : undefined} style:--dc="var(--text-3)" style:color={trend == null ? 'var(--text-3)' : trend > 0 ? 'var(--good)' : trend < 0 ? 'var(--bad)' : 'var(--text-3)'}>
-							{trend == null ? '' : trend > 0 ? `+${trend}` : trend < 0 ? `−${-trend}` : '±0'}
-						</span>
-					</a>
+					{#if r.dc}<div class="dcrow" class:incog={app.incognito}>{@render mrow(r, ri)}{@render dcEdit(r, 'm')}</div>{:else}{@render mrow(r, ri)}{/if}
 				{/each}
 			</div>
 		</div>
@@ -910,7 +1009,7 @@
 
 <style>
 	/* 78px = shell + page padding from +layout.svelte .shell/main */
-	.home { display: flex; flex-direction: column; gap: 10px; height: calc(100dvh - 78px); min-height: 0; overflow: hidden; }
+	.home { display: flex; flex-direction: column; gap: 10px; height: calc(100dvh - 78px); min-width: 0; min-height: 0; overflow: hidden; }
 	header { position: relative; display: flex; align-items: center; gap: 14px; }
 	/* the avatar's ring is a box-shadow 3px outside its box, .home's overflow (and the shell's clip on a phone) cut it at the top and left edges */
 	header > :global(.avatar) { margin: 3px; }
@@ -1011,7 +1110,7 @@
 	.chip.up { color: var(--good); background: color-mix(in srgb, var(--good) 15%, transparent); }
 	.chip.down { color: var(--bad); background: color-mix(in srgb, var(--bad) 15%, transparent); }
 
-	.top { display: grid; gap: 14px; }
+	.top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 	/* trend takes the full card height as its own column beside the stats */
 	/* each .grp (headline, week average, trend with its chart) unblurs on its own hover or focus, not the whole card */
 	.stats { padding: 13px 20px; display: flex; align-items: stretch; gap: 22px; }
@@ -1022,7 +1121,7 @@
 	.avgtext { display: flex; flex-direction: column; min-width: 0; }
 	.cap { color: var(--text-2); font-size: 0.85rem; }
 	.second { color: var(--text-3); font-size: 0.78rem; transition: filter 0.2s ease; }
-	.mini { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; border-top: 1px solid var(--border); padding-top: 8px; transition: filter 0.2s ease; }
+	.mini { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; border-top: 1px solid var(--border); padding-top: 8px; transition: filter 0.2s ease; }
 	.mini b, .gpas b { font-size: 1.15rem; font-weight: 650; display: block; transition: filter 0.2s ease; }
 	.mini span, .gpas span { color: var(--text-3); font-size: 0.76rem; }
 	/* incognito blurs the overview like the other figures, hover or focus reveals */
@@ -1117,27 +1216,27 @@
 		pointer-events: none;
 		transition: opacity 0.2s ease;
 	}
-	.r.dc::after, .mtrend.dc::after { justify-content: flex-end; }
+	.r.dc::after, .mtrend.dc::after, .dcedit.dc::after { justify-content: flex-end; }
 	.second .dc { display: inline-block; }
 	.alt { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end; gap: 10px; font-size: inherit; color: var(--dc); opacity: 0; pointer-events: none; }
 	.mgrade .alt { flex-direction: column; align-items: flex-end; justify-content: center; gap: 2px; }
 	.rchart { position: absolute; inset: 0; }
 	.dchart { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
-	:is(.trow, .mrow, .news li).incog:not(:is(:hover, :focus, :focus-within, :active)) .dc,
+	:is(.trow, .mrow, .news li, .dcrow).incog:not(:is(:hover, :focus, :focus-within, :active)) .dc,
 	.stats.incog .grp:not(:is(:hover, :focus-within)) .dc {
 		filter: blur(7px);
 	}
-	.dcon :is(.trow, .mrow, .news li).incog:not(:is(:hover, :focus, :focus-within, :active)) .dc,
+	.dcon :is(.trow, .mrow, .news li, .dcrow).incog:not(:is(:hover, :focus, :focus-within, :active)) .dc,
 	.dcon .stats.incog .grp:not(:is(:hover, :focus-within)) .dc {
 		color: transparent !important;
 	}
-	.dcon :is(.trow, .mrow, .news li).incog:not(:is(:hover, :focus, :focus-within, :active)) .dc[data-decoy]::after,
+	.dcon :is(.trow, .mrow, .news li, .dcrow).incog:not(:is(:hover, :focus, :focus-within, :active)) .dc[data-decoy]::after,
 	.dcon .stats.incog .grp:not(:is(:hover, :focus-within)) .dc[data-decoy]::after,
-	.dcon :is(.trow, .mrow, .news li).incog:not(:is(:hover, :focus, :focus-within, :active)) .alt,
+	.dcon :is(.trow, .mrow, .news li, .dcrow).incog:not(:is(:hover, :focus, :focus-within, :active)) .alt,
 	.dcon .stats.incog .grp:not(:is(:hover, :focus-within)) .dchart {
 		opacity: 1;
 	}
-	.dcon :is(.trow, .mrow, .news li).incog:not(:is(:hover, :focus, :focus-within, :active)) .dc > :not(.alt, .dchart),
+	.dcon :is(.trow, .mrow, .news li, .dcrow).incog:not(:is(:hover, :focus, :focus-within, :active)) .dc > :not(.alt, .dchart),
 	.dcon .stats.incog .grp:not(:is(:hover, :focus-within)) .dc > :not(.alt, .dchart) {
 		opacity: 0;
 	}
@@ -1168,12 +1267,53 @@
 	.skeleton.cell.wide { width: 70px; }
 	.tag { font-style: normal; font-size: 0.7rem; margin-left: 8px; padding: 2px 7px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border); }
 	.tag.miss { color: var(--bad); }
+	/* a button can't sit inside the row's link, so it's a sibling laid over the empty grade cell (row padding + go column + gap) */
+	.dcrow { display: grid; flex: 1 1 auto; }
+	.dcrow > * { grid-area: 1 / 1; }
+	.dcslot { position: relative; z-index: 2; align-self: center; justify-self: end; display: flex; justify-content: flex-end; }
+	/* same columns and padding as .trow, so each editor lands over its cell */
+	.dcgrid { position: relative; z-index: 2; display: grid; grid-template-columns: 34px minmax(0, 1fr) 82px 82px 82px 100px 22px; gap: 12px; align-items: center; padding: 10px; pointer-events: none; }
+	.dcgrid.no-exam { grid-template-columns: 34px minmax(0, 1fr) 82px 82px 100px 22px; }
+	.dcgrid > * { pointer-events: auto; }
+	.dcslot.d { width: 100%; }
+	.dcslot.d.nw .dcedit { margin-right: 0; }
+	.dcslot.d.nw .dcedit b { font-size: 0.92rem; font-weight: 500; }
+	.dcslot.m { width: 72px; margin-right: 52px; }
+	.dcgap { width: 72px; }
+	.dcedit {
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 10px;
+		margin-right: -6px;
+		padding: 4px 6px;
+		border: 0;
+		border-radius: 8px;
+		background: none;
+		color: inherit;
+		font: inherit;
+		cursor: pointer;
+		transition: background-color 0.2s ease, filter 0.2s ease;
+	}
+	.dcedit:hover { background: var(--surface-2); }
+	.dcedit:focus-visible { outline: 2px solid var(--text-3); outline-offset: 0; }
+	.dcedit b { font-size: 1.2rem; text-decoration: underline dashed var(--text-3) 1px; text-underline-offset: 4px; }
+	.dcedit i { font-style: normal; font-weight: 700; font-size: 0.84rem; width: 1ch; }
+	.dcadd { font-size: 0.82rem; color: var(--text-3); text-decoration: underline dashed 1px; text-underline-offset: 4px; }
+	.dcslot.m .dcedit { flex-direction: column; align-items: flex-end; gap: 1px; }
+	.dcslot.m .dcedit b { font-size: 0.9375rem; font-weight: 700; }
+	.dcslot.m small { font-size: 0.68rem; }
+	.dcin { width: 100%; min-width: 0; padding: 4px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); color: var(--text); font: inherit; text-align: right; }
+	/* under 16px ios zooms the page on focus */
+	.dcslot.m .dcin { font-size: 1rem; }
+	.dcin:focus { outline: 2px solid var(--text-3); outline-offset: 0; }
+	.dcin.bad { border-color: var(--bad); }
 
 	/* recent activity stretches to fill the column, matching the grades table's height */
 	.side { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 	/* overflow-x:hidden is deliberate: a non-visible overflow-y makes overflow-x compute to auto, so a sub-pixel overflow drew a scrollbar */
 	.side > .card { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
-	.gpas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
+	.gpas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
 	.side > .compact { flex: none; }
 	.side > .compact { padding: 10px 14px; }
 	.compact h2 { font-size: 0.9rem; line-height: 1.2; }
@@ -1185,7 +1325,7 @@
 	.chart :global(svg) { position: absolute; inset: 0; }
 
 	@media (max-width: 1100px) {
-		.cols { grid-template-columns: 1fr; }
+		.cols { grid-template-columns: minmax(0, 1fr); }
 		.home { height: auto; min-height: 0; overflow: visible; }
 		.table { overflow-x: visible; }
 		.table .cascade { overflow-y: visible; }
@@ -1201,17 +1341,17 @@
 	}
 	.mobile-only { display: none; }
 
-	.glance { display: none; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-	.glance.nogpa { grid-template-columns: repeat(2, 1fr); }
-	.glancecard { position: relative; padding: 16px 10px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 7px; }
+	.glance { display: none; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+	.glance.nogpa { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.glancecard { position: relative; min-width: 0; padding: 16px 10px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 7px; }
 	.glancecard .big { font-size: 1.4rem; font-weight: 700; transition: filter 0.2s ease; }
-	.glancecard .cap { color: var(--text-3); font-size: 0.68rem; letter-spacing: 0.01em; }
+	.glancecard .cap { max-width: 100%; color: var(--text-3); font-size: 0.68rem; letter-spacing: 0.01em; overflow-wrap: anywhere; }
 	.dotflag { position: absolute; top: 13px; right: 13px; width: 6px; height: 6px; border-radius: 999px; background: var(--bad); }
 
 	/* no display here: .mclasses has .mobile-only, redeclaring it would win by source order and defeat the toggle */
 	.mclasses { flex-direction: column; }
-	.mrow { display: flex; align-items: center; gap: 14px; padding: 16px 2px; border-top: 1px solid var(--border); }
-	.mclasses .mrow:first-child { border-top: 0; }
+	.mrow { display: flex; align-items: center; gap: 14px; padding: 16px 2px; }
+	.mclasses > * + * { border-top: 1px solid var(--border); }
 	.mname { flex: 1 1 auto; min-width: 0; }
 	.mtitle { display: block; font-size: 0.9375rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 	.mgrade { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; transition: filter 0.2s ease; }
@@ -1230,7 +1370,9 @@
 		/* no room on a phone for a one-line summary on top of the hero */
 		.summary-ai { display: none; }
 		.nwfig { display: flex; align-items: center; gap: 7px; padding-right: 14px; margin-right: 2px; border-right: 1px solid var(--border); }
-		.stats { flex-direction: column; gap: 14px; }
+		.stats { flex-direction: column; gap: 14px; padding: 13px 16px; }
+		.avg { flex-wrap: wrap; row-gap: 6px; }
+		.avgtext { flex: 1 1 72px; }
 		/* no room on a phone, .herospark replaces both */
 		.mini { display: none; }
 		.trendfull { display: none; }
@@ -1260,7 +1402,7 @@
 		.home.syncing .mgrade { animation: breathe 1.8s ease-in-out infinite; animation-delay: calc(var(--i, 0) * 90ms); }
 		@keyframes sweep { from { transform: translateX(-70%); } to { transform: translateX(70%); } }
 		@keyframes breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
-		.avg strong { font-size: 1.9rem; }
+		.avg strong { font-size: clamp(1.5rem, 7.5vw, 1.9rem); }
 		.news li { grid-template-columns: 10px minmax(0, 1fr) auto; }
 		.news .when { display: none; }
 	}

@@ -1634,6 +1634,13 @@ class AppState {
 	editAdded(id: string, patch: Partial<Omit<AddedCourse, 'id'>>) {
 		const x = this.added.find((e) => e.id === id);
 		if (!x) return;
+		// a semester typed straight in replaces the nine weeks it was averaged from
+		if (!patch.nw && x.nw) {
+			const nw = { ...x.nw };
+			if ('S1' in patch) for (const k of ['NW1', 'NW2'] as const) delete nw[k];
+			if ('S2' in patch) for (const k of ['NW3', 'NW4'] as const) delete nw[k];
+			patch = { ...patch, nw };
+		}
 		Object.assign(x, patch);
 		this.#touchAdded();
 	}

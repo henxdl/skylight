@@ -19,6 +19,12 @@ describe('readAddedCourses', () => {
 		expect(r).toEqual([{ id: 'add-1', label: 'x'.repeat(60), level: 'regular', S1: null, S2: null }]);
 	});
 
+	it('keeps valid nine weeks grades and drops the rest', () => {
+		const [r] = readAddedCourses([{ id: 'add-1', label: 'Govt', level: 'ap', S1: 91, S2: null, nw: { NW1: 90, NW2: 92, NW3: 200, SE1: 80 } }]);
+		expect(r?.nw).toEqual({ NW1: 90, NW2: 92 });
+		expect(readAddedCourses([{ id: 'add-2', label: '', level: 'ap', S1: null, S2: null, nw: { NW1: 'x' } }])[0]).not.toHaveProperty('nw');
+	});
+
 	it('caps the list and reads anything that is not an array as empty', () => {
 		const many = Array.from({ length: 20 }, (_, i) => ({ id: `add-${i}`, label: '', level: 'regular', S1: null, S2: null }));
 		expect(readAddedCourses(many)).toHaveLength(MAX_ADDED);
