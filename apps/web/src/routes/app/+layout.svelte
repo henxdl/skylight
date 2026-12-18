@@ -377,16 +377,17 @@
 	// shell class while the destination of a back swipe takes over, entrance animations are pinned to their end state
 	let instant = $state(false);
 	const underlay = $derived(!!backTo && peeking && (!backFrom || locKey === backFrom));
-	const SWIPE_DEADZONE = 8;
-	const LOCK_RATIO = 1.3; // horizontal must beat vertical by this much to take the gesture
-	const COMMIT_FRACTION = 0.16; // of viewport width
+	const SWIPE_DEADZONE = 10;
+	const LOCK_RATIO = 1.8; // horizontal must beat vertical by this much to take the gesture
+	const COMMIT_FRACTION = 0.25; // of viewport width
 	const RUBBER = 0.55; // at the ends the page stretches toward but never reaches a full width
-	const FLICK_VELOCITY = 0.35; // px/ms, a quick flick commits regardless of distance
+	const FLICK_VELOCITY = 0.5; // px/ms, a quick flick commits once it has gone FLICK_MIN
+	const FLICK_MIN = 40; // px
 	const VELOCITY_IDLE_MS = 80; // ms, pausing before release drops stale velocity
 
 	const SWIPE_GAP = 16; // px of empty space between two tabs mid-swipe on a phone
 	const TAB_EASE = 'cubic-bezier(0.32, 0.72, 0, 1)';
-	const TAB_MS = 340;
+	const TAB_MS = 300;
 	const TAB_MIN_MS = 170;
 	const TAB_SLOPE = 2.25; // TAB_EASE's starting slope, 0.72 / 0.32
 	// a page that mounts late joins its entrance this far in, so the switch still ends close to on time
@@ -802,8 +803,10 @@
 		else await slideTab(n, i > litIdx ? -1 : 1);
 	}
 
-	// don't hijack touches inside something that scrolls sideways (grades table in both view)
+	// don't hijack touches inside something that scrolls sideways (grades table in both view), or when the page itself does
 	function startedInHScroll(el: Element | null): boolean {
+		const root = document.scrollingElement ?? document.documentElement;
+		if (root.scrollWidth > root.clientWidth + 1) return true;
 		while (el && el !== document.body) {
 			const style = getComputedStyle(el);
 			if (
@@ -915,7 +918,8 @@
 			return;
 		}
 		if (caught || performance.now() - lastMoveAt > VELOCITY_IDLE_MS) velocity = 0;
-		if (offTab && swipeX > 0 && (swipeX > window.innerWidth * COMMIT_FRACTION || velocity > FLICK_VELOCITY)) {
+		const flicked = Math.abs(velocity) > FLICK_VELOCITY && Math.abs(swipeX) > FLICK_MIN;
+		if (offTab && swipeX > 0 && (swipeX > window.innerWidth * COMMIT_FRACTION || (velocity > 0 && flicked))) {
 			haptic('select');
 			await tween(swipeX, window.innerWidth, ms(200), cubicOut, (v) => (swipeX = v), settling);
 			await finishBack();
@@ -929,7 +933,7 @@
 		const committed =
 			!blocked &&
 			dir !== 0 &&
-			(Math.abs(swipeX) > window.innerWidth * COMMIT_FRACTION || Math.abs(velocity) > FLICK_VELOCITY);
+			(Math.abs(swipeX) > window.innerWidth * COMMIT_FRACTION || (Math.sign(velocity) === dir && flicked));
 
 		const target = committed ? (dir === -1 ? nav[activeIdx + 1] : nav[activeIdx - 1]) : undefined;
 		if (target) {
