@@ -1,6 +1,6 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE. -->
 <script lang="ts">
-	// the gpa page's list of classes skyward doesn't list, edited in place
+	// the gpa page's popup for classes skyward doesn't list, edited in place
 	import { cubicOut } from 'svelte/easing';
 	import { slide } from 'svelte/transition';
 	import { MAX_ADDED_LABEL } from '@skylight/core';
@@ -9,9 +9,12 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import Incog from '$lib/components/Incog.svelte';
 	import Select from '$lib/components/Select.svelte';
+	import Sheet from '$lib/components/Sheet.svelte';
 	import { emptyDualCredit, prettyCourse, type ExtraLevel } from '$lib/derive';
 	import { ms } from '$lib/motion';
 	import { app } from '$lib/state.svelte';
+
+	let { onclose }: { onclose: () => void } = $props();
 
 	const LEVEL_OPTS = [
 		{ value: 'regular', label: 'Regular' },
@@ -22,8 +25,11 @@
 	const nameOf = (label: string) => label.trim() || 'New class';
 </script>
 
-<section class="added" aria-labelledby="added-h">
-	<h2 id="added-h">Classes not in Skyward</h2>
+<Sheet {onclose} labelledby="added-popup-title" width="640px" maxh="min(85vh, 720px)" pad="20px 22px" gap="12px" phonePad="4px 16px calc(16px + env(safe-area-inset-bottom, 0px))">
+	<header class="phead">
+		<h2 id="added-popup-title">Classes not in Skyward</h2>
+		<button class="close" type="button" onclick={onclose} aria-label="Close"><Icon name="x" size={18} /></button>
+	</header>
 	{#each empty as c (c.id)}
 		<p class="dc"><span class="dcn">{prettyCourse(c.name)}</span><button class="linkbtn" type="button" onclick={() => app.openAddClass({ label: prettyCourse(c.name), level: 'ap' })}>No grade in Skyward yet. Add it</button></p>
 	{/each}
@@ -45,11 +51,14 @@
 		</div>
 	{/if}
 	<AddClassButton />
-</section>
+</Sheet>
 
 <style>
-	.added { display: flex; flex-direction: column; gap: 10px; margin: 24px 0 8px; }
-	h2 { margin: 0; }
+	.phead { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex: none; }
+	h2 { margin: 0; font-size: var(--fs-xl); line-height: 1.15; letter-spacing: var(--ls-xl); }
+	.close { display: grid; place-items: center; flex: none; width: 32px; height: 32px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; color: var(--text-2); cursor: pointer; transition: color 0.2s ease; }
+	.close:hover { color: var(--text); }
+	.close:focus-visible { outline: 2px solid var(--text-3); outline-offset: 2px; }
 	.dc { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0; font-size: var(--fs-sm); }
 	.dcn { font-weight: 600; }
 	.list { display: flex; flex-direction: column; gap: 8px; }
@@ -72,6 +81,10 @@
 	.rm { display: grid; place-items: center; flex: none; width: 28px; height: 28px; margin-left: auto; padding: 0; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-2); color: var(--text-2); cursor: pointer; transition: color 0.2s ease, border-color 0.2s ease; }
 	.rm:hover { color: var(--text); border-color: var(--text-3); }
 	.rm:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-	/* ios zooms the page into any focused field under 16px */
-	@media (max-width: 760px) { .aname { font-size: 16px; } }
+	@media (max-width: 760px) {
+		h2 { font-size: var(--fs-lg); }
+		.close { display: none; }
+		/* ios zooms the page into any focused field under 16px */
+		.aname { font-size: 16px; }
+	}
 </style>

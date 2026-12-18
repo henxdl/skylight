@@ -19,7 +19,7 @@
 	import { isPeek } from '$lib/peek';
 	import { scrollCues } from '$lib/scrollCues.svelte';
 	import { app } from '$lib/state.svelte';
-	import { addedGpaCourses, courseGrade, currentSemester, extraCourse, fmtPct, isoToday, prettyCourse, skywardCourses } from '$lib/derive';
+	import { addedGpaCourses, courseGrade, currentSemester, emptyDualCredit, extraCourse, fmtPct, isoToday, prettyCourse, skywardCourses } from '$lib/derive';
 	import { DEFAULT_GPAS } from '$lib/defaultGpa';
 	import {
 		basePoints,
@@ -285,6 +285,11 @@
 		if (historyId) return layer(closeYear);
 	});
 
+	let addedOpen = $state(false);
+	const addedN = $derived(app.added.length);
+	const dcN = $derived(snap ? emptyDualCredit(snap, app.added).length : 0);
+	const dcNote = $derived(`${dcN} dual credit ${dcN === 1 ? 'class needs' : 'classes need'} a grade`);
+
 	let histScroller = $state<HTMLDivElement | null>(null);
 	const histCues = scrollCues(() => histScroller);
 
@@ -376,7 +381,7 @@
 		const own = (t: EventTarget | null): boolean => {
 			let n = t instanceof Element ? t : null;
 			if (!n || !scroller) return true;
-			if (scroller.contains(n) || historyYear) return true;
+			if (scroller.contains(n) || historyYear || addedOpen) return true;
 			if (n.closest('[role=dialog], .popup-surface, input, textarea, select')) return true;
 			for (; n && n !== document.body; n = n.parentElement) {
 				const oy = getComputedStyle(n).overflowY;
@@ -407,7 +412,7 @@
 			lastY = null;
 		};
 		const onKey = (e: KeyboardEvent) => {
-			if (!locked || !scroller || historyYear || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+			if (!locked || !scroller || historyYear || addedOpen || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
 			// only with nothing focused, a focused button or field keeps its own keys
 			if (e.target !== document.body && e.target !== root) return;
 			const h = scroller.clientHeight;
@@ -497,7 +502,7 @@
 		<p>Your GPA is hidden.</p>
 		<button class="btn" type="button" onclick={() => app.toggleHideGpa(false)}>Show it</button>
 	</div>
-	<AddedClasses />
+	<div class="addrow">{@render addedBtn()}</div>
 {:else}
 <div class="gpapage">
 <div class="gpahead">
@@ -571,7 +576,7 @@
 <i class="fade top pgfade" class:on={cues.past} aria-hidden="true"></i>
 <div class="hscroll edges" class:fdt={cues.past} class:fdb={cues.more} bind:this={scroller}>
 <div class="card desktop-only">
-	<h2>This year</h2>
+	<div class="cardhead"><h2>This year</h2>{@render addedBtn()}</div>
 	{#if counted.length === 0}
 		<p class="muted">No semester grades this year yet.</p>
 	{:else}
@@ -642,10 +647,12 @@
 		<div class="acc" class:incog={app.incognito}>
 			{@render yearList(priorAccYears)}
 		</div>
-	{:else if snap && !history}
-		<p class="faint small">
-			Academic history couldn't be read on the last sync, so prior years aren't included.
-		</p>
+	{:else}
+		{#if snap && !history}
+			<p class="faint small">
+				Academic history couldn't be read on the last sync, so prior years aren't included.
+			</p>
+		{/if}
 	{/if}
 </div>
 
@@ -655,9 +662,8 @@
 	<div class="acc" class:incog={app.incognito}>
 		{@render yearList(accYears)}
 	</div>
+	<div class="addrow">{@render addedBtn()}</div>
 </div>
-
-<div class="addcol"><AddedClasses /></div>
 </div>
 
 </div>
@@ -665,6 +671,22 @@
 </div>
 </div>
 {/if}
+
+{#snippet addedBtn()}
+	<button
+		type="button"
+		class="btn addbtn"
+		aria-haspopup="dialog"
+		aria-expanded={addedOpen}
+		aria-label="Classes not in Skyward{addedN ? `, ${addedN} added` : ''}{dcN ? `, ${dcNote}` : ''}"
+		onclick={() => (addedOpen = true)}
+	>
+		<Icon name="plus" size={14} />
+		<span>Classes not in Skyward</span>
+		{#if addedN}<span class="cnt num" aria-hidden="true">{addedN}</span>{/if}
+		{#if dcN}<i class="dot" aria-hidden="true" title={dcNote}></i>{/if}
+	</button>
+{/snippet}
 
 {#snippet fig(v: number | null, d: number | null, col?: string, dcol?: string)}
 	<span class="fig" class:has={decoyOn && d != null}>
@@ -708,6 +730,8 @@
 		{#each y.semesters as s, si (s.id)}{@render cell(y, s, r.cells[si] ?? null)}{/each}
 	</div>
 {/snippet}
+
+{#if addedOpen}<AddedClasses onclose={() => (addedOpen = false)} />{/if}
 
 {#if historyYear && !app.hideGpa}
 	{@const hy = historyYear}
@@ -1070,6 +1094,13 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
+	.cnt { flex: none; min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2); font-size: var(--fs-xs); font-weight: 700; text-align: center; }
+	.cardhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+	.addbtn { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 12px; font-size: var(--fs-sm); }
+	.addbtn .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); }
+	.addrow { display: flex; margin-top: 12px; }
+	.addrow .addbtn { width: 100%; justify-content: center; }
+	@media (min-width: 761px) { .addrow .addbtn { width: auto; } }
 	.ygpa {
 		display: flex;
 		align-items: baseline;
@@ -1435,12 +1466,9 @@
 	.hscroll > * { flex: none; }
 	/* the year list takes what the table leaves so its rows can grow (capped by .acc), and pushes past it when there are
 	   many (the area scrolls). breakpoints match the desktop-only/mobile-only switch, display here would beat its none */
-	/* added classes sit beside the history at their own width, the history takes the rest */
 	@media (min-width: 761px) {
-		.hscroll > .histrow { flex: 1 0 auto; display: flex; align-items: stretch; gap: 20px; }
+		.hscroll > .histrow { flex: 1 0 auto; display: flex; align-items: stretch; }
 		.histrow > .histbox { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
-		.addcol { flex: none; max-width: 340px; align-self: flex-start; }
-		.addcol :global(.added) { margin-top: 24px; }
 	}
 	@media (max-width: 760px) {
 		.hscroll > .histrow { flex: 1 0 auto; display: flex; flex-direction: column; }
