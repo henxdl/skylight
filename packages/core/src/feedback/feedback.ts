@@ -30,7 +30,7 @@ const MESSAGES: Record<FeedbackInvalidCode, string> = {
 	'bad-category': 'Pick a category.',
 	'bad-status': 'Unknown status.',
 	'no-recipient': 'That entry has no sender to reply to.',
-	'already-replied': 'That entry already has a reply.',
+	'already-replied': 'That reply was already read, so it can no longer be edited.',
 	'too-many-images': `Attach up to ${FEEDBACK_MAX_IMAGES} images.`,
 	'bad-image': 'Only png, jpeg, webp and gif images can be attached.',
 	'image-too-large': 'That image is too large.'
@@ -191,8 +191,8 @@ export class Feedback {
 		const body = parseReply(text);
 		const r = await this.#existing(id);
 		if (r.userId === null) throw new FeedbackInvalidError('no-recipient');
-		// one reply per entry, no editing it afterward
-		if (r.reply) throw new FeedbackInvalidError('already-replied');
+		// one reply per entry, editable until the sender has read it
+		if (r.reply && r.reply.seenAt !== null) throw new FeedbackInvalidError('already-replied');
 		await this.#store.setReply(id, body, this.#now());
 	}
 

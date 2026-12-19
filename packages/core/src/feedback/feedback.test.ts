@@ -259,10 +259,13 @@ describe('replies', () => {
 		expect((await svc.replies('u1'))[0]?.seen).toBe(true);
 	});
 
-	it('takes one reply per entry, a second is refused and the first stays', async () => {
+	it('lets an unread reply be edited, and refuses once the sender has read it', async () => {
 		await svc.reply('fb1', 'one');
-		await expect(svc.reply('fb1', 'two')).rejects.toThrow(FeedbackInvalidError);
-		expect((await svc.replies('u1'))[0]).toMatchObject({ reply: 'one', seen: false });
+		await svc.reply('fb1', 'two');
+		expect((await svc.replies('u1'))[0]).toMatchObject({ reply: 'two', seen: false });
+		await svc.markSeen('u1', 'fb1');
+		await expect(svc.reply('fb1', 'three')).rejects.toThrow(FeedbackInvalidError);
+		expect((await svc.replies('u1'))[0]).toMatchObject({ reply: 'two', seen: true });
 	});
 });
 

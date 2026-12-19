@@ -106,7 +106,7 @@
 	function startReply(f: FeedbackView) {
 		confirmId = null;
 		replyId = f.id;
-		replyText = drafts[f.id] ?? '';
+		replyText = drafts[f.id] ?? f.reply?.text ?? '';
 	}
 
 	async function sendReply(f: FeedbackView) {
@@ -119,7 +119,7 @@
 			feedbackCache.items = items;
 			replyId = null;
 			saveDraft(f.id, '');
-			showToast('Reply sent.');
+			showToast(f.reply ? 'Reply updated.' : 'Reply sent.');
 		} catch (e) {
 			showToast(errText(e, 'Could not send that reply.'), 'error');
 		} finally {
@@ -182,7 +182,7 @@
 		</div>
 	{/if}
 
-	{#if f.reply}
+	{#if f.reply && replyId !== f.id}
 		<div class="reply" in:slide={{ duration: ms(320), easing: cubicOut }}>
 			<p class="small faint">
 				Your reply, {when(f.reply.at)}, {f.reply.seenAt != null ? `read ${when(f.reply.seenAt)}` : 'not read yet'}
@@ -211,7 +211,7 @@
 			></textarea>
 			<div class="acts">
 				<button class="btn primary" class:working={busy === f.id} type="submit" disabled={busy === f.id || !replyText.trim()}>
-					{busy === f.id ? 'Sending…' : 'Send reply'}
+					{busy === f.id ? 'Sending…' : f.reply ? 'Save edit' : 'Send reply'}
 				</button>
 				<button class="btn" type="button" disabled={busy === f.id} onclick={() => (replyId = null)}>Cancel</button>
 			</div>
@@ -229,6 +229,8 @@
 		{:else}
 			{#if f.from === 'account' && !f.reply && replyId !== f.id}
 				<button class="btn" disabled={!!busy} onclick={() => startReply(f)}>{drafts[f.id] ? 'Continue reply' : 'Reply'}</button>
+			{:else if f.reply && f.reply.seenAt == null && replyId !== f.id}
+				<button class="btn" disabled={!!busy} onclick={() => startReply(f)}>Edit reply</button>
 			{/if}
 			{#if f.status === 'new'}
 				<button class="btn" class:working={busy === f.id} disabled={!!busy} onclick={() => setStatus(f, 'read')}>Mark read</button>
