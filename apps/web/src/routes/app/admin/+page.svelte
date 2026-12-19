@@ -21,7 +21,12 @@
 	const RANGES = [7, 30, 0] as const;
 	const span = (d: number): string => (d ? `Last ${d} days` : 'All time');
 	let days = $state<(typeof RANGES)[number]>(30);
-	let report = $state<AnalyticsReport | null>(null);
+	let raw = $state<AnalyticsReport | null>(null);
+	let noWeekends = $state(false);
+	// week and month uniques are filed under a monday or the 1st, so they stay even when that lands on a weekend
+	const weekend = (r: AnalyticsReport['rows'][number]): boolean =>
+		!(r.event === 'unique' && /:(week|month)$/.test(r.detail)) && [0, 6].includes(new Date(`${r.day}T12:00:00Z`).getUTCDay());
+	const report = $derived(raw && noWeekends ? { ...raw, rows: raw.rows.filter((r) => !weekend(r)) } : raw);
 	let loading = $state(true);
 	let denied = $state(false);
 
@@ -31,7 +36,7 @@
 			const r = await apiCall<AnalyticsReport>('GET', `/app/api/admin/analytics?days=${d}`);
 			analyticsCache.set(d, r);
 			if (d === days) {
-				report = r;
+				raw = r;
 			}
 		} catch (e) {
 			if (e instanceof ApiError && (e.status === 404 || e.status === 401)) denied = true;
@@ -47,7 +52,7 @@
 	// a cached range shows at once, one still in flight shows the loading state until its fetch lands
 	$effect(() => {
 		const cached = analyticsCache.get(days);
-		report = cached ?? null;
+		raw = cached ?? null;
 		loading = !cached;
 	});
 
@@ -70,6 +75,10 @@
 		const out = new Map<string, Day>();
 		for (let t = Date.parse(`${r.from}T12:00:00Z`); ; t += 86_400_000) {
 			const d = new Date(t).toISOString().slice(0, 10);
+			if (noWeekends && [0, 6].includes(new Date(t).getUTCDay())) {
+				if (d >= r.to) break;
+				continue;
+			}
 			out.set(d, {
 				day: d,
 				students: 0,
@@ -471,6 +480,8 @@
 					</span>
 				</h1>
 			</div>
+			<div class="hctl">
+			<button class="btn wkd" type="button" class:primary={noWeekends} aria-pressed={noWeekends} onclick={() => (noWeekends = !noWeekends)}>Hide weekends</button>
 			<div class="seg" role="radiogroup" aria-label="Range">
 				{#each RANGES as r (r)}
 					<button
@@ -481,6 +492,7 @@
 						onclick={() => (days = r)}>{r ? `${r} days` : 'All time'}</button
 					>
 				{/each}
+			</div>
 			</div>
 		</header>
 		{#if report}
@@ -1126,6 +1138,7 @@
 {/if}
 
 <style>
+	.hctl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 	.page {
 		display: flex;
 		flex-direction: column;
