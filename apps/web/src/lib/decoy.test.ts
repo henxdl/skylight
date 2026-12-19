@@ -23,14 +23,12 @@ describe('decoyPct', () => {
 
 describe('decoyHistory', () => {
 	it('never goes below 99, never goes down and lands exactly on the decoy total', () => {
-		for (const s of SEEDS) {
+		// one expect per seed, tens of thousands of expects timed out when the whole suite runs
+		const bad = SEEDS.filter((s) => {
 			const h = decoyHistory(s, dates(1 + (s.length % 28)));
-			h.forEach((p, i) => {
-				expect(p.percent).toBeGreaterThanOrEqual(99);
-				if (i) expect(p.percent).toBeGreaterThanOrEqual(h[i - 1]!.percent);
-			});
-			expect(h.at(-1)!.percent).toBe(decoyPct(s));
-		}
+			return h.some((p, i) => p.percent < 99 || (i > 0 && p.percent < h[i - 1]!.percent)) || h.at(-1)!.percent !== decoyPct(s);
+		});
+		expect(bad).toEqual([]);
 	});
 
 	it('goes past 100 when the total does', () => {
