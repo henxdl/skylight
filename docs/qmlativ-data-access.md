@@ -3,8 +3,7 @@
 How Skylight reads grades and attendance from Skyward once it's signed in. This is developer
 reference; you don't need it to use or host Skylight.
 
-Plain HTTP is enough: no browser, no jsdom, no JS execution, no Cloudflare-hostile dependency. Working
-reference: `tools/capture/src/get-browse.ts`.
+Plain HTTP is enough: no browser, no jsdom, no JS execution, no Cloudflare-hostile dependency.
 
 ## How it works
 
@@ -59,8 +58,7 @@ Cloudflare's free plan allows 50 subrequests per worker invocation, so a sync ru
 the inbox is due and 4 more when the hourly list read is due. Attendance is 4 requests only when its
 legend has to be read again. The inbox runs after the buckets, so grades get the budget first.
 The class schedule is not read at all. Each class's period comes from its grade grid label
-(`Period 3 - Year`, read by `periodOf`). `tools/capture/src/count-requests.ts` measures these numbers
-against a real account.
+(`Period 3 - Year`, read by `periodOf`).
 
 ## Assignment list
 

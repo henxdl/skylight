@@ -108,7 +108,6 @@ runs the background checks.
 | `packages/core`      | All the logic: Skyward sign-in and parsing, grade math, GPA, encryption |
 | `packages/ports`     | The interfaces core depends on (storage, rate limiting)                 |
 | `packages/adapter-*` | Implementations of those interfaces for Cloudflare, Node and SQL        |
-| `tools/capture`      | A dev tool that records redacted real Skyward responses for tests       |
 
 Run it locally:
 

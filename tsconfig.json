@@ -15,9 +15,6 @@
     },
     {
       "path": "./packages/adapter-cloudflare"
-    },
-    {
-      "path": "./tools/capture"
     }
   ]
 }
