@@ -59,6 +59,12 @@ function scheduleLine(added: string[], removed: string[]): string {
 
 const markLine = (period: string, code: string) => `Period ${period}: ${code}`;
 
+type ExamEvent = Extract<ChangeEvent, { type: 'exam' }>;
+
+const examName = (e: ExamEvent) => `Semester ${e.period.slice(2)} exam`;
+const examScore = (n: number) => String(Math.round(n * 10) / 10);
+const examLine = (e: ExamEvent) => `${examScore(e.after)} on ${examName(e)}`;
+
 type MessageEvent = Extract<ChangeEvent, { type: 'message' }>;
 
 const messageTitle = (e: MessageEvent) =>
@@ -101,6 +107,16 @@ export function describeEvent(e: ChangeEvent): { title: string; body: string } {
 					})
 					.join(' · ')
 			};
+		case 'exam': {
+			const was = e.before == null ? '' : `, was ${examScore(e.before)}`;
+			const sem =
+				e.semBefore != null && e.semAfter != null && Math.abs(e.semAfter - e.semBefore) >= 0.005
+					? `Semester grade ${pct(e.semBefore)} → ${pct(e.semAfter)}`
+					: e.semAfter != null
+						? `Semester grade ${pct(e.semAfter)}`
+						: '';
+			return { title: prettyCourse(e.course), body: [`${examLine(e)}${was}`, sem].filter(Boolean).join(' · ') };
+		}
 		case 'missing':
 			return { title: prettyCourse(e.course), body: missingLine(e.before, e.after) };
 		case 'message':
@@ -157,6 +173,15 @@ export function briefEvent(e: ChangeEvent): Brief {
 				kind: 'attendance'
 			};
 		}
+		case 'exam':
+			return {
+				title: prettyCourse(e.course),
+				line: examLine(e),
+				before: e.semBefore,
+				after: e.semAfter,
+				delta: e.semBefore != null && e.semAfter != null ? e.semAfter - e.semBefore : null,
+				kind: 'exam'
+			};
 		case 'missing':
 			return {
 				title: prettyCourse(e.course),

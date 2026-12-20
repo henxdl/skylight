@@ -106,6 +106,12 @@ describe('briefEvent', () => {
 });
 
 describe('describeEvent', () => {
+	it('words a semester exam with the semester grade it moved', () => {
+		const e: ChangeEvent = { type: 'exam', courseId: '1', course: 'CHEMISTRY H', period: 'SE1', before: null, after: 84, semBefore: 90, semAfter: 88.5 };
+		expect(describeEvent(e)).toEqual({ title: 'Chemistry H', body: '84 on Semester 1 exam · Semester grade 90.0% → 88.5%' });
+		expect(briefEvent(e)).toMatchObject({ line: '84 on Semester 1 exam', before: 90, after: 88.5, kind: 'exam' });
+	});
+
 	it('names the class and its own grade, with no "Ovr" and no raw term code', () => {
 		const d = describeEvent(grade());
 		expect(d.title).toBe('Calculus BC AP');

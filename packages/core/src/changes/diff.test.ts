@@ -57,6 +57,21 @@ const msg = (id: string, extra: Partial<SkywardMessage> = {}): SkywardMessage =>
 });
 
 describe('diffSnapshots', () => {
+	it('reports a posted semester exam, which has no assignments, with the semester grade it moved', () => {
+		const prev = snap([course('1', [a('a', 90)], { grid: { S1: { raw: '90', percent: 90 } } })]);
+		const next = snap([course('1', [a('a', 90)], { grid: { SE1: { raw: '84', percent: 84 }, S1: { raw: '88', percent: 88 } } })]);
+		expect(diffSnapshots(prev, next)?.events).toEqual([
+			{ type: 'exam', courseId: '1', course: 'COURSE 1', period: 'SE1', before: null, after: 84, semBefore: 90, semAfter: 88 }
+		]);
+		expect(diffSnapshots(next, structuredClone(next))).toBeNull();
+	});
+
+	it('reports a re-scored exam but not one that went blank', () => {
+		const at = (p: number | null) => snap([course('1', [], { grid: { SE2: { raw: String(p ?? ''), percent: p } } })]);
+		expect(diffSnapshots(at(80), at(85))?.events[0]).toMatchObject({ type: 'exam', period: 'SE2', before: 80, after: 85 });
+		expect(diffSnapshots(at(80), at(null))).toBeNull();
+	});
+
 	it('is null when nothing changed', () => {
 		const s = snap([course('1', [a('a', 90)])]);
 		expect(diffSnapshots(s, structuredClone(s))).toBeNull();

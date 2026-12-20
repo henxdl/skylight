@@ -6,6 +6,7 @@ export function eventKeys(e: ChangeEvent): string[] {
 	switch (e.type) {
 		// the score is part of the key, an assignment re-scored twice in one sync window is two changes not one
 		case 'grade': return e.items.map((i) => `${e.courseId}|${e.period}|${i.name}|${i.dueDate ?? ''}|${i.earned}/${i.possible}${i.kind === 'removed' || i.kind === 'ungraded' ? `|${i.kind}` : ''}`);
+		case 'exam': return [`exam|${e.courseId}|${e.period}|${e.after}`];
 		case 'attendance': return e.days.map((d) => `att|${d.id}`);
 		case 'missing': return [`missing|${e.courseId}|${e.after}`];
 		case 'message': return e.messages.map((m) => `msg|${m.id}`);

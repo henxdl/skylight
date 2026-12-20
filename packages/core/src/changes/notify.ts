@@ -18,7 +18,7 @@ export function readNotifyPrefs(v: unknown): NotifyPrefs {
 	return out;
 }
 
-const shows = (e: ChangeEvent, prefs: NotifyPrefs): boolean => e.type === 'schedule' || prefs[e.type];
+const shows = (e: ChangeEvent, prefs: NotifyPrefs): boolean => e.type === 'schedule' || prefs[e.type === 'exam' ? 'grade' : e.type];
 
 export function notifyFilter(set: ChangeSet, prefs: NotifyPrefs): ChangeSet | null {
 	const events = set.events.filter((e) => shows(e, prefs));

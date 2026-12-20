@@ -75,6 +75,6 @@ export function clockAt(ms: number): { dow: string; hour: string } {
 
 export function newGradeCount(set: ChangeSet | null | undefined): number {
 	let n = 0;
-	for (const e of set?.events ?? []) if (e.type === 'grade') n += e.items.length;
+	for (const e of set?.events ?? []) n += e.type === 'grade' ? e.items.length : e.type === 'exam' ? 1 : 0;
 	return n;
 }

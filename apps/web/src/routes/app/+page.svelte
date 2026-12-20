@@ -232,7 +232,7 @@
 				key: `${set.at}:${b.title}:${b.line}`,
 				at: set.at,
 				...b,
-				courseId: e.type === 'grade' || e.type === 'missing' ? e.courseId : null,
+				courseId: e.type === 'grade' || e.type === 'missing' || e.type === 'exam' ? e.courseId : null,
 				...(e.type === 'attendance' ? { dayIds: e.days.map((d) => d.id) } : {}),
 				...(e.type === 'message' ? { inbox: true } : {}),
 				period: e.type === 'grade' ? e.period : null,

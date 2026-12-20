@@ -41,6 +41,16 @@ export type ChangeEvent =
 			letterBefore: string;
 			letterAfter: string;
 	  }
+	| {
+			type: 'exam';
+			courseId: string;
+			course: string;
+			period: string; // SE1 or SE2
+			before: number | null;
+			after: number;
+			semBefore: number | null;
+			semAfter: number | null;
+	  }
 	| { type: 'attendance'; days: AttendanceDay[] }
 	| { type: 'missing'; courseId: string; course: string; before: number; after: number }
 	| { type: 'message'; messages: MessageChange[] }
@@ -55,6 +65,7 @@ export interface ChangeSet {
 }
 
 const MAX_NEW_MESSAGES = 10;
+const EXAM = /^SE(\d)$/;
 
 // "no count" items don't affect the grade, so scoring one isn't a grade event
 const isGraded = (a: SnapshotAssignment): a is SnapshotAssignment & { earned: number; possible: number } =>
@@ -152,6 +163,25 @@ export function diffSnapshots(prev: Snapshot, next: Snapshot): ChangeSet | null 
 				finalAfter,
 				letterBefore: letterGrade(finalBefore),
 				letterAfter: letterGrade(finalAfter)
+			});
+		}
+
+		// exams have no assignments to diff, only the grid cell skyward posts
+		for (const [period, cell] of Object.entries(course.grid)) {
+			const n = EXAM.exec(period)?.[1];
+			const after = cell.percent;
+			const before = old.grid[period]?.percent ?? null;
+			if (!n || after == null || after === before) continue;
+			const sem = `S${n}`;
+			events.push({
+				type: 'exam',
+				courseId: course.id,
+				course: course.name,
+				period,
+				before,
+				after,
+				semBefore: old.grid[sem]?.percent ?? null,
+				semAfter: course.grid[sem]?.percent ?? null
 			});
 		}
 

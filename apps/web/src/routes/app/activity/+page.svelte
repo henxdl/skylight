@@ -221,15 +221,15 @@
 		b.before != null && b.after != null;
 
 	// grade or missing-count change points at a real course, open grades on that period and highlight the changed rows
-	const opensCourse = (e: ChangeEvent): e is Extract<ChangeEvent, { type: 'grade' | 'missing' }> =>
-		e.type === 'grade' || e.type === 'missing';
+	const opensCourse = (e: ChangeEvent): e is Extract<ChangeEvent, { type: 'grade' | 'missing' | 'exam' }> =>
+		e.type === 'grade' || e.type === 'missing' || e.type === 'exam';
 
 	const opensPage = (e: ChangeEvent): boolean => opensCourse(e) || e.type === 'attendance' || e.type === 'message';
 	const hrefOf = (e: ChangeEvent): string =>
 		e.type === 'message' ? '/app/inbox' : e.type === 'attendance' ? '/app/attendance' : opensCourse(e) ? `/app/courses/${e.courseId}` : '/app';
 
 	const gradeLab = (e: ChangeEvent): string =>
-		e.type !== 'grade' ? '' : e.finalBefore != null || e.finalAfter != null ? periodLabel('FIN') : periodLabel(e.period);
+		e.type === 'exam' ? periodLabel(`S${e.period.slice(2)}`) : e.type !== 'grade' ? '' : e.finalBefore != null || e.finalAfter != null ? periodLabel('FIN') : periodLabel(e.period);
 
 	async function goToEvent(e: ChangeEvent) {
 		if (e.type === 'message') {
@@ -473,6 +473,8 @@
 							>{#each lineParts(multi ? `${e.items.length} grades` : b.line, e.items.length === 1 ? e.items[0]?.name : undefined) as p, k (k)}{#if p.n}<span
 										class="gv">{p.t}</span
 									>{:else}{p.t}{/if}{/each}</span
+						>{:else if e.type === 'exam'}<span class="line"
+							>{#each lineParts(b.line, `Semester ${e.period.slice(2)} exam`) as p, k (k)}{#if p.n}<span class="gv">{p.t}</span>{:else}{p.t}{/if}{/each}</span
 						>{:else if e.type === 'missing' || e.type === 'message'}<span class="line">{b.line}</span>{/if}
 				</div>
 				{#if moved(b)}

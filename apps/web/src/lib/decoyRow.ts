@@ -68,7 +68,7 @@ function missingAs(key: string): string {
 function partsOf(r: DecoyRowIn): DecoyPart[] {
 	const plain: DecoyPart[] = [{ t: r.line, n: false }];
 	if (r.kind === 'missing') return [{ t: r.line, n: true, d: missingAs(r.key) }];
-	if (r.kind !== 'grade') return plain;
+	if (r.kind !== 'grade' && r.kind !== 'exam') return plain;
 	const on = ON.exec(r.line);
 	if (on) return [{ t: on[1]!, n: true, d: strong(on[1]!, r.key).text }, { t: on[2]!, n: false }];
 	const re = RESCORED.exec(r.line);

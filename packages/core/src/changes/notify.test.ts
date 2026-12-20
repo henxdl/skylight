@@ -32,6 +32,12 @@ describe('readNotifyPrefs', () => {
 });
 
 describe('notifyFilter', () => {
+	it('treats a semester exam as a new grade', () => {
+		const exam: ChangeEvent = { type: 'exam', courseId: '1', course: 'X', period: 'SE2', before: null, after: 90, semBefore: null, semAfter: null };
+		expect(notifyFilter(set(exam), DEFAULT_NOTIFY)?.events).toEqual([exam]);
+		expect(notifyFilter(set(exam), { ...DEFAULT_NOTIFY, grade: false })).toBeNull();
+	});
+
 	it('drops kinds that are switched off and keeps the gpa', () => {
 		const r = notifyFilter(set(missing, message), { ...DEFAULT_NOTIFY, message: false });
 		expect(r).toEqual({ ...set(missing), events: [missing] });
