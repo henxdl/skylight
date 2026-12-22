@@ -38,15 +38,15 @@
 		align-items: center;
 		gap: 1px;
 		padding: 5px 9px;
-		border-radius: 8px;
+		border-radius: var(--radius-sm);
 		background: var(--surface-2);
 		border: 1px solid var(--border);
 		box-shadow: var(--shadow);
-		font-size: 0.78rem;
+		font-size: var(--fs-sm);
 		white-space: nowrap;
 		pointer-events: none;
 	}
 	.tip.flip { transform: translate(-80%, -100%) translateY(-10px); }
-	.tip strong { font-weight: 700; font-size: 0.85rem; }
-	.tip span { color: var(--text-3); font-size: 0.7rem; }
+	.tip strong { font-weight: 700; font-size: var(--fs-sm); }
+	.tip span { color: var(--text-3); font-size: var(--fs-sm); }
 </style>

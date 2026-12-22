@@ -179,14 +179,14 @@
 	.fade.top { top: 0; background: linear-gradient(to bottom, var(--bg), transparent); }
 	.fade.bottom { bottom: 0; background: linear-gradient(to top, var(--bg), transparent); }
 	.scroller { display: flex; flex-direction: column; gap: 12px; flex: 1; min-height: 0; overflow-y: auto; }
-	h2 { margin: 0 0 8px; font-size: 1rem; }
+	h2 { margin: 0 0 8px; font-size: var(--fs-md); }
 	.form { display: flex; flex-direction: column; gap: 10px; }
 	.form h2 { margin: 0; }
 	.form input,
 	.form textarea {
 		width: 100%;
 		padding: 10px 12px;
-		border-radius: 10px;
+		border-radius: var(--radius-md);
 		border: 1px solid var(--border);
 		background: var(--surface-2);
 		color: var(--text);
@@ -194,15 +194,15 @@
 		resize: vertical;
 	}
 	@media (max-width: 760px) {
-		.form input, .form textarea { font-size: 1rem; }
+		.form input, .form textarea { font-size: var(--fs-md); }
 	}
 	.acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 	.rows { list-style: none; margin: 0; padding: 0; }
 	.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--border); }
 	.row:first-child { border-top: 0; }
 	.rt { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-	.tag { font-size: var(--fs-xs); padding: 2px 9px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-2); }
-	.tag.behind { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, var(--border)); }
+	.tag { font-size: var(--fs-sm); color: var(--text-2); }
+	.tag.behind { color: var(--warn); }
 	.btn.del { color: var(--bad); }
 	.btn.del:hover:not(:disabled) { background: var(--bad); color: var(--accent-text); border-color: var(--bad); }
 </style>

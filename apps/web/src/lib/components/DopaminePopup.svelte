@@ -54,8 +54,8 @@
 		justify-content: space-between;
 		gap: 12px;
 	}
-	h2 { margin: 0; font-size: 1.1rem; }
-	.head p { margin: 3px 0 0; font-size: 0.85rem; }
+	h2 { margin: 0; font-size: var(--fs-md); }
+	.head p { margin: 3px 0 0; font-size: var(--fs-sm); }
 	.close {
 		display: grid;
 		place-items: center;
@@ -72,10 +72,10 @@
 	.opts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 16px; }
 	.opt {
 		padding: 12px 10px;
-		border-radius: 12px;
+		border-radius: var(--radius-md);
 		border: 1px solid var(--border);
 		background: var(--surface-2);
-		font-size: 0.88rem;
+		font-size: var(--fs-base);
 		font-weight: 600;
 		cursor: pointer;
 		transition:

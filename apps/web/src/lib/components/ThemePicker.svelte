@@ -119,14 +119,14 @@
 	.fade.top { top: 0; background: linear-gradient(to top, color-mix(in srgb, var(--surface) 0%, transparent), var(--surface)); }
 	.fade.bottom { bottom: 0; background: linear-gradient(to bottom, color-mix(in srgb, var(--surface) 0%, transparent), var(--surface)); }
 	.fade.on { opacity: 1; }
-	.gl { margin: 6px 0 0; font-size: var(--fs-xs); letter-spacing: var(--ls-xs); font-weight: 600; color: var(--text-3); }
+	.gl { margin: 6px 0 0; font-size: var(--fs-sm); letter-spacing: var(--ls-sm); font-weight: 600; color: var(--text-3); }
 	.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
 	.th {
 		display: flex;
 		flex-direction: column;
 		gap: 6px;
 		padding: 6px;
-		border-radius: 12px;
+		border-radius: var(--radius-md);
 		border: 1px solid var(--border);
 		background: var(--surface-2);
 		cursor: pointer;
@@ -144,13 +144,13 @@
 		position: relative;
 		display: block;
 		height: 34px;
-		border-radius: 8px;
+		border-radius: var(--radius-sm);
 		border: 1px solid var(--border);
 	}
 	.pv i, .pv b { position: absolute; left: 8px; height: 4px; border-radius: 2px; }
 	.pv i { top: 9px; width: 55%; }
 	.pv b { top: 19px; width: 30%; opacity: 0.45; }
-	.nm { font-size: 0.78rem; font-weight: 600; padding: 0 2px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.nm { font-size: var(--fs-sm); font-weight: 600; padding: 0 2px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 	/* padding not margin, slide can't animate a margin so it would jump at the end */
 	.dop { padding-top: 16px; }
@@ -160,7 +160,7 @@
 		border-radius: 999px;
 		border: 1px solid var(--border);
 		background: var(--surface-2);
-		font-size: 0.82rem;
+		font-size: var(--fs-sm);
 		font-weight: 600;
 		cursor: pointer;
 		transition:

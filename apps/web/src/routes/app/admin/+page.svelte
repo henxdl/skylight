@@ -1189,7 +1189,7 @@
 	}
 	.seg { display: flex; gap: 6px; }
 	.cmeta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
-	.seg.mini .btn { padding: 6px 12px; font-size: var(--fs-xs); }
+	.seg.mini .btn { padding: 6px 12px; font-size: var(--fs-sm); }
 
 	.chips {
 		display: flex;
@@ -1242,11 +1242,11 @@
 	.value {
 		font-weight: 600;
 		font-variant-numeric: proportional-nums lining-nums;
-		font-size: var(--fs-2xl);
+		font-size: var(--fs-xl);
 		line-height: 1.1;
-		letter-spacing: var(--ls-2xl);
+		letter-spacing: var(--ls-xl);
 	}
-	.note { font-size: var(--fs-xs); }
+	.note { font-size: var(--fs-sm); }
 	.spark { display: block; width: 100%; height: 18px; overflow: visible; }
 	.spark polyline {
 		fill: none;
@@ -1264,7 +1264,7 @@
 		margin-bottom: 12px;
 	}
 	.ct { margin: 0; font-size: var(--fs-md); }
-	.meta { font-size: var(--fs-xs); white-space: nowrap; }
+	.meta { font-size: var(--fs-sm); white-space: nowrap; }
 	.sec { display: flex; flex-direction: column; gap: 10px; scroll-margin-top: 4px; }
 	.sect { margin: 8px 0 0; font-size: var(--fs-lg); }
 	.sect:focus { outline: none; }
@@ -1286,7 +1286,7 @@
 		position: absolute;
 		right: 0;
 		top: -16px;
-		font-size: var(--fs-xs);
+		font-size: var(--fs-sm);
 		color: var(--text-3);
 	}
 	.cols {
@@ -1343,7 +1343,7 @@
 		white-space: nowrap;
 		pointer-events: none;
 		padding: 6px 10px;
-		border-radius: 8px;
+		border-radius: var(--radius-sm);
 		background: var(--surface-2);
 		border: 1px solid var(--border);
 		font-size: var(--fs-sm);
@@ -1405,7 +1405,7 @@
 		border-bottom: 1px solid var(--border);
 	}
 	.hours i { flex: 1 1 0; background: var(--text-3); border-radius: 3px 3px 0 0; }
-	.hlabels { display: flex; justify-content: space-between; font-size: var(--fs-xs); margin: 4px 0 12px; }
+	.hlabels { display: flex; justify-content: space-between; font-size: var(--fs-sm); margin: 4px 0 12px; }
 	.heat {
 		display: grid;
 		grid-template-columns: 36px repeat(24, 1fr);
@@ -1418,7 +1418,7 @@
 		border-radius: 3px;
 		background: color-mix(in srgb, var(--text) calc(var(--a) * 85%), var(--surface-2));
 	}
-	.hday { font-size: var(--fs-xs); }
+	.hday { font-size: var(--fs-sm); }
 	.heatx { margin: 4px 0 0 38px; }
 	.all {
 		padding: 2px 4px;
@@ -1426,7 +1426,7 @@
 		background: none;
 		color: var(--text-2);
 		font: inherit;
-		font-size: var(--fs-xs);
+		font-size: var(--fs-sm);
 		white-space: nowrap;
 		text-decoration: underline;
 		cursor: pointer;

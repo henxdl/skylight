@@ -1207,7 +1207,7 @@
 	.xrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 	header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
 	.identity { min-width: 0; }
-	.back { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 8px; color: var(--text-2); font-size: 0.82rem; }
+	.back { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 8px; color: var(--text-2); font-size: var(--fs-sm); }
 	.back :global(svg) { transform: rotate(180deg); }
 	@media (hover: hover) { .back:hover { color: var(--text); } }
 	header.embedded { margin-bottom: 12px; }
@@ -1222,9 +1222,9 @@
 	.gpapop { position: absolute; top: calc(100% + 8px); left: 0; z-index: 20; width: 260px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; box-shadow: var(--shadow); transform-origin: top left; }
 	:global(:root[data-motion='reduce']) .gchev { transition: none; }
 	h1 { min-width: 0; }
-	.sub { margin: 4px 0 0; font-size: 0.85rem; }
+	.sub { margin: 4px 0 0; font-size: var(--fs-sm); }
 	.link { text-decoration: underline; }
-	.small { font-size: 0.8rem; }
+	.small { font-size: var(--fs-sm); }
 	.stage { display: grid; }
 	.pane { grid-area: 1 / 1; min-width: 0; }
 	.cols { display: grid; grid-template-columns: clamp(300px, 34%, 360px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 16px; flex: 1 1 auto; min-height: 0; }
@@ -1247,15 +1247,15 @@
 	.icol > .share { display: flex; flex-direction: column; gap: 10px; }
 	.xcard { gap: 4px; padding: 8px 10px; font-size: var(--fs-sm); }
 	.xcard .gph { font-size: var(--fs-sm); }
-	.xcard .xh { font-size: var(--fs-xs); }
-	.xcard .xseg button { font-size: 0.75rem; padding: 2px 7px; }
+	.xcard .xh { font-size: var(--fs-sm); }
+	.xcard .xseg button { font-size: var(--fs-sm); padding: 2px 7px; }
 	.xcard :global(input) { padding: 3px 6px; font-size: var(--fs-sm); }
 	.xcard .xneed { gap: 4px; margin-top: 2px; padding-top: 6px; }
-	.xcard .xres { font-size: var(--fs-xs); line-height: 1.4; }
-	.xcard .xuse { padding: 3px 10px; font-size: 0.8rem; }
+	.xcard .xres { font-size: var(--fs-sm); line-height: 1.4; }
+	.xcard .xuse { padding: 3px 10px; font-size: var(--fs-sm); }
 	.xcard .xseg button { flex-direction: row; align-items: baseline; gap: 4px; }
 	/* figures sit beside the chart, the chart keeps its aspect so a narrower box is a shorter one */
-	.overview { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: 10px; padding: 12px 14px 10px 16px; }
+	.overview { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: center; gap: 10px; padding: 12px 14px 10px 16px; }
 	.ochart { min-width: 0; }
 	/* no decoy here (gpa points, delta), so grayscale hides the colour while decoys are on */
 	.ib { transition: filter 0.4s cubic-bezier(0.3, 0.7, 0.3, 1); }
@@ -1276,14 +1276,14 @@
 	:global([data-ig].incog:not(:hover):not(:focus-within)) .cig.lt.has { filter: blur(var(--ig-blur, 7px)); }
 	:global(:root[data-motion='reduce']) .cig, :global(:root[data-motion='reduce']) .cig .rv, :global(:root[data-motion='reduce']) .cig .dc { transition: none; }
 	.ohead { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
-	.ohead strong { font-size: 2.2rem; line-height: 1; }
-	.ohead .grade { font-size: 1.2rem; font-weight: 600; line-height: 1.1; }
+	.ohead strong { font-size: var(--fs-xl); line-height: 1; }
+	.ohead .grade { font-size: var(--fs-lg); font-weight: 600; line-height: 1.1; }
 	.per { line-height: 1.25; }
 	.posted { margin: 4px 0 0; line-height: 1.4; }
 	.posted .tag { margin: 0 4px 0 0; }
 	.mposted { padding: 0 2px; }
 	.mposted .posted { margin: 0; }
-	.delta { font-size: 0.75rem; line-height: 1.25; color: var(--bad); }
+	.delta { font-size: var(--fs-sm); line-height: 1.25; color: var(--bad); }
 	.delta.up { color: var(--good); }
 	.nochart { margin: 0; min-height: 90px; display: flex; align-items: center; }
 	.pnl { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; }
@@ -1331,14 +1331,14 @@
 		background: var(--surface-2);
 		color: var(--text-2);
 		font: inherit;
-		font-size: 0.82rem;
+		font-size: var(--fs-sm);
 		font-weight: 600;
 		cursor: pointer;
 		position: relative;
 		z-index: 1;
 		transition: color 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
 	}
-	.xseg button .faint { font-weight: 400; font-size: 0.68rem; }
+	.xseg button .faint { font-weight: 400; font-size: var(--fs-sm); }
 	.xseg button[aria-checked='true'] { background: transparent; border-color: var(--accent); color: var(--accent-text); }
 	.xseg button[aria-checked='true'] .faint { color: inherit; opacity: 0.7; }
 	@media (hover: hover) { .xseg button:hover { border-color: var(--text-3); } }
@@ -1347,7 +1347,7 @@
 	.xres { display: grid; margin: 0; color: var(--text-2); line-height: 1.45; }
 	.xresin { grid-area: 1 / 1; }
 	.xres strong { color: var(--text); font-weight: 600; }
-	.xuse { align-self: flex-start; padding: 5px 12px; font-size: 0.85rem; }
+	.xuse { align-self: flex-start; padding: 5px 12px; font-size: var(--fs-sm); }
 	.xdrop { padding: 0; }
 	.msummary .xdrop { margin-top: 10px; }
 	.xhead { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 14px 12px 18px; background: none; border: 0; border-radius: var(--radius); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
@@ -1362,19 +1362,19 @@
 	.xpanel .xneed { margin-top: 2px; }
 	.xpanel > .xneed:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
 	.xsemline { margin: 0; }
-	.xsem { position: relative; isolation: isolate; display: inline-block; padding: 1px 5px; border-radius: 6px; transition: color calc(var(--xt, 1) * 300ms) ease; }
+	.xsem { position: relative; isolation: isolate; display: inline-block; padding: 1px 5px; border-radius: var(--radius-sm); transition: color calc(var(--xt, 1) * 300ms) ease; }
 	.xfl { position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: color-mix(in srgb, var(--gc) 30%, transparent); opacity: 0; animation: xflash calc(var(--xt, 1) * 650ms) ease-out; }
 	@keyframes xflash { 15% { opacity: 1; } }
 	.blank { text-align: center; padding: 40px 20px; }
-	.blank h2 { margin: 0 0 6px; font-size: 1.05rem; }
+	.blank h2 { margin: 0 0 6px; font-size: var(--fs-md); }
 	.blank p { margin: 0; }
 	.tbtns { display: flex; flex-wrap: wrap; gap: 6px; }
-	.tbtns .btn { flex: 1 1 auto; padding: 6px 10px; font-size: 0.82rem; white-space: nowrap; }
+	.tbtns .btn { flex: 1 1 auto; padding: 6px 10px; font-size: var(--fs-sm); white-space: nowrap; }
 	/* tight, this is a third card in a column that already has the summary and tools */
 	.gph { margin: 0; font-size: var(--fs-base); }
 	.lvl { margin-left: auto; }
 	.gpmain { display: flex; align-items: baseline; gap: 6px; }
-	.gpbig { font-size: 1.3rem; font-weight: 700; line-height: 1; }
+	.gpbig { font-size: var(--fs-lg); font-weight: 700; line-height: 1; }
 	/* label and value share one grid so the numbers line up in a column */
 	.gprows { display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; }
 	.gpnote { margin: 0; }
@@ -1383,19 +1383,19 @@
 	.rm > * { grid-area: 1 / 1; }
 	.rmbtn { background: none; border: 0; padding: 6px 10px; cursor: pointer; font: inherit; font-size: var(--fs-sm); color: var(--text-3); transition: color 0.2s ease; }
 	@media (hover: hover) { .rmbtn:hover { color: var(--bad); } }
-	.rmbtn:focus-visible { outline: 2px solid var(--bad); outline-offset: 2px; border-radius: 6px; }
+	.rmbtn:focus-visible { outline: 2px solid var(--bad); outline-offset: 2px; border-radius: var(--radius-sm); }
 	.rmask { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
 	.rmask p { margin: 0; }
 	.rmbtns { display: flex; gap: 8px; }
 	.rmgo { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, var(--border)); }
 	.tform { display: flex; flex-direction: column; gap: 12px; }
-	.tform label { display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; color: var(--text-2); }
+	.tform label { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); color: var(--text-2); }
 	.tform .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 	.tform .btn { align-self: flex-end; }
 	.result { margin: 0; }
 	.aacts { display: flex; align-items: center; gap: 12px; }
 	/* compact so the header row isn't taller than the toggle alone */
-	.aacts .btn { padding: 3px 10px; gap: 6px; font-size: 0.85rem; line-height: 1.3; }
+	.aacts .btn { padding: 3px 10px; gap: 6px; font-size: var(--fs-sm); line-height: 1.3; }
 	.ahead { min-height: 34px; }
 	.ahead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
 	/* the card padding is the bottom gap, a margin here doubled it */
@@ -1430,7 +1430,7 @@
 		padding: 12px 12px 12px 14px;
 		background: var(--surface-2);
 		border: 1px solid var(--border);
-		border-radius: 12px;
+		border-radius: var(--radius-md);
 		box-shadow: var(--shadow);
 		color: var(--text);
 		font: inherit;
@@ -1464,7 +1464,7 @@
 	.pcw { display: inline-flex; align-items: center; gap: 4px; transform: translateX(24px); transition: transform 0.7s cubic-bezier(0.3, 2.4, 0.5, 1); }
 	.pcw.on { transform: none; }
 	.pcw :global(input) { padding: 2px 8px; }
-	.xb { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; background: none; border: 0; border-radius: 6px; color: var(--text-3); cursor: pointer; opacity: 0; pointer-events: none; transition: opacity 0.2s ease, color 0.2s ease; }
+	.xb { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; background: none; border: 0; border-radius: var(--radius-sm); color: var(--text-3); cursor: pointer; opacity: 0; pointer-events: none; transition: opacity 0.2s ease, color 0.2s ease; }
 	.pcw.on .xb { opacity: 1; pointer-events: auto; transition: opacity 0.25s ease 0.3s, color 0.2s ease; }
 	@media (hover: hover) { .xb:hover { color: var(--text); background: var(--surface-2); } }
 	tr.edited td:first-child { box-shadow: inset 2px 0 0 var(--text-3); }
@@ -1475,7 +1475,7 @@
 	.at tbody.group tr.hyp:not(.grp):not(.pulsing):hover td { background: none; border-bottom-color: transparent; }
 	.at tbody.group tr.hyp:not(.grp):not(.pulsing):hover td:first-child::before { opacity: 0; }
 	tr.hyp:hover td:first-child { box-shadow: none; }
-	tr.hyp:hover .tag { color: var(--text); border-color: var(--text-3); }
+	tr.hyp:hover .tag { color: var(--text); }
 	tr.nocount td:not(:first-child) { opacity: 0.5; }
 	tr.deleted td { opacity: 0.45; text-decoration: line-through; }
 	tr.deleted td.acts { text-decoration: none; opacity: 1; }
@@ -1492,7 +1492,7 @@
 		20%, 70% { box-shadow: inset 2px 0 0 var(--accent); }
 	}
 	.acts { white-space: nowrap; }
-	.ico { background: none; border: 0; color: var(--text-3); cursor: pointer; padding: 4px; border-radius: 6px; opacity: 0.6; transition: opacity 0.2s ease, color 0.2s ease; }
+	.ico { background: none; border: 0; color: var(--text-3); cursor: pointer; padding: 4px; border-radius: var(--radius-sm); opacity: 0.6; transition: opacity 0.2s ease, color 0.2s ease; }
 	tr:hover .ico, .ico:focus-visible { opacity: 1; }
 	@media (hover: hover) { .ico:hover { color: var(--text); background: var(--surface-2); } }
 	h2 .tag { vertical-align: 2px; font-weight: 500; }
@@ -1516,8 +1516,8 @@
 	.rsbtns { display: flex; justify-content: flex-end; gap: 8px; }
 	.mitem.edited { box-shadow: inset 2px 0 0 var(--text-3); }
 	.mwas { white-space: nowrap; }
-	.tag.miss { color: var(--bad); border-color: var(--bad); background: transparent; }
-	.tag { font-style: normal; font-size: 0.7rem; margin-left: 8px; padding: 2px 7px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border); }
+	.tag.miss { color: var(--bad); }
+	.tag { font-style: normal; font-size: var(--fs-sm); margin-left: 8px; color: var(--text-3); }
 
 	@media (min-width: 901px) {
 		/* the route page gets the viewport minus the shell and main padding, the sheet body has a fixed height of its own */
@@ -1543,8 +1543,8 @@
 	.mstack { flex-direction: column; gap: 14px; }
 	.mheadline { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 	.mgrade { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; margin-left: auto; }
-	.mpct { font-size: 2.2rem; font-weight: 700; line-height: 1; letter-spacing: -0.02em; }
-	.mdelta { font-size: 0.82rem; font-weight: 700; color: var(--bad); }
+	.mpct { font-size: var(--fs-xl); font-weight: 700; line-height: 1; letter-spacing: -0.02em; }
+	.mdelta { font-size: var(--fs-sm); font-weight: 700; color: var(--bad); }
 	.mdelta.up { color: var(--good); }
 	.mhypo { padding: 10px 14px; border-style: dashed; display: flex; flex-direction: column; gap: 8px; }
 	.mhyporow { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -1553,12 +1553,12 @@
 	.mitems { display: flex; flex-direction: column; gap: 6px; }
 	.mitem { display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
 	.mitemname { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-	.mitemname > span:first-child { font-size: 0.9rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.mitemname > span:first-child { font-size: var(--fs-base); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 	.mitem { transition: border-color 0.2s ease; }
 	.mitem:not(.pulsing):hover { border-color: var(--text-3); }
 	.mitem.hyp:not(.pulsing):hover { border-style: dashed; }
 	.xb.mx { flex: none; width: 32px; height: 32px; opacity: 1; pointer-events: auto; }
-	.mitemstatic { font-size: 0.95rem; font-weight: 700; flex: none; }
+	.mitemstatic { font-size: var(--fs-base); font-weight: 700; flex: none; }
 	.mitem.deleted { opacity: 0.45; text-decoration: line-through; }
 	.mitem.pulsing { animation: highlight-card 0.8s ease-in-out 0.55s; }
 	@keyframes highlight-card {
@@ -1567,7 +1567,7 @@
 	.msummary h2 { margin: 0 0 8px; }
 	.msumrow { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--border); }
 	.msumrow:first-child { border-top: 0; }
-	.mname { flex: 1 1 auto; min-width: 0; font-size: 0.9rem; }
+	.mname { flex: 1 1 auto; min-width: 0; font-size: var(--fs-base); }
 	.msumrow.total .mname { font-weight: 700; }
 	.mgrade { width: 52px; text-align: right; font-weight: 700; }
 	.mcounts { width: 40px; text-align: right; }

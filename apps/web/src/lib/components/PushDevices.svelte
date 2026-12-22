@@ -244,15 +244,15 @@
 {/if}
 
 <style>
-	.fine { font-size: 0.82rem; line-height: 1.5; }
+	.fine { font-size: var(--fs-sm); line-height: 1.5; }
 	.fine, .ios p { margin: 0; }
-	.lab { margin: 0; font-size: 0.92rem; color: var(--text); }
+	.lab { margin: 0; font-size: var(--fs-base); color: var(--text); }
 
 	.ios { display: flex; flex-direction: column; gap: 8px; }
 	.ios ol {
 		margin: 0;
 		padding-left: 1.3em;
-		font-size: 0.84rem;
+		font-size: var(--fs-sm);
 		line-height: 1.5;
 		color: var(--text-2);
 	}
@@ -267,7 +267,7 @@
 	}
 
 	.devs { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
-	.dlab { margin: 0 0 4px; font-size: 0.84rem; font-weight: 500; color: var(--text); }
+	.dlab { margin: 0 0 4px; font-size: var(--fs-sm); font-weight: 500; color: var(--text); }
 	.devs ul { margin: 0; padding: 0; list-style: none; }
 	.devs li {
 		display: flex;
@@ -278,15 +278,12 @@
 	}
 	.devs li + li { border-top: 1px solid var(--border); }
 	.txt { display: flex; flex-direction: column; min-width: 0; }
-	.name { font-size: 0.88rem; color: var(--text); overflow-wrap: anywhere; }
-	.when { font-size: 0.78rem; color: var(--text-3); }
+	.name { font-size: var(--fs-base); color: var(--text); overflow-wrap: anywhere; }
+	.when { font-size: var(--fs-sm); color: var(--text-3); }
 	.tag {
 		display: inline-block;
 		margin-left: 8px;
-		padding: 1px 8px;
-		border: 1px solid var(--border);
-		border-radius: 999px;
-		font-size: 0.72rem;
+		font-size: var(--fs-sm);
 		color: var(--text-2);
 		vertical-align: 1px;
 	}

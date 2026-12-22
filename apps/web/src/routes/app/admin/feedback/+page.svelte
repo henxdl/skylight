@@ -395,13 +395,9 @@
 		font-size: var(--fs-lg);
 	}
 	.count {
-		font-size: var(--fs-xs);
+		font-size: var(--fs-sm);
 		font-weight: 500;
-		padding: 2px 8px;
-		border-radius: 999px;
-		background: var(--surface-2);
-		border: 1px solid var(--border);
-		color: var(--text-2);
+		color: var(--text-3);
 	}
 	.shbtn {
 		display: inline-flex;
@@ -414,7 +410,7 @@
 		font: inherit;
 		cursor: pointer;
 	}
-	.shbtn:focus-visible { outline: 2px solid var(--text-3); outline-offset: 4px; border-radius: 6px; }
+	.shbtn:focus-visible { outline: 2px solid var(--text-3); outline-offset: 4px; border-radius: var(--radius-sm); }
 	/* the back chevron turned to point down while closed, up while open */
 	.chev {
 		display: grid;
@@ -442,19 +438,14 @@
 		margin-left: auto;
 	}
 	.pill {
-		font-size: var(--fs-xs);
-		padding: 2px 9px;
-		border-radius: 999px;
-		border: 1px solid var(--border);
+		font-size: var(--fs-sm);
 		color: var(--text-2);
 	}
 	.pill.st-new {
 		color: var(--accent);
-		border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
 	}
 	.pill.st-resolved {
 		color: var(--good);
-		border-color: color-mix(in srgb, var(--good) 45%, var(--border));
 	}
 	.from {
 		margin: 0;
@@ -475,7 +466,7 @@
 		height: 72px;
 		padding: 0;
 		border: 1px solid var(--border);
-		border-radius: 8px;
+		border-radius: var(--radius-sm);
 		background: var(--surface-2);
 		overflow: hidden;
 		cursor: zoom-in;
@@ -498,12 +489,12 @@
 	.lb img {
 		max-width: 100%;
 		max-height: calc(100vh - 96px);
-		border-radius: 10px;
+		border-radius: var(--radius-md);
 		box-shadow: var(--shadow);
 		cursor: default;
 	}
 	.lbx { position: absolute; top: 16px; right: 16px; }
-	.lbimg { align-self: center; min-height: 0; max-width: 100%; border-radius: 10px; object-fit: contain; }
+	.lbimg { align-self: center; min-height: 0; max-width: 100%; border-radius: var(--radius-md); object-fit: contain; }
 	.reply {
 		display: flex;
 		flex-direction: column;
@@ -511,7 +502,7 @@
 		padding: 10px 12px;
 		border-left: 2px solid var(--border);
 		background: var(--surface-2);
-		border-radius: 0 8px 8px 0;
+		border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
 	}
 	.reply p {
 		margin: 0;
@@ -524,7 +515,7 @@
 	.rform textarea {
 		width: 100%;
 		padding: 10px 12px;
-		border-radius: 10px;
+		border-radius: var(--radius-md);
 		border: 1px solid var(--border);
 		background: var(--surface-2);
 		color: var(--text);
@@ -532,7 +523,7 @@
 		resize: vertical;
 	}
 	@media (max-width: 760px) {
-		.rform textarea { font-size: 1rem; }
+		.rform textarea { font-size: var(--fs-md); }
 	}
 	.acts {
 		display: flex;

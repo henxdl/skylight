@@ -23,11 +23,11 @@
 {/if}
 
 <style>
-	p { margin: 0; font-size: 0.92rem; line-height: 1.55; color: var(--text-2); }
+	p { margin: 0; font-size: var(--fs-base); line-height: 1.55; color: var(--text-2); }
 	.more { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; }
 	.mchev { display: grid; transform: rotate(-90deg); transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1); }
 	.mchev.open { transform: rotate(90deg); }
 	:global(:root[data-motion='reduce']) .mchev { transition: none; }
 	.gmore { display: flex; flex-direction: column; gap: 10px; padding-left: 12px; border-left: 2px solid var(--border); }
-	.gmore p { font-size: 0.86rem; }
+	.gmore p { font-size: var(--fs-sm); }
 </style>

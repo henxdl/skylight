@@ -224,19 +224,19 @@
 		padding: 6px;
 	}
 
-	.who { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 10px; }
+	.who { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: var(--radius-md); }
 	.who { transition: background-color 0.15s ease; }
 	/* a hair of delay coming in so sweeping the pointer across rows doesn't strobe */
 	.who:hover { background: var(--surface-2); transition-delay: 35ms; }
 	.who .text { display: flex; flex-direction: column; min-width: 0; }
 	.who strong { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-	.who .faint { color: var(--text-3); font-size: 0.78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.who .faint { color: var(--text-3); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 	.sep { height: 1px; margin: 5px 4px; background: var(--border); }
 
 	.row {
 		display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 10px;
-		border: 0; border-radius: 10px; background: none; color: var(--text-2);
+		border: 0; border-radius: var(--radius-md); background: none; color: var(--text-2);
 		font: inherit; text-align: left; cursor: pointer;
 		transition: background-color 0.15s ease, color 0.15s ease;
 	}
@@ -261,7 +261,7 @@
 	:global(:root[data-motion='reduce']) .row, :global(:root[data-motion='reduce']) .who, :global(:root[data-motion='reduce']) .slide, :global(:root[data-motion='reduce']) .ul::after { transition: none; }
 
 	.conf { padding: 8px 10px; }
-	.conf p { margin: 0; font-size: 0.82rem; line-height: 1.45; color: var(--text-2); }
+	.conf p { margin: 0; font-size: var(--fs-sm); line-height: 1.45; color: var(--text-2); }
 	.cacts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
 	.btn.fire { background: var(--bad); color: var(--accent-text); border-color: var(--bad); }
 
@@ -273,13 +273,13 @@
 		.trigger { width: 44px; height: 44px; }
 		.menu-panel { position: fixed; left: max(16px, env(safe-area-inset-left, 0px)); right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(74px + env(safe-area-inset-bottom, 0px)); width: auto; max-height: calc(100dvh - 90px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); padding: 8px; }
 		.who { gap: 12px; padding: 10px; }
-		.who strong { font-size: 1rem; }
+		.who strong { font-size: var(--fs-md); }
 		.sep { margin: 6px; }
-		.row { min-height: 48px; gap: 12px; padding: 0 10px; font-size: 0.95rem; color: var(--text); }
+		.row { min-height: 48px; gap: 12px; padding: 0 10px; font-size: var(--fs-base); color: var(--text); }
 		.row:active:not(:disabled) { background: var(--surface-2); }
 		.ic {
 			display: grid; place-items: center; flex: none; width: 32px; height: 32px;
-			border-radius: 9px; background: var(--surface-2); color: var(--text-2);
+			border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text-2);
 		}
 		.slide { gap: 12px; }
 		.oi { display: grid; place-items: center; width: 32px; height: 32px; }

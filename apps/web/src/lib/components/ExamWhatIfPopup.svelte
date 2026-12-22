@@ -109,7 +109,7 @@
 	}
 	h2 {
 		margin: 0;
-		font-size: 1.05rem;
+		font-size: var(--fs-md);
 		line-height: 1.3;
 		overflow-wrap: anywhere;
 	}

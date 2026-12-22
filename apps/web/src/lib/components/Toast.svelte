@@ -99,12 +99,12 @@
 		align-items: center;
 		gap: 8px;
 		padding: 11px 18px 12px;
-		font-size: 0.92rem;
+		font-size: var(--fs-base);
 	}
 	.msg span { flex: 1; min-width: 0; }
 	/* 44px hit area, the negative margin keeps the toast as short as before */
 	.x { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin: -14px -18px -14px -8px; padding: 0; background: none; border: 0; border-radius: 999px; color: var(--text-3); cursor: pointer; transition: color 0.2s ease; }
-	.act { flex: none; padding: 4px 8px; margin: -4px 0; background: none; border: 0; border-radius: 6px; font: inherit; font-size: var(--fs-sm); font-weight: 600; color: var(--text); cursor: pointer; pointer-events: auto; transition: background-color 0.2s ease; }
+	.act { flex: none; padding: 4px 8px; margin: -4px 0; background: none; border: 0; border-radius: var(--radius-sm); font: inherit; font-size: var(--fs-sm); font-weight: 600; color: var(--text); cursor: pointer; pointer-events: auto; transition: background-color 0.2s ease; }
 	.act:hover { background: var(--surface-2); }
 	.act:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 	.x:hover { color: var(--text); }

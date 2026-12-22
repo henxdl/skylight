@@ -437,7 +437,7 @@
 	.wibtn {
 		margin-left: 8px;
 		padding: 5px 12px;
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 		font-weight: 500;
 		position: relative;
 	}
@@ -485,14 +485,14 @@
 	.witbl {
 		width: 100%;
 		border-collapse: collapse;
-		font-size: 0.9rem;
+		font-size: var(--fs-base);
 	}
 	.witbl th {
 		position: sticky;
 		top: 0;
 		background: var(--surface);
 		color: var(--text-3);
-		font-size: 0.78rem;
+		font-size: var(--fs-sm);
 		font-weight: 500;
 		text-align: left;
 		padding: 0 8px 10px;
@@ -523,11 +523,8 @@
 		display: inline-block;
 		flex: none;
 		margin-left: 6px;
-		padding: 1px 7px;
-		border: 1px solid var(--border);
-		border-radius: 999px;
-		color: var(--text-2);
-		font-size: 0.68rem;
+		color: var(--text-3);
+		font-size: var(--fs-sm);
 		font-weight: 500;
 		vertical-align: 1px;
 	}
@@ -544,7 +541,7 @@
 		padding-right: 14px;
 	}
 	.semv { display: inline-flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
-	.was { color: var(--text-3); font-size: 0.7rem; font-weight: 400; }
+	.was { color: var(--text-3); font-size: var(--fs-sm); font-weight: 400; }
 	.witbl td.in { position: relative; padding-left: 14px; }
 	.witbl td.chg::before {
 		content: '';
@@ -598,7 +595,7 @@
 		gap: 6px;
 		margin-bottom: 10px;
 		padding: 5px 12px;
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 	}
 	.grip {
 		display: inline-grid;
@@ -611,7 +608,7 @@
 		vertical-align: middle;
 		background: none;
 		border: 0;
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		color: var(--text-3);
 		cursor: grab;
 		/* the browser's own pan would take the drag otherwise */
@@ -641,10 +638,10 @@
 		padding: 0 8px;
 		background: var(--surface-2);
 		border: 1px solid var(--border);
-		border-radius: 8px;
+		border-radius: var(--radius-sm);
 		color: var(--text);
 		font: inherit;
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 	}
 	.xname { width: 128px; min-width: 0; }
 	.xlvl { width: 78px; padding: 0 4px; }
@@ -673,7 +670,7 @@
 		padding-top: 12px;
 	}
 	.wiconfirm { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-	.wiconfirm .small { font-size: 0.8rem; }
+	.wiconfirm .small { font-size: var(--fs-sm); }
 	.wigo { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, var(--border)); }
 	.wilist {
 		display: none;
@@ -704,7 +701,7 @@
 			display: flex;
 			flex-direction: column;
 		}
-		.wiaddtop { justify-content: center; width: 100%; min-height: 44px; margin-bottom: 6px; font-size: 0.95rem; }
+		.wiaddtop { justify-content: center; width: 100%; min-height: 44px; margin-bottom: 6px; font-size: var(--fs-base); }
 		.wirow { display: flex; align-items: center; padding-left: 4px; }
 		.wirow .winame { flex: 1 1 auto; min-width: 0; }
 		.wirow .wihd { padding-left: 2px; }
@@ -717,29 +714,29 @@
 			gap: 8px;
 			min-width: 0;
 			padding: 10px 8px 10px 2px;
-			font-size: 16px;
+			font-size: var(--fs-md);
 		}
 		.wixf { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 		.wixf .xname {
 			width: 100%;
 			height: 44px;
 			padding: 0 10px;
-			font-size: 16px;
+			font-size: var(--fs-md);
 		}
 		.wixl :global(.dd) {
 			min-height: 44px;
 			padding: 0 10px;
 			background: var(--surface-2);
-			border-radius: 8px;
-			font-size: 16px;
+			border-radius: var(--radius-sm);
+			font-size: var(--fs-md);
 		}
-		.wixh .xrm { width: 32px; height: 44px; border-radius: 8px; }
+		.wixh .xrm { width: 32px; height: 44px; border-radius: var(--radius-sm); }
 		.wicard { border-top: 1px solid var(--border); }
 		.wicard:first-child { border-top-color: transparent; }
-		.wicard.lift { border-top-color: transparent; border-radius: 12px; }
+		.wicard.lift { border-top-color: transparent; border-radius: var(--radius-md); }
 		.winame {
 			margin: 0;
-			font-size: 0.95rem;
+			font-size: var(--fs-base);
 			font-weight: 600;
 		}
 		.wihd {
@@ -750,7 +747,7 @@
 			min-height: 56px;
 			padding: 8px 10px 8px 12px;
 			border: 0;
-			border-radius: 12px;
+			border-radius: var(--radius-md);
 			background: none;
 			text-align: left;
 			cursor: pointer;
@@ -764,7 +761,7 @@
 			flex: none;
 			display: flex;
 			gap: 10px;
-			font-size: 0.8rem;
+			font-size: var(--fs-sm);
 			transition: opacity 0.2s ease, visibility 0.2s ease;
 		}
 		.wihd[aria-expanded='true'] .wisum {
@@ -796,7 +793,7 @@
 			align-items: baseline;
 			justify-content: space-between;
 			gap: 8px;
-			font-size: 0.8rem;
+			font-size: var(--fs-sm);
 			color: var(--text-2);
 		}
 		.wigrid {
@@ -809,14 +806,14 @@
 			flex-direction: column;
 			gap: 3px;
 			min-width: 0;
-			font-size: 16px;
+			font-size: var(--fs-md);
 		}
 		.wicl {
-			font-size: 0.68rem;
+			font-size: var(--fs-sm);
 			color: var(--text-3);
 		}
 		.wires { display: flex; align-items: baseline; gap: 8px; }
-		.wires .was { font-size: 0.72rem; }
+		.wires .was { font-size: var(--fs-sm); }
 		.wicell.chg .wicl::after {
 			content: '';
 			display: inline-block;
@@ -827,7 +824,7 @@
 			background: var(--accent);
 			vertical-align: 1px;
 		}
-		.wirst { align-self: flex-end; gap: 6px; min-height: 40px; padding: 6px 12px; font-size: 0.85rem; }
+		.wirst { align-self: flex-end; gap: 6px; min-height: 40px; padding: 6px 12px; font-size: var(--fs-sm); }
 		/* 72px is too wide for a third of a small phone, the decoy box shrinks with it */
 		.wicell :global(.ig),
 		.wicell :global(.pi) {
@@ -844,7 +841,7 @@
 			padding: 0 6px;
 			scroll-margin-block: 44px;
 		}
-		.wisem { font-size: 1rem; }
+		.wisem { font-size: var(--fs-md); }
 	}
 	@media (max-width: 760px) {
 		:global(:root[data-motion='reduce']) .wiscroll,

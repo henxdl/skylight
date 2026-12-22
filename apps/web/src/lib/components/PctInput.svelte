@@ -35,7 +35,7 @@
 <style>
 	.pi { display: inline-flex; align-items: center; gap: 4px; }
 	.pi.off { opacity: 0.5; }
-	input { width: 72px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-2); color: inherit; font: inherit; text-align: right; transition: border-color 0.2s ease; }
+	input { width: 72px; padding: 6px 8px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--surface-2); color: inherit; font: inherit; text-align: right; transition: border-color 0.2s ease; }
 	/* ghost: plain text in the same box so toggling never resizes the row */
 	.ghost input { border-color: transparent; background: transparent; pointer-events: none; appearance: textfield; -moz-appearance: textfield; transition: border-color 0.2s ease, background-color 0.2s ease; }
 	.ghost input::-webkit-inner-spin-button, .ghost input::-webkit-outer-spin-button { -webkit-appearance: none; }
@@ -43,7 +43,7 @@
 	input:hover:not(:disabled):not([readonly]) { border-color: var(--text-3); }
 	@media (max-width: 760px) {
 		/* ios zooms the page into any focused field under 16px */
-		.pi:not(.ghost) input { font-size: 16px; appearance: textfield; -moz-appearance: textfield; }
+		.pi:not(.ghost) input { font-size: var(--fs-md); appearance: textfield; -moz-appearance: textfield; }
 		input::-webkit-inner-spin-button, input::-webkit-outer-spin-button { -webkit-appearance: none; }
 	}
 </style>

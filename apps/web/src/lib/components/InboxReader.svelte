@@ -233,13 +233,13 @@
 	h2:focus { outline: none; }
 	h2:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 	h2 { margin: 0; padding-right: 32px; font-size: var(--fs-lg); font-weight: 650; line-height: 1.3; letter-spacing: var(--ls-lg); overflow-wrap: anywhere; }
-	.tag { display: inline-block; margin: 8px 0 0; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); font-size: var(--fs-xs); }
+	.tag { display: inline-block; margin: 8px 0 0; color: var(--text-2); font-size: var(--fs-sm); }
 
 	.hdr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 12px; align-items: baseline; margin-top: 16px; }
 	.hdr :global(.avatar) { grid-row: 1 / span 2; align-self: center; }
 	.from { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
-	time { font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; }
-	.who { grid-column: 2 / -1; min-width: 0; min-height: 1.25rem; font-size: var(--fs-xs); line-height: 1.25rem; color: var(--text-3); }
+	time { font-size: var(--fs-sm); color: var(--text-3); white-space: nowrap; }
+	.who { grid-column: 2 / -1; min-width: 0; min-height: 1.25rem; font-size: var(--fs-sm); line-height: 1.25rem; color: var(--text-3); }
 	.who > span { display: block; overflow-wrap: anywhere; }
 	.reveal { display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: color 0.2s ease; }
 	.reveal span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -258,7 +258,7 @@
 	.text :global(ul), .text :global(ol) { margin: 0 0 0.85em; padding-left: 1.3em; }
 	.text :global(li) { padding-left: 2px; margin-bottom: 0.3em; }
 	.text :global(li::marker) { color: var(--text-3); }
-	.text :global(blockquote) { margin: 0 0 0.85em; padding: 10px 14px; border-radius: 10px; background: var(--surface-2); color: var(--text-2); font-size: var(--fs-sm); }
+	.text :global(blockquote) { margin: 0 0 0.85em; padding: 10px 14px; border-radius: var(--radius-md); background: var(--surface-2); color: var(--text-2); font-size: var(--fs-sm); }
 	.text :global(.gap) { height: 1em; }
 	.text :global(a) { color: inherit; text-decoration: underline; text-decoration-color: var(--text-3); text-decoration-thickness: 1px; text-underline-offset: 3px; transition: text-decoration-color 0.2s ease; }
 	.text :global(a:hover) { text-decoration-color: currentColor; }
@@ -270,7 +270,7 @@
 	.link { padding: 0; border: 0; background: none; color: var(--text-2); font: inherit; font-size: var(--fs-sm); text-decoration: underline; text-decoration-color: var(--text-3); text-underline-offset: 3px; cursor: pointer; white-space: nowrap; }
 	.link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 	.rest { display: block; margin-top: 14px; }
-	.note { margin: 12px 0 0; font-size: var(--fs-xs); color: var(--text-3); }
+	.note { margin: 12px 0 0; font-size: var(--fs-sm); color: var(--text-3); }
 	.oops { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 20px; font-size: var(--fs-sm); color: var(--bad); }
 
 	.wait { display: flex; flex-direction: column; gap: 12px; margin-top: 24px; animation: wait 0.2s ease 0.25s both; }
@@ -282,17 +282,17 @@
 	.wait i:nth-child(4) { width: 58%; }
 
 	.files { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: 8px; margin: 22px 0 0; padding: 0; }
-	.file { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 12px 8px 8px; border: 1px solid var(--border); border-radius: 12px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: background-color 0.2s ease, transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1); }
+	.file { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 12px 8px 8px; border: 1px solid var(--border); border-radius: var(--radius-md); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: background-color 0.2s ease, transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1); }
 	@media (hover: hover) {
 		.file:hover:not(:disabled) { background: var(--surface-2); }
 	}
 	.file:active:not(:disabled) { transform: scale(0.985); }
 	.file:disabled { cursor: default; }
 	.file:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-	.tile { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 9px; background: var(--surface-2); color: var(--text-2); }
+	.tile { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text-2); }
 	.fmeta { flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; }
 	.fname { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--fs-sm); font-weight: 500; }
-	.fsize { font-size: var(--fs-xs); color: var(--text-3); }
+	.fsize { font-size: var(--fs-sm); color: var(--text-3); }
 	.state { display: grid; place-items: center; flex: none; width: 18px; height: 18px; color: var(--text-3); }
 	.state .spinner { width: 14px; height: 14px; }
 	.down { display: grid; transform: rotate(90deg); }

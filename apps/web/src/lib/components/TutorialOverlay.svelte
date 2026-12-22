@@ -619,7 +619,7 @@
 	.spotlight {
 		position: fixed;
 		z-index: 44;
-		border-radius: 12px;
+		border-radius: var(--radius-md);
 		box-shadow: 0 0 0 9999px rgb(0 0 0 / 0.5);
 		outline: 2px solid var(--accent);
 		outline-offset: 2px;
@@ -654,7 +654,7 @@
 	}
 	.count {
 		display: inline-flex;
-		font-size: 0.68rem;
+		font-size: var(--fs-sm);
 		font-weight: 600;
 		letter-spacing: 0.05em;
 		text-transform: uppercase;
@@ -676,11 +676,11 @@
 		border-radius: inherit;
 		transition: width 0.2s ease;
 	}
-	h2 { margin: 0; font-size: 1.05rem; }
+	h2 { margin: 0; font-size: var(--fs-md); }
 	p {
 		margin: 8px 0 0;
 		color: var(--text-2);
-		font-size: 0.9rem;
+		font-size: var(--fs-base);
 		line-height: 1.45;
 	}
 	.notify-row { margin-top: 12px; }
@@ -689,22 +689,22 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 12px;
-		font-size: 0.9rem;
+		font-size: var(--fs-base);
 	}
 	.gpa-pick :global(.dd) {
 		padding: 6px 10px;
-		border-radius: 8px;
+		border-radius: var(--radius-sm);
 		background: var(--surface-2);
 	}
-	.small { font-size: 0.8rem; }
+	.small { font-size: var(--fs-sm); }
 	.notice {
 		margin: 10px 0 0;
 		padding: 9px 12px;
-		border-radius: 10px;
+		border-radius: var(--radius-md);
 		border: 1px solid var(--warn);
 		background: color-mix(in srgb, var(--warn) 14%, var(--surface-2));
 		color: var(--text);
-		font-size: 0.82rem;
+		font-size: var(--fs-sm);
 		line-height: 1.4;
 		/* ring pulses twice after the bounce lands, enough to catch the eye without looping */
 		animation: nudge 0.9s ease-out 0.55s 2;

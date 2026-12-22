@@ -123,7 +123,7 @@
 <style>
 	.head { display: flex; align-items: center; gap: 12px; }
 	.badge { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2); }
-	h2 { flex: 1; min-width: 0; margin: 0; font-size: 1.05rem; line-height: 1.3; }
+	h2 { flex: 1; min-width: 0; margin: 0; font-size: var(--fs-md); line-height: 1.3; }
 	.close {
 		display: grid;
 		place-items: center;
@@ -140,10 +140,10 @@
 	.close:hover { color: var(--text); }
 	.body { display: flex; flex-direction: column; gap: 8px; }
 	.body p { margin: 0; line-height: 1.55; }
-	.body .muted { font-size: 0.9rem; }
+	.body .muted { font-size: var(--fs-base); }
 	/* pinned to the bottom of the fixed-height panel */
 	.actions { margin-top: auto; display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
-	.actions .btn { padding: 8px 14px; font-size: 0.88rem; }
+	.actions .btn { padding: 8px 14px; font-size: var(--fs-base); }
 	@media (max-width: 760px) {
 		.close { display: none; }
 	}

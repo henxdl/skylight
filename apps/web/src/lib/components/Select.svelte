@@ -236,7 +236,7 @@
 		padding: 9px 12px;
 		background: var(--surface);
 		border: 1px solid var(--border);
-		border-radius: 10px;
+		border-radius: var(--radius-md);
 		color: var(--text);
 		text-align: left;
 		cursor: pointer;
@@ -262,7 +262,7 @@
 		padding: 4px;
 		background: var(--surface);
 		border: 1px solid var(--border);
-		border-radius: 12px;
+		border-radius: var(--radius-md);
 		box-shadow: 0 16px 40px rgb(0 0 0 / 0.3);
 	}
 	.opt {
@@ -271,7 +271,7 @@
 		justify-content: space-between;
 		gap: 12px;
 		padding: 8px 10px;
-		border-radius: 8px;
+		border-radius: var(--radius-sm);
 		color: var(--text-2);
 		white-space: nowrap;
 		cursor: pointer;

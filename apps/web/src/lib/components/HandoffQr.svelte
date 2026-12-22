@@ -148,7 +148,7 @@
 		height: 216px;
 		padding: 8px;
 		background: #fff;
-		border-radius: 16px;
+		border-radius: var(--radius);
 		box-shadow: var(--shadow);
 	}
 	.frame svg {

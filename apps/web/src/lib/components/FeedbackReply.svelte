@@ -89,8 +89,8 @@
 	.head { display: flex; align-items: flex-start; gap: 12px; }
 	.badge { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2); }
 	.ttl { flex: 1; min-width: 0; }
-	h2 { margin: 0; font-size: 1.05rem; line-height: 1.3; }
-	.date { margin: 3px 0 0; font-size: var(--fs-xs); }
+	h2 { margin: 0; font-size: var(--fs-md); line-height: 1.3; }
+	.date { margin: 3px 0 0; font-size: var(--fs-sm); }
 	.close {
 		display: grid;
 		place-items: center;
@@ -108,10 +108,10 @@
 	.blk { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius); }
 	/* the response is the point of the popup, so it sits on the raised surface and the original recedes */
 	.resp { background: var(--surface-2); }
-	.lab { font-size: var(--fs-xs); letter-spacing: 0.02em; }
-	.msg { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.875rem; line-height: 1.5; }
+	.lab { font-size: var(--fs-sm); letter-spacing: 0.02em; }
+	.msg { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-base); line-height: 1.5; }
 	.reply { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
-	.sign { margin: 4px 0 0; font-size: 0.85rem; }
+	.sign { margin: 4px 0 0; font-size: var(--fs-sm); }
 	/* pinned to the bottom of the fixed-height panel */
 	.actions { margin-top: auto; display: flex; justify-content: flex-end; }
 	@media (max-width: 760px) {

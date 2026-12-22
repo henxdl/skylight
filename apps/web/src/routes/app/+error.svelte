@@ -31,6 +31,6 @@
 	}
 	h1 {
 		margin: 0;
-		font-size: 1.25rem;
+		font-size: var(--fs-lg);
 	}
 </style>

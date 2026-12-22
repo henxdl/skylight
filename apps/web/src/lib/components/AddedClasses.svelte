@@ -55,7 +55,7 @@
 
 <style>
 	.phead { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex: none; }
-	h2 { margin: 0; font-size: var(--fs-xl); line-height: 1.15; letter-spacing: var(--ls-xl); }
+	h2 { margin: 0; font-size: var(--fs-lg); line-height: 1.15; letter-spacing: var(--ls-lg); }
 	.close { display: grid; place-items: center; flex: none; width: 32px; height: 32px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; color: var(--text-2); cursor: pointer; transition: color 0.2s ease; }
 	.close:hover { color: var(--text); }
 	.close:focus-visible { outline: 2px solid var(--text-3); outline-offset: 2px; }
@@ -72,12 +72,12 @@
 		border-radius: var(--radius);
 		background: var(--surface);
 	}
-	.aname { flex: 1 1 160px; min-width: 0; padding: 6px 9px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-2); color: inherit; font: inherit; transition: border-color 0.2s ease; }
+	.aname { flex: 1 1 160px; min-width: 0; padding: 6px 9px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--surface-2); color: inherit; font: inherit; transition: border-color 0.2s ease; }
 	.aname:hover { border-color: var(--text-3); }
 	.aname:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 	.lvl { flex: none; width: 112px; }
 	.g { display: inline-flex; align-items: center; gap: 6px; }
-	.gl { font-size: var(--fs-xs); }
+	.gl { font-size: var(--fs-sm); }
 	.rm { display: grid; place-items: center; flex: none; width: 28px; height: 28px; margin-left: auto; padding: 0; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-2); color: var(--text-2); cursor: pointer; transition: color 0.2s ease, border-color 0.2s ease; }
 	.rm:hover { color: var(--text); border-color: var(--text-3); }
 	.rm:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -85,6 +85,6 @@
 		h2 { font-size: var(--fs-lg); }
 		.close { display: none; }
 		/* ios zooms the page into any focused field under 16px */
-		.aname { font-size: 16px; }
+		.aname { font-size: var(--fs-md); }
 	}
 </style>

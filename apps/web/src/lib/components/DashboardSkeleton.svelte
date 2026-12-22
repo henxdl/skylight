@@ -68,7 +68,7 @@
 	header { display: flex; align-items: center; gap: 14px; }
 	.who { display: flex; flex-direction: column; gap: 8px; flex: 1; }
 	.load { max-width: 420px; }
-	.flavor { margin: 6px 0 0; font-size: 0.8rem; text-align: center; animation: fade 0.3s ease both; }
+	.flavor { margin: 6px 0 0; font-size: var(--fs-sm); text-align: center; animation: fade 0.3s ease both; }
 	.top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
 	.cols { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 14px; align-items: start; }
 	.card { display: flex; flex-direction: column; gap: 12px; }
@@ -86,10 +86,10 @@
 	.line.small { width: 150px; }
 	.line.med { width: 140px; height: 14px; }
 	.line.wide { flex: 1; width: 100%; }
-	.big-num { height: 34px; width: 140px; border-radius: 10px; flex: none; }
+	.big-num { height: 34px; width: 140px; border-radius: var(--radius-md); flex: none; }
 	.block { height: 34px; }
 	.dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
-	.chip { width: 26px; height: 26px; border-radius: 8px; flex: none; }
+	.chip { width: 26px; height: 26px; border-radius: var(--radius-sm); flex: none; }
 	.cell { width: 56px; height: 14px; flex: none; }
 	.semcell { width: 76px; height: 20px; }
 

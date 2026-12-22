@@ -21,5 +21,5 @@
 {/if}
 
 <style>
-	.none { margin: 0; color: var(--text-2); font-size: 0.85rem; white-space: nowrap; }
+	.none { margin: 0; color: var(--text-2); font-size: var(--fs-sm); white-space: nowrap; }
 </style>

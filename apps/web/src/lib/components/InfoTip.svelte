@@ -57,7 +57,7 @@
 	.ib { display: grid; place-items: center; padding: 4px; margin: -4px; border: 0; border-radius: 999px; background: none; color: var(--text-3); cursor: pointer; transition: color 0.2s ease; }
 	.ib:hover, .ib[aria-expanded='true'] { color: var(--text); }
 	.ib:focus-visible { outline: 2px solid var(--text-3); outline-offset: 1px; }
-	.tip { position: absolute; top: calc(100% + 10px); left: -4px; z-index: 30; width: min(290px, calc(100vw - 32px)); padding: 10px 12px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); box-shadow: var(--shadow); color: var(--text-2); font-size: 0.8rem; font-weight: 400; line-height: 1.4; text-align: left; white-space: normal; }
+	.tip { position: absolute; top: calc(100% + 10px); left: -4px; z-index: 30; width: min(290px, calc(100vw - 32px)); padding: 10px 12px; border-radius: var(--radius-md); background: var(--surface-2); border: 1px solid var(--border); box-shadow: var(--shadow); color: var(--text-2); font-size: var(--fs-sm); font-weight: 400; line-height: 1.4; text-align: left; white-space: normal; }
 	.tip :global(p) { margin: 0; }
 	.tip :global(p + p) { margin-top: 6px; }
 </style>

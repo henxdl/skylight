@@ -335,7 +335,7 @@
 		background: var(--surface);
 		border: 1px solid var(--border);
 		color: var(--text-2);
-		font-size: 0.8rem;
+		font-size: var(--fs-sm);
 		font-weight: 500;
 		box-shadow: var(--shadow);
 		cursor: pointer;
@@ -396,11 +396,11 @@
 	}
 	h2 {
 		margin: 0;
-		font-size: 1.1rem;
+		font-size: var(--fs-md);
 	}
 	.head p {
 		margin: 3px 0 0;
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 	}
 	.close {
 		display: grid;
@@ -428,7 +428,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: 6px;
-		font-size: 0.82rem;
+		font-size: var(--fs-sm);
 	}
 	.field em {
 		font-style: normal;
@@ -442,7 +442,7 @@
 	.field textarea {
 		width: 100%;
 		padding: 10px 12px;
-		border-radius: 10px;
+		border-radius: var(--radius-md);
 		border: 1px solid var(--border);
 		background: var(--surface-2);
 		color: var(--text);
@@ -452,7 +452,7 @@
 	.form.dragging {
 		outline: 2px dashed var(--text-3);
 		outline-offset: 4px;
-		border-radius: 10px;
+		border-radius: var(--radius-md);
 	}
 	.atts {
 		display: flex;
@@ -471,7 +471,7 @@
 		width: 100%;
 		height: 100%;
 		object-fit: cover;
-		border-radius: 8px;
+		border-radius: var(--radius-sm);
 		border: 1px solid var(--border);
 		display: block;
 	}

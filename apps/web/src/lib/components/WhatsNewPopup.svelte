@@ -72,8 +72,8 @@
 
 <style>
 	.head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-	h2 { margin: 0; font-size: 1.1rem; }
-	.head p { margin: 3px 0 0; font-size: 0.85rem; }
+	h2 { margin: 0; font-size: var(--fs-md); }
+	.head p { margin: 3px 0 0; font-size: var(--fs-sm); }
 	.close {
 		display: grid;
 		place-items: center;
@@ -97,19 +97,19 @@
 		border-top: 1px solid var(--border);
 	}
 	.t { display: flex; flex-direction: column; min-width: 0; }
-	.t strong { font-weight: 500; font-size: 0.92rem; }
+	.t strong { font-weight: 500; font-size: var(--fs-base); }
 	.line {
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 		color: var(--text-2);
-		font-size: 0.82rem;
+		font-size: var(--fs-sm);
 	}
-	.move { font-size: 0.9rem; }
-	.when { font-size: 0.78rem; white-space: nowrap; }
-	.more { margin: 8px 0 0; font-size: 0.82rem; }
+	.move { font-size: var(--fs-base); }
+	.when { font-size: var(--fs-sm); white-space: nowrap; }
+	.more { margin: 8px 0 0; font-size: var(--fs-sm); }
 	.actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
-	.actions .btn { padding: 8px 14px; font-size: 0.88rem; }
+	.actions .btn { padding: 8px 14px; font-size: var(--fs-base); }
 	@media (max-width: 760px) {
 		.close { display: none; }
 	}

@@ -57,7 +57,7 @@
 	.dc { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end; padding-right: var(--ig-pr, 0px); white-space: nowrap; opacity: 0; pointer-events: none; font-variant-numeric: tabular-nums; transition: opacity 0.32s ease, filter 0.4s cubic-bezier(0.3, 0.7, 0.3, 1); }
 	.dc.boxed { gap: 4px; padding-right: 0; }
 	/* stands in for PctInput's input, keep in sync with it */
-	.bx { flex: none; align-self: stretch; display: flex; align-items: center; justify-content: flex-end; width: 72px; padding: 0 8px; overflow: hidden; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-2); }
+	.bx { flex: none; align-self: stretch; display: flex; align-items: center; justify-content: flex-end; width: 72px; padding: 0 8px; overflow: hidden; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--surface-2); }
 	.dc.off > span { opacity: 0.5; }
 	.tx { transition: filter 0.4s cubic-bezier(0.3, 0.7, 0.3, 1); }
 	.swap .rv, .swap .dc, .swap .tx { transition-delay: var(--ig-d); }

@@ -79,10 +79,10 @@
 {/if}
 
 <style>
-	.ai { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border); font-size: 0.85rem; }
+	.ai { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border); font-size: var(--fs-sm); }
 	.out { margin: 0; display: flex; gap: 7px; align-items: flex-start; line-height: 1.45; color: var(--text-2); }
 	.out :global(svg) { flex: none; margin-top: 2px; }
 	.out span { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 	/* 1em bar plus 0.225em either side is one text line box (1.45em), the height a one-line overview lands at */
-	.line { display: block; flex: none; height: 1em; width: 70%; margin: 0.225em 0; border-radius: 6px; }
+	.line { display: block; flex: none; height: 1em; width: 70%; margin: 0.225em 0; border-radius: var(--radius-sm); }
 </style>

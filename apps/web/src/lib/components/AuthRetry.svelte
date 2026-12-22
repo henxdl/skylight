@@ -47,7 +47,7 @@
 <style>
 	.retry { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
 	.say { display: flex; flex-direction: column; align-items: center; gap: 6px; }
-	h1 { margin: 0; font-size: var(--fs-xl); font-weight: 700; letter-spacing: -0.02em; }
+	h1 { margin: 0; font-size: var(--fs-lg); font-weight: 700; letter-spacing: -0.02em; }
 	p { margin: 0 0 6px; max-width: 34ch; }
 	.btn { display: inline-flex; align-items: center; gap: 8px; }
 	.btn:focus-visible { outline: 2px solid var(--text-2); outline-offset: 2px; }

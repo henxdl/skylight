@@ -19,10 +19,10 @@
 <input class="gf num" class:bad type="text" inputmode="decimal" maxlength="6" autocomplete="off" aria-label={label} aria-invalid={bad} placeholder="–" value={shown} {oninput} onblur={() => (draft = null)} />
 
 <style>
-	.gf { width: 64px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-2); color: inherit; font: inherit; text-align: right; transition: border-color 0.2s ease; }
+	.gf { width: 64px; padding: 6px 8px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--surface-2); color: inherit; font: inherit; text-align: right; transition: border-color 0.2s ease; }
 	.gf:hover { border-color: var(--text-3); }
 	.gf:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 	.gf.bad { border-color: var(--bad); }
 	/* ios zooms the page into any focused field under 16px */
-	@media (max-width: 760px) { .gf { font-size: 16px; } }
+	@media (max-width: 760px) { .gf { font-size: var(--fs-md); } }
 </style>

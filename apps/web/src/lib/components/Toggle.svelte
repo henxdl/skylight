@@ -76,13 +76,13 @@
 		min-width: 0;
 	}
 	.txt { display: block; min-width: 0; }
-	.lab { display: block; font-size: 0.92rem; color: var(--text); cursor: pointer; }
+	.lab { display: block; font-size: var(--fs-base); color: var(--text); cursor: pointer; }
 	.off .lab { color: var(--text-2); cursor: default; }
 	.desc {
 		display: block;
 		margin-top: 3px;
 		font-style: normal;
-		font-size: 0.82rem;
+		font-size: var(--fs-sm);
 		line-height: 1.45;
 		color: var(--text-3);
 	}

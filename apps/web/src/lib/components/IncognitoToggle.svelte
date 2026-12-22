@@ -243,7 +243,7 @@
 		background: var(--surface);
 		border: 1px solid var(--border);
 		color: var(--text-2);
-		font-size: 0.8rem;
+		font-size: var(--fs-sm);
 		font-weight: 500;
 		box-shadow: var(--shadow);
 		cursor: pointer;

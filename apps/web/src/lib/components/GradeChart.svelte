@@ -87,7 +87,7 @@
 
 <style>
 	.wrap { position: relative; width: 100%; }
-	.legend { display: flex; justify-content: flex-end; gap: 14px; margin: 4px 0 0; font-size: 0.75rem; }
+	.legend { display: flex; justify-content: flex-end; gap: 14px; margin: 4px 0 0; font-size: var(--fs-sm); }
 	.legend span { display: inline-flex; align-items: center; gap: 6px; }
 	.sw { width: 18px; border-top: 2px solid; }
 	.sw.dash { border-top: 1.5px dashed var(--text-3); }

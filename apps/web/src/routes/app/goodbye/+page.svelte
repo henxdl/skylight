@@ -161,12 +161,12 @@
 		40% { transform: scale(1.12); opacity: 1; }
 		100% { transform: scale(1); }
 	}
-	h1 { margin: 0; font-size: var(--fs-xl); letter-spacing: -0.01em; color: var(--red); }
+	h1 { margin: 0; font-size: var(--fs-lg); letter-spacing: -0.01em; color: var(--red); }
 	:global(:root[data-motion='reduce']) .wash, :global(:root[data-motion='reduce']) .mark { animation: none; }
 	:global(:root[data-motion='reduce']) .wash { transform: translate(-50%, -50%) scale(1); opacity: 0.25; }
-	h2 { margin: 0; font-size: 0.95rem; }
+	h2 { margin: 0; font-size: var(--fs-base); }
 	p { margin: 0; }
-	.undo { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 12px; background: color-mix(in srgb, var(--red) 8%, var(--surface-2)); border: 1px solid color-mix(in srgb, var(--red) 30%, var(--border)); }
+	.undo { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: var(--radius-md); background: color-mix(in srgb, var(--red) 8%, var(--surface-2)); border: 1px solid color-mix(in srgb, var(--red) 30%, var(--border)); }
 	.undo p { font-size: var(--fs-sm); color: var(--text-2); }
 	.bad { color: var(--bad); }
 	.survey { display: flex; flex-direction: column; gap: 10px; padding-top: 4px; }
@@ -174,7 +174,7 @@
 	.wchip { padding: 7px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-2); font: inherit; font-size: var(--fs-sm); cursor: pointer; transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease; }
 	.wchip:hover:not(:disabled) { color: var(--text); }
 	.wchip.on { background: var(--red); color: var(--bg); border-color: var(--red); }
-	textarea { width: 100%; resize: vertical; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font: inherit; font-size: var(--fs-sm); }
+	textarea { width: 100%; resize: vertical; padding: 10px 12px; border-radius: var(--radius-md); border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font: inherit; font-size: var(--fs-sm); }
 	.thanks { color: var(--text-2); font-size: var(--fs-sm); }
 	.home { align-self: center; font-size: var(--fs-sm); color: var(--text-3); }
 </style>

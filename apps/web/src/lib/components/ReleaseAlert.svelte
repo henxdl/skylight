@@ -81,8 +81,8 @@
 	.head { display: flex; align-items: flex-start; gap: 12px; }
 	.badge { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2); }
 	.ttl { flex: 1; min-width: 0; }
-	h2 { margin: 0; font-size: 1.05rem; line-height: 1.3; overflow-wrap: anywhere; }
-	.date { margin: 3px 0 0; font-size: var(--fs-xs); }
+	h2 { margin: 0; font-size: var(--fs-md); line-height: 1.3; overflow-wrap: anywhere; }
+	.date { margin: 3px 0 0; font-size: var(--fs-sm); }
 	.close {
 		display: grid;
 		place-items: center;

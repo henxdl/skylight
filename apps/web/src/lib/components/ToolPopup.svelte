@@ -23,7 +23,7 @@
 
 <style>
 	.head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
-	h2 { margin: 0; font-size: 1.05rem; }
+	h2 { margin: 0; font-size: var(--fs-md); }
 	.close { display: grid; place-items: center; flex: none; width: 30px; height: 30px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; color: var(--text-2); cursor: pointer; transition: color 0.2s ease; }
 	.close:hover { color: var(--text); }
 	@media (max-width: 760px) {

@@ -85,7 +85,7 @@
 	.preset { align-self: flex-start; padding: 6px 14px; border-radius: 999px; }
 	.fld { display: flex; flex-direction: column; gap: 6px; }
 	.fld label, .lab { font-size: var(--fs-sm); font-weight: 600; color: var(--text-2); }
-	.tin, .gin { padding: 9px 11px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); color: inherit; font: inherit; transition: border-color 0.2s ease; }
+	.tin, .gin { padding: 9px 11px; border-radius: var(--radius-md); border: 1px solid var(--border); background: var(--surface-2); color: inherit; font: inherit; transition: border-color 0.2s ease; }
 	.tin:hover, .gin:hover { border-color: var(--text-3); }
 	.tin:focus-visible, .gin:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 	.gin { width: 96px; text-align: right; }
@@ -96,5 +96,5 @@
 	.small { font-size: var(--fs-sm); margin: 0; }
 	.acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 	/* ios zooms the page into any focused field under 16px */
-	@media (max-width: 760px) { .tin, .gin { font-size: 16px; } }
+	@media (max-width: 760px) { .tin, .gin { font-size: var(--fs-md); } }
 </style>
