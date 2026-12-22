@@ -16,6 +16,22 @@
 	font-display: swap;
 	unicode-range: U+0020, U+002E, U+0030-003A;
 }
+@font-face {
+	font-family: 'IBM Plex Sans';
+	src: url('/fonts/plex-sans.woff2') format('woff2');
+	font-weight: 100 700;
+	font-style: normal;
+	font-display: swap;
+	unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+	font-family: 'IBM Plex Sans';
+	src: url('/fonts/plex-sans-ext.woff2') format('woff2');
+	font-weight: 100 700;
+	font-style: normal;
+	font-display: swap;
+	unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
 :root {
 	--bg: #0a0a0c;
 	--surface: #111114;
@@ -25,36 +41,40 @@
 	--text: #ececee;
 	--text-2: #a2a2aa;
 	--text-3: #85858e;
-	--accent: #ececee;
+	--accent: #a9d6ff;
+	--accent-fill: linear-gradient(135deg, var(--accent-hi, var(--accent)), var(--accent-lo, var(--accent)));
 	--accent-text: #0a0a0c;
 	--good: #4cc274;
 	--warn: #e0a23a;
 	--bad: #ef6a5b;
 	--ring: var(--text-2);
-	--radius: 14px;
+	--radius: 10px;
+	--radius-md: 8px;
+	--radius-sm: 5px;
 	--shadow: none;
 	--shadow-popup: 0 16px 40px rgb(0 0 0 / 0.5), 0 2px 10px rgb(0 0 0 / 0.4);
 	--scrim: rgb(0 0 0 / 0.55);
 	color-scheme: dark;
 
-	--fs-xs: 0.75rem;
 	--fs-sm: 0.8125rem;
 	--fs-base: 0.9375rem;
 	--fs-md: 1.0625rem;
 	--fs-lg: 1.25rem;
-	--fs-xl: 1.5rem;
-	--fs-2xl: 2rem;
-	--fs-3xl: 2.75rem;
-	--ls-xs: 0.01em;
+	--fs-xl: 1.75rem;
+	--fs-2xl: 2.75rem;
+	--fs-hero: clamp(2.75rem, 8vw, 4.9rem);
 	--ls-sm: 0.005em;
 	--ls-base: 0em;
 	--ls-md: -0.01em;
 	--ls-lg: -0.015em;
-	--ls-xl: -0.02em;
-	--ls-2xl: -0.025em;
-	--ls-3xl: -0.032em;
-	--font: ui-sans-serif, system-ui, -apple-system, 'Segoe UI Variable Text', 'Segoe UI', Inter,
-		Roboto, 'Helvetica Neue', Arial, sans-serif;
+	--ls-xl: -0.025em;
+	--ls-2xl: -0.032em;
+	--font: 'IBM Plex Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue',
+		Arial, sans-serif;
+}
+:root:not([data-theme]), :root[data-theme='dark'] {
+	--accent-hi: #d3ebff;
+	--accent-lo: #86c3ff;
 }
 :root[data-theme='light'] {
 	--bg: #e4e7ec;
@@ -65,7 +85,9 @@
 	--text: #1d1d20;
 	--text-2: #4b4b52;
 	--text-3: #626269;
-	--accent: #2b2b30;
+	--accent: #1d5f96;
+	--accent-hi: #2a78b8;
+	--accent-lo: #174f80;
 	--accent-text: #fafafa;
 	--good: #26743f;
 	--warn: #8b5c18;
@@ -453,7 +475,7 @@ body {
 :root:not([data-theme='light']) body { -webkit-font-smoothing: antialiased; }
 
 h1, h2, h3, h4 { margin: 0; font-weight: 600; text-wrap: balance; }
-h1 { font-size: var(--fs-xl); line-height: 1.2; letter-spacing: var(--ls-xl); }
+h1 { font-size: var(--fs-lg); line-height: 1.2; letter-spacing: var(--ls-lg); }
 h2 { font-size: var(--fs-lg); line-height: 1.3; letter-spacing: var(--ls-lg); }
 h3 { font-size: var(--fs-md); line-height: 1.4; letter-spacing: var(--ls-md); }
 h4 { font-size: var(--fs-base); line-height: 1.45; letter-spacing: var(--ls-base); }
@@ -486,18 +508,19 @@ button, input, select { font: inherit; color: inherit; }
 }
 .btn {
 	display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-	padding: 9px 16px; border-radius: 10px; border: 1px solid var(--border);
+	padding: 9px 16px; border-radius: var(--radius-md); border: 1px solid var(--border);
 	background: var(--surface-2); cursor: pointer;
 }
 .btn:hover { border-color: var(--text-3); }
-.btn.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.btn.primary { background: var(--accent-fill) border-box; color: var(--accent-text); border-color: transparent; }
 .btn.primary:hover:not(:disabled) {
-	background: color-mix(in srgb, var(--accent) 86%, var(--bg));
-	border-color: color-mix(in srgb, var(--accent) 86%, var(--bg));
+	--dim: color-mix(in srgb, var(--bg) 14%, transparent);
+	background: linear-gradient(var(--dim), var(--dim)) border-box, var(--accent-fill) border-box;
+	border-color: transparent;
 }
 .btn:disabled { opacity: 0.55; cursor: default; }
 input[type='text'], input[type='password'], input[type='number'], input[type='email'], input[type='search'], select {
-	background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+	background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md);
 	padding: 9px 12px; width: 100%;
 }
 /* typing fields get a quiet border and soft lift instead of the offset ring, which read as a stray box */
@@ -518,7 +541,7 @@ input:focus-visible, select:focus-visible, button:focus-visible, summary:focus-v
 	outline: 2px solid var(--ring); outline-offset: 2px;
 }
 table { width: 100%; border-collapse: collapse; }
-th { text-align: left; font-weight: 600; color: var(--text-3); font-size: var(--fs-xs); letter-spacing: var(--ls-xs); padding: 0 10px 8px; }
+th { text-align: left; font-weight: 600; color: var(--text-3); font-size: var(--fs-sm); letter-spacing: var(--ls-sm); padding: 0 10px 8px; }
 td { padding: 9px 10px; border-top: 1px solid var(--border); }
 th.r, td.r { text-align: right; }
 :root { --grade-s: 62%; --grade-l: 58%; }
@@ -527,7 +550,7 @@ th.r, td.r { text-align: right; }
 :root[data-theme='berry'], :root[data-theme='peony'], :root[data-theme='snow'] { --grade-l: 38%; }
 
 .auth-form { display: flex; flex-direction: column; gap: 16px; }
-.auth-title { font-size: var(--fs-2xl); line-height: 1.15; letter-spacing: var(--ls-2xl); margin: 0; }
+.auth-title { font-size: var(--fs-xl); line-height: 1.15; letter-spacing: var(--ls-xl); margin: 0; }
 .auth-sub { margin: 4px 0 6px; color: var(--text-2); }
 /* slides open from the page (transition:slide), the shake is the nudge that says the submit was refused */
 .auth-form .err { color: var(--bad); margin: 0; animation: errshake 0.4s ease both; }
@@ -539,7 +562,7 @@ th.r, td.r { text-align: right; }
 	80% { transform: translateX(2px); }
 }
 .auth-form .fine { font-size: var(--fs-sm); color: var(--text-3); margin: 0; }
-.btn.block { width: 100%; padding: 13px 16px; font-size: 1rem; border-radius: 12px; }
+.btn.block { width: 100%; padding: 13px 16px; font-size: var(--fs-md); border-radius: var(--radius-md); }
 .btn.primary { box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 28%, transparent); }
 .divider { display: flex; align-items: center; gap: 12px; color: var(--text-3); font-size: var(--fs-sm); margin: 2px 0; }
 .divider::before, .divider::after { content: ''; flex: 1; height: 1px; background: var(--border); }

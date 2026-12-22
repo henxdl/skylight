@@ -7,7 +7,7 @@ export const THEMES = [
 		label: 'Dark',
 		scheme: 'dark',
 		bar: '#0a0a0c',
-		swatch: ['#0a0a0c', '#ececee'],
+		swatch: ['#0a0a0c', '#a9d6ff'],
 		group: 'top'
 	},
 	{
