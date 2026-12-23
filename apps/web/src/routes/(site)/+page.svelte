@@ -7,8 +7,6 @@
 	import PhonePush from '$lib/marketing/PhonePush.svelte';
 	import Seo from '$lib/marketing/Seo.svelte';
 	import SkyLight from '$lib/marketing/SkyLight.svelte';
-	import WaysDemo from '$lib/marketing/WaysDemo.svelte';
-	import WhatIfDemo from '$lib/marketing/WhatIfDemo.svelte';
 	import { page } from '$app/state';
 	import { appHref } from '$lib/site';
 
@@ -85,7 +83,7 @@
 			</h1>
 			<p class="lede">
 				Skylight shows every class on one screen, with a what-if calculator for each one and a
-				notification when a new grade posts. Sign in with your Plano ISD Skyward login.
+				notification when a new grade posts. Sign in once and skip ClassLink after that.
 			</p>
 
 			<div class="actions">
@@ -105,14 +103,21 @@
 </section>
 
 <section class="band">
-	<div class="wrap ways">
-		<div class="levelcopy" use:rise={{ y: 40, blur: 8 }}>
-			<h2>Open it and it's there</h2>
+	<div class="wrap split classes">
+		<div class="splitcopy" use:rise={{ y: 40, blur: 8 }}>
+			<h2>All your classes, in order</h2>
 			<p class="lede">
-				Sign in once with your Skylight account, and after that it opens straight to your grades.
+				Sorted by period, with both nine weeks and the semester side by side. GPA and attendance
+				are in there too.
 			</p>
+			<p class="small">
+				Opening it around other people? <a class="u" href="/features#incognito">Incognito mode</a> blurs every grade.
+			</p>
+			<div class="actions">
+				<a class="btn" href="/features">See everything it does <Icon name="arrow" size={16} /></a>
+			</div>
 		</div>
-		<WaysDemo />
+		<div class="splitart" use:rise={{ x: 60, y: 0, scale: 0.94 }}><MockDashboard /></div>
 	</div>
 </section>
 
@@ -129,38 +134,6 @@
 			</p>
 		</div>
 		<div class="splitart"><PhonePush /></div>
-	</div>
-</section>
-
-<section class="band tint" id="what-if">
-	<div class="wrap wide">
-		<div class="head" use:rise={{ y: 40, blur: 8 }}>
-			<h2>What do you need on the next test?</h2>
-			<p class="lede">
-				Change a score, add one that hasn't happened yet, and watch the grade move. Try it on a
-				sample class.
-			</p>
-		</div>
-		<div use:rise={{ y: 60, scale: 0.96 }}><WhatIfDemo /></div>
-	</div>
-</section>
-
-<section class="band">
-	<div class="wrap split flip">
-		<div class="splitcopy" use:rise={{ y: 40, blur: 8 }}>
-			<h2>All your classes, in order</h2>
-			<p class="lede">
-				Sorted by period, with both nine weeks and the semester side by side. GPA and attendance
-				are in there too.
-			</p>
-			<p class="small">
-				Opening it around other people? <a class="u" href="/features#incognito">Incognito mode</a> blurs every grade.
-			</p>
-			<div class="actions">
-				<a class="btn" href="/features">See everything it does <Icon name="arrow" size={16} /></a>
-			</div>
-		</div>
-		<div class="splitart" use:rise={{ x: -60, y: 0, scale: 0.94 }}><MockDashboard /></div>
 	</div>
 </section>
 
@@ -192,7 +165,7 @@
 					Open Skylight <Icon name="arrow" size={18} />
 				</a>
 			</div>
-			<p class="small">Free and open source. Not made by Skyward or Plano ISD.</p>
+			<p class="small">Free and source-available. Not made by Skyward or Plano ISD.</p>
 		</div>
 	</div>
 </section>
@@ -233,7 +206,7 @@
 	.copy h1 {
 		margin: 0;
 		max-width: 11ch;
-		font-size: clamp(2.7rem, 8vw, 4.9rem);
+		font-size: var(--fs-hero);
 		line-height: 0.98;
 		letter-spacing: -0.045em;
 	}
@@ -275,7 +248,7 @@
 	.copy > :not(h1) { animation: rise 0.8s 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 	.copy > .actions { animation-delay: 0.93s; }
 	.copy > .under { animation-delay: 1.05s; }
-	.under { font-size: 0.88rem; color: var(--text-2); }
+	.under { font-size: var(--fs-base); color: var(--text-2); }
 	.stagewrap { position: relative; min-width: 0; }
 	/* no js means no go flag, so only hold the intro when scripts can lift it */
 	@media (scripting: enabled) {
@@ -286,7 +259,7 @@
 	}
 
 	@media (min-width: 1000px) {
-		/* top-aligned so the card growing as rows land doesn't drag the headline around */
+		/* top-aligned so adding a what-if row doesn't drag the headline around */
 		.herogrid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
 		.copy { padding-top: 64px; }
 		.hero { padding-top: 84px; }
@@ -308,11 +281,11 @@
 		background: linear-gradient(90deg, transparent, var(--border), transparent);
 	}
 	section.band h2 {
-		font-size: clamp(1.9rem, 4.8vw, 3.1rem);
+		font-size: clamp(1.75rem, 4.8vw, 2.75rem);
 		line-height: 1.04;
 		letter-spacing: -0.035em;
 	}
-	section.cta h2 { font-size: clamp(2.3rem, 6.4vw, 4.2rem); }
+	section.cta h2 { font-size: var(--fs-2xl); }
 	/* a pool of light under each piece of art */
 	.splitart {
 		position: relative;
@@ -325,17 +298,6 @@
 		z-index: -1;
 		background: radial-gradient(closest-side, var(--m-pool, color-mix(in srgb, var(--text) 9%, transparent)), transparent);
 		filter: blur(20px);
-	}
-	#what-if .wide { width: min(1320px, 100% - 32px); }
-	#what-if .head {
-		align-items: center;
-		margin-inline: auto;
-		text-align: center;
-	}
-	#what-if {
-		background:
-			radial-gradient(60% 50% at 50% 0%, var(--m-band-top, color-mix(in srgb, var(--text) 7%, transparent)), transparent),
-			color-mix(in srgb, var(--surface) 55%, transparent);
 	}
 
 	.split {
@@ -354,9 +316,9 @@
 		min-width: 0;
 	}
 	/* the phone sizes itself, the dashboard mock needs a width to fill */
-	.flip .splitart > :global(*) { width: 100%; max-width: 520px; }
+	.classes .splitart > :global(*) { width: 100%; max-width: 520px; }
 	.small {
-		font-size: 0.9rem;
+		font-size: var(--fs-base);
 		color: var(--text-3);
 		max-width: 52ch;
 	}
@@ -369,17 +331,6 @@
 			padding-block: clamp(96px, 14svh, 150px);
 		}
 		.split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-		/* mock on the left so the page doesn't read as one long column of right-hand art */
-		.split.flip .splitart { grid-row: 1; }
-	}
-
-	.ways {
-		display: grid;
-		gap: clamp(24px, 4vw, 48px);
-		align-items: center;
-	}
-	@media (min-width: 900px) {
-		.ways { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); }
 	}
 
 	.levels {
@@ -393,7 +344,7 @@
 		align-items: flex-start;
 		gap: 14px;
 	}
-	.levelcopy .u { font-size: 0.95rem; }
+	.levelcopy .u { font-size: var(--fs-base); }
 	.levellist { margin: 0; padding: 6px 22px; }
 	.lvl {
 		display: grid;
@@ -405,7 +356,7 @@
 	.lvl dd {
 		margin: 0;
 		color: var(--text-2);
-		font-size: 0.95rem;
+		font-size: var(--fs-base);
 		line-height: 1.5;
 	}
 	@media (min-width: 900px) {
@@ -446,7 +397,7 @@
 		background: conic-gradient(
 			from var(--edge),
 			transparent 0 70%,
-			color-mix(in srgb, var(--text) 70%, transparent) 85%,
+			color-mix(in srgb, var(--accent-hi) 85%, transparent) 85%,
 			transparent 100%
 		);
 		mask:

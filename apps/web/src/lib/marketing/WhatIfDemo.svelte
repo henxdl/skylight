@@ -1,35 +1,48 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE. -->
 <script lang="ts">
+	import { untrack, type Snippet } from 'svelte';
 	import { Tween } from 'svelte/motion';
-	import { cubicOut } from 'svelte/easing';
+	import { cubicInOut, cubicOut } from 'svelte/easing';
+	import { slide } from 'svelte/transition';
 	import Icon from '$lib/components/Icon.svelte';
 	import Select from '$lib/components/Select.svelte';
 	import { gradeColor, letter } from '$lib/color';
+	import { CALCULUS, GOAL, QUIZ, RATES, UNIT_1, UNIT_2, WEIGHTS, type Work } from '$lib/marketing/sample';
 	import { ms } from '$lib/motion';
+
+	let {
+		compact = false,
+		phase = 'still',
+		chart
+	}: {
+		compact?: boolean;
+		phase?: 'still' | 'before' | 'landed';
+		chart?: Snippet<[number | null]>;
+	} = $props();
 
 	type Item = { id: number; name: string; cat: number; earned: number; total: number; added: boolean };
 
 	const CATS = [
-		{ name: 'Major grades', weight: 60 },
-		{ name: 'Minor grades', weight: 40 }
+		{ name: 'Major grades', weight: WEIGHTS.major },
+		{ name: 'Minor grades', weight: WEIGHTS.minor }
 	];
 
-	const START: Item[] = [
-		{ id: 1, name: 'Unit 1 Exam', cat: 0, earned: 88, total: 100, added: false },
-		{ id: 2, name: 'Unit 2 Exam', cat: 0, earned: 100, total: 100, added: false },
-		{ id: 3, name: 'Derivative quiz', cat: 1, earned: 44, total: 50, added: false },
-		{ id: 4, name: 'Related rates quiz', cat: 1, earned: 28, total: 30, added: false }
-	];
+	const tint = (p: number | null | undefined): string => (compact ? 'var(--text)' : gradeColor(p));
+
+	const toItem = (id: number, cat: number, w: Work): Item => ({ id, name: w.name, cat, earned: w.earned, total: w.possible, added: false });
+	const START: Item[] = [toItem(1, 0, UNIT_1), toItem(2, 0, UNIT_2), toItem(3, 1, QUIZ), toItem(4, 1, RATES)];
 
 	let items = $state<Item[]>(START.map((i) => ({ ...i })));
+	const NEW = 2;
+	const live = $derived(phase === 'before' ? items.filter((i) => i.id !== NEW) : items);
 	let nextId = $state(100);
-	let target = $state(92);
+	let target = $state(GOAL.target);
 	let solveCat = $state(0);
 	let solvePts = $state(100);
 
 	const totals = $derived(
 		CATS.map((_, c) =>
-			items
+			live
 				.filter((i) => i.cat === c)
 				.reduce((a, i) => ({ e: a.e + i.earned, t: a.t + i.total }), { e: 0, t: 0 })
 		)
@@ -69,9 +82,12 @@
 		return (earned / pts) * 100;
 	});
 
-	const shown = new Tween(0, { easing: cubicOut });
+	const shown = new Tween(untrack(() => overall) ?? 0, { easing: cubicOut });
+	let held = false;
 	$effect(() => {
-		if (overall != null) shown.set(overall, { duration: ms(600) });
+		const before = phase === 'before';
+		if (overall != null) shown.set(overall, before ? { duration: 0 } : held ? { delay: ms(300), duration: ms(1000) } : { duration: ms(600) });
+		held = before;
 	});
 	const shownPct = $derived(overall == null ? null : shown.current);
 
@@ -93,25 +109,25 @@
 	const num = (v: string, max = 100000) => Math.min(max, Math.max(0, Number(v) || 0));
 </script>
 
-<div class="demo card" data-nosnippet>
-	<div class="tint" aria-hidden="true" style:--tint={gradeColor(shownPct)}></div>
+<div class="demo card" class:compact data-nosnippet>
 	<div class="result">
 		<div class="big">
 			<span class="faint">Grade right now</span>
-			<strong aria-hidden="true" style:color={gradeColor(shownPct)}>
+			<strong class="scoreval" aria-hidden="true" style:color={tint(shownPct)}>
 				{shownPct == null ? '–' : shownPct.toFixed(1)}%
 			</strong>
-			<span class="lt" aria-hidden="true" style:color={gradeColor(shownPct)}>{letter(overall)}</span>
+			<span class="lt" aria-hidden="true" style:color={tint(shownPct)}>{letter(overall)}</span>
 			<span class="sr" aria-live="polite">
 				{overall == null ? 'No grade yet' : `Grade ${overall.toFixed(1)}%, ${letter(overall)}`}
 			</span>
 		</div>
-		<div class="track"><i style:width="{Math.max(0, Math.min(100, shownPct ?? 0))}%" style:background={gradeColor(shownPct)}></i></div>
+		{@render chart?.(shownPct)}
+		<div class="track"><i style:width="{Math.max(0, Math.min(100, shownPct ?? 0))}%" style:background={tint(shownPct)}></i></div>
 	</div>
 	<div class="cols">
 		<div class="left">
 			<div class="lefthead">
-				<h3>AP Calculus BC <span class="faint">· sample class</span></h3>
+				<h3>{CALCULUS.name} <span class="faint">· sample class</span></h3>
 				<button class="linkbtn" type="button" onclick={reset} disabled={!changed}>Reset</button>
 			</div>
 
@@ -120,13 +136,18 @@
 					<div class="cathead">
 						<span class="catname">{cat.name}</span>
 						<span class="faint">{cat.weight}% of the grade</span>
-						<strong class="num" style:color={gradeColor(catPct[c])}>
+						<strong class="num" style:color={tint(catPct[c])}>
 							{catPct[c] == null ? '–' : catPct[c].toFixed(1)}
 						</strong>
 					</div>
 
-					{#each items.filter((i) => i.cat === c) as item (item.id)}
-						<div class="item" class:added={item.added}>
+					{#each live.filter((i) => i.cat === c) as item (item.id)}
+						<div
+							class="item"
+							class:added={item.added}
+							class:fresh={phase === 'landed' && item.id === NEW}
+							in:slide={{ duration: ms(500), easing: cubicInOut }}
+						>
 							<span class="iname">{item.name}</span>
 							<span class="fields">
 								<input
@@ -174,28 +195,30 @@
 				</label>
 				<input id="wid-target" type="range" min="60" max="100" step="0.5" bind:value={target} />
 
-				<div class="pair">
-					<label>
-						<span class="faint">on one more</span>
-						<Select
-							value={String(solveCat)}
-							options={CATS.map((cat, c) => ({ value: String(c), label: cat.name }))}
-							label="Category for the next assignment"
-							onchange={(v) => (solveCat = Number(v))}
-						/>
-					</label>
-					<label>
-						<span class="faint">worth</span>
-						<input
-							type="number"
-							min="1"
-							step="1"
-							value={solvePts}
-							aria-label="Points the next assignment is worth"
-							oninput={(e) => (solvePts = Math.max(1, num(e.currentTarget.value, 1000)))}
-						/>
-					</label>
-				</div>
+				{#if !compact}
+					<div class="pair">
+						<label>
+							<span class="faint">on one more</span>
+							<Select
+								value={String(solveCat)}
+								options={CATS.map((cat, c) => ({ value: String(c), label: cat.name }))}
+								label="Category for the next assignment"
+								onchange={(v) => (solveCat = Number(v))}
+							/>
+						</label>
+						<label>
+							<span class="faint">worth</span>
+							<input
+								type="number"
+								min="1"
+								step="1"
+								value={solvePts}
+								aria-label="Points the next assignment is worth"
+								oninput={(e) => (solvePts = Math.max(1, num(e.currentTarget.value, 1000)))}
+							/>
+						</label>
+					</div>
+				{/if}
 
 				<p class="verdict" aria-live="polite">
 					{#if needed == null}
@@ -207,15 +230,17 @@
 						{needed.toFixed(1)}%, or {(needed / 100 * solvePts).toFixed(1)} of {solvePts} points.
 					{:else}
 						You need <strong class="ok">{needed.toFixed(1)}%</strong>, or
-						{(needed / 100 * solvePts).toFixed(1)} out of {solvePts} points.
+						{(needed / 100 * solvePts).toFixed(1)} out of {solvePts} points{compact ? ' on the next major test' : ''}.
 					{/if}
 				</p>
 			</div>
 
-			<p class="fineprint">
-				<Icon name="check" size={14} /> Every number here was worked out in your browser. The real
-				what-if calculator works the same way: nothing you type is sent anywhere.
-			</p>
+			{#if !compact}
+				<p class="fineprint">
+					Every number here was worked out in your browser. The real what-if calculator works the
+					same way: nothing you type is sent anywhere.
+				</p>
+			{/if}
 		</div>
 	</div>
 </div>
@@ -225,13 +250,6 @@
 		position: relative;
 		isolation: isolate;
 		padding: 0;
-	}
-	.tint {
-		position: absolute;
-		inset: -90px -12px;
-		z-index: -1;
-		pointer-events: none;
-		background: radial-gradient(closest-side, color-mix(in srgb, var(--tint) 22%, transparent), transparent);
 	}
 	.result {
 		padding: 22px 22px 18px;
@@ -276,7 +294,7 @@
 		gap: 12px;
 	}
 	.lefthead h3 {
-		font-size: 0.98rem;
+		font-size: var(--fs-base);
 		margin: 0;
 	}
 
@@ -291,15 +309,15 @@
 		padding-bottom: 3px;
 	}
 	.catname {
-		font-size: 0.82rem;
+		font-size: var(--fs-sm);
 		font-weight: 600;
 	}
 	.cathead .faint {
-		font-size: 0.72rem;
+		font-size: var(--fs-sm);
 	}
 	.cathead strong {
 		margin-left: auto;
-		font-size: 0.88rem;
+		font-size: var(--fs-base);
 		font-weight: 700;
 	}
 
@@ -309,7 +327,7 @@
 		align-items: center;
 		gap: 8px;
 		padding: 5px 8px;
-		border-radius: 9px;
+		border-radius: var(--radius-sm);
 		transition: background-color 0.2s ease;
 	}
 	.item:hover {
@@ -319,8 +337,13 @@
 		border: 1px dashed var(--border);
 		padding: 4px 7px;
 	}
+	/* lights up when the new grade lands, then fades */
+	.item.fresh { animation: fresh 1.4s 0.3s ease-out backwards; }
+	@keyframes fresh {
+		from { background: color-mix(in srgb, var(--good) 22%, transparent); }
+	}
 	.iname {
-		font-size: 0.82rem;
+		font-size: var(--fs-sm);
 		color: var(--text-2);
 		white-space: nowrap;
 		overflow: hidden;
@@ -335,13 +358,13 @@
 		width: 58px;
 		padding: 4px 6px;
 		text-align: right;
-		font-size: 0.82rem;
+		font-size: var(--fs-sm);
 		font-variant-numeric: tabular-nums;
-		border-radius: 8px;
+		border-radius: var(--radius-sm);
 	}
 	.slash {
 		color: var(--text-3);
-		font-size: 0.8rem;
+		font-size: var(--fs-sm);
 	}
 	.drop {
 		width: 24px;
@@ -349,7 +372,7 @@
 		display: grid;
 		place-items: center;
 		border: 0;
-		border-radius: 7px;
+		border-radius: var(--radius-sm);
 		background: none;
 		color: var(--text-3);
 		cursor: pointer;
@@ -363,7 +386,7 @@
 	}
 	.add {
 		align-self: start;
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 		padding: 7px 13px;
 	}
 
@@ -374,18 +397,18 @@
 		flex-wrap: wrap;
 	}
 	.big .faint {
-		font-size: 0.75rem;
+		font-size: var(--fs-sm);
 		width: 100%;
 	}
 	.big strong {
-		font-size: clamp(3rem, 9vw, 5.5rem);
+		font-size: var(--fs-hero);
 		font-weight: 700;
 		letter-spacing: -0.045em;
 		line-height: 1;
 		font-variant-numeric: tabular-nums;
 	}
 	.lt {
-		font-size: clamp(1.25rem, 3vw, 1.9rem);
+		font-size: clamp(1.25rem, 3vw, 1.75rem);
 		font-weight: 700;
 	}
 	.track {
@@ -408,22 +431,19 @@
 	}
 	.solver h4 {
 		margin: 0;
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 		font-weight: 600;
-		letter-spacing: 0.02em;
-		text-transform: uppercase;
-		color: var(--text-3);
 	}
 	.fieldrow {
 		display: flex;
 		align-items: baseline;
 		justify-content: space-between;
 		gap: 10px;
-		font-size: 0.86rem;
+		font-size: var(--fs-sm);
 		color: var(--text-2);
 	}
 	.outnum {
-		font-size: 1.05rem;
+		font-size: var(--fs-md);
 		font-weight: 700;
 		color: var(--text);
 		font-variant-numeric: tabular-nums;
@@ -440,28 +460,33 @@
 	.pair label {
 		display: grid;
 		gap: 3px;
-		font-size: 0.72rem;
+		font-size: var(--fs-sm);
 		min-width: 0;
 	}
 	.pair :global(.dd) {
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 		padding: 6px 8px;
-		border-radius: 8px;
+		border-radius: var(--radius-sm);
 	}
 	.pair input {
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 		padding: 6px 8px;
-		border-radius: 8px;
+		border-radius: var(--radius-sm);
 	}
 	.verdict {
 		margin: 2px 0 0;
-		font-size: 0.86rem;
+		font-size: var(--fs-sm);
 		line-height: 1.5;
 		color: var(--text-2);
 		min-height: 2.6em;
 	}
 	.verdict .ok {
 		color: var(--good);
+	}
+	.compact .verdict .ok { color: var(--text); }
+	.compact .item.fresh { animation-name: fresh-mono; }
+	@keyframes fresh-mono {
+		from { background: color-mix(in srgb, var(--text) 12%, transparent); }
 	}
 	.verdict .hard {
 		color: var(--warn);
@@ -470,24 +495,25 @@
 	.fineprint {
 		margin: auto 0 0;
 		padding-top: 12px;
-		display: flex;
-		gap: 8px;
-		align-items: flex-start;
-		font-size: 0.76rem;
+		font-size: var(--fs-sm);
 		line-height: 1.5;
 		color: var(--text-3);
 	}
-	.fineprint :global(svg) {
-		flex: none;
-		margin-top: 2px;
-		color: var(--good);
-	}
 
-	@media (min-width: 700px) {
-		.tint {
-			inset: -90px -80px;
-		}
+	.compact .cols { grid-template-columns: 1fr; }
+	.compact .result { grid-template-columns: minmax(0, 1fr) minmax(0, 42%); align-items: end; padding: 18px 22px 16px; gap: 10px; }
+	.compact .track { grid-column: 1 / -1; }
+	.compact .left { padding-block: 16px; gap: 10px; }
+	.compact .summary {
+		padding-block: 14px;
+		border-left: 0;
+		border-top: 1px solid var(--border);
+		border-radius: 0 0 var(--radius) var(--radius);
 	}
+	.compact .big strong { font-size: var(--fs-2xl); }
+	.compact .item { padding-block: 2px; }
+	.compact .verdict { min-height: 0; }
+
 	@media (max-width: 860px) {
 		.cols {
 			grid-template-columns: 1fr;

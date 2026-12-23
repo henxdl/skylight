@@ -2,7 +2,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import Icon from '$lib/components/Icon.svelte';
-	import { magnetic, rise } from '$lib/marketing/anim';
+	import { rise } from '$lib/marketing/anim';
 	import { appHref } from '$lib/site';
 
 	let {
@@ -19,7 +19,7 @@
 			<h2>{title}</h2>
 			<p class="lede">{body}</p>
 			<div class="actions">
-				<a class="btn primary lg" href={appLink('/app/signup')} use:magnetic={{ strength: 0.22 }}>
+				<a class="btn primary lg" href={appLink('/app/signup')}>
 					Open Skylight <Icon name="arrow" size={18} />
 				</a>
 			</div>

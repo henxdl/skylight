@@ -183,7 +183,7 @@
 		top: 0;
 		height: 2px;
 		border-radius: 2px;
-		background: var(--text);
+		background: var(--accent);
 		opacity: 0;
 		pointer-events: none;
 	}

@@ -3,21 +3,16 @@
 
 :root:is([data-theme='light'], [data-theme='paper'], [data-theme='rose'], [data-theme='mist'], [data-theme='sky'], [data-theme='lilac'], [data-theme='berry'], [data-theme='peony'], [data-theme='snow']):has(.site) {
 	--shadow: 0 1px 2px rgb(30 42 64 / 0.05), 0 8px 24px rgb(30 42 64 / 0.06);
-	--m-lift-2: 0 2px 6px rgb(30 42 64 / 0.06), 0 18px 40px rgb(30 42 64 / 0.14);
 	--m-lift-3: 0 2px 6px rgb(30 42 64 / 0.05), 0 16px 36px rgb(30 42 64 / 0.08),
 		0 44px 90px rgb(30 42 64 / 0.14);
 	--m-edge: color-mix(in srgb, var(--border) 80%, var(--text-3));
 	--m-lamp: color-mix(in srgb, var(--border) 75%, var(--text-3));
 	--m-hero:
-		radial-gradient(52% 58% at 76% 34%, color-mix(in srgb, var(--good) 22%, transparent), transparent 72%),
+		radial-gradient(52% 58% at 76% 34%, color-mix(in srgb, var(--accent) 20%, transparent), transparent 72%),
 		linear-gradient(180deg, color-mix(in srgb, var(--accent) 9%, var(--bg)), var(--bg) 46%, transparent);
-	--m-beam: rgb(255 255 255 / 0.9);
-	--m-aura: color-mix(in srgb, var(--good) 45%, transparent);
 	--m-pool: color-mix(in srgb, var(--accent) 22%, transparent);
 	--m-band-top: color-mix(in srgb, var(--accent) 14%, transparent);
-	--m-card-top: color-mix(in srgb, var(--good) 22%, transparent);
-	--m-score-glow: none;
-	--m-letter: 1;
+	--m-card-top: color-mix(in srgb, var(--accent) 20%, transparent);
 }
 /* :has so the app's light theme is left alone once .site is gone */
 :root[data-theme='light']:has(.site) {
@@ -29,7 +24,7 @@
 	--text-2: #4a4f58;
 	/* all clear 4.5:1 on --surface-2, the darkest panel */
 	--text-3: #666b75;
-	--accent: #15171c;
+	--accent: #1d5f96;
 	--accent-text: #ffffff;
 	--good: #17793f;
 	--warn: #8f5a0c;
@@ -39,9 +34,8 @@
 	--m-edge: #cdd3dc;
 	--m-lamp: #c6ccd6;
 	--m-hero:
-		radial-gradient(52% 58% at 76% 34%, rgb(150 226 182 / 0.34), transparent 72%),
+		radial-gradient(52% 58% at 76% 34%, rgb(150 196 240 / 0.34), transparent 72%),
 		linear-gradient(180deg, #dfe8f3, #edf1f7 46%, transparent);
-	--m-aura: rgb(112 216 154 / 0.5);
 	--m-pool: rgb(132 164 214 / 0.26);
 	--m-band-top: rgb(186 208 236 / 0.38);
 	--m-card-top: rgb(196 232 212 / 0.5);
@@ -85,7 +79,7 @@
 	top: -100px;
 	z-index: 20;
 	padding: 10px 14px;
-	border-radius: 10px;
+	border-radius: var(--radius-md);
 	background: var(--surface);
 	border: 1px solid var(--border);
 	transition: top 0.2s ease;
@@ -95,16 +89,16 @@
 }
 
 .site h1 {
-	font-size: clamp(2.05rem, 6vw, 3.35rem);
+	font-size: clamp(1.75rem, 6vw, 2.75rem);
 	line-height: 1.04;
-	letter-spacing: var(--ls-3xl);
+	letter-spacing: var(--ls-2xl);
 	font-weight: 700;
 	text-wrap: balance;
 }
 .site h2 {
-	font-size: clamp(1.45rem, 3.4vw, 2.05rem);
+	font-size: clamp(1.25rem, 3.4vw, 1.75rem);
 	line-height: 1.12;
-	letter-spacing: var(--ls-2xl);
+	letter-spacing: var(--ls-xl);
 	font-weight: 700;
 	text-wrap: balance;
 }
@@ -120,7 +114,7 @@
 	text-wrap: pretty;
 }
 .site .lede {
-	font-size: clamp(1.02rem, 1.7vw, 1.18rem);
+	font-size: var(--fs-md);
 	color: var(--text-2);
 	max-width: 58ch;
 	line-height: 1.55;
@@ -132,7 +126,7 @@
 }
 .site .eyebrow {
 	display: inline-block;
-	font-size: var(--fs-xs);
+	font-size: var(--fs-sm);
 	font-weight: 600;
 	letter-spacing: 0.06em;
 	text-transform: uppercase;
@@ -148,6 +142,7 @@
 }
 
 .site .band {
+	overflow-x: clip;
 	padding: clamp(42px, 6vw, 72px) 0;
 	border-top: 1px solid var(--border);
 }
@@ -173,8 +168,8 @@
 }
 .site .btn.lg {
 	padding: 13px 22px;
-	font-size: 1rem;
-	border-radius: 12px;
+	font-size: var(--fs-md);
+	border-radius: var(--radius-md);
 }
 .site .btn.ghost {
 	background: transparent;
@@ -186,11 +181,11 @@
 	gap: 18px;
 }
 .site .prose h2 {
-	font-size: 1.35rem;
+	font-size: var(--fs-lg);
 	margin-top: 22px;
 }
 .site .prose h3 {
-	font-size: 1rem;
+	font-size: var(--fs-md);
 	margin-top: 10px;
 }
 .site .prose p,
@@ -220,7 +215,7 @@
 	border-radius: var(--radius);
 	border: 1px solid var(--border);
 	background: var(--surface-2);
-	font-size: 0.93rem;
+	font-size: var(--fs-base);
 	line-height: 1.55;
 	color: var(--text-2);
 }
@@ -256,11 +251,11 @@
 	padding: 12px 14px;
 	text-align: left;
 	vertical-align: top;
-	font-size: 0.9rem;
+	font-size: var(--fs-base);
 }
 .site .tablewrap thead th {
 	color: var(--text-3);
-	font-size: 0.78rem;
+	font-size: var(--fs-sm);
 	font-weight: 600;
 	letter-spacing: 0.03em;
 	text-transform: uppercase;
@@ -283,18 +278,6 @@
 	font-weight: 600;
 }
 
-.site .chip {
-	display: inline-flex;
-	align-items: center;
-	padding: 7px 13px;
-	border-radius: 999px;
-	border: 1px solid var(--border);
-	background: var(--surface);
-	font-size: 0.85rem;
-	font-weight: 500;
-	color: var(--text-2);
-	white-space: nowrap;
-}
 .site header.top {
 	position: sticky;
 	top: 0;
@@ -324,12 +307,12 @@
 	align-items: center;
 	gap: 10px;
 	font-weight: 700;
-	font-size: 1.08rem;
+	font-size: var(--fs-md);
 	letter-spacing: -0.02em;
 	flex: none;
 }
 .site .brand svg {
-	border-radius: 9px;
+	border-radius: var(--radius-sm);
 	transition: transform 0.3s cubic-bezier(0.3, 1.4, 0.5, 1);
 }
 .site .brand:hover svg {
@@ -346,8 +329,8 @@
 .site nav.links a {
 	position: relative;
 	padding: 8px 11px;
-	border-radius: 9px;
-	font-size: 0.92rem;
+	border-radius: var(--radius-sm);
+	font-size: var(--fs-base);
 	color: var(--text-2);
 	transition: color 0.2s ease;
 	white-space: nowrap;
@@ -361,7 +344,7 @@
 	bottom: 5px;
 	height: 2px;
 	border-radius: 2px;
-	background: var(--text);
+	background: var(--accent);
 	transform: scaleX(0);
 	transform-origin: right;
 	transition: transform 0.25s cubic-bezier(0.3, 1.3, 0.5, 1);
@@ -394,7 +377,7 @@
 	height: 36px;
 	display: grid;
 	place-items: center;
-	border-radius: 10px;
+	border-radius: var(--radius-md);
 	border: 1px solid var(--border);
 	background: var(--surface-2);
 	color: var(--text-2);
@@ -450,7 +433,7 @@
 		position: relative;
 		display: block;
 		padding: 11px 12px;
-		border-radius: 10px;
+		border-radius: var(--radius-md);
 		color: var(--text-2);
 		transition: color 0.2s ease;
 	}
@@ -463,7 +446,7 @@
 		bottom: 10px;
 		width: 2px;
 		border-radius: 2px;
-		background: var(--text);
+		background: var(--accent);
 		transform: scaleY(0);
 		transform-origin: bottom;
 		transition: transform 0.25s cubic-bezier(0.3, 1.3, 0.5, 1);
