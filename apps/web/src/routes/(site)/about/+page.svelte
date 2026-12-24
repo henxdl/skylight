@@ -67,7 +67,7 @@
 
 <style>
 	.prose p {
-		font-size: 1.05rem;
+		font-size: var(--fs-md);
 		transition: opacity 0.3s ease;
 	}
 	.prose .lead {

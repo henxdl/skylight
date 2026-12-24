@@ -83,7 +83,7 @@
 		z-index: 5;
 	}
 	.cap {
-		font-size: var(--fs-xs);
+		font-size: var(--fs-sm);
 		font-weight: 600;
 		letter-spacing: 0.06em;
 		text-transform: uppercase;
@@ -102,7 +102,7 @@
 		position: relative;
 		display: block;
 		padding: 7px 12px;
-		border-radius: 8px;
+		border-radius: var(--radius-sm);
 		font-size: var(--fs-sm);
 		color: var(--text-3);
 		transition:

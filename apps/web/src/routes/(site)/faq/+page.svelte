@@ -375,7 +375,7 @@
 		background: var(--surface);
 		color: var(--text-2);
 		font: inherit;
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 		font-weight: 500;
 		cursor: pointer;
 		transition:
@@ -388,10 +388,10 @@
 	.cat.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
 	.cat:disabled { opacity: 0.4; cursor: default; }
 	.cat:focus-visible { outline: 2px solid var(--text-2); outline-offset: 2px; }
-	.count { margin: 0; min-height: 1.2em; font-size: var(--fs-xs); color: var(--text-3); }
+	.count { margin: 0; min-height: 1.2em; font-size: var(--fs-sm); color: var(--text-3); }
 	.groups { display: grid; gap: 40px; }
 	.group { scroll-margin-top: 150px; }
-	.group h2 { font-size: 1.2rem; margin-bottom: 10px; }
+	.group h2 { font-size: var(--fs-lg); margin-bottom: 10px; }
 	.list { border-top: 1px solid var(--border); }
 	.item { border-bottom: 1px solid var(--border); scroll-margin-top: 150px; }
 	.item h3 { margin: 0; font-size: inherit; letter-spacing: inherit; font-weight: inherit; }
@@ -409,7 +409,7 @@
 		padding: 16px 6px;
 		font-weight: 600;
 		cursor: pointer;
-		border-radius: 8px;
+		border-radius: var(--radius-sm);
 		transition:
 			color 0.2s ease,
 			background-color 0.2s ease,

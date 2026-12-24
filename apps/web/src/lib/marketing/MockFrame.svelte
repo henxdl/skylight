@@ -35,7 +35,7 @@
 	}
 	.crumb {
 		margin-left: 10px;
-		font-size: 0.72rem;
+		font-size: var(--fs-sm);
 		color: var(--text-3);
 		white-space: nowrap;
 		overflow: hidden;
