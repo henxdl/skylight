@@ -9,7 +9,6 @@
 	import { app, apiCall, type Account } from '$lib/state.svelte';
 
 	let shell: AuthShell;
-	let submitBtn = $state<HTMLButtonElement>();
 	let skyUser = $state('');
 	let skyPw = $state('');
 	let password = $state('');
@@ -37,7 +36,7 @@
 			// a reset wipes the stored copy at the lower tier, so reload it from skyward
 			if (!app.snapshot) void app.beginSync();
 			form.done = true;
-			await shell.playSuccess(submitBtn);
+			await shell.playSuccess();
 			await gotoApp(location.hostname, '/app');
 		}, (err) => FIELD_OF[codeOf(err) ?? '']);
 	};
@@ -63,7 +62,7 @@
 		</p>
 		{#if form.busy}<Progress value={form.progress} label={form.message} />{/if}
 
-		<button bind:this={submitBtn} class="btn primary block" type="submit" disabled={form.busy || form.done}>
+		<button class="btn primary block" type="submit" disabled={form.busy || form.done}>
 			{#if form.busy}<span class="spinner"></span> Working…{:else}Reset password{/if}
 		</button>
 		<div class="right"><a class="linkbtn" href="/app/login">Back to sign in</a></div>

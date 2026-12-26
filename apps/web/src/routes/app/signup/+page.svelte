@@ -17,12 +17,11 @@
 	import { trackLoginOk, trackSignupOk, trackSignupSubmit } from '$lib/analytics';
 	import { ms } from '$lib/motion';
 	import { loginName } from '@skylight/core';
+	import { siteHref } from '$lib/site';
 	import { app, apiCall, checkSkyward, type Account } from '$lib/state.svelte';
+	import { page } from '$app/state';
 
 	let shell: AuthShell;
-	let submitBtn = $state<HTMLButtonElement>();
-	let demoBtn = $state<HTMLButtonElement>();
-	let okBtn = $state<HTMLButtonElement>();
 	let gateEl = $state<HTMLElement>();
 	let stepEl = $state<HTMLElement>();
 	let step = $state(0);
@@ -34,6 +33,7 @@
 	let samePw = $state(true);
 	let password = $state(carried?.password ?? '');
 	let confirm = $state('');
+	let terms = $state(true);
 	let skyUser = $state(carried?.username ?? '');
 	let skyPw = $state(carried?.password ?? '');
 	const form = new AuthForm();
@@ -201,7 +201,7 @@
 			if (!agreed) await new Promise<void>((r) => (agree = r));
 			agree = null;
 			form.done = true;
-			await shell.playSuccess(okBtn);
+			await shell.playSuccess();
 			await gotoApp(location.hostname, '/app');
 		}, (err) => {
 			if (gate) void ungate();
@@ -225,7 +225,7 @@
 						<h1 id="gate-title" class="auth-title">Wait a second; why do you need my password?</h1>
 					{:else}
 						<h1 class="auth-title">Create your account</h1>
-						<p class="auth-sub">Your Skyward login confirms it's you, so there's no email.</p>
+						<p class="auth-sub">Your Skyward login confirms it's you.</p>
 					{/if}
 				</div>
 			{/key}
@@ -243,7 +243,7 @@
 				<div class="gate" bind:this={gateEl} tabindex="-1" aria-labelledby="gate-title" role="group" in:fly={{ y: 14, duration: ms(420), delay: ms(200), easing: cubicOut }}>
 					<PasswordWhy />
 					{#if agreed}<Progress value={form.progress} label={form.message} />{/if}
-					<button bind:this={okBtn} class="btn primary block" type="button" disabled={agreed || wait > 0} onclick={understand}>
+					<button class="btn primary block" type="button" disabled={agreed || wait > 0} onclick={understand}>
 						{#if agreed}<span class="spinner"></span> Creating…{:else if wait > 0}I understand ({wait}){:else}I understand{/if}
 					</button>
 				</div>
@@ -286,6 +286,11 @@
 									</div>
 								</div>
 							{/if}
+
+							<label class="terms">
+								<input type="checkbox" bind:checked={terms} required />
+								<span>I agree to the <a class="linkbtn" href={siteHref(page.url.host, '/terms')} target="_blank" rel="noopener">terms</a>.</span>
+							</label>
 						{/if}
 					</fieldset>
 				{/key}
@@ -299,13 +304,13 @@
 				{#if step > 0}
 					<button class="btn" type="button" onclick={() => go(step - 1)} disabled={form.busy || form.done}>Back</button>
 				{/if}
-				<button bind:this={submitBtn} class="btn primary block" type="submit" disabled={form.busy || form.done}>
+				<button class="btn primary block" type="submit" disabled={form.busy || form.done}>
 					{#if form.busy && step === 0}<span class="spinner"></span> Checking…{:else if form.busy}<span class="spinner"></span> Creating…{:else if step < STEPS.length - 1}Next{:else}Create account{/if}
 				</button>
 			</div>
 
 			<div class="divider">or</div>
-			<button bind:this={demoBtn} class="btn block" type="button" disabled={form.busy || form.done} onclick={() => shell.tryDemo(demoBtn)}>Try it with sample data</button>
+			<button class="btn block" type="button" disabled={form.busy || form.done} onclick={() => shell.tryDemo()}>Try it with sample data</button>
 
 			<p class="foot">Already have an account? <a class="linkbtn" href="/app/login" onclick={() => carryLogin(username.trim() || loginName(skyUser.trim()), reuse ? skyPw : password)}>Sign in</a></p>
 		{/if}
@@ -319,9 +324,8 @@
 			<button class="close" type="button" onclick={closeWhy} aria-label="Close"><Icon name="x" size={18} /></button>
 		</div>
 		<div id="why-body" class="body">
-			<p>Skyward has no way for other apps to read your grades, so Skylight signs in to Skyward for you, the same way you do.</p>
-			<p>Your Skyward login is encrypted with a key made from your Skylight password. That key is never saved, so nobody can open your login without your password, including whoever runs the server.</p>
-			<p>If you'd rather the server not keep it at all, turn on browser-only login in Settings after you sign up.</p>
+			<p>Skyward doesn't let other apps read your grades, so Skylight has to sign in as you.</p>
+			<p>Your login is encrypted, and nobody can open it without your Skylight password. You can also keep it off the server with browser-only login in Settings.</p>
 		</div>
 		<div class="links">
 			<a class="btn" href="/security">How it's protected</a>
@@ -337,14 +341,17 @@
 	/* clips the sideways slide so it doesn't poke past the card edge */
 	.stage { overflow: hidden; margin: -4px; padding: 4px; }
 	.step { border: 0; padding: 0; margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
-	.step legend { float: left; width: 100%; padding: 0; display: flex; flex-direction: column; gap: 2px; font-weight: 600; font-size: 1.05rem; }
-	.n { font-size: 0.75rem; font-weight: 500; color: var(--text-3); }
+	.step legend { float: left; width: 100%; padding: 0; display: flex; flex-direction: column; gap: 2px; font-weight: 600; font-size: var(--fs-md); }
+	.n { font-size: var(--fs-sm); font-weight: 500; color: var(--text-3); }
 	/* reveal wrappers keep their own gap so the slide doesn't pop when the parent gap changes */
 	.rev { margin: 0; }
 	.revin { display: flex; flex-direction: column; gap: 14px; }
-	.note { margin: 0; font-size: 0.8rem; color: var(--text-3); line-height: 1.45; }
-	.row { margin: 0; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 0.88rem; color: var(--text-2); }
+	.note { margin: 0; font-size: var(--fs-sm); color: var(--text-3); line-height: 1.45; }
+	.row { margin: 0; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: var(--fs-base); color: var(--text-2); }
 	.row strong { color: var(--text); font-weight: 600; margin-left: 4px; overflow-wrap: anywhere; }
+	.terms { display: flex; align-items: center; gap: 10px; font-size: var(--fs-base); color: var(--text-2); cursor: pointer; }
+	.terms input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--accent); cursor: inherit; }
+	.terms a { font-size: inherit; }
 	.swap { display: grid; }
 	.swap > * { grid-area: 1 / 1; }
 	.gate { display: flex; flex-direction: column; gap: 12px; outline: none; }
@@ -353,16 +360,17 @@
 
 
 	.nav { display: flex; gap: 10px; }
-	.nav .btn:not(.block) { padding: 13px 18px; border-radius: 12px; }
+	.nav .btn:not(.block) { padding: 13px 18px; border-radius: var(--radius-md); }
 	.nav .block { flex: 1; width: auto; }
-	.foot { margin: 0; text-align: center; font-size: 0.88rem; color: var(--text-3); }
+	.foot { margin: 0; text-align: center; font-size: var(--fs-base); color: var(--text-3); }
 	.why { font-size: inherit; }
 	.head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-	h2 { margin: 0; font-size: 1.1rem; }
+	h2 { margin: 0; font-size: var(--fs-md); }
 	.close { display: grid; place-items: center; flex: none; width: 32px; height: 32px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; color: var(--text-2); cursor: pointer; }
 	.close:hover { color: var(--text); }
-	.body p { margin: 12px 0 0; font-size: 0.9rem; line-height: 1.5; color: var(--text-2); }
+	@media (max-width: 760px) { .close { display: none; } }
+	.body p { margin: 12px 0 0; font-size: var(--fs-base); line-height: 1.5; color: var(--text-2); }
 	.links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 18px; }
-	.links .btn { padding: 8px 14px; font-size: 0.88rem; }
+	.links .btn { padding: 8px 14px; font-size: var(--fs-base); }
 	.opening { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: var(--bg); }
 </style>

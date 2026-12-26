@@ -1,5 +1,5 @@
 // Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
-// tab switch concepts, dev compares them via ?tabanim= or the floating picker, prod always plays DEFAULT_TAB_ANIM
+// tab switch concepts, dev compares them via ?tabanim=, prod always plays DEFAULT_TAB_ANIM
 export type TabAnimId = 'a' | 'b' | 'c' | 'd' | 'e';
 
 export interface TabMove {
@@ -31,6 +31,9 @@ const QUART = 'cubic-bezier(0.25, 1, 0.5, 1)';
 const EMPH = 'cubic-bezier(0.2, 0, 0, 1)';
 const BACK = 'cubic-bezier(0.34, 1.56, 0.64, 1)';
 const SHEET = 'cubic-bezier(0.34, 1.2, 0.64, 1)';
+// SHEET played backwards, so leaving lifts a hair before it drops, the opening's overshoot in reverse
+export const SHEET_AWAY = 'cubic-bezier(0.36, 0, 0.66, -0.2)';
+export const SHEET_MS = 360;
 const IN = 'cubic-bezier(0.4, 0, 1, 1)';
 const DRIFT = 'cubic-bezier(0.3, 1.15, 0.45, 1)';
 
@@ -158,7 +161,7 @@ export const SHEET_OPEN: TabAnim = {
 				{ transform: `translateY(${h}px)`, opacity: 1 },
 				{ transform: 'translateY(0)', opacity: 1 }
 			],
-			ms: 360,
+			ms: SHEET_MS,
 			ease: SHEET
 		}
 	],
@@ -192,8 +195,8 @@ export const SHEET_CLOSE: TabAnim = {
 				{ transform: `${tx(from.x)} translateY(0)` },
 				{ transform: `${tx(from.x)} translateY(${h}px)` }
 			],
-			ms: 220,
-			ease: IN
+			ms: SHEET_MS,
+			ease: SHEET_AWAY
 		}
 	]
 };

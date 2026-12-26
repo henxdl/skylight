@@ -10,7 +10,6 @@
 	import { app, apiCall, ApiError, type Account } from '$lib/state.svelte';
 
 	let shell: AuthShell;
-	let submitBtn = $state<HTMLButtonElement>();
 	const carried = takeLogin();
 	let username = $state(carried?.username ?? '');
 	let password = $state(carried?.password ?? '');
@@ -38,7 +37,7 @@
 			trackLoginOk();
 			form.done = true;
 			if (!app.snapshot) void app.beginSync();
-			await shell.playSuccess(submitBtn);
+			await shell.playSuccess();
 			await gotoApp(location.hostname, '/app');
 		}, (err) => {
 			if (codeOf(err) === 'invalid-credentials') trackLoginFail();
@@ -54,7 +53,6 @@
 		};
 	});
 
-	let demoBtn = $state<HTMLButtonElement>();
 </script>
 
 <svelte:head><title>Sign in · Skylight</title></svelte:head>
@@ -68,13 +66,13 @@
 		<Field label="Skylight username" bind:value={username} autocomplete="username" placeholder="first.last.1" hint="your PISD username, unless you changed it" error={form.errOn('username')} oninput={() => form.clear('username')} disabled={form.busy} />
 		<Field label="Password" type="password" bind:value={password} autocomplete="current-password" error={form.errOn('password')} oninput={() => form.clear('password')} disabled={form.busy} />
 
-		<button bind:this={submitBtn} class="btn primary block" type="submit" disabled={form.busy || form.done}>
+		<button class="btn primary block" type="submit" disabled={form.busy || form.done}>
 			{#if form.busy}<span class="spinner"></span> Signing in…{:else}Sign in{/if}
 		</button>
 		<div class="right"><a class="linkbtn" href="/app/reset">Forgot your password?</a></div>
 
 		<div class="divider">or</div>
 		<a class="btn block" href="/app/signup" onclick={() => carryLogin(username.trim(), password)}>Create an account</a>
-		<button bind:this={demoBtn} class="btn block" type="button" disabled={form.busy || form.done} onclick={() => shell.tryDemo(demoBtn)}>Try it with sample data</button>
+		<button class="btn block" type="button" disabled={form.busy || form.done} onclick={() => shell.tryDemo()}>Try it with sample data</button>
 	</form>
 </AuthShell>
