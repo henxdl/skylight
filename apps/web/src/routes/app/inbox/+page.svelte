@@ -21,24 +21,25 @@
 
 	const PUSH = bezier(0.32, 0.72, 0, 1);
 	const RAPID_MS = 220;
-	const LIST_W = 360;
+	// share of the row the list takes until it's dragged, the reader's text stops at 65ch anyway
+	const LIST_SHARE = 0.48;
 	const MIN_LIST = 280;
 	const MIN_READER = 380;
 	const GUTTER = 14;
 	const STEP = 16;
 	const W_KEY = 'skylight:inbox-list-w';
 
-	function savedW(): number {
+	function savedW(): number | null {
 		try {
-			return Number(localStorage.getItem(W_KEY)) || LIST_W;
+			return Number(localStorage.getItem(W_KEY)) || null;
 		} catch {
-			return LIST_W;
+			return null;
 		}
 	}
 
 	function saveW() {
 		try {
-			localStorage.setItem(W_KEY, String(listW));
+			if (listW != null) localStorage.setItem(W_KEY, String(listW));
 		} catch {
 			/* blocked or full, the width still holds for this page load */
 		}
@@ -73,13 +74,13 @@
 	let hl = $state<{ y: number; h: number } | null>(null);
 
 	let mailW = $state(0);
-	let listW = $state(savedW());
+	let listW = $state<number | null>(savedW());
 	let dragging = $state(false);
 	let grabbed: { x: number; w: number } | null = null;
 	const maxList = $derived(Math.max(MIN_LIST, mailW - MIN_READER - GUTTER));
 	const fitW = (w: number): number => Math.min(maxList, Math.max(MIN_LIST, Math.round(w)));
 	// derived, so a wider window gets the saved width back
-	const shownW = $derived(fitW(listW));
+	const shownW = $derived(fitW(listW ?? (mailW - GUTTER) * LIST_SHARE));
 	const paneW = $derived(mailW - shownW - GUTTER);
 
 	const cues = scrollCues(() => scroller);
@@ -204,8 +205,10 @@
 	}
 
 	function resetW() {
-		listW = LIST_W;
-		saveW();
+		listW = null;
+		try {
+			localStorage.removeItem(W_KEY);
+		} catch {}
 	}
 
 	function onDividerKey(e: KeyboardEvent) {
@@ -494,7 +497,7 @@
 	/* clip, hidden would make this the sticky header's scroller */
 	.inbox { display: flex; flex-direction: column; height: max(calc(100dvh - 78px), 420px); min-height: 0; overflow: clip; }
 	.pghead { position: sticky; top: 22px; z-index: 5; flex: none; display: flex; align-items: center; gap: 12px; padding-bottom: 16px; min-height: 2.2rem; background: var(--bg); box-shadow: 0 -22px 0 var(--bg); }
-	h1 { margin: 0; font-size: 1.75rem; font-weight: 700; letter-spacing: -0.02em; }
+	h1 { margin: 0; font-size: var(--fs-xl); font-weight: 700; letter-spacing: -0.02em; }
 	.back { display: grid; place-items: center; width: 44px; height: 44px; margin: -4px -10px -4px -12px; padding: 0; border: 0; border-radius: 999px; background: none; color: var(--text); cursor: pointer; transition: background-color 0.2s ease; }
 	.back:active { background: var(--surface-2); }
 	.back:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -529,7 +532,7 @@
 	.fade.top { top: 0; height: 28px; background: linear-gradient(to bottom, var(--surface), transparent); }
 	.fade.bottom { bottom: 0; height: 36px; background: linear-gradient(to bottom, transparent, var(--surface)); }
 
-	.hl { position: absolute; top: 0; left: 6px; right: 6px; border-radius: 10px; background: var(--surface-2); transition: transform 0.34s cubic-bezier(0.32, 0.72, 0, 1); }
+	.hl { position: absolute; top: 0; left: 6px; right: 6px; border-radius: var(--radius-md); background: var(--surface-2); transition: transform 0.34s cubic-bezier(0.32, 0.72, 0, 1); }
 	.row {
 		position: relative;
 		z-index: 1;
@@ -541,7 +544,7 @@
 		padding: 10px 12px 11px 10px;
 		background: none;
 		border: 0;
-		border-radius: 10px;
+		border-radius: var(--radius-md);
 		color: var(--text);
 		font: inherit;
 		text-align: left;
@@ -559,7 +562,7 @@
 	.dot { grid-row: 1; width: 7px; height: 7px; align-self: center; border-radius: 999px; background: var(--accent); opacity: 0; transform: scale(0.4); transition: opacity 0.2s ease, transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1); }
 	.unread .dot { opacity: 1; transform: none; }
 	.line1, .subj, .prev { grid-column: 2; }
-	.line1 { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 1.2rem; font-size: var(--fs-xs); color: var(--text-2); }
+	.line1 { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 1.2rem; font-size: var(--fs-sm); color: var(--text-2); }
 	.line1 .from { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--fs-sm); }
 	.unread .from { color: var(--text); font-weight: 600; }
 	.pri { flex: none; color: var(--warn); font-weight: 700; }
@@ -573,7 +576,7 @@
 	.tail { display: flex; justify-content: center; padding: 12px; }
 
 	.skrow { display: flex; flex-direction: column; gap: 7px; padding: 13px 12px 13px 26px; }
-	.skrow i { display: block; height: 11px; border-radius: 6px; }
+	.skrow i { display: block; height: 11px; border-radius: var(--radius-sm); }
 	.l1 { width: 34%; }
 	.l2 { width: 62%; }
 	.l3 { width: 88%; }

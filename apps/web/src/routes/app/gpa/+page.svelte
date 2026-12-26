@@ -563,11 +563,11 @@
 	{#each tiles as t (t.label)}
 		<div class="card tile" class:incog={app.incognito} title={t.hint}>
 			{#key sysN}{#if sysN}<i class="sysfl" aria-hidden="true"></i>{/if}{/key}
-			<span class="tyline faint num">This year <b><CountUp value={g2(t.thisYear)} decimals={2} /></b>{#if curWi}<em class="wimark">what-if</em>{/if}</span>
-			<strong class="num"><CountUp value={g2(t.big)} decimals={2} /></strong>
+			<span class="tyline faint num">This year <b><CountUp value={g2(t.thisYear)} decimals={2} duration={450} /></b>{#if curWi}<em class="wimark">what-if</em>{/if}</span>
+			<strong class="num"><CountUp value={g2(t.big)} decimals={2} duration={450} /></strong>
 			<span class="label">{t.label}</span>
-			{#if t.delta != null}<span class="delta num" class:up={t.delta > 0} title="Change from your real GPA" transition:grow>{t.delta > 0 ? '+' : ''}<CountUp value={t.delta} decimals={2} /></span>{/if}
-			<span class="companion num" title="Finished semesters only">Finished only <b><CountUp value={g2(t.small)} decimals={2} /></b></span>
+			{#if t.delta != null}<span class="delta num" class:up={t.delta > 0} title="Change from your real GPA" transition:grow>{t.delta > 0 ? '+' : ''}<CountUp value={t.delta} decimals={2} duration={450} /></span>{/if}
+			<span class="companion num" title="Finished semesters only">Finished only <b><CountUp value={g2(t.small)} decimals={2} duration={450} /></b></span>
 		</div>
 	{/each}
 </div>
@@ -585,7 +585,7 @@
 				<tr
 					><th>Course</th><th>Level</th><th>Semester</th><th class="r">Grade</th><th class="r"
 						>Unweighted</th
-					><th class="r">Weighted</th><th class="c">Rank</th></tr
+					><th class="r">Weighted</th><th class="c">Ranked</th></tr
 				>
 			</thead>
 			<tbody>
@@ -833,17 +833,14 @@
 	}
 	.sysbadge {
 		align-self: center;
-		padding: 2px 8px;
-		border: 1px solid var(--border);
-		border-radius: 999px;
 		color: var(--text-3);
-		font-size: var(--fs-xs);
+		font-size: var(--fs-sm);
 		font-weight: 600;
 		letter-spacing: 0.02em;
 	}
-	.sysbadge.post { color: var(--accent-text); background: var(--accent); border-color: var(--accent); }
+	.sysbadge.post { color: var(--accent); }
 	/* clips the incoming label so it rolls in instead of floating over the title */
-	.sysbadge { display: inline-grid; overflow: hidden; transition: background 0.3s ease, color 0.3s ease, border-color 0.3s ease; }
+	.sysbadge { display: inline-grid; overflow: hidden; transition: color 0.3s ease; }
 	.systxt { display: block; }
 	.rulestack { display: grid; }
 	.ruletxt { grid-area: 1 / 1; transition: opacity 0.26s ease; }
@@ -870,7 +867,7 @@
 		background: var(--surface-2);
 		color: var(--text-2);
 		font: inherit;
-		font-size: 0.78rem;
+		font-size: var(--fs-sm);
 		font-weight: 600;
 		cursor: pointer;
 		transition: color 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
@@ -888,11 +885,11 @@
 	.infopop.notepop {
 		right: auto;
 		left: -8px;
-		font-size: 0.82rem;
+		font-size: var(--fs-sm);
 		font-weight: 400;
 	}
 	.tyline {
-		font-size: 0.72rem;
+		font-size: var(--fs-sm);
 		margin-bottom: 2px;
 	}
 	.tyline b {
@@ -915,17 +912,17 @@
 		min-height: 150px;
 	}
 	.tile strong {
-		font-size: 2.1rem;
+		font-size: var(--fs-xl);
 		font-weight: 600;
 		line-height: 1.1;
 	}
 	.tile .label {
 		color: var(--text-2);
-		font-size: 0.9rem;
+		font-size: var(--fs-base);
 	}
 	.tile .companion {
 		color: var(--text-3);
-		font-size: 0.8rem;
+		font-size: var(--fs-sm);
 		margin-top: 6px;
 		text-align: center;
 	}
@@ -942,7 +939,7 @@
 		margin: 24px 0 12px;
 	}
 	.small {
-		font-size: 0.8rem;
+		font-size: var(--fs-sm);
 		margin: 14px 0 0;
 	}
 	th.c,
@@ -985,7 +982,7 @@
 		right: -8px;
 		width: 260px;
 		padding: 12px 14px;
-		font-size: 0.8rem;
+		font-size: var(--fs-sm);
 		font-weight: 400;
 		text-align: left;
 		text-transform: none;
@@ -995,13 +992,9 @@
 	}
 	.tag {
 		font-style: normal;
-		font-size: 0.7rem;
+		font-size: var(--fs-sm);
 		margin-left: 8px;
-		padding: 2px 7px;
-		border-radius: 999px;
-		background: var(--surface-2);
-		color: var(--text-2);
-		border: 1px solid var(--border);
+		color: var(--text-3);
 	}
 	.mobile-only {
 		display: none;
@@ -1027,11 +1020,11 @@
 			padding: 22px 12px 20px;
 		}
 		.tile strong {
-			font-size: 2.5rem;
+			font-size: var(--fs-2xl);
 			letter-spacing: -0.035em;
 		}
 		.tile .companion {
-			font-size: 0.72rem;
+			font-size: var(--fs-sm);
 		}
 		.desktop-only {
 			display: none;
@@ -1085,16 +1078,16 @@
 		gap: 2px;
 	}
 	.ytitle strong {
-		font-size: 0.95rem;
+		font-size: var(--fs-base);
 		font-weight: 700;
 	}
 	.ysub {
-		font-size: 0.75rem;
+		font-size: var(--fs-sm);
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
-	.cnt { flex: none; min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2); font-size: var(--fs-xs); font-weight: 700; text-align: center; }
+	.cnt { flex: none; color: var(--text-3); font-size: var(--fs-sm); font-weight: 700; }
 	.cardhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 	.addbtn { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 12px; font-size: var(--fs-sm); }
 	.addbtn .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); }
@@ -1105,10 +1098,10 @@
 		display: flex;
 		align-items: baseline;
 		gap: 6px;
-		font-size: 0.7rem;
+		font-size: var(--fs-sm);
 	}
 	.ygpa .num {
-		font-size: 1.05rem;
+		font-size: var(--fs-md);
 		font-weight: 700;
 		color: var(--text);
 	}
@@ -1129,14 +1122,14 @@
 	.ptitle { flex: 1 1 auto; min-width: 0; }
 	.phead h2 {
 		margin: 0;
-		font-size: var(--fs-xl);
+		font-size: var(--fs-lg);
 		line-height: 1.15;
-		letter-spacing: var(--ls-xl);
+		letter-spacing: var(--ls-lg);
 	}
 	.psub { margin: 4px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	.yg { display: flex; flex-direction: column; align-items: flex-end; flex: none; font-size: var(--fs-xs); }
+	.yg { display: flex; flex-direction: column; align-items: flex-end; flex: none; font-size: var(--fs-sm); }
 	.yg .num {
-		font-size: var(--fs-xl);
+		font-size: var(--fs-lg);
 		font-weight: 700;
 		line-height: 1.15;
 		color: var(--text);
@@ -1171,9 +1164,9 @@
 	.st { flex: 1 1 0; min-width: 0; padding: 0 12px; }
 	.st:first-child { padding-left: 0; }
 	.st + .st { border-left: 1px solid var(--border); }
-	.st dt { font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; }
-	.st dd { margin: 4px 0 0; font-size: 1.15rem; font-weight: 700; }
-	.st dd .faint { font-size: var(--fs-xs); font-weight: 500; }
+	.st dt { font-size: var(--fs-sm); color: var(--text-3); white-space: nowrap; }
+	.st dd { margin: 4px 0 0; font-size: var(--fs-md); font-weight: 700; }
+	.st dd .faint { font-size: var(--fs-sm); font-weight: 500; }
 	.st .g { transition: filter 0.2s ease; }
 	.strip.incog .st:not(:hover) .g { filter: blur(6px); }
 	.strip.incog .st:not(:hover) .fig.has .rv { opacity: 0; }
@@ -1217,7 +1210,7 @@
 		padding: 0 8px 8px;
 		overflow: hidden;
 		scrollbar-gutter: stable;
-		font-size: var(--fs-xs);
+		font-size: var(--fs-sm);
 		color: var(--text-3);
 		border-bottom: 1px solid var(--border);
 	}
@@ -1228,7 +1221,7 @@
 		justify-items: end;
 		column-gap: 8px;
 	}
-	.pts { color: var(--text-2); font-size: var(--fs-xs); }
+	.pts { color: var(--text-2); font-size: var(--fs-sm); }
 	.chead .pts { color: var(--text-3); }
 	.scroll {
 		flex: 1 1 auto;
@@ -1246,8 +1239,8 @@
 	.crow {
 		min-height: 40px;
 		padding: 4px 8px;
-		font-size: 0.85rem;
-		border-radius: 8px;
+		font-size: var(--fs-sm);
+		border-radius: var(--radius-sm);
 		transition: background-color 0.15s ease, box-shadow 0.2s ease;
 		animation: rowin 0.3s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 		animation-delay: calc(var(--i) * 18ms);
@@ -1263,13 +1256,13 @@
 	.grp {
 		margin: 12px 0 4px;
 		padding: 0 8px;
-		font-size: var(--fs-xs);
+		font-size: var(--fs-sm);
 		font-weight: 600;
 		color: var(--text-3);
 	}
 	.cname { display: flex; align-items: center; gap: 8px; min-width: 0; }
 	.nm { min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-	.cname .tag { flex: none; margin: 0; font-size: 0.68rem; padding: 1px 7px; }
+	.cname .tag { flex: none; margin: 0; }
 	.gcell { min-width: 0; }
 	.gedit { display: flex; align-items: center; justify-content: flex-end; }
 	.cell.ed .pcw.on :global(input) { border-color: var(--text-3); }
@@ -1311,7 +1304,7 @@
 	.fig > * { grid-area: 1 / 1; transition: opacity 0.32s ease, color 0.4s ease; }
 	.fig .dc { opacity: 0; pointer-events: none; }
 	.delta {
-		font-size: 0.78rem;
+		font-size: var(--fs-sm);
 		color: var(--bad);
 		transition: color 0.2s ease;
 	}
@@ -1409,7 +1402,7 @@
 		.phead { gap: 12px; margin-bottom: 12px; }
 		.phead h2, .yg .num { font-size: var(--fs-lg); }
 		.st { padding: 0 8px; }
-		.st dd { font-size: 1rem; }
+		.st dd { font-size: var(--fs-md); }
 		.chead,
 		.crow {
 			grid-template-columns: repeat(var(--n), minmax(0, 1fr));
@@ -1422,7 +1415,7 @@
 		.cname { grid-column: 1 / -1; flex-wrap: wrap; row-gap: 4px; }
 		.nm { flex: 0 1 auto; }
 		.cell { grid-template-columns: minmax(0, 1fr) 34px; column-gap: 6px; }
-		.gcell { font-size: 16px; }
+		.gcell { font-size: var(--fs-md); }
 		.grp { padding: 0; }
 		.pcw {
 			gap: 3px;
@@ -1441,7 +1434,7 @@
 		.rs {
 			width: 22px;
 			height: 40px;
-			border-radius: 8px;
+			border-radius: var(--radius-sm);
 		}
 		.rs::after { inset: -2px -8px -2px -3px; }
 	}

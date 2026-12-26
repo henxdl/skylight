@@ -723,7 +723,7 @@
 	/* the one direct child of .wrap allowed to grow, timeline and feed scroll independently inside it */
 	.dlayout {
 		display: grid;
-		grid-template-columns: 190px minmax(0, 1fr);
+		grid-template-columns: 220px minmax(0, 1fr);
 		gap: 20px;
 		flex: 1;
 		min-height: 0;
@@ -747,7 +747,7 @@
 		box-sizing: border-box;
 		padding: 7px 10px;
 		border: 1px solid var(--border);
-		border-radius: 10px;
+		border-radius: var(--radius-md);
 		background: var(--surface);
 		color: var(--text);
 		font: inherit;
@@ -765,11 +765,11 @@
 		gap: 9px;
 		padding: 9px 10px;
 		border: 0;
-		border-radius: 8px;
+		border-radius: var(--radius-sm);
 		background: none;
 		color: var(--text-2);
 		font: inherit;
-		font-size: 0.82rem;
+		font-size: var(--fs-sm);
 		text-align: left;
 		cursor: pointer;
 		transition:
@@ -912,12 +912,16 @@
 	.daygroup {
 		margin-bottom: 20px;
 	}
+	/* every day is its own stagger step, so the shared one ran past a second and the tab felt slow next to the others */
+	.feed.stagger > .daygroup { animation-duration: 0.4s; animation-delay: 80ms; }
+	.feed.stagger > .daygroup:nth-child(2) { animation-delay: 0ms; }
+	.feed.stagger > .daygroup:nth-child(3) { animation-delay: 40ms; }
 	/* the fade sits at the feed's edge, a gap under the last day would hold the content off it */
 	.daygroup:last-of-type {
 		margin-bottom: 0;
 	}
 	.daylabel {
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 		font-weight: 600;
 		margin: 0 0 8px;
 	}
@@ -935,7 +939,7 @@
 		margin-bottom: 8px;
 	}
 	h3 {
-		font-size: 0.95rem;
+		font-size: var(--fs-base);
 		margin: 0;
 	}
 	.reply {
@@ -945,24 +949,24 @@
 	}
 	.rbody {
 		margin: 0;
-		font-size: 0.9rem;
+		font-size: var(--fs-base);
 		color: var(--text-2);
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
 	}
-	.rblk { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
+	.rblk { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-md); }
 	/* the response sits on the raised surface, the original recedes */
 	.rblk.resp { background: var(--surface-2); }
-	.rlab { font-size: var(--fs-xs); letter-spacing: 0.02em; }
-	.rsign { margin: 2px 0 0; font-size: 0.8rem; }
+	.rlab { font-size: var(--fs-sm); letter-spacing: 0.02em; }
+	.rsign { margin: 2px 0 0; font-size: var(--fs-sm); }
 	.rquote {
 		margin: 0;
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
 	}
 	.small {
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 	}
 	ul {
 		list-style: none;
@@ -980,7 +984,7 @@
 	@media (min-width: 761px) {
 		section > ul > li:last-child { padding-bottom: 0; }
 	}
-	.row { display: block; color: inherit; text-decoration: none; border-radius: 6px; }
+	.row { display: block; color: inherit; text-decoration: none; border-radius: var(--radius-sm); }
 	.row:focus-visible {
 		outline: 2px solid var(--text-3);
 		outline-offset: 2px;
@@ -999,7 +1003,7 @@
 	}
 	.line {
 		color: var(--text-2);
-		font-size: 0.9rem;
+		font-size: var(--fs-base);
 	}
 	.ico { display: inline-flex; vertical-align: -2px; margin-right: 6px; color: var(--text-2); }
 	.move {
@@ -1009,27 +1013,22 @@
 		white-space: nowrap;
 		flex: none;
 	}
-	.mlab { font-size: 0.78rem; }
+	.mlab { font-size: var(--fs-sm); }
 	.move b {
 		font-weight: 650;
 	}
 	.chip {
 		font-style: normal;
-		font-size: 0.78rem;
+		font-size: var(--fs-sm);
 		font-weight: 650;
-		padding: 2px 8px;
-		border-radius: 999px;
-		background: var(--surface-2);
 		color: var(--text-2);
 		font-variant-numeric: tabular-nums;
 	}
 	.chip.up {
 		color: var(--good);
-		background: color-mix(in srgb, var(--good) 15%, transparent);
 	}
 	.chip.down {
 		color: var(--bad);
-		background: color-mix(in srgb, var(--bad) 15%, transparent);
 	}
 
 	.items {
@@ -1040,7 +1039,7 @@
 		gap: 8px;
 		justify-content: space-between;
 		padding: 3px 0;
-		font-size: 0.9rem;
+		font-size: var(--fs-base);
 		color: var(--text-2);
 	}
 	.items .nm {
@@ -1050,7 +1049,7 @@
 	}
 	.foot {
 		margin: 6px 0 0;
-		font-size: 0.82rem;
+		font-size: var(--fs-sm);
 		color: var(--text-3);
 	}
 	/* incognito: only grade values blur, a card reveals on hover, focus or press */
@@ -1094,9 +1093,6 @@
 	}
 	.card.dcon.incog:not(:hover):not(:focus-within):not(:active) .gv { color: transparent !important; }
 	/* the up/down tint would give the direction away through the blur */
-	.card.dcon.incog:not(:hover):not(:focus-within):not(:active) .chip.gv {
-		background: var(--surface-2);
-	}
 	/* fades back in once the blur has built up */
 	.card.dcon.incog:not(:hover):not(:focus-within):not(:active) .gv::after {
 		opacity: 1;
@@ -1126,12 +1122,12 @@
 		background: transparent;
 		color: var(--text-2);
 		font: inherit;
-		font-size: 0.9rem;
+		font-size: var(--fs-base);
 		font-weight: 500;
 		cursor: pointer;
 		transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
 	}
-	.older .left { font-size: 0.8rem; font-weight: 400; }
+	.older .left { font-size: var(--fs-sm); font-weight: 400; }
 	.older :global(svg) { transform: rotate(90deg); transition: transform 0.35s cubic-bezier(0.3, 1.4, 0.5, 1); }
 	.older:hover { color: var(--text); background: var(--surface); border-style: solid; border-color: var(--text-3); }
 	.older:hover :global(svg) { transform: rotate(90deg) translateX(3px); }
@@ -1201,12 +1197,12 @@
 		gap: 8px;
 		min-height: 44px;
 		padding: 9px 10px;
-		border-radius: 8px;
+		border-radius: var(--radius-sm);
 		border: 0;
 		background: none;
 		color: var(--text-2);
 		font: inherit;
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 		text-align: left;
 		white-space: nowrap;
 		cursor: pointer;

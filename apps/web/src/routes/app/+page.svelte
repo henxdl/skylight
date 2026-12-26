@@ -41,6 +41,7 @@
 	import { markReturning } from '$lib/returning';
 	import { app } from '$lib/state.svelte';
 	import { showToast } from '$lib/toast.svelte';
+	import { takeArrival } from '$lib/arrival';
 	import {
 		SEMESTER_COLUMNS,
 		addedGpaCourses,
@@ -90,6 +91,7 @@
 	const mKey = $derived(app.phoneGrade === 'nineweeks' ? mPeriod : app.phoneGrade === 'year' ? 'FIN' : sem);
 	const YEAR_NW = [...SEMESTER_COLUMNS.S1.nw, ...SEMESTER_COLUMNS.S2.nw];
 	const semLab = $derived(cols.label.replace('Semester', 'Sem'));
+	const semHead = $derived(cols.label.replace(/Sem(?:ester)? (\d)/, (_, n: string) => `${n === '1' ? '1st' : n === '2' ? '2nd' : n} Semester`));
 	const mHead = $derived(app.phoneGrade === 'nineweeks' ? periodLabel(mPeriod) : app.phoneGrade === 'year' ? 'Year' : semLab);
 
 	// skyward's final when it has one, else the mean of the graded semesters
@@ -565,16 +567,17 @@
 
 	const refresh = () => app.retrySync();
 
-	// cursor spotlight + tiny tilt for home's cards, read by the .card rules below
+	// cursor spotlight for home's cards, read by the .card rules below
 	// every card within SPOT_REACH glows so it spills into neighbours, listener is on document to follow the pointer in the margins
 	const SPOT_REACH = 260;
 	let homeEl = $state<HTMLDivElement | null>(null);
+	const arrive = takeArrival();
 
 	// one highlight shared by the course rows, offsetTop/offsetHeight place it regardless of transforms or scroll
 	let cascadeEl = $state<HTMLDivElement | null>(null);
 	let hiEl = $state<HTMLDivElement | null>(null);
 	// n bumps when the highlight appears, replays the bar's opening
-	let hi = $state({ top: 0, height: 0, on: false, snap: false, n: 0 });
+	let hi = $state({ top: 0, height: 0, on: false, snap: false, end: false, n: 0 });
 	let hiRow: HTMLElement | null = null;
 	let ptr: { x: number; y: number } | null = null;
 	const rowOf = (t: EventTarget | null): HTMLElement | null => {
@@ -587,6 +590,7 @@
 		hiRow = row;
 		hi.top = row.offsetTop;
 		hi.height = row.offsetHeight;
+		hi.end = row === [...(cascadeEl?.querySelectorAll('.trow') ?? [])].at(-1);
 		if (!appear) return;
 		// coming in from hidden it lands with no glide
 		hi.snap = true;
@@ -657,13 +661,9 @@
 			el.classList.remove('spotlit', 'spot-on');
 			el.style.removeProperty('--spot-x');
 			el.style.removeProperty('--spot-y');
-			el.style.removeProperty('--card-rx');
-			el.style.removeProperty('--card-ry');
 		};
 		function fade(el: HTMLElement) {
 			el.classList.remove('spot-on');
-			el.style.setProperty('--card-rx', '0deg');
-			el.style.setProperty('--card-ry', '0deg');
 			clearTimeout(fading.get(el));
 			fading.set(el, setTimeout(() => clear(el), ms(300)));
 		}
@@ -676,7 +676,7 @@
 				// distance from the pointer to the card's box, 0 when inside it
 				const dx = Math.max(r.left - px, 0, px - r.right);
 				const dy = Math.max(r.top - py, 0, py - r.bottom);
-				return Math.hypot(dx, dy) > SPOT_REACH ? [] : [{ card, r, dx, dy }];
+				return Math.hypot(dx, dy) > SPOT_REACH ? [] : [{ card, r }];
 			});
 			let fresh = false;
 			for (const { card } of near) {
@@ -690,17 +690,13 @@
 			}
 			// commit the faded-out state first so the fade in actually transitions
 			if (fresh) void root!.offsetWidth;
-			for (const { card, r, dx, dy } of near) {
+			for (const { card, r } of near) {
 				next.add(card);
 				card.classList.add('spot-on');
 				const x = ((px - r.left) / r.width) * 100;
 				const y = ((py - r.top) / r.height) * 100;
 				card.style.setProperty('--spot-x', `${x.toFixed(1)}%`);
 				card.style.setProperty('--spot-y', `${y.toFixed(1)}%`);
-				// tilt only the card actually under the pointer
-				const inside = dx === 0 && dy === 0;
-				card.style.setProperty('--card-rx', inside ? `${((y / 100 - 0.5) * -3).toFixed(2)}deg` : '0deg');
-				card.style.setProperty('--card-ry', inside ? `${((x / 100 - 0.5) * 3).toFixed(2)}deg` : '0deg');
 			}
 			for (const el of lit) if (!next.has(el)) fade(el);
 			lit = next;
@@ -805,7 +801,7 @@
 	</span>
 {/snippet}
 
-<div class="home" class:dcon={decoyOn} class:tog class:syncing={app.syncing} bind:this={homeEl}>
+<div class="home" class:arrive class:dcon={decoyOn} class:tog class:syncing={app.syncing} bind:this={homeEl}>
 	<header class="rise">
 		<Avatar photo={profile?.photo ?? null} name={fname} size={56} />
 		<div class="who">
@@ -914,15 +910,15 @@
 	<section class="cols stagger">
 		<div class="card grades">
 			<div class="row">
-				<h2><span class="desk">{semLab} grades</span><span class="mobile-only">{mHead} grades</span></h2>
+				<h2><span class="desk">{semHead} grades</span><span class="mobile-only">{mHead === semLab ? semHead : mHead} grades</span></h2>
 				<a class="faint small desk" href="/app/grades">Every grading period <Icon name="arrow" size={13} /></a>
 			</div>
 			<div class="table">
 				<div class="thead" aria-hidden="true" class:no-exam={!hasExam}>
-					<span></span><span>Class</span><span class="r">{cols.nw[0]}</span><span class="r">{cols.nw[1]}</span>{#if hasExam}<span class="r">Exam</span>{/if}<span class="r">Sem</span><span></span>
+					<span></span><span></span><span class="r">{cols.nw[0]}</span><span class="r">{cols.nw[1]}</span>{#if hasExam}<span class="r">Exam</span>{/if}<span class="r">Sem</span><span></span>
 				</div>
 				<div class="cascade" role="presentation" bind:this={cascadeEl} onpointerover={onHover} onpointermove={onHover} onpointerleave={onLeave} onfocusin={onFocusIn} onfocusout={onFocusOut}>
-					<div class="rowhi" class:on={hi.on} class:snap={hi.snap} class:ring={app.incognito} bind:this={hiEl} style:transform="translateY({hi.top}px)" style:height="{hi.height}px" aria-hidden="true">{#key hi.n}<i class="bar"></i>{/key}</div>
+					<div class="rowhi" class:on={hi.on} class:snap={hi.snap} class:end={hi.end} class:ring={app.incognito} bind:this={hiEl} style:transform="translateY({hi.top}px)" style:height="{hi.height}px" aria-hidden="true">{#key hi.n}<i class="bar"></i>{/key}</div>
 					{#each rows as r, ri (r.c.id)}
 						{#if r.dc}<div class="dcrow" class:incog={app.incognito}>{@render trow(r, ri)}{@render dcEdit(r, 'd')}</div>{:else}{@render trow(r, ri)}{/if}
 					{/each}
@@ -942,9 +938,9 @@
 				<div class="card compact" class:incog={app.incognito}>
 					<div class="row"><h2>GPA</h2><a class="faint small" href="/app/gpa">Details</a></div>
 					<div class="gpas">
-						<div><b class="num"><CountUp value={gpa.ranked.withCurrent ?? gpa.ranked.finished} decimals={2} id="home:ranked" /></b><span>Ranked</span></div>
-						<div><b class="num"><CountUp value={gpa.cumulative.withCurrent} decimals={2} id="home:cumulative" /></b><span>Cumulative</span></div>
-						<div><b class="num"><CountUp value={gpa.unweighted.withCurrent} decimals={2} id="home:unweighted" /></b><span>Unweighted</span></div>
+						<div><b class="num"><CountUp value={gpa.ranked.withCurrent ?? gpa.ranked.finished} decimals={2} duration={450} id="home:ranked" /></b><span>Ranked</span></div>
+						<div><b class="num"><CountUp value={gpa.cumulative.withCurrent} decimals={2} duration={450} id="home:cumulative" /></b><span>Cumulative</span></div>
+						<div><b class="num"><CountUp value={gpa.unweighted.withCurrent} decimals={2} duration={450} id="home:unweighted" /></b><span>Unweighted</span></div>
 					</div>
 				</div>
 			{/if}
@@ -1008,6 +1004,12 @@
 </div>
 
 <style>
+	/* straight after sign-in the cards are already in place under the page that fell away, only what's inside them rises */
+	.arrive :global(.stagger > *) { animation: none; }
+	.arrive :global(.cascade > *) { animation: none; }
+	.arrive :global(.stagger > .card > *) { animation: rise 0.5s 0.08s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+	.arrive :global(.stagger > .card > :nth-child(2)) { animation-delay: 0.14s; }
+	.arrive :global(.stagger > .card > :nth-child(n + 3)) { animation-delay: 0.2s; }
 	/* 78px = shell + page padding from +layout.svelte .shell/main */
 	.home { display: flex; flex-direction: column; gap: 10px; height: calc(100dvh - 78px); min-width: 0; min-height: 0; overflow: hidden; }
 	header { position: relative; display: flex; align-items: center; gap: 14px; }
@@ -1015,15 +1017,15 @@
 	header > :global(.avatar) { margin: 3px; }
 	.who { flex: 1; min-width: 0; }
 	.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-	.hello { position: relative; margin: 0; font-size: 1.4rem; font-weight: 600; line-height: 1.2; letter-spacing: var(--ls-xl); text-wrap: balance; }
+	.hello { position: relative; margin: 0; font-size: var(--fs-lg); font-weight: 600; line-height: 1.2; letter-spacing: var(--ls-lg); text-wrap: balance; }
 	.hello span { display: block; }
-	.sub { margin: 3px 0 0; font-size: 0.85rem; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+	.sub { margin: 3px 0 0; font-size: var(--fs-sm); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 	/* out of flow so starting a refresh never pushes the cards down */
 	.bar { position: absolute; top: 50%; right: 44px; width: min(260px, 40%); transform: translateY(-50%); transition: translate 0.6s cubic-bezier(0.34, 1.7, 0.5, 1); }
 	.link { background: none; border: 0; padding: 0; cursor: pointer; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 2px; display: inline-flex; gap: 6px; align-items: center; }
 	.refbtn :global(svg) { display: none; }
 	.failed { color: var(--warn); }
-	.small { font-size: 0.8rem; }
+	.small { font-size: var(--fs-sm); }
 	/* desktop only, hidden on a phone below */
 	/* clears the collapsed corner buttons, 37px wide at 14px inset */
 	.tleft { flex: none; margin-right: 44px; display: flex; flex-direction: column; gap: 3px; align-items: flex-end; min-width: 150px; max-width: 260px; transition: transform 0.6s cubic-bezier(0.34, 1.7, 0.5, 1), opacity 0.26s ease 0.16s, translate 0.26s ease 0.16s; }
@@ -1034,21 +1036,20 @@
 	:global(body:has([data-corner='feedback']:is(:hover, .hot, :focus-visible))) .tleft { transform: translateX(-61px); }
 	:global(body:has([data-corner='feedback']:is(:hover, .hot, :focus-visible))) .bar { translate: -61px 0; }
 	:global(:root[data-motion='reduce']) .tleft, :global(:root[data-motion='reduce']) .bar { transition: none; }
-	.tleft .cap { font-size: 0.78rem; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-	.tleft .num { font-size: 0.85rem; color: var(--text-2); }
-	.tleft .ends { font-size: 0.78rem; margin-top: -2px; }
-	.mins { display: inline-grid; justify-items: end; min-width: 2ch; font-size: 1.15rem; }
+	.tleft .cap { font-size: var(--fs-sm); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.tleft .num { font-size: var(--fs-sm); color: var(--text-2); }
+	.tleft .ends { font-size: var(--fs-sm); margin-top: -2px; }
+	.mins { display: inline-grid; justify-items: end; min-width: 2ch; font-size: var(--fs-md); }
 	.mins b { grid-area: 1 / 1; font-weight: 650; color: var(--text); }
 	.trk { align-self: stretch; height: 3px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
 	.trk span { display: block; height: 100%; border-radius: inherit; background: var(--text-3); transition: width 1s linear; }
-	.notice { margin: 0; padding: 10px 14px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); font-size: 0.9rem; }
+	.notice { margin: 0; padding: 10px 14px; border-radius: var(--radius-md); background: var(--surface-2); border: 1px solid var(--border); font-size: var(--fs-base); }
 
 	/* home's cards only, scoped css keeps it off other pages */
-	/* --spot-x/--spot-y/--card-rx/--card-ry default to centered/flat so a card never looks off before the pointer arrives */
+	/* --spot-x/--spot-y default to centered so a card never looks off before the pointer arrives */
 	.card {
 		position: relative;
-		transform: perspective(900px) rotateX(var(--card-rx, 0deg)) rotateY(var(--card-ry, 0deg));
-		transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.3, 1);
+		isolation: isolate;
 	}
 	/* padding/mask pair confines the gradient to a 1.5px ring (content-box xor border-box) */
 	.card:global(.spotlit)::before {
@@ -1075,10 +1076,6 @@
 		right: -1px;
 		padding-right: 2.5px;
 	}
-	:global(:root[data-motion='reduce']) .card {
-		transform: none;
-		transition: none;
-	}
 	:global(:root[data-motion='reduce']) .card:global(.spotlit)::before {
 		transition: none;
 	}
@@ -1096,19 +1093,19 @@
 		transition: none;
 	}
 
-	.news li.clickable { margin: 0 -10px; padding-left: 10px; padding-right: 10px; border-radius: 10px; cursor: pointer; transition: background-color 0.2s ease; }
+	.news li.clickable { margin: 0 -10px; padding-left: 10px; padding-right: 10px; border-radius: var(--radius-md); cursor: pointer; transition: background-color 0.2s ease; }
 	.news li.clickable:hover, .news li.clickable:focus-visible { background: var(--surface-2); }
 	.news li.clickable:focus-visible { outline: 2px solid var(--text-3); outline-offset: -2px; }
 
 	/* with decoys on the up/down tint goes neutral so blur doesn't leak direction */
-	.dcon .news li.incog:not(:is(:hover, :focus, :focus-within, :active)) .chip { background: var(--surface-2); color: var(--text-2) !important; }
+	.dcon .news li.incog:not(:is(:hover, :focus, :focus-within, :active)) .chip { color: var(--text-2) !important; }
 	.dcon .news li.incog:not(:is(:hover, :focus, :focus-within, :active)) .dot { background: var(--text-3); box-shadow: none; }
 	.chip.dc, .blr.dc { display: inline-block; }
 	.chip.dc::after, .blr.dc::after { justify-content: center; }
 	.blr.dc.long::after { justify-content: flex-start; }
-	.chip { font-style: normal; font-size: 0.78rem; font-weight: 650; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); font-variant-numeric: tabular-nums; }
-	.chip.up { color: var(--good); background: color-mix(in srgb, var(--good) 15%, transparent); }
-	.chip.down { color: var(--bad); background: color-mix(in srgb, var(--bad) 15%, transparent); }
+	.chip { font-style: normal; font-size: var(--fs-sm); font-weight: 650; color: var(--text-2); font-variant-numeric: tabular-nums; }
+	.chip.up { color: var(--good); }
+	.chip.down { color: var(--bad); }
 
 	.top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 	/* trend takes the full card height as its own column beside the stats */
@@ -1117,13 +1114,13 @@
 	.statcol { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
 	.avg { display: flex; align-items: center; gap: 12px; }
 	.nwfig { display: none; }
-	.avg strong { font-size: 2.1rem; font-weight: 700; letter-spacing: -0.03em; line-height: 1; transition: filter 0.2s ease; }
+	.avg strong { font-size: var(--fs-xl); font-weight: 700; letter-spacing: -0.03em; line-height: 1; transition: filter 0.2s ease; }
 	.avgtext { display: flex; flex-direction: column; min-width: 0; }
-	.cap { color: var(--text-2); font-size: 0.85rem; }
-	.second { color: var(--text-3); font-size: 0.78rem; transition: filter 0.2s ease; }
+	.cap { color: var(--text-2); font-size: var(--fs-sm); }
+	.second { color: var(--text-3); font-size: var(--fs-sm); transition: filter 0.2s ease; }
 	.mini { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; border-top: 1px solid var(--border); padding-top: 8px; transition: filter 0.2s ease; }
-	.mini b, .gpas b { font-size: 1.15rem; font-weight: 650; display: block; transition: filter 0.2s ease; }
-	.mini span, .gpas span { color: var(--text-3); font-size: 0.76rem; }
+	.mini b, .gpas b { font-size: var(--fs-md); font-weight: 650; display: block; transition: filter 0.2s ease; }
+	.mini span, .gpas span { color: var(--text-3); font-size: var(--fs-sm); }
 	/* incognito blurs the overview like the other figures, hover or focus reveals */
 	.summary-ai { transition: filter 0.2s ease; }
 	.summary-ai.incog:not(:is(:hover, :focus-within)) { filter: blur(7px); }
@@ -1148,9 +1145,9 @@
 	.dot.down { background: var(--bad); box-shadow: 0 0 0 4px color-mix(in srgb, var(--bad) 18%, transparent); }
 	.t { display: flex; flex-direction: column; min-width: 0; }
 	.t strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-	.line { color: var(--text-2); font-size: 0.88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-	.when { font-size: 0.76rem; white-space: nowrap; }
-	.unread { font-size: 0.78rem; padding: 3px 10px; border-radius: 999px; background: var(--accent); color: var(--accent-text); animation: pop 0.4s ease both; }
+	.line { color: var(--text-2); font-size: var(--fs-base); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.when { font-size: var(--fs-sm); white-space: nowrap; }
+	.unread { font-size: var(--fs-sm); padding: 3px 10px; border-radius: 999px; background: var(--accent); color: var(--accent-text); animation: pop 0.4s ease both; }
 	.empty { margin: 12px 0 18px; }
 
 	/* 10px of room each side (taken back by the margins) is exactly the clickable rows' -10px overhang, so nothing pokes out sideways */
@@ -1165,7 +1162,7 @@
 			mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent);
 		}
 	}
-	.all { margin-top: 8px; width: 100%; justify-content: center; padding: 6px 12px; font-size: 0.83rem; background: var(--surface-2); }
+	.all { margin-top: 8px; width: 100%; justify-content: center; padding: 6px 12px; font-size: var(--fs-sm); background: var(--surface-2); }
 	.all:hover { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
 
 	/* default stretch (no align-items: start) is what matches grades and side card heights */
@@ -1180,23 +1177,26 @@
 	.thead.no-exam, .trow.no-exam { grid-template-columns: 34px minmax(0, 1fr) 82px 82px 100px 22px; }
 	.trow.no-exam .semcell { grid-column: 5; }
 	.trow.no-exam .go { grid-column: 6; }
-	.thead { font-size: 0.75rem; color: var(--text-3); padding: 0 10px 8px; }
-	.trow { position: relative; z-index: 1; flex: 1 1 auto; padding: 10px; border-radius: 10px; transition: background-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease; }
+	.thead { font-size: var(--fs-sm); color: var(--text-3); padding: 0 10px 8px; }
+	.trow { position: relative; z-index: 1; flex: 1 1 auto; padding: 10px; border-radius: var(--radius-md); transition: background-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease; }
 	/* shared hover highlight, same as the grades tab's, fill/shadow/accent bar glide together */
-	.rowhi { position: absolute; left: 0; right: 0; top: 0; z-index: 0; border-radius: 10px; background: var(--surface-2); box-shadow: 0 8px 20px rgb(0 0 0 / 0.14); opacity: 0; pointer-events: none; animation: none; transition: transform 0.35s cubic-bezier(0.3, 1.25, 0.5, 1), height 0.35s cubic-bezier(0.3, 1.25, 0.5, 1), opacity 0.18s ease; }
+	.rowhi { position: absolute; left: 0; right: 0; top: 0; z-index: 0; border-radius: var(--radius-md); background: var(--surface-2); box-shadow: 0 8px 20px rgb(0 0 0 / 0.14); opacity: 0; pointer-events: none; animation: none; transition: transform 0.35s cubic-bezier(0.3, 1.25, 0.5, 1), height 0.35s cubic-bezier(0.3, 1.25, 0.5, 1), opacity 0.18s ease; }
 	.rowhi.on { opacity: 1; }
 	/* faint inset ring so it reads as a pane, incognito only */
 	.rowhi.ring { box-shadow: inset 0 0 0 1px var(--border), 0 8px 20px rgb(0 0 0 / 0.14); }
+	/* the spring overshoots, past the last row it briefly grows the list and flashes a scrollbar */
+	.rowhi.end { transition-timing-function: cubic-bezier(0.2, 0.8, 0.3, 1), cubic-bezier(0.2, 0.8, 0.3, 1), ease; }
 	.rowhi.snap { transition: opacity 0.18s ease; }
 	.rowhi .bar { position: absolute; left: 1px; top: 6px; bottom: 6px; width: 3px; border-radius: 3px; background: var(--accent); animation: baropen 0.25s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
 	@keyframes baropen { from { opacity: 0; transform: scaleY(0.35); } to { opacity: 1; transform: scaleY(1); } }
 	.trow:focus-visible { outline: 2px solid var(--text-3); outline-offset: -2px; }
 	:global(:root[data-motion='reduce']) .rowhi { transition: opacity 0.12s ease; }
-	.per { grid-column: 1; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--surface-2); color: var(--text-2); font-size: 0.82rem; font-weight: 650; font-variant-numeric: tabular-nums; }
-	.name { grid-column: 2; min-width: 0; font-size: 1rem; font-weight: 500; }
+	.per { grid-column: 1; display: grid; place-items: center; width: 30px; height: 30px; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text-2); font-size: var(--fs-sm); font-weight: 650; font-variant-numeric: tabular-nums; }
+	.name { grid-column: 2; min-width: 0; font-size: var(--fs-md); font-weight: 500; }
 	.examcell { grid-column: 5; }
-	.go { grid-column: 7; display: grid; place-items: center; color: var(--text-3); transition: color 0.2s ease, transform 0.2s ease; }
-	.trow:hover .go { color: var(--text); transform: translateX(2px); }
+	.go { grid-column: 7; display: grid; place-items: center; color: var(--text); opacity: 0; transform: translateX(-4px); transition: opacity 0.2s ease, transform 0.2s ease; }
+	.trow:focus-visible .go { opacity: 1; transform: none; }
+	@media (hover: hover) { .trow:hover .go { opacity: 1; transform: none; } }
 	/* incognito decoys. .dc marks anything that hides, data-decoy is the fake text and --dc its colour (both set per element in markup) */
 	/* hidden = blurred; with decoys on (.dcon) the real content also fades out and the decoy fades in, widths never change */
 	/* .alt is a decoy that needs real markup (letter next to percent), laid over the real cell with the same flex layout */
@@ -1256,16 +1256,16 @@
 	.compact.incog:not(:is(:hover, :focus-within)) .gpas b { filter: blur(6px); }
 	.glancecard.incog:not(:is(:hover, :focus-visible, :active)) .big { filter: blur(6px); }
 	.r { text-align: right; transition: filter 0.2s ease; }
-	.sm { font-size: 0.92rem; }
+	.sm { font-size: var(--fs-base); }
 	/* center, not baseline: the letter is much smaller than the percent and floated above its center */
 	.semcell { grid-column: 6; display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
-	.semcell b { font-size: 1.2rem; }
-	.semcell i { font-style: normal; font-weight: 700; font-size: 0.84rem; width: 1ch; }
-	.avgsk { display: block; width: 140px; height: 34px; border-radius: 10px; }
+	.semcell b { font-size: var(--fs-lg); }
+	.semcell i { font-style: normal; font-weight: 700; font-size: var(--fs-sm); width: 1ch; }
+	.avgsk { display: block; width: 140px; height: 34px; border-radius: var(--radius-md); }
 	.minisk { display: block; width: 54px; height: 20px; margin-bottom: 4px; }
 	.skeleton.cell { display: inline-block; width: 48px; height: 13px; vertical-align: middle; }
 	.skeleton.cell.wide { width: 70px; }
-	.tag { font-style: normal; font-size: 0.7rem; margin-left: 8px; padding: 2px 7px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border); }
+	.tag { font-style: normal; font-size: var(--fs-sm); margin-left: 8px; color: var(--text-3); }
 	.tag.miss { color: var(--bad); }
 	/* a button can't sit inside the row's link, so it's a sibling laid over the empty grade cell (row padding + go column + gap) */
 	.dcrow { display: grid; flex: 1 1 auto; }
@@ -1277,7 +1277,7 @@
 	.dcgrid > * { pointer-events: auto; }
 	.dcslot.d { width: 100%; }
 	.dcslot.d.nw .dcedit { margin-right: 0; }
-	.dcslot.d.nw .dcedit b { font-size: 0.92rem; font-weight: 500; }
+	.dcslot.d.nw .dcedit b { font-size: var(--fs-base); font-weight: 500; }
 	.dcslot.m { width: 72px; margin-right: 52px; }
 	.dcgap { width: 72px; }
 	.dcedit {
@@ -1288,7 +1288,7 @@
 		margin-right: -6px;
 		padding: 4px 6px;
 		border: 0;
-		border-radius: 8px;
+		border-radius: var(--radius-sm);
 		background: none;
 		color: inherit;
 		font: inherit;
@@ -1297,15 +1297,15 @@
 	}
 	.dcedit:hover { background: var(--surface-2); }
 	.dcedit:focus-visible { outline: 2px solid var(--text-3); outline-offset: 0; }
-	.dcedit b { font-size: 1.2rem; text-decoration: underline dashed var(--text-3) 1px; text-underline-offset: 4px; }
-	.dcedit i { font-style: normal; font-weight: 700; font-size: 0.84rem; width: 1ch; }
-	.dcadd { font-size: 0.82rem; color: var(--text-3); text-decoration: underline dashed 1px; text-underline-offset: 4px; }
+	.dcedit b { font-size: var(--fs-lg); text-decoration: underline dashed var(--text-3) 1px; text-underline-offset: 4px; }
+	.dcedit i { font-style: normal; font-weight: 700; font-size: var(--fs-sm); width: 1ch; }
+	.dcadd { font-size: var(--fs-sm); color: var(--text-3); text-decoration: underline dashed 1px; text-underline-offset: 4px; }
 	.dcslot.m .dcedit { flex-direction: column; align-items: flex-end; gap: 1px; }
-	.dcslot.m .dcedit b { font-size: 0.9375rem; font-weight: 700; }
-	.dcslot.m small { font-size: 0.68rem; }
-	.dcin { width: 100%; min-width: 0; padding: 4px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); color: var(--text); font: inherit; text-align: right; }
+	.dcslot.m .dcedit b { font-size: var(--fs-base); font-weight: 700; }
+	.dcslot.m small { font-size: var(--fs-sm); }
+	.dcin { width: 100%; min-width: 0; padding: 4px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text); font: inherit; text-align: right; }
 	/* under 16px ios zooms the page on focus */
-	.dcslot.m .dcin { font-size: 1rem; }
+	.dcslot.m .dcin { font-size: var(--fs-md); }
 	.dcin:focus { outline: 2px solid var(--text-3); outline-offset: 0; }
 	.dcin.bad { border-color: var(--bad); }
 
@@ -1316,10 +1316,10 @@
 	.gpas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
 	.side > .compact { flex: none; }
 	.side > .compact { padding: 10px 14px; }
-	.compact h2 { font-size: 0.9rem; line-height: 1.2; }
+	.compact h2 { font-size: var(--fs-base); line-height: 1.2; }
 	.compact .gpas { gap: 6px; margin-top: 6px; }
-	.compact .gpas b { font-size: 0.98rem; line-height: 1.2; }
-	.compact .gpas span { font-size: 0.72rem; line-height: 1.2; }
+	.compact .gpas b { font-size: var(--fs-base); line-height: 1.2; }
+	.compact .gpas span { font-size: var(--fs-sm); line-height: 1.2; }
 	.compact .small { margin: 6px 0 0; line-height: 1.35; }
 	.chart { position: relative; }
 	.chart :global(svg) { position: absolute; inset: 0; }
@@ -1344,8 +1344,8 @@
 	.glance { display: none; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 	.glance.nogpa { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 	.glancecard { position: relative; min-width: 0; padding: 16px 10px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 7px; }
-	.glancecard .big { font-size: 1.4rem; font-weight: 700; transition: filter 0.2s ease; }
-	.glancecard .cap { max-width: 100%; color: var(--text-3); font-size: 0.68rem; letter-spacing: 0.01em; overflow-wrap: anywhere; }
+	.glancecard .big { font-size: var(--fs-lg); font-weight: 700; transition: filter 0.2s ease; }
+	.glancecard .cap { max-width: 100%; color: var(--text-3); font-size: var(--fs-sm); letter-spacing: 0.01em; overflow-wrap: anywhere; }
 	.dotflag { position: absolute; top: 13px; right: 13px; width: 6px; height: 6px; border-radius: 999px; background: var(--bad); }
 
 	/* no display here: .mclasses has .mobile-only, redeclaring it would win by source order and defeat the toggle */
@@ -1353,13 +1353,13 @@
 	.mrow { display: flex; align-items: center; gap: 14px; padding: 16px 2px; }
 	.mclasses > * + * { border-top: 1px solid var(--border); }
 	.mname { flex: 1 1 auto; min-width: 0; }
-	.mtitle { display: block; font-size: 0.9375rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.mtitle { display: block; font-size: var(--fs-base); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 	.mgrade { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; transition: filter 0.2s ease; }
-	.mgrade span { font-size: 0.9375rem; font-weight: 700; }
-	.mtrend { flex: none; width: 36px; text-align: right; font-size: 0.75rem; font-weight: 700; transition: filter 0.2s ease; }
+	.mgrade span { font-size: var(--fs-base); font-weight: 700; }
+	.mtrend { flex: none; width: 36px; text-align: right; font-size: var(--fs-sm); font-weight: 700; transition: filter 0.2s ease; }
 
 	.herospark { align-items: center; gap: 10px; border-top: 1px solid var(--border); padding-top: 12px; }
-	.herodelta { font-size: 0.78rem; font-weight: 700; transition: filter 0.2s ease; }
+	.herodelta { font-size: var(--fs-sm); font-weight: 700; transition: filter 0.2s ease; }
 	.spark { display: block; width: 64px; height: 22px; margin-left: auto; flex: none; }
 	.spark svg { display: block; }
 
@@ -1372,7 +1372,7 @@
 		.nwfig { display: flex; align-items: center; gap: 7px; padding-right: 14px; margin-right: 2px; border-right: 1px solid var(--border); }
 		.stats { flex-direction: column; gap: 14px; padding: 13px 16px; }
 		.avg { flex-wrap: wrap; row-gap: 6px; }
-		.avgtext { flex: 1 1 72px; }
+		.avg > .avgtext { flex: 1 0 100%; flex-flow: row wrap; column-gap: 12px; }
 		/* no room on a phone, .herospark replaces both */
 		.mini { display: none; }
 		.trendfull { display: none; }

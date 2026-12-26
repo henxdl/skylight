@@ -232,7 +232,7 @@
 	let cascadeEl = $state<HTMLDivElement | null>(null);
 	let hiEl = $state<HTMLDivElement | null>(null);
 	// n bumps when the highlight appears, replays the bar's opening
-	let hi = $state({ top: 0, height: 0, on: false, snap: false, n: 0 });
+	let hi = $state({ top: 0, height: 0, on: false, snap: false, end: false, n: 0 });
 	let hiRow: HTMLElement | null = null;
 	let ptr: { x: number; y: number } | null = null;
 	const rowOf = (t: EventTarget | null): HTMLElement | null => {
@@ -245,6 +245,7 @@
 		hiRow = row;
 		hi.top = row.offsetTop;
 		hi.height = row.offsetHeight;
+		hi.end = row === [...(cascadeEl?.querySelectorAll('.trow') ?? [])].at(-1);
 		if (!appear) return;
 		// coming in from hidden it lands with no glide
 		hi.snap = true;
@@ -541,6 +542,7 @@
 					class="rowhi"
 					class:on={hi.on}
 					class:snap={hi.snap}
+					class:end={hi.end}
 					class:ring={app.incognito}
 					bind:this={hiEl}
 					style:transform="translateY({hi.top}px)"
@@ -666,7 +668,7 @@
 		gap: 8px;
 	}
 	.small {
-		font-size: 0.8rem;
+		font-size: var(--fs-sm);
 	}
 	.rsgo {
 		color: var(--bad);
@@ -695,7 +697,7 @@
 		left: 0;
 		top: 0;
 		bottom: 0;
-		border-radius: 10px;
+		border-radius: var(--radius-md);
 		background: var(--accent);
 		box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 28%, transparent);
 		pointer-events: none;
@@ -736,7 +738,7 @@
 		right: 0;
 		top: 0;
 		z-index: 0;
-		border-radius: 10px;
+		border-radius: var(--radius-md);
 		background: var(--surface-2);
 		box-shadow: var(--shadow);
 		opacity: 0;
@@ -754,6 +756,10 @@
 	/* faint inset ring so it reads as a pane, incognito only */
 	.rowhi.ring {
 		box-shadow: inset 0 0 0 1px var(--border), var(--shadow);
+	}
+	/* the spring overshoots, past the last row it briefly grows the list and flashes a scrollbar */
+	.rowhi.end {
+		transition-timing-function: cubic-bezier(0.2, 0.8, 0.3, 1), cubic-bezier(0.2, 0.8, 0.3, 1), ease;
 	}
 	.rowhi.snap {
 		transition: opacity 0.18s ease;
@@ -792,7 +798,7 @@
 		align-items: center;
 	}
 	.thead {
-		font-size: 0.8rem;
+		font-size: var(--fs-sm);
 		color: var(--text-3);
 		padding: 0 10px 12px;
 		white-space: nowrap;
@@ -806,7 +812,7 @@
 		position: relative;
 		z-index: 1;
 		padding: var(--rpad, 11px) 10px var(--rpad, 11px) 16px;
-		border-radius: 10px;
+		border-radius: var(--radius-md);
 		transition:
 			background-color 0.2s ease,
 			transform 0.2s ease,
@@ -845,10 +851,10 @@
 		place-items: center;
 		width: 28px;
 		height: 28px;
-		border-radius: 8px;
+		border-radius: var(--radius-sm);
 		background: var(--surface-2);
 		color: var(--text-2);
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 		font-weight: 650;
 		font-variant-numeric: tabular-nums;
 	}
@@ -857,25 +863,21 @@
 		align-items: center;
 		min-width: 0;
 		white-space: nowrap;
-		font-size: 1.05rem;
+		font-size: var(--fs-md);
 		font-weight: 600;
 	}
 	.nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 	.tag {
 		flex: none;
 		font-style: normal;
-		font-size: 0.7rem;
+		font-size: var(--fs-sm);
 		margin-left: 8px;
-		padding: 2px 7px;
-		border-radius: 999px;
-		background: var(--surface-2);
-		color: var(--text-2);
-		border: 1px solid var(--border);
+		color: var(--text-3);
 	}
 	.tag.miss {
 		color: var(--bad);
 	}
-	.addit { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: inherit; font-weight: 600; cursor: pointer; transition: color 0.2s ease, border-color 0.2s ease; }
+	.addit { flex: 0 1 auto; min-width: 0; padding: 2px 7px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-2); color: var(--text-2); overflow: hidden; text-overflow: ellipsis; font-family: inherit; font-weight: 600; cursor: pointer; transition: color 0.2s ease, border-color 0.2s ease; }
 	.addit:hover { color: var(--text); border-color: var(--text-3); }
 	.addit:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 	/* same centring as the chips beneath, so labels sit over their values */
@@ -888,7 +890,7 @@
 		place-items: center;
 		/* rem so it matches CONTENT_H, which scales with the root font */
 		height: 1.875rem;
-		font-size: 1.3rem;
+		font-size: var(--fs-lg);
 		font-weight: 700;
 		font-variant-numeric: tabular-nums;
 		position: relative;
@@ -1037,7 +1039,7 @@
 			display: flex;
 			align-items: center;
 			min-width: 0;
-			font-size: 0.95rem;
+			font-size: var(--fs-base);
 			text-overflow: clip;
 		}
 		.nm {
@@ -1060,7 +1062,7 @@
 			display: flex;
 			justify-content: flex-end;
 			text-align: right;
-			font-size: 1.1rem;
+			font-size: var(--fs-md);
 			height: auto;
 		}
 		.trow .rv {
@@ -1085,7 +1087,7 @@
 			justify-content: flex-end;
 		}
 		.trow.tight .chip {
-			font-size: 0.95rem;
+			font-size: var(--fs-base);
 			line-height: 1.2;
 		}
 	}

@@ -16,12 +16,13 @@
 		decimals = 1,
 		suffix = '',
 		fallback = '–',
+		duration = 800,
 		id
-	}: { value: number | null | undefined; decimals?: number; suffix?: string; fallback?: string; id?: string } = $props();
+	}: { value: number | null | undefined; decimals?: number; suffix?: string; fallback?: string; duration?: number; id?: string } = $props();
 
 	const peek = isPeek();
 	const start = untrack(() => (id ? (seen.get(id) ?? (peek ? value : null)) : null) ?? 0);
-	const t = new Tween(start, { duration: ms(800), easing: cubicOut });
+	const t = new Tween(start, { duration: ms(untrack(() => duration)), easing: cubicOut });
 	$effect(() => {
 		if (value == null) return;
 		t.target = value;
