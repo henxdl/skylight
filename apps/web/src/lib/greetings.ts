@@ -8,141 +8,141 @@ const ANYTIME: readonly string[] = [
 	'Hi {name}',
 	'Hello, {name}',
 	'Good to see you, {name}',
-	'Nice to see you, {name}',
+	'Nice to see you',
 	'Back again?',
-	'Hey there, {name}',
-	"What's up, {name}?",
-	"How's it going, {name}?",
-	'How are things, {name}?',
-	'Ready when you are, {name}',
-	"Let's take a look, {name}",
-	"Let's see where things stand, {name}",
-	'Checking in, {name}',
-	'Good timing, {name}',
-	"Glad you're here, {name}",
+	'Hey there',
+	"What's up?",
+	"How's it going?",
+	'How are things?',
+	'Ready when you are',
+	"Let's take a look",
+	"Let's see where things stand",
+	'Checking in',
+	'Good timing',
+	"Glad you're here",
 	'Your grades, right now.',
 	"Here's where things stand",
 	"Here's the latest",
 	'Everything in one place',
-	"What's new, {name}?",
-	'Welcome in, {name}',
-	'Good to have you back, {name}'
+	"What's new?",
+	'Welcome in',
+	'Good to have you back'
 ];
 
 const MORNING: readonly string[] = [
 	'Good morning, {name}',
-	'Morning, {name}',
-	'A fresh day, {name}',
-	"Morning, here's where you stand, {name}",
-	'New day, {name}',
-	'Off to a good start, {name}',
+	'Morning',
+	'A fresh day',
+	"Morning, here's where you stand",
+	'New day',
+	'Off to a good start',
 	"Good morning, let's see where things stand"
 ];
 
 // before 9, "up early" at 11am reads wrong
 const EARLY: readonly string[] = [
-	'Rise and shine, {name}',
-	'Up and at it, {name}',
-	'Early start, {name}',
-	'Before the first bell, {name}',
-	'Checking in before class, {name}?',
-	'Bright and early, {name}',
-	'Up early, {name}?'
+	'Rise and shine',
+	'Up and at it',
+	'Early start',
+	'Before the first bell',
+	'Checking in before class?',
+	'Bright and early',
+	'Up early?'
 ];
 
 const AFTERNOON: readonly string[] = [
 	'Good afternoon, {name}',
-	'Afternoon, {name}',
-	'Halfway through the day, {name}',
-	"Hope the day's going well, {name}",
-	'Made it past lunch, {name}',
-	"How's the day been, {name}?",
-	'Afternoon check-in, {name}',
-	'Keep going, {name}',
-	'Good to see you this afternoon, {name}',
-	"Good afternoon, here's where things stand, {name}"
+	'Afternoon',
+	'Halfway through the day',
+	"Hope the day's going well",
+	'Made it past lunch',
+	"How's the day been?",
+	'Afternoon check-in',
+	'Keep going',
+	'Good to see you this afternoon',
+	"Good afternoon, here's where things stand"
 ];
 
 // 2 to 5pm, the end of the school day
-const LATE_AFTERNOON: readonly string[] = ['Almost time to head home, {name}', "School's out soon, {name}"];
+const LATE_AFTERNOON: readonly string[] = ['Almost time to head home', "School's out soon"];
 
 const EVENING: readonly string[] = [
 	'Good evening, {name}',
-	'Evening, {name}',
-	'Hope the day went well, {name}',
-	'Winding down, {name}',
-	'How was school, {name}?',
-	'A calm evening, {name}',
-	'Time to catch up, {name}',
-	'Evening check-in, {name}',
-	'Settling in, {name}',
-	"Evening, here's where things stand, {name}"
+	'Evening',
+	'Hope the day went well',
+	'Winding down',
+	'How was school?',
+	'A calm evening',
+	'Time to catch up',
+	'Evening check-in',
+	'Settling in',
+	"Evening, here's where things stand"
 ];
 
 const LATE: readonly string[] = [
-	'Still up, {name}?',
-	'Late night, {name}?',
-	'Burning the midnight oil, {name}?',
-	'Getting some work done, {name}?',
-	'Good night soon, {name}',
+	'Still up?',
+	'Late night?',
+	'Burning the midnight oil?',
+	'Getting some work done?',
+	'Good night soon',
 	'One last look before bed?',
-	'Night owl mode, {name}',
-	'Up late, {name}?',
-	'Quiet hours, {name}',
-	'Get some sleep soon, {name}'
+	'Night owl mode',
+	'Up late?',
+	'Quiet hours',
+	'Get some sleep soon'
 ];
 
 // 2 to 4am, on top of the regular late lines
 const ULTRA_LATE: readonly string[] = [
-	"Shouldn't you be asleep, {name}?",
-	'Still awake at this hour, {name}?',
-	"The sun's not even up, {name}",
-	'Way past bedtime, {name}',
-	"It's really late, {name}",
-	'Even the servers are sleeping, {name}'
+	"Shouldn't you be asleep?",
+	'Still awake at this hour?',
+	"The sun's not even up",
+	'Way past bedtime',
+	"It's really late",
+	'Even the servers are sleeping'
 ];
 
 const BY_DAY: readonly (readonly string[])[] = [
 	[
-		'Happy Sunday, {name}',
-		'Sunday reset, {name}',
-		'Ready for the week, {name}?',
-		'A slow Sunday, {name}',
-		'Sunday planning, {name}'
+		'Happy Sunday',
+		'Sunday reset',
+		'Ready for the week?',
+		'A slow Sunday',
+		'Sunday planning'
 	],
 	[
-		'Happy Monday, {name}',
-		'Monday again, {name}',
-		'A fresh week, {name}',
-		"Let's start the week right, {name}",
-		'Monday morning energy, {name}'
+		'Happy Monday',
+		'Monday again',
+		'A fresh week',
+		"Let's start the week right",
+		'Monday morning energy'
 	],
 	[
-		'Happy Tuesday, {name}',
-		'Tuesday, {name}',
-		'Second day of the week, {name}',
-		'Tuesday check-in, {name}'
+		'Happy Tuesday',
+		"It's Tuesday",
+		'Second day of the week',
+		'Tuesday check-in'
 	],
-	['Happy Wednesday, {name}', 'Midweek, {name}', 'Halfway there, {name}'],
+	['Happy Wednesday', 'Midweek already', 'Halfway there'],
 	[
-		'Happy Thursday, {name}',
-		'Almost Friday, {name}',
-		'Thursday check-in, {name}',
-		'One more day, {name}'
-	],
-	[
-		'Happy Friday, {name}',
-		"It's Friday, {name}",
-		'Friday at last, {name}',
-		'Almost the weekend, {name}',
-		'Finish strong, {name}'
+		'Happy Thursday',
+		'Almost Friday',
+		'Thursday check-in',
+		'One more day'
 	],
 	[
-		'Happy Saturday, {name}',
-		'Saturday, {name}',
-		'Enjoy the weekend, {name}',
-		'A day off, {name}',
-		'Weekend check-in, {name}'
+		'Happy Friday',
+		"It's Friday",
+		'Friday at last',
+		'Almost the weekend',
+		'Finish strong'
+	],
+	[
+		'Happy Saturday',
+		"It's Saturday",
+		'Enjoy the weekend',
+		'A day off',
+		'Weekend check-in'
 	]
 ];
 
@@ -158,74 +158,74 @@ export interface ClassCtx {
 
 const IN_CLASS: readonly string[] = [
 	'Sneaking a look during {class}?',
-	'Mid-{class}, {name}',
-	'{class} is on, {name}',
-	'Eyes up soon, {name}'
+	'Mid-{class}',
+	'{class} is on',
+	'Eyes up soon'
 ];
 
 const FIRST_PERIOD: readonly string[] = [
-	'First period, {name}',
-	'Starting the day in {class}, {name}',
-	'{class} to kick things off, {name}'
+	'First period',
+	'Starting the day in {class}',
+	'{class} to kick things off'
 ];
 
 const LAST_PERIOD: readonly string[] = [
-	'Last class of the day, {name}',
-	'Almost out of {class}, {name}',
-	'One more bell, {name}'
+	'Last class of the day',
+	'Almost out of {class}',
+	'One more bell'
 ];
 
-const JUST_STARTED: readonly string[] = ['Class just started, {name}', 'That was quick, {name}', 'Already, {name}?'];
-const HALFWAY: readonly string[] = ['Halfway through {class}, {name}', 'Half of {class} down, {name}'];
-const PAST_HALF: readonly string[] = ['More behind you than ahead, {name}', 'The downhill half of {class}, {name}'];
-const LAST_TEN: readonly string[] = ['{left} minutes left, {name}', 'Almost out of {class}, {name}'];
-const LAST_TWO: readonly string[] = ['Any second now, {name}', 'Pack up soon, {name}', 'Watching the clock, {name}?'];
+const JUST_STARTED: readonly string[] = ['Class just started', 'That was quick', 'Already?'];
+const HALFWAY: readonly string[] = ['Halfway through {class}', 'Half of {class} down'];
+const PAST_HALF: readonly string[] = ['More behind you than ahead', 'The downhill half of {class}'];
+const LAST_TEN: readonly string[] = ['{left} minutes left', 'Almost out of {class}'];
+const LAST_TWO: readonly string[] = ['Any second now', 'Pack up soon', 'Watching the clock?'];
 
 const progressOf = (c: ClassCtx): readonly string[] =>
 	c.left <= 2 ? LAST_TWO : c.left <= 10 ? LAST_TEN : c.gone < 5 ? JUST_STARTED : c.frac >= 0.8 ? [] : c.frac >= 0.55 ? PAST_HALF : c.frac >= 0.45 ? HALFWAY : [];
 
 // matched against the raw upper-case skyward course name
 const BY_SUBJECT: ReadonlyArray<{ re: RegExp; lines: readonly string[] }> = [
-	{ re: /MATH|ALG|GEOM|CALC|STAT|TRIG/, lines: ['Numbers in {class}, {name}', 'Checking grades during math, {name}', 'Show your work, {name}'] },
-	{ re: /\bENG\b|ENGLISH|\bELA\b|LITER|JOURN|WRITING|READING/, lines: ['Between paragraphs in {class}, {name}', 'Plot twist, {name}', 'Reading between the lines, {name}'] },
-	{ re: /HIST|GOV|ECON|GEOG|PSYCH|SOCIO/, lines: ['History is being made in {class}, {name}', 'Taking notes in {class}?', 'Primary source: you, {name}'] },
-	{ re: /\bSCI\b|SCIENCE|BIO|CHEM|PHYS|ANAT|ENVIRON|AQUA/, lines: ['Lab mode, {name}', 'Hypothesis: grades are fine, {name}', 'Science time, {name}'] },
-	{ re: /\bPE\b|ATHLET|HEALTH|FITNESS|DANCE|COACH/, lines: ['Catching your breath in {class}, {name}', 'Suited up for {class}, {name}', 'Warm-up lap, {name}'] },
-	{ re: /BAND|CHOIR|ORCH|MUSIC|THEAT/, lines: ['Rehearsal break, {name}', 'Between measures, {name}', 'In tune with {class}, {name}'] },
-	{ re: /\bART\b|DRAW|PAINT|CERAM|PHOTO|DESIGN|ANIM/, lines: ['Creative break, {name}', 'Sketching out {class}, {name}'] },
-	{ re: /SPANISH|FRENCH|GERMAN|CHINESE|LATIN|JAPAN|\bASL\b/, lines: ['Hola, {name}', 'Bonjour, {name}', 'Language class, {name}'] },
-	{ re: /COMP|\bCS\b|PROGRAM|CODING|ROBOT|CYBER/, lines: ['Compiling in {class}, {name}', 'No bugs in your grades, hopefully, {name}'] }
+	{ re: /MATH|ALG|GEOM|CALC|STAT|TRIG/, lines: ['Numbers in {class}', 'Checking grades during math', 'Show your work'] },
+	{ re: /\bENG\b|ENGLISH|\bELA\b|LITER|JOURN|WRITING|READING/, lines: ['Between paragraphs in {class}', 'Plot twist', 'Reading between the lines'] },
+	{ re: /HIST|GOV|ECON|GEOG|PSYCH|SOCIO/, lines: ['History is being made in {class}', 'Taking notes in {class}?', 'Primary source: you'] },
+	{ re: /\bSCI\b|SCIENCE|BIO|CHEM|PHYS|ANAT|ENVIRON|AQUA/, lines: ['Lab mode', 'Hypothesis: grades are fine', 'Science time'] },
+	{ re: /\bPE\b|ATHLET|HEALTH|FITNESS|DANCE|COACH/, lines: ['Catching your breath in {class}', 'Suited up for {class}', 'Warm-up lap'] },
+	{ re: /BAND|CHOIR|ORCH|MUSIC|THEAT/, lines: ['Rehearsal break', 'Between measures', 'In tune with {class}'] },
+	{ re: /\bART\b|DRAW|PAINT|CERAM|PHOTO|DESIGN|ANIM/, lines: ['Creative break', 'Sketching out {class}'] },
+	{ re: /SPANISH|FRENCH|GERMAN|CHINESE|LATIN|JAPAN|\bASL\b/, lines: ['Hola, {name}', 'Bonjour, {name}', 'Language class'] },
+	{ re: /COMP|\bCS\b|PROGRAM|CODING|ROBOT|CYBER/, lines: ['Compiling in {class}', 'No bugs in your grades, hopefully'] }
 ];
 
 // any time of day, about one of the student's own classes (one with a colloquial name, picked at random)
 const ANY_CLASS: readonly string[] = [
-	"How's {class} going, {name}?",
-	"How's {class} treating you, {name}?",
-	'Keeping up with {class}, {name}?',
-	'All good in {class}, {name}?'
+	"How's {class} going?",
+	"How's {class} treating you?",
+	'Keeping up with {class}?',
+	'All good in {class}?'
 ];
 
 const PASSING: readonly string[] = [
-	'Between classes, {name}',
-	'Walk and scroll, {name}?',
-	'Passing period, {name}',
-	'Quick look between bells, {name}',
-	'On the move, {name}'
+	'Between classes',
+	'Walk and scroll?',
+	'Passing period',
+	'Quick look between bells',
+	'On the move'
 ];
 
 const PASSING_CLASS: readonly string[] = [
-	'Off to {class}, {name}',
-	'Quick look before {class}, {name}',
-	'{class} is next, {name}',
-	'Heading to {class}, {name}?'
+	'Off to {class}',
+	'Quick look before {class}',
+	'{class} is next',
+	'Heading to {class}?'
 ];
 
-const BURST: readonly string[] = ['Back already, {name}?', 'Checking again, {name}?', 'Right back here, {name}', 'Chill on the refreshing, {name}'];
+const BURST: readonly string[] = ['Back already?', 'Checking again?', 'Right back here', 'Chill on the refreshing'];
 
 const BURST_STILL: readonly string[] = [
-	'Nothing new since your last look, {name}',
-	'Still the same grades, {name}',
-	"The gradebook hasn't moved, {name}"
+	'Nothing new since your last look',
+	'Still the same grades',
+	"The gradebook hasn't moved"
 ];
 
 const ORDINALS: Record<number, string> = { 3: 'Third', 4: 'Fourth', 5: 'Fifth', 6: 'Sixth' };
@@ -290,7 +290,7 @@ export function greeting(
 	if (ctx.passing) weigh(pool, [...PASSING, ...(nick ? PASSING_CLASS : [])], 0.6);
 	if (ctx.opens != null) {
 		const said = ORDINALS[ctx.opens];
-		const count = said ? `${said} time in a minute, {name}` : `${ctx.opens} opens in a minute, {name}`;
+		const count = said ? `${said} time in a minute` : `${ctx.opens} opens in a minute`;
 		weigh(pool, [count, ...BURST, ...(ctx.still ? BURST_STILL : [])], 0.5);
 	}
 	// re-run every tick with the same pick, so a {left} line counts down
