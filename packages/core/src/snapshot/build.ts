@@ -3,7 +3,7 @@ import { ClassLinkAdfsProvider } from '../skyward/auth/classlink-adfs.js';
 import { fetchBrowse, findBrowseKeys, loadScreen } from '../skyward/browse.js';
 import type { DistrictConfig } from '../skyward/districts/types.js';
 import { fetchAcademicHistory, fetchAttendance, fetchGradeLevel, fetchProfilePhoto } from '../skyward/student-data.js';
-import { fetchGradeBucket } from '../skyward/grade-bucket-detail.js';
+import { BUCKET_HEADER_COST, fetchBucketHeader, fetchGradeBucket } from '../skyward/grade-bucket-detail.js';
 import { ASSIGNMENT_LIST_COST, fetchAssignmentList } from '../skyward/assignment-list.js';
 import type { HttpClient } from '../skyward/http/client.js';
 import { MESSAGES_COST, fetchMessages } from '../skyward/messages.js';
@@ -14,10 +14,10 @@ import { parseStudentGrades, type CourseGrades, type GradeCell } from '../skywar
 import { SkywardError } from '../skyward/errors.js';
 import { isSessionLost, type AuthStart, type SkywardCredentials, type SkywardSession } from '../skyward/session.js';
 import { bucketToEngine } from '../grades/adapter.js';
-import type { CategoryWeightInput } from '../grades/calc.js';
+import { round, wholePercent, type CategoryWeightInput } from '../grades/calc.js';
 import { fillPeriod, groupRows, placeRows, planPeriod, rowsHash, termDates } from './list-merge.js';
 import { SyncMeter, outlook, type RequestTap } from './progress.js';
-import type { Snapshot, SnapshotAssignment, SnapshotCourse, SnapshotPeriod, SnapshotProfile, SyncProgress, SyncStage } from './types.js';
+import type { GridCell, Snapshot, SnapshotAssignment, SnapshotCourse, SnapshotPeriod, SnapshotProfile, SyncProgress, SyncStage } from './types.js';
 
 interface Job {
 	ci: number;
@@ -28,6 +28,7 @@ interface Job {
 }
 
 const NINE_WEEKS = /^NW\d/;
+const EXAM = /^SE\d/;
 
 // requests per sign-in path on the real chain, only steers the bar until sign-in ends
 export const AUTH_COST: Record<AuthStart['from'], number> = { credentials: 17, classlink: 6, skyward: 1 };
@@ -111,6 +112,35 @@ export function messagesDue(previous: Snapshot | null, badge: number | null, now
 	return badge != null && badge !== previous.messagesUnread;
 }
 
+// the grid rounds exams to a whole percent
+function examDue(prior: GridCell | undefined, raw: string, nowMs: number): boolean {
+	return !prior?.readAt || prior.raw !== raw || !isFresh(prior.readAt, nowMs);
+}
+
+function examPercent(gridPercent: number, raw: string, panel: number | null): number | null {
+	if (panel == null) return null;
+	const dp = raw.trim().split('.')[1]?.length ?? 0;
+	return round(panel, dp) === gridPercent || (dp === 0 && wholePercent(panel) === gridPercent) ? panel : null;
+}
+
+interface ExamJob {
+	ci: number;
+	se: string;
+	cell: GradeCell;
+}
+
+function planExams(courses: readonly CourseGrades[], previous: Snapshot | null, nowMs: number): ExamJob[] {
+	const befores = new Map((previous?.courses ?? []).map((c) => [c.id, c]));
+	const jobs: ExamJob[] = [];
+	for (const [ci, c] of courses.entries()) {
+		for (const [se, cell] of Object.entries(c.grades)) {
+			if (!EXAM.test(se) || cell.percent == null) continue;
+			if (examDue(befores.get(c.studentSectionId)?.grid[se], cell.raw, nowMs)) jobs.push({ ci, se, cell });
+		}
+	}
+	return jobs;
+}
+
 // a blank nine-weeks borrows the closest earlier one's weights until its bucket can be read
 function earlierWeights(periods: Readonly<Record<string, SnapshotPeriod>>, nws: readonly string[], nw: string): CategoryWeightInput[] | null {
 	for (let i = nws.indexOf(nw) - 1; i >= 0; i--) {
@@ -148,6 +178,11 @@ export interface BuildOptions {
 	// handed what sign-in returned, once, so the caller can keep the session for a later run
 	onSession?: (s: SkywardSession, http: HttpClient) => void;
 	tap?: RequestTap;
+}
+
+function gridCell(period: string, prior: GridCell | undefined, cell: GradeCell, read: GridCell | undefined): GridCell {
+	if (read) return read;
+	return EXAM.test(period) && prior?.readAt && prior.raw === cell.raw ? prior : { raw: cell.raw, percent: cell.percent };
 }
 
 interface Plan {
@@ -227,6 +262,7 @@ export async function buildSnapshot(
 		history: 0,
 		level: 0,
 		jobs: 0,
+		exams: 0,
 		deferred: 0,
 		messages: 0
 	};
@@ -270,6 +306,7 @@ export async function buildSnapshot(
 		level: wantLevel ? 2 : 0,
 		// grid-only guess, replanned once the list is in
 		jobs: costOf(planJobs(tbl.courses, nws, previous, null, nowMs, at).jobs),
+		exams: planExams(tbl.courses, previous, nowMs).length * BUCKET_HEADER_COST,
 		messages: messagesDue(previous, badge, nowMs) ? MESSAGES_COST : 0
 	});
 	meter.plan();
@@ -406,6 +443,29 @@ export async function buildSnapshot(
 		};
 	}
 
+	const exams = new Map<string, GridCell>();
+	const examJobs = planExams(tbl.courses, previous, nowMs);
+	todo.exams = examJobs.length * BUCKET_HEADER_COST;
+	for (const [i, j] of examJobs.entries()) {
+		const c = tbl.courses[j.ci]!;
+		todo.exams -= BUCKET_HEADER_COST;
+		if (!room(BUCKET_HEADER_COST)) {
+			todo.deferred += BUCKET_HEADER_COST;
+			missing++;
+			continue;
+		}
+		meter.step('course', BUCKET_HEADER_COST, { label: c.name, n: i + 1, of: examJobs.length });
+		let panel: number | null;
+		try {
+			panel = (await fetchBucketHeader(http, district, page, j.cell)).percent;
+		} catch (e) {
+			if (!panelSkippable(e) || ++badPanels > MAX_BAD_PANELS) throw e;
+			continue;
+		}
+		const exact = examPercent(j.cell.percent!, j.cell.raw, panel);
+		exams.set(`${j.ci}:${j.se}`, { raw: j.cell.raw, percent: exact ?? j.cell.percent, readAt: at });
+	}
+
 	let messages = previous?.messages;
 	let messagesAt = previous?.messagesAt;
 	let messagesUnread = previous?.messagesUnread;
@@ -448,7 +508,7 @@ export async function buildSnapshot(
 			teacher: before?.teacher || teachers.get(ci) || '',
 			schedule: c.scheduleLabel,
 			missingAssignments: c.missingAssignments,
-			grid: Object.fromEntries(Object.entries(c.grades).map(([p, cell]) => [p, { raw: cell.raw, percent: cell.percent }])),
+			grid: Object.fromEntries(Object.entries(c.grades).map(([p, cell]) => [p, gridCell(p, before?.grid[p], cell, exams.get(`${ci}:${p}`))])),
 			periods
 		};
 	});

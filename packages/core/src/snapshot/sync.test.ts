@@ -31,6 +31,7 @@ interface Bucket {
 	// '' renders a blank cell with no bucket link, what skyward shows for a nine-weeks with nothing graded
 	raw: string;
 	cats: Record<string, Row[]>;
+	panel?: string;
 }
 
 type World = Record<string, { name: string; periods: Record<string, Bucket> }>;
@@ -105,7 +106,8 @@ function signIn(url: URL, method: string, cookie: string): Response | null {
 	return null;
 }
 
-const bucketId = (course: string, period: string) => `${course}${period.slice(2)}`;
+const bucketId = (course: string, period: string) => `${course}${period.startsWith('SE') ? 'E' : ''}${period.slice(2)}`;
+const columns = (w: World) => [...PERIODS, ...(Object.values(w).some((c) => c.periods.SE1) ? ['SE1'] : [])];
 
 const tr = (n: number, cls: string, cells: string[], first = '', link = '') =>
 	`<tr id="${G}_unlockedRow${n}" class="${cls}"><td><div>${first}</div></td><td>${link}${cells[0]}</td>` +
@@ -134,11 +136,11 @@ function bucketHtml(b: Bucket): string {
 }
 
 function gridHtml(w: World): string {
-	const head = ['Class', 'Missing Assignments', ...PERIODS]
+	const head = ['Class', 'Missing Assignments', ...columns(w)]
 		.map((l, i) => `<td><div id="${P}_unlockedHeaderColumnText_${i}"><div>${l}</div></div></td>`)
 		.join('');
 	const rows = Object.entries(w).map(([id, c], r) => {
-		const cells = PERIODS.map((p, i) => {
+		const cells = columns(w).map((p, i) => {
 			const b = c.periods[p];
 			if (!b?.raw) return `<td id="${P}_row${r}_col${i + 2}"><div></div></td>`;
 			const bid = bucketId(id, p);
@@ -251,6 +253,10 @@ function fakeSkyward(w: World, log: string[], opts: Opts): typeof fetch {
 		const panel = /^\/Gradebook\/ProgressReport\/GradeBucketBreakdownStudentAccess\/(\w+)$/.exec(
 			path
 		);
+		if (panel && /E\d$/.test(panel[1]!)) {
+			const b = bucket(panel[1]!)!;
+			return new Response(HEADER_HTML.replace('<div>NW1</div>', '<div>SE1</div>').replace('91.25 %', b.panel ?? `${b.raw} %`));
+		}
 		if (panel) {
 			const bid = panel[1]!;
 			const p = `NW${bid.slice(-1)}`;
@@ -737,5 +743,41 @@ describe('buildSnapshot progress', () => {
 		expect(outlook(10, 20, 46)).toBe(30);
 		expect(outlook(40, 20, 46)).toBe(40 + 20 + CONTINUE_COST);
 		expect(outlook(46, 90, 46)).toBe(46 + 90 + 3 * CONTINUE_COST);
+	});
+});
+
+describe('buildSnapshot semester exams', () => {
+	function examWorld(panel = '96.30 %'): World {
+		const w = nw1World();
+		w.A!.periods.SE1 = { raw: '96', cats: {}, panel };
+		return w;
+	}
+	const examReads = (log: string[]) => log.filter((l) => l === 'GET /Gradebook/ProgressReport/GradeBucketBreakdownStudentAccess/AE1').length;
+
+	it('reads the exact exam score from its panel instead of the rounded grid cell', async () => {
+		const { snap, log } = await sync(examWorld(), T0, null);
+		expect(course(snap, 'A').grid.SE1).toEqual({ raw: '96', percent: 96.3, readAt: new Date(T0).toISOString() });
+		expect(examReads(log)).toBe(1);
+	});
+
+	it('keeps the exact score without reopening the panel while the cell is unchanged and the read is fresh', async () => {
+		const first = await sync(examWorld(), T0, null);
+		const again = await sync(examWorld(), T0 + H, first.snap);
+		expect(course(again.snap, 'A').grid.SE1?.percent).toBe(96.3);
+		expect(examReads(again.log)).toBe(0);
+	});
+
+	it('reopens the panel once the grid cell moves', async () => {
+		const first = await sync(examWorld(), T0, null);
+		const w = examWorld('97.40 %');
+		w.A!.periods.SE1!.raw = '97';
+		const again = await sync(w, T0 + H, first.snap);
+		expect(course(again.snap, 'A').grid.SE1?.percent).toBe(97.4);
+		expect(examReads(again.log)).toBe(1);
+	});
+
+	it('falls back to the grid when the panel figure does not round to it', async () => {
+		const { snap } = await sync(examWorld('88.10 %'), T0, null);
+		expect(course(snap, 'A').grid.SE1?.percent).toBe(96);
 	});
 });

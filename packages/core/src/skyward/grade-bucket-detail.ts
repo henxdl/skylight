@@ -24,6 +24,27 @@ export interface GradeBucketDetail {
 	detailsComplete: boolean;
 }
 
+function bucketForm(cell: GradeCell): Record<string, string> {
+	const form = cell.postData;
+	if (!form?.module || !form.object || !form.screen || !form.primaryKey) {
+		throw new SkywardError('parse', 'Grade cell has no drill-down form.', { step: 'bucket:form' });
+	}
+	return form;
+}
+
+const openPanel = (http: HttpClient, district: DistrictConfig, page: ScreenPage, form: Record<string, string>): Promise<string> =>
+	fetchPanel(http, district, page, `/${form.module}/${form.object}/${form.screen}/${form.primaryKey}`, form, {
+		renderType: 'contentOnly',
+		renderInDetailsPanel: 'true',
+		blah: String(Date.now())
+	});
+
+export const BUCKET_HEADER_COST = 2;
+
+export async function fetchBucketHeader(http: HttpClient, district: DistrictConfig, page: ScreenPage, cell: GradeCell): Promise<BucketHeader> {
+	return parseBucketHeader(await openPanel(http, district, page, bucketForm(cell)));
+}
+
 export async function fetchGradeBucket(
 	http: HttpClient,
 	district: DistrictConfig,
@@ -31,19 +52,7 @@ export async function fetchGradeBucket(
 	cell: GradeCell,
 	options: { skipWeights?: boolean; detailLookups?: number; knownCategories?: readonly string[] } = {}
 ): Promise<GradeBucketDetail> {
-	const form = cell.postData;
-	if (!form?.module || !form.object || !form.screen || !form.primaryKey) {
-		throw new SkywardError('parse', 'Grade cell has no drill-down form.', { step: 'bucket:form' });
-	}
-
-	const panelHtml = await fetchPanel(
-		http,
-		district,
-		page,
-		`/${form.module}/${form.object}/${form.screen}/${form.primaryKey}`,
-		form,
-		{ renderType: 'contentOnly', renderInDetailsPanel: 'true', blah: String(Date.now()) }
-	);
+	const panelHtml = await openPanel(http, district, page, bucketForm(cell));
 	const header = parseBucketHeader(panelHtml);
 
 	const key = findBrowseKeys(panelHtml).find((k) => k.includes('SegmentedGradeBucketAssignments'));
