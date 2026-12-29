@@ -255,6 +255,7 @@ function fakeSkyward(w: World, log: string[], opts: Opts): typeof fetch {
 		);
 		if (panel && /E\d$/.test(panel[1]!)) {
 			const b = bucket(panel[1]!)!;
+			if (b.panel === 'broken') return new Response('<div></div>');
 			return new Response(HEADER_HTML.replace('<div>NW1</div>', '<div>SE1</div>').replace('91.25 %', b.panel ?? `${b.raw} %`));
 		}
 		if (panel) {
@@ -774,6 +775,22 @@ describe('buildSnapshot semester exams', () => {
 		const again = await sync(w, T0 + H, first.snap);
 		expect(course(again.snap, 'A').grid.SE1?.percent).toBe(97.4);
 		expect(examReads(again.log)).toBe(1);
+	});
+
+	it('keeps the exact score past a day while the cell is unchanged', async () => {
+		const first = await sync(examWorld(), T0, null);
+		const again = await sync(examWorld(), T0 + 72 * H, first.snap);
+		expect(course(again.snap, 'A').grid.SE1?.percent).toBe(96.3);
+		expect(examReads(again.log)).toBe(0);
+	});
+
+	it('keeps the grid score and finishes the sync when exam panels are unreadable', async () => {
+		const w = examWorld('broken');
+		for (const id of ['B', 'C', 'D']) w[id] = { name: `COURSE ${id}`, periods: { SE1: { raw: '90', cats: {}, panel: 'broken' } } };
+		const { snap, log } = await sync(w, T0, null);
+		expect(course(snap, 'A').grid.SE1).toEqual({ raw: '96', percent: 96 });
+		expect(course(snap, 'D').grid.SE1).toEqual({ raw: '90', percent: 90 });
+		expect(log.filter((l) => /^GET .*GradeBucketBreakdownStudentAccess\/\wE1$/.test(l))).toHaveLength(1);
 	});
 
 	it('falls back to the grid when the panel figure does not round to it', async () => {
