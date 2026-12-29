@@ -112,11 +112,12 @@ export function messagesDue(previous: Snapshot | null, badge: number | null, now
 	return badge != null && badge !== previous.messagesUnread;
 }
 
-// the grid rounds exams to a whole percent
-function examDue(prior: GridCell | undefined, raw: string, nowMs: number): boolean {
-	return !prior?.readAt || prior.raw !== raw || !isFresh(prior.readAt, nowMs);
+// an exact score only moves with its grid cell, so it's read once per cell value
+function examDue(prior: GridCell | undefined, raw: string): boolean {
+	return !prior?.readAt || prior.raw !== raw;
 }
 
+// the grid rounds exams to a whole percent
 function examPercent(gridPercent: number, raw: string, panel: number | null): number | null {
 	if (panel == null) return null;
 	const dp = raw.trim().split('.')[1]?.length ?? 0;
@@ -129,13 +130,13 @@ interface ExamJob {
 	cell: GradeCell;
 }
 
-function planExams(courses: readonly CourseGrades[], previous: Snapshot | null, nowMs: number): ExamJob[] {
+function planExams(courses: readonly CourseGrades[], previous: Snapshot | null): ExamJob[] {
 	const befores = new Map((previous?.courses ?? []).map((c) => [c.id, c]));
 	const jobs: ExamJob[] = [];
 	for (const [ci, c] of courses.entries()) {
 		for (const [se, cell] of Object.entries(c.grades)) {
 			if (!EXAM.test(se) || cell.percent == null) continue;
-			if (examDue(befores.get(c.studentSectionId)?.grid[se], cell.raw, nowMs)) jobs.push({ ci, se, cell });
+			if (examDue(befores.get(c.studentSectionId)?.grid[se], cell.raw)) jobs.push({ ci, se, cell });
 		}
 	}
 	return jobs;
@@ -306,7 +307,7 @@ export async function buildSnapshot(
 		level: wantLevel ? 2 : 0,
 		// grid-only guess, replanned once the list is in
 		jobs: costOf(planJobs(tbl.courses, nws, previous, null, nowMs, at).jobs),
-		exams: planExams(tbl.courses, previous, nowMs).length * BUCKET_HEADER_COST,
+		exams: planExams(tbl.courses, previous).length * BUCKET_HEADER_COST,
 		messages: messagesDue(previous, badge, nowMs) ? MESSAGES_COST : 0
 	});
 	meter.plan();
@@ -444,7 +445,7 @@ export async function buildSnapshot(
 	}
 
 	const exams = new Map<string, GridCell>();
-	const examJobs = planExams(tbl.courses, previous, nowMs);
+	const examJobs = planExams(tbl.courses, previous);
 	todo.exams = examJobs.length * BUCKET_HEADER_COST;
 	for (const [i, j] of examJobs.entries()) {
 		const c = tbl.courses[j.ci]!;
@@ -459,8 +460,10 @@ export async function buildSnapshot(
 		try {
 			panel = (await fetchBucketHeader(http, district, page, j.cell)).percent;
 		} catch (e) {
-			if (!panelSkippable(e) || ++badPanels > MAX_BAD_PANELS) throw e;
-			continue;
+			// the grid's whole percent is still right, so a bad exam panel skips the rest instead of failing the sync
+			if (!panelSkippable(e)) throw e;
+			todo.exams = 0;
+			break;
 		}
 		const exact = examPercent(j.cell.percent!, j.cell.raw, panel);
 		exams.set(`${j.ci}:${j.se}`, { raw: j.cell.raw, percent: exact ?? j.cell.percent, readAt: at });
