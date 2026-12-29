@@ -32,6 +32,13 @@ export interface SnapshotPeriod {
 	listOnly?: true;
 }
 
+export interface GridCell {
+	raw: string;
+	percent: number | null;
+	// set when an exam's percent came from its panel
+	readAt?: string;
+}
+
 export interface SnapshotCourse {
 	id: string;
 	code: string;
@@ -41,7 +48,7 @@ export interface SnapshotCourse {
 	schedule: string;
 	missingAssignments: number | null;
 	// includes derived S1/S2/FIN alongside the nine-weeks
-	grid: Record<string, { raw: string; percent: number | null }>;
+	grid: Record<string, GridCell>;
 	// only for nine-weeks that have grades
 	periods: Record<string, SnapshotPeriod>;
 }

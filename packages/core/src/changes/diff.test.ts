@@ -72,6 +72,17 @@ describe('diffSnapshots', () => {
 		expect(diffSnapshots(at(80), at(null))).toBeNull();
 	});
 
+	it('stays quiet when the first exact read only sharpens an unchanged exam, but reports a later re-score', () => {
+		const at = (percent: number, readAt?: string) =>
+			snap([course('1', [], { grid: { SE1: { raw: '96', percent, ...(readAt ? { readAt } : {}) } } })]);
+		expect(diffSnapshots(at(96), at(96.3, '2026-12-20T00:00:00.000Z'))).toBeNull();
+		expect(diffSnapshots(at(96.3, '2026-12-20T00:00:00.000Z'), at(95.8, '2026-12-21T00:00:00.000Z'))?.events[0]).toMatchObject({
+			type: 'exam',
+			before: 96.3,
+			after: 95.8
+		});
+	});
+
 	it('is null when nothing changed', () => {
 		const s = snap([course('1', [a('a', 90)])]);
 		expect(diffSnapshots(s, structuredClone(s))).toBeNull();

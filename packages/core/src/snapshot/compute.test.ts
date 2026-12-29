@@ -31,6 +31,17 @@ describe('periodPercent', () => {
 	});
 });
 
+describe('coursePeriodPercents exams', () => {
+	it('rolls the semester up from the exact exam score, not the whole percent the grid shows', () => {
+		const c: SnapshotCourse = {
+			id: '1', code: '1', name: 'AP WORLD HISTORY', teacher: '', schedule: '', missingAssignments: 0,
+			grid: { NW1: { raw: '94', percent: 94 }, SE1: { raw: '96', percent: 96.3, readAt: '2026-12-20T00:00:00.000Z' } },
+			periods: { NW1: period(null) }
+		};
+		expect(coursePeriodPercents(c).S1).toBeCloseTo(94.1933, 4);
+	});
+});
+
 describe('teacherOverride', () => {
 	// 60% major + 40% minor, 85 and 94 -> 88.6
 	const items: SnapshotAssignment[] = [

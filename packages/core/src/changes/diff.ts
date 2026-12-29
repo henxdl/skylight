@@ -170,8 +170,10 @@ export function diffSnapshots(prev: Snapshot, next: Snapshot): ChangeSet | null 
 		for (const [period, cell] of Object.entries(course.grid)) {
 			const n = EXAM.exec(period)?.[1];
 			const after = cell.percent;
-			const before = old.grid[period]?.percent ?? null;
+			const prior = old.grid[period];
+			const before = prior?.percent ?? null;
 			if (!n || after == null || after === before) continue;
+			if (prior && !prior.readAt && prior.raw === cell.raw) continue;
 			const sem = `S${n}`;
 			events.push({
 				type: 'exam',
