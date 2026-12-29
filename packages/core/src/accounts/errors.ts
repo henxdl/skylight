@@ -11,6 +11,7 @@ export type AuthErrorCode =
 	| 'skyward-unreachable'
 	| 'skyward-taken'
 	| 'skyward-mismatch'
+	| 'skyward-domain'
 	| 'no-account'
 	| 'tier-unavailable'
 	| 'no-vault'
@@ -31,6 +32,7 @@ const MESSAGES: Record<AuthErrorCode, string> = {
 	'skyward-unreachable': "Couldn't reach Skyward to check that login. Please try again in a moment.",
 	'skyward-taken': 'An account already exists for that Skyward login. Sign in, or reset your password.',
 	'skyward-mismatch': 'That Skyward login belongs to a different student than this account.',
+	'skyward-domain': 'Enter your PISD username without @mypisd.net.',
 	'no-account': 'No Skylight account is linked to that Skyward login.',
 	'tier-unavailable': 'That storage option is not enabled on this server.',
 	'no-vault': 'This account has no stored Skyward data.',

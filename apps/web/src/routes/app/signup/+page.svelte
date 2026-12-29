@@ -75,6 +75,7 @@
 		'skyward-rejected': 0,
 		'skyward-unreachable': 0,
 		'skyward-taken': 0,
+		'skyward-domain': 0,
 		'username-taken': 1,
 		'bad-username': 1,
 		'weak-password': 1
@@ -83,10 +84,18 @@
 		'skyward-required': 'skyUser',
 		'skyward-rejected': 'skyPw',
 		'skyward-taken': 'skyUser',
+		'skyward-domain': 'skyUser',
 		'username-taken': 'username',
 		'bad-username': 'username',
 		'weak-password': 'password'
 	};
+	const PISD = /@mypisd\.net\s*$/i;
+
+	$effect(() => {
+		if (!PISD.test(skyUser)) return;
+		skyUser = loginName(skyUser);
+		if (!customName) username = skyUser;
+	});
 
 	let gate = $state(false);
 	let agreed = $state(false);
@@ -154,7 +163,7 @@
 			});
 			return;
 		}
-		username = loginName(username);
+		username = username.trim();
 		if (!reuse && password !== confirm) return form.fail('confirm', 'The passwords do not match.');
 		trackSignupSubmit();
 		agreed = false;

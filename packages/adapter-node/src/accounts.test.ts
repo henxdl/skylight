@@ -90,6 +90,51 @@ describe('signup verifies the student by their Skyward login', () => {
 	});
 });
 
+describe('skyward usernames typed as a school email', () => {
+	const MAIL = { username: ' Student1@MyPISD.net ', password: 'Sky-w4rd!pass' };
+
+	it('refuses @mypisd.net on every path before skyward is asked, and never counts it as a match', async () => {
+		await rejects(svc.signup({ username: 'a@b.co', password: PW, tier: 1, skyward: MAIL }), 'skyward-domain');
+		await rejects(svc.signup({ username: 'a@b.co', password: PW, tier: 1, skyward: MAIL }, { verified: true }), 'skyward-domain');
+		await rejects(svc.proveSkyward({ username: 'a@b.co', password: PW, tier: 1, skyward: MAIL }), 'skyward-domain');
+		await rejects(svc.resetPassword({ skyward: MAIL, newPassword: 'swordfish99' }), 'skyward-domain');
+		expect(verifyCalls).toEqual([]);
+		expect(await count('users')).toBe(0);
+
+		const ctx = (await svc.resolve((await svc.signup({ username: 'a@b.co', password: PW, tier: 1, skyward: sky(1, PW) })).cookie))!;
+		verifyCalls = [];
+		await rejects(svc.updateSkyward(ctx, MAIL), 'skyward-domain');
+		await rejects(svc.setLocalLogin(ctx, PW, { ...MAIL, password: PW }, true), 'skyward-domain');
+		await rejects(svc.matchesStudent(ctx.user, MAIL.username), 'skyward-domain');
+		expect(await svc.checkProof('anything', MAIL)).toBe(false);
+		expect(verifyCalls).toEqual([]);
+	});
+
+	it('still treats other @ forms as their own username, and keeps a mypisd.net skylight username valid', async () => {
+		const { user } = await svc.signup({ username: 'x@mypisd.net', password: PW, tier: 1, skyward: { username: 'student1@k12.pisd.edu', password: 'p' } });
+		expect(user.email).toBe('x@mypisd.net');
+		expect(await svc.matchesStudent(user, ' STUDENT1@k12.pisd.edu ')).toBe(true);
+		expect(await svc.matchesStudent(user, 'student1')).toBe(false);
+	});
+});
+
+describe('login helpers', () => {
+	it('tells whether a skylight username exists', async () => {
+		await svc.signup({ username: 'a@b.co', password: PW, tier: 1, skyward: SKYWARD });
+		expect(await svc.hasUsername(' A@B.co ')).toBe(true);
+		expect(await svc.hasUsername('nobody')).toBe(false);
+		expect(await svc.hasUsername('!')).toBe(false);
+	});
+
+	it('gives each username a stable device mark that depends on the server secret', async () => {
+		const k = await svc.knownDevice('A@b.co');
+		expect(k).toBe(await svc.knownDevice(' a@b.co '));
+		expect(k).not.toBe(await svc.knownDevice('c@b.co'));
+		expect(k).not.toBe(await (await make({ sessionSecret: 'o'.repeat(48) })).knownDevice('a@b.co'));
+		expect(k).not.toContain('a@b.co');
+	});
+});
+
 describe('skyward proof ahead of signup', () => {
 	const input = { username: 'a@b.co', password: PW, tier: 1 as const, skyward: SKYWARD };
 
@@ -747,6 +792,25 @@ describe('web push (service level)', () => {
 		await rejects(noKeys.addPush(t3b, await browserSub('https://push.example.net/c')), 'tier-unavailable');
 		expect(noKeys.pushPublicKey).toBeNull();
 		expect(s.pushPublicKey).toMatch(/^[\w-]{87}$/);
+	});
+
+	it('keeps at most ten devices per account, dropping the oldest', async () => {
+		const s = await withPush((async () => new Response(null, { status: 201 })) as unknown as typeof fetch);
+		const ctx = (await s.resolve((await s.signup({ username: 'a@b.co', password: PW, tier: 2, skyward: SKYWARD })).cookie))!;
+		for (let i = 0; i < 12; i++) {
+			clock += 1000;
+			await s.addPush(ctx, await browserSub(`https://push.example.net/d${i}`));
+		}
+		const left = (await store.listPushSubscriptions(ctx.user.id)).map((x) => x.endpoint);
+		expect(left).toHaveLength(10);
+		expect(left).not.toContain('https://push.example.net/d0');
+		expect(left).not.toContain('https://push.example.net/d1');
+		expect(left).toContain('https://push.example.net/d11');
+
+		clock += 1000;
+		await s.addPush(ctx, await browserSub('https://push.example.net/d2'));
+		expect(await s.pushSubscriptionCount(ctx)).toBe(10);
+		expect((await store.listPushSubscriptions(ctx.user.id)).map((x) => x.endpoint)).toContain('https://push.example.net/d3');
 	});
 
 	it('sends each device an encrypted message, and deletes subscriptions the push service says are gone', async () => {

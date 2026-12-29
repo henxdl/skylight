@@ -2,7 +2,6 @@
 import type { AuthProvider } from './provider.js';
 import type { DistrictConfig } from '../districts/types.js';
 import { appUrl, stsUrl } from '../districts/types.js';
-import { loginName } from '../../accounts/login-name.js';
 import { HttpClient, type HttpResponse } from '../http/client.js';
 import { CookieJar, type Cookie } from '../http/cookie-jar.js';
 import { parseHtml, requireFormAction, requireInputValue } from '../parse/dom.js';
@@ -25,6 +24,15 @@ function up(res: HttpResponse, step: string): HttpResponse {
 
 // adfs stalls past 20s under load, fail fast and retry once
 const ADFS_FORM_TIMEOUT_MS = 12_000;
+
+function httpsHost(url: string): string | null {
+	try {
+		const u = new URL(url);
+		return u.protocol === 'https:' ? u.host : null;
+	} catch {
+		return null;
+	}
+}
 
 const onHost = (c: Cookie, host: string): boolean => c.domain === host || (!c.hostOnly && host.endsWith(`.${c.domain}`));
 
@@ -122,7 +130,7 @@ export class ClassLinkAdfsProvider implements AuthProvider {
 				status: entry.status
 			});
 		}
-		const adfsSamlUrl = entry.location;
+		const adfsSamlUrl = this.#onAdfs(entry.location, 'classlink:entry');
 
 		const loginPage = up(await http.request(adfsSamlUrl, { step: 'adfs:get-login-form', timeoutMs: ADFS_FORM_TIMEOUT_MS, retry: true }), 'adfs:get-login-form');
 		const loginDoc = parseHtml(loginPage.body);
@@ -133,12 +141,12 @@ export class ClassLinkAdfsProvider implements AuthProvider {
 			status: loginPage.status
 		});
 
-		const postUrl = new URL(action, adfsSamlUrl).toString();
+		const postUrl = this.#onAdfs(new URL(action, adfsSamlUrl).toString(), 'adfs:get-login-form');
 		const submit = up(
 			await http.request(postUrl, {
 				step: 'adfs:submit-credentials',
 				form: {
-					UserName: `${this.district.adfs.domainPrefix}\\${loginName(credentials.username)}`,
+					UserName: `${this.district.adfs.domainPrefix}\\${credentials.username.trim()}`,
 					Password: credentials.password,
 					AuthMethod: 'FormsAuthentication'
 				}
@@ -187,6 +195,12 @@ export class ClassLinkAdfsProvider implements AuthProvider {
 			);
 		}
 		return clsession;
+	}
+
+	// the password only ever goes to the district's own adfs, whatever classlink or the form point at
+	#onAdfs(url: string, step: string): string {
+		if (httpsHost(url) !== this.district.adfs.host) throw new SkywardError('protocol', `Unexpected ADFS host at step "${step}".`, { step });
+		return url;
 	}
 
 	async #fromClassLinkSession(http: HttpClient, fresh = false): Promise<SkywardSession> {

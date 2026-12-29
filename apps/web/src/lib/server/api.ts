@@ -8,7 +8,11 @@ import {
 	FeedbackNotFoundError,
 	MS_BUCKETS,
 	SkywardError,
+	hasSkywardDomain,
+	ipBucket,
 	msBucket,
+	timingSafeEqual,
+	utf8,
 	type AuthErrorCode,
 	type SessionContext,
 	type SkywardCredentials,
@@ -40,6 +44,7 @@ const AUTH_STATUS: Record<AuthErrorCode, number> = {
 	'skyward-unreachable': 502,
 	'skyward-taken': 409,
 	'skyward-mismatch': 403,
+	'skyward-domain': 400,
 	'no-account': 404,
 	'tier-unavailable': 400,
 	'no-vault': 403,
@@ -138,7 +143,7 @@ export function record(event: RequestEvent, fn: (a: Analytics) => Promise<unknow
 
 export function clientIp(event: RequestEvent): string {
 	try {
-		return event.getClientAddress();
+		return ipBucket(event.getClientAddress());
 	} catch {
 		return 'unknown';
 	}
@@ -191,13 +196,21 @@ export async function strike(
 	await limiter.hit(key, limit, windowSeconds).catch(() => null);
 }
 
+export async function sha256Hex(s: string): Promise<string> {
+	const d = await crypto.subtle.digest('SHA-256', utf8.encode(s));
+	return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+// keyed by the exact name the district sees, hashed so rate_limits rows never hold a username
+export const skywardKey = (username: string): Promise<string> => sha256Hex(username.trim().toLowerCase());
+
 // only answers that needed a real skyward login count; a typo caught before that costs nothing, an outage isn't the user's fault
 const SIGNUP_STRIKES: ReadonlySet<AuthErrorCode> = new Set(['skyward-rejected', 'skyward-taken']);
 
 // failed attempts only, so a whole classroom behind one school ip can still sign up
-function signupKeys(event: RequestEvent, skywardUser: string): Array<[string, number, number]> {
+async function signupKeys(event: RequestEvent, skywardUser: string): Promise<Array<[string, number, number]>> {
 	const ip = clientIp(event);
-	const u = skywardUser.toLowerCase();
+	const u = await skywardKey(skywardUser);
 	return [
 		[`signup:skyward:${u}:${ip}`, 5, 900],
 		[`signup:skyward-all:${u}`, 25, 900],
@@ -206,12 +219,12 @@ function signupKeys(event: RequestEvent, skywardUser: string): Array<[string, nu
 }
 
 export async function guardSignup(event: RequestEvent, skywardUser: string): Promise<void> {
-	for (const [k, n, w] of signupKeys(event, skywardUser)) await guard(event, k, n, w);
+	for (const [k, n, w] of await signupKeys(event, skywardUser)) await guard(event, k, n, w);
 }
 
 export async function strikeSignup(event: RequestEvent, skywardUser: string, e: unknown): Promise<void> {
 	if (!(e instanceof AuthError && SIGNUP_STRIKES.has(e.code))) return;
-	for (const [k, n, w] of signupKeys(event, skywardUser)) await strike(event, k, n, w);
+	for (const [k, n, w] of await signupKeys(event, skywardUser)) await strike(event, k, n, w);
 }
 
 export function requireSession(event: RequestEvent): SessionContext {
@@ -234,9 +247,43 @@ export function fromService(e: unknown): unknown {
 	return e;
 }
 
-export async function readJson<T extends Record<string, unknown>>(event: RequestEvent): Promise<Partial<T>> {
+const MAX_BODY = 65_536;
+
+const tooLarge = () => new HttpFail(413, 'Request too large.');
+
+// content-length can be missing or lie, so the bytes are counted as they arrive too
+async function readCapped(req: Request, max: number): Promise<string> {
+	if (Number(req.headers.get('content-length')) > max) throw tooLarge();
+	if (!req.body) return '';
+	const reader = req.body.getReader();
+	const parts: Uint8Array[] = [];
+	let n = 0;
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		n += value.byteLength;
+		if (n > max) {
+			await reader.cancel().catch(() => {});
+			throw tooLarge();
+		}
+		parts.push(value);
+	}
+	const out = new Uint8Array(n);
+	let at = 0;
+	for (const p of parts) {
+		out.set(p, at);
+		at += p.byteLength;
+	}
+	return new TextDecoder().decode(out);
+}
+
+export async function readJson<T extends Record<string, unknown>>(event: RequestEvent, max = MAX_BODY): Promise<Partial<T>> {
+	const text = await readCapped(event.request, max).catch((e: unknown) => {
+		if (e instanceof HttpFail) throw e;
+		return '';
+	});
 	try {
-		const body = await event.request.json();
+		const body: unknown = JSON.parse(text);
 		if (body && typeof body === 'object' && !Array.isArray(body)) return body as Partial<T>;
 	} catch {
 		// malformed JSON falls through to the 400 below
@@ -249,6 +296,20 @@ export const str = (v: unknown, max = 256): string => (typeof v === 'string' && 
 export function setSessionCookie(event: RequestEvent, value: string, maxAge: number): void {
 	const { name, secure } = event.locals.services.sessionCookie;
 	event.cookies.set(name, value, { path: '/', httpOnly: true, secure, sameSite: 'lax', maxAge });
+}
+
+const YEAR = 365 * 86_400;
+
+const knownName = (event: RequestEvent): string => (event.locals.services.sessionCookie.secure ? '__Host-skylight-known' : 'skylight_known');
+
+export async function setKnownDevice(event: RequestEvent, username: string): Promise<void> {
+	const { secure } = event.locals.services.sessionCookie;
+	event.cookies.set(knownName(event), await event.locals.services.accounts.knownDevice(username), { path: '/', httpOnly: true, secure, sameSite: 'lax', maxAge: YEAR });
+}
+
+export async function isKnownDevice(event: RequestEvent, username: string): Promise<boolean> {
+	const v = event.cookies.get(knownName(event));
+	return !!v && timingSafeEqual(utf8.encode(v), utf8.encode(await event.locals.services.accounts.knownDevice(username)));
 }
 
 export function clearSessionCookie(event: RequestEvent): void {
@@ -276,6 +337,7 @@ export async function localCreds(event: RequestEvent, ctx: SessionContext, b: { 
 	const username = str(b.username).trim();
 	const password = str(b.password);
 	if (!username || !password) throw new HttpFail(400, 'Your Skyward login lives in this browser. Sign in again or turn the setting off.');
+	if (hasSkywardDomain(username)) throw new AuthError('skyward-domain');
 	if (!(await accounts.matchesStudent(ctx.user, username))) throw new AuthError('skyward-mismatch');
 	return { username, password };
 }
@@ -283,7 +345,7 @@ export async function localCreds(event: RequestEvent, ctx: SessionContext, b: { 
 // same counters for every login that rides along, or this is a password-guessing proxy
 export async function enforceSyncLimits(event: RequestEvent, username: string): Promise<void> {
 	const ip = clientIp(event);
-	const key = username.toLowerCase();
+	const key = await skywardKey(username);
 	await enforce(event, `sync:ip:${ip}`, 24, 600);
 	await enforce(event, `sync:skyward:${key}:${ip}`, 12, 600);
 	await enforce(event, `sync:skyward-all:${key}`, 30, 600);

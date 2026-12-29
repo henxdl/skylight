@@ -7,7 +7,7 @@ import { PLANO_ISD } from '../districts/plano.js';
 import { SkywardError } from '../errors.js';
 import type { Cookie } from '../http/cookie-jar.js';
 
-function fakeSkywardServer(options: { validPassword: string; keepsSentSession?: boolean; adfsStatus?: number; noHandoff?: boolean }) {
+function fakeSkywardServer(options: { validPassword: string; keepsSentSession?: boolean; adfsStatus?: number; noHandoff?: boolean; adfsUrl?: string; formAction?: string }) {
 	const html = (body: string) => new Response(body, { headers: { 'content-type': 'text/html' } });
 
 	const redirect = (location: string, setCookies: string[] = []) => {
@@ -53,7 +53,7 @@ function fakeSkywardServer(options: { validPassword: string; keepsSentSession?: 
 
 			case 'GET https://tenant-management-service.classlink.io/login/v3.0/authenticate': {
 				if (url.searchParams.get('loginWith') === 'saml') {
-					return redirect(ADFS_SAML_URL, ['MSISSamlRequest=req1; path=/']);
+					return redirect(options.adfsUrl ?? ADFS_SAML_URL, ['MSISSamlRequest=req1; path=/']);
 				}
 				return new Response('not found', { status: 404 });
 			}
@@ -65,7 +65,7 @@ function fakeSkywardServer(options: { validPassword: string; keepsSentSession?: 
 						SAMLResponse: 'assertion-adfs-to-classlink'
 					});
 				}
-				return formPage('/adfs/ls/idpinitiatedsignon.aspx?SAMLRequest=req1', {});
+				return formPage(options.formAction ?? '/adfs/ls/idpinitiatedsignon.aspx?SAMLRequest=req1', {});
 			}
 
 			case 'POST https://dirsync.pisd.edu/adfs/ls/idpinitiatedsignon.aspx': {
@@ -168,16 +168,38 @@ describe('ClassLinkAdfsProvider', () => {
 		expect(names).toContain('clsession');
 	});
 
-	it('signs in when the username is typed as a mypisd.net email', async () => {
-		const fetchImpl = fakeSkywardServer({ validPassword: 'correct-horse' });
-		const http = new HttpClient({ fetch: fetchImpl, jar: new CookieJar() });
+	it('posts the username exactly as given, only trimmed', async () => {
+		const sent: string[] = [];
+		const server = fakeSkywardServer({ validPassword: 'correct-horse' });
+		const fetchImpl = async (input: string | URL, init: RequestInit = {}) => {
+			if (typeof init.body === 'string') sent.push(new URLSearchParams(init.body).get('UserName') ?? '');
+			return server(input, init);
+		};
+		const http = new HttpClient({ fetch: fetchImpl as typeof fetch, jar: new CookieJar() });
 
-		const session = await new ClassLinkAdfsProvider(PLANO_ISD).authenticate(
-			{ from: 'credentials', credentials: { username: ' student@mypisd.net ', password: 'correct-horse' } },
-			http
-		);
-
+		const session = await new ClassLinkAdfsProvider(PLANO_ISD).authenticate({ from: 'credentials', credentials: { username: ' student ', password: 'correct-horse' } }, http);
 		expect(session.districtId).toBe(PLANO_ISD.id);
+
+		await expect(
+			new ClassLinkAdfsProvider(PLANO_ISD).authenticate({ from: 'credentials', credentials: { username: 'student@k12.pisd.edu', password: 'correct-horse' } }, new HttpClient({ fetch: fetchImpl as typeof fetch, jar: new CookieJar() }))
+		).rejects.toMatchObject({ kind: 'credentials' });
+		expect(sent).toContain(`${PLANO_ISD.adfs.domainPrefix}\\student@k12.pisd.edu`);
+	});
+
+	it("refuses to send the password anywhere but the district's adfs host", async () => {
+		for (const opts of [{ adfsUrl: 'https://dirsync.evil.example/adfs/ls/idpinitiatedsignon.aspx' }, { formAction: 'https://dirsync.evil.example/adfs/ls/' }, { formAction: 'http://dirsync.pisd.edu/adfs/ls/' }]) {
+			const seen: string[] = [];
+			const server = fakeSkywardServer({ validPassword: 'correct-horse', ...opts });
+			const fetchImpl = async (input: string | URL, init: RequestInit = {}) => {
+				seen.push(`${init.method ?? 'GET'} ${String(input)} ${init.body ? String(init.body) : ''}`);
+				if (String(input).includes('evil.example')) return new Response('<form action="/x" method="post"></form>', { headers: { 'content-type': 'text/html' } });
+				return server(input, init);
+			};
+			const http = new HttpClient({ fetch: fetchImpl as typeof fetch, jar: new CookieJar() });
+			const attempt = new ClassLinkAdfsProvider(PLANO_ISD).authenticate({ from: 'credentials', credentials: { username: 'student', password: 'correct-horse' } }, http);
+			await expect(attempt).rejects.toMatchObject({ name: 'SkywardError', kind: 'protocol' });
+			expect(seen.some((l) => l.includes('correct-horse'))).toBe(false);
+		}
 	});
 
 	it('raises a credentials error on a wrong password, without letting the chain continue', async () => {

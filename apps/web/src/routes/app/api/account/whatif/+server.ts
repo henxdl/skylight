@@ -24,7 +24,7 @@ export const GET = api(async (event) => {
 export const POST = api(async (event) => {
 	const ctx = requireSession(event);
 	await enforce(event, `whatif:${ctx.user.id}`, 60, 900);
-	const b = await readJson<{ state: unknown }>(event);
+	const b = await readJson<{ state: unknown }>(event, MAX_BYTES * 2);
 	if (!(await allowed(event))) return json({ saved: false });
 	const vault = await event.locals.services.accounts.vault(ctx);
 	if (b.state == null) {

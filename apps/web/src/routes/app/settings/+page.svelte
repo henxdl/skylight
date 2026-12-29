@@ -438,6 +438,11 @@
 	let skyUser = $state('');
 	let skyPw = $state('');
 	let delPw = $state('');
+	const PISD = /@mypisd\.net\s*$/i;
+
+	$effect(() => {
+		if (PISD.test(skyUser)) skyUser = loginName(skyUser);
+	});
 
 
 	// ceiling on every action, a hung step would leave busy set and make act() ignore later clicks
@@ -502,7 +507,7 @@
 
 	const changeUser = () =>
 		act('user', async () => {
-			await app.changeUsername(loginName(newUser), userPw);
+			await app.changeUsername(newUser.trim(), userPw);
 			newUser = '';
 			return 'Username changed.';
 		});
@@ -523,6 +528,10 @@
 	let localTo = $state(true);
 	let localUser = $state('');
 	let localPw = $state('');
+
+	$effect(() => {
+		if (PISD.test(localUser)) localUser = loginName(localUser);
+	});
 
 	function openLocal(on: boolean) {
 		localTo = on;

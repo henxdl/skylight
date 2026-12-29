@@ -12,7 +12,7 @@ import {
 	type Snapshot,
 	type SkywardErrorKind
 } from '@skylight/core';
-import { HttpFail, api, enforce, enforceSyncLimits, errName, failCode, localCreds, noteFailure, readJson, record, requireSession, str } from '$lib/server/api';
+import { api, enforce, enforceSyncLimits, errName, failCode, localCreds, noteFailure, readJson, record, requireSession, str } from '$lib/server/api';
 import { classifyOutage, noteOutage, outageLine } from '$lib/server/health';
 
 const MESSAGES: Record<SkywardErrorKind, string> = {
@@ -44,8 +44,7 @@ function readPrevious(v: unknown): Snapshot | null {
 
 export const POST = api(async (event) => {
 	const ctx = requireSession(event);
-	if (Number(event.request.headers.get('content-length') ?? 0) > 2_000_000) throw new HttpFail(413, 'Request too large.');
-	const b = await readJson<{ username: string; password: string; previous: unknown; resume: string }>(event);
+	const b = await readJson<{ username: string; password: string; previous: unknown; resume: string }>(event, 2_000_000);
 	const { accounts, subrequestBudget } = event.locals.services;
 	const budget = subrequestBudget === undefined ? {} : { budget: subrequestBudget };
 

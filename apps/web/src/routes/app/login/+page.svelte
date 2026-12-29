@@ -26,7 +26,7 @@
 			try {
 				r = await login(username);
 			} catch (err) {
-				// some old accounts still have an email as username, so retry with exactly what was typed
+				// a skylight username can itself end in @mypisd.net, so retry with exactly what was typed
 				if (typed === username || !(err instanceof ApiError) || err.code !== 'invalid-credentials') throw err;
 				r = await login(typed);
 				username = typed;

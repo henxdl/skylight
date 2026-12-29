@@ -48,6 +48,8 @@ export async function sendWebPush(
 			urgency: options.urgency ?? 'normal'
 		},
 		body,
+		// a redirect would carry the vapid token and payload to a host the browser never named
+		redirect: 'manual',
 		// a stalled push service would hold up every other device and the cron run
 		signal: AbortSignal.timeout(10_000)
 	});

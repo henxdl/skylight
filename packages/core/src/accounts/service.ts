@@ -15,7 +15,7 @@ import type { SyncProgress } from '../snapshot/types.js';
 import { openCheckpoint, sealCheckpoint, type Checkpoint, type CheckpointOwner } from './checkpoint.js';
 import { AuthError } from './errors.js';
 import { createSkywardVerifier, type VerifySkyward } from './skyward-verify.js';
-import { loginName } from './login-name.js';
+import { hasSkywardDomain } from './login-name.js';
 import { Vault } from './vault.js';
 
 export { AuthError, type AuthErrorCode } from './errors.js';
@@ -62,6 +62,7 @@ const RENEW_AFTER = 24 * 3600;
 const BACKGROUND_TIER: Tier = 2;
 // time to fix a taken username, short so a changed skyward password soon stops counting
 const PROOF_TTL_MS = 600_000;
+const MAX_PUSH = 10;
 
 export interface Handoff {
 	id: string;
@@ -99,7 +100,11 @@ export class AccountService {
 	constructor(store: AccountStore, config: AccountConfig) {
 		if (config.sessionSecret.length < 32) throw new Error('sessionSecret must be at least 32 characters.');
 		this.#store = store;
-		this.#verifySkyward = config.verifySkyward ?? createSkywardVerifier();
+		const verify = config.verifySkyward ?? createSkywardVerifier();
+		this.#verifySkyward = (c, onRequest) => {
+			skywardId(c.username);
+			return verify(c, onRequest);
+		};
 		this.#cfg = {
 			sessionSecret: config.sessionSecret,
 			masterKek: config.masterKek ?? null,
@@ -407,6 +412,15 @@ export class AccountService {
 		await this.#store.audit(user.id, on ? 'no-store-on' : 'no-store-off', this.#cfg.now());
 	}
 
+	async hasUsername(username: string): Promise<boolean> {
+		const email = normalizeUsername(username);
+		return !!email && !!(await this.#store.findUserByEmail(email));
+	}
+
+	knownDevice(username: string): Promise<string> {
+		return this.#hmac('known-device', normalizeUsername(username) ?? '');
+	}
+
 	async matchesStudent(user: UserRecord, skywardUsername: string): Promise<boolean> {
 		return (await this.#skywardHash(skywardUsername)) === user.skywardHash;
 	}
@@ -505,6 +519,8 @@ export class AccountService {
 	async addPush(ctx: SessionContext, sub: { endpoint: string; p256dh: string; auth: string }, ua: string | null = null): Promise<void> {
 		if (ctx.user.tier !== 2 || !this.#cfg.vapid) throw new AuthError('tier-unavailable');
 		await this.#store.addPushSubscription(ctx.user.id, { ...sub, label: deviceLabel(ua), createdAt: this.#cfg.now() });
+		const subs = await this.#store.listPushSubscriptions(ctx.user.id);
+		for (const s of subs.slice(0, Math.max(0, subs.length - MAX_PUSH))) await this.#store.removePushSubscription(ctx.user.id, s.endpoint);
 	}
 
 	async removePush(ctx: SessionContext, endpoint: string): Promise<void> {
@@ -582,8 +598,8 @@ export class AccountService {
 	#ownerTag = (owner: CheckpointOwner): string => `user:${owner.user}`;
 
 	// HMAC of the lowercased username so the db never stores it directly
-	#skywardHash(username: string): Promise<string> {
-		return this.#hmac('skyward-id', loginName(username).toLowerCase(), this.#cfg.identitySecret ?? this.#cfg.sessionSecret);
+	async #skywardHash(username: string): Promise<string> {
+		return this.#hmac('skyward-id', skywardId(username), this.#cfg.identitySecret ?? this.#cfg.sessionSecret);
 	}
 
 	async #hmac(purpose: string, msg: string, secret: string = this.#cfg.sessionSecret): Promise<string> {
@@ -604,7 +620,7 @@ export class AccountService {
 
 	// password included, so a proof vouches for exactly the login that passed and nothing else
 	async #proofAad(skyward: SkywardCredentials): Promise<string> {
-		return `skyward-proof:${await this.#hmac('skyward-proof-owner',`${loginName(skyward.username).toLowerCase()}\n${skyward.password}`)}`;
+		return `skyward-proof:${await this.#hmac('skyward-proof-owner',`${skywardId(skyward.username)}\n${skyward.password}`)}`;
 	}
 
 	async #requireSameStudent(user: UserRecord, creds: SkywardCredentials | undefined): Promise<void> {
@@ -670,6 +686,12 @@ function restoreKey(token: string): Uint8Array<ArrayBuffer> | null {
 	} catch {
 		return null;
 	}
+}
+
+// the old client cut at the @, so x@mypisd.net would hash apart from x and get a second account
+function skywardId(username: string): string {
+	if (hasSkywardDomain(username)) throw new AuthError('skyward-domain');
+	return username.trim().toLowerCase();
 }
 
 function normalizeUsername(raw: string): string | null {

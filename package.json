@@ -29,7 +29,7 @@
     "prettier-plugin-svelte": "^4.1.1",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.70.1",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.12"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
@@ -38,7 +38,10 @@
     "overrides": {
       "undici": ">=7.29.1",
       "esbuild": "~0.25.12",
-      "cookie": ">=0.7.0"
+      "cookie": ">=0.7.0",
+      "cross-spawn": "^7.1.1",
+      "semver": "^7.8.6",
+      "source-map-js": "^1.2.2"
     }
   }
 }

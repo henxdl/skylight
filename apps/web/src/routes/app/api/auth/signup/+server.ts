@@ -1,7 +1,7 @@
 // Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
 import { json } from '@sveltejs/kit';
 import type { Tier } from '@skylight/ports';
-import { api, clientIp, enforce, guardSignup, publicUser, readJson, record, setSessionCookie, str, strikeSignup } from '$lib/server/api';
+import { api, clientIp, enforce, guardSignup, publicUser, readJson, record, setKnownDevice, setSessionCookie, str, strikeSignup } from '$lib/server/api';
 
 export const POST = api(async (event) => {
 	const b = await readJson<{ username?: string; password: string; tier: number; skyward: { username: string; password: string }; proof: string }>(event);
@@ -32,6 +32,7 @@ export const POST = api(async (event) => {
 			throw e;
 		});
 	setSessionCookie(event, issued.cookie, issued.maxAge);
+	await setKnownDevice(event, issued.user.email);
 	record(event, async (a) => {
 		await a.count('signup');
 		await a.seen('student', issued.user.skywardHash);

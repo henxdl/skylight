@@ -16,11 +16,17 @@
 	const form = new AuthForm();
 	const FIELD_OF: Record<string, string> = {
 		'skyward-required': 'skyUser',
+		'skyward-domain': 'skyUser',
 		'no-account': 'skyUser',
 		'skyward-mismatch': 'skyUser',
 		'skyward-rejected': 'skyPw',
 		'weak-password': 'password'
 	};
+	const PISD = /@mypisd\.net\s*$/i;
+
+	$effect(() => {
+		if (PISD.test(skyUser)) skyUser = loginName(skyUser);
+	});
 
 	const submit = (e: SubmitEvent) => {
 		e.preventDefault();

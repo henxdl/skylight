@@ -11,7 +11,7 @@ export const POST = api(async (event) => {
 	// a body with no length can't be checked up front, so it's refused too
 	const len = Number(event.request.headers.get('content-length'));
 	if (!Number.isFinite(len) || len <= 0 || len > MAX_BODY) throw new HttpFail(413, 'That is too large to send.');
-	const b = await readJson<Record<string, unknown>>(event);
+	const b = await readJson<Record<string, unknown>>(event, MAX_BODY);
 	await enforce(event, `feedback:user:${ctx.user.id}`, 5, 3600);
 	// images cost storage, so they get their own tighter cap
 	if (Array.isArray(b.images) && b.images.length > 0) await enforce(event, `feedback:img:ip:${clientIp(event)}`, 6, 3600);

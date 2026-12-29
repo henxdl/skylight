@@ -119,6 +119,17 @@ describe('sendWebPush', () => {
 		expect(await sendWebPush(sub, 'x', vapid, { fetch: respond(500) })).toEqual({ ok: false, status: 500, gone: false });
 	});
 
+	it('never follows a redirect, and counts one as a plain failure', async () => {
+		const { sub } = await target();
+		let init: RequestInit | null = null;
+		const fakeFetch = (async (_url: string, i: RequestInit) => {
+			init = i;
+			return new Response(null, { status: 307, headers: { location: 'https://elsewhere.example/' } });
+		}) as unknown as typeof fetch;
+		expect(await sendWebPush(sub, 'x', await vapidPromise, { fetch: fakeFetch })).toEqual({ ok: false, status: 307, gone: false });
+		expect(init!.redirect).toBe('manual');
+	});
+
 	it('will not post to a non-https endpoint', async () => {
 		const { sub } = await target();
 		await expect(sendWebPush({ ...sub, endpoint: 'http://internal.example/x' }, 'x', await vapidPromise, { fetch: (async () => new Response()) as unknown as typeof fetch })).rejects.toThrow(/https/);
