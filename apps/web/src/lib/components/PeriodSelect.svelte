@@ -3,7 +3,7 @@
 	// value + onchange make it local to the caller, without them it drives the app-wide period
 	import Select from '$lib/components/Select.svelte';
 	import { app } from '$lib/state.svelte';
-	import { periodLabel, selectablePeriods } from '$lib/derive';
+	import { periodLabel, periodName, selectablePeriods } from '$lib/derive';
 
 	let { value, onchange }: { value?: string; onchange?: (next: string) => void } = $props();
 	const options = $derived(app.snapshot ? selectablePeriods(app.snapshot) : []);
@@ -15,7 +15,7 @@
 </script>
 
 {#if options.length}
-	<Select value={cur} options={options.map((p) => ({ value: p, label: periodLabel(p) }))} label="Grading period" auto onchange={pick} />
+	<Select value={cur} options={options.map((p) => ({ value: p, label: /^S\d$/.test(p) ? periodName(p) : periodLabel(p) }))} label="Grading period" auto onchange={pick} />
 {:else if app.snapshot}
 	<p class="none">No terms have grades yet.</p>
 {/if}

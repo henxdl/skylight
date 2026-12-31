@@ -1542,6 +1542,8 @@ class AppState {
 		const c = (this.overall[courseId] ??= {});
 		if (percent == null) delete c[period];
 		else c[period] = percent;
+		// an emptied class drops out too, so hasOverall() sees the change and nothing stale is saved
+		if (!Object.keys(c).length) delete this.overall[courseId];
 		this.#touchWi();
 	}
 

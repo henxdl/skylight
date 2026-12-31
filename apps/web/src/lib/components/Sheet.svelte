@@ -281,6 +281,8 @@
 		flex: 1 1 auto;
 		min-height: 0;
 		overflow-y: auto;
+		/* a sheet never scrolls sideways, anything too wide wraps or gets clipped instead */
+		overflow-x: hidden;
 		padding: var(--pad);
 		display: flex;
 		flex-direction: column;

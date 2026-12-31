@@ -10,6 +10,8 @@ export function scrollCues(el: () => HTMLElement | null): { past: boolean; more:
 		};
 		check();
 		node.addEventListener('scroll', check, { passive: true });
+		// rows rising in overhang the bottom until their animation ends, which fires nothing else
+		node.addEventListener('animationend', check);
 		// content arriving (the report loading, a reply opening) changes the height without any scroll
 		const ro = new ResizeObserver(check);
 		ro.observe(node);
@@ -17,6 +19,7 @@ export function scrollCues(el: () => HTMLElement | null): { past: boolean; more:
 		mo.observe(node, { childList: true, subtree: true });
 		return () => {
 			node.removeEventListener('scroll', check);
+			node.removeEventListener('animationend', check);
 			ro.disconnect();
 			mo.disconnect();
 		};

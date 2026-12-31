@@ -8,7 +8,6 @@
 	import CountUp from '$lib/components/CountUp.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import Incog from '$lib/components/Incog.svelte';
-	import OverallWhatIf from '$lib/components/OverallWhatIf.svelte';
 	import PctInput from '$lib/components/PctInput.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
 	import Toggle from '$lib/components/Toggle.svelte';
@@ -55,12 +54,12 @@
 	const today = isoToday();
 	const schoolYear = schoolYearOf(today);
 
-	type Row = GpaCourse & { id: string; sem: 'S1' | 'S2'; wi: 'what-if' | 'added' | null; mine: string | null };
+	type Row = GpaCourse & { id: string; sem: 'S1' | 'S2'; wi: 'what-if' | 'added' | null; mine: string | null; real: number | null };
 
 	const rowsOf = (wi: boolean): Row[] => {
 		const extras = wi ? app.extra.map(extraCourse) : [];
 		const added = new Set(extras.map((c) => c.id));
-		const mine = addedGpaCourses(app.added, snap ? currentSemester(snap) : 'S1').map(({ label, ...r }): Row => ({ ...r, wi: null, mine: label }));
+		const mine = addedGpaCourses(app.added, snap ? currentSemester(snap) : 'S1').map(({ label, ...r }): Row => ({ ...r, wi: null, mine: label, real: null }));
 		return [...skywardCourses(snap?.courses ?? [], app.added), ...extras].flatMap((c) =>
 			(['S1', 'S2'] as const)
 				.map((sem): Row => {
@@ -74,7 +73,8 @@
 						credit: 0.5,
 						finished: semesterFinished(c, sem, today),
 						wi: added.has(c.id) ? 'added' : percent !== real ? 'what-if' : null,
-						mine: null
+						mine: null,
+						real
 					};
 				})
 				.filter((x) => x.percent != null)
@@ -87,11 +87,16 @@
 	// key is year id + period + course name, the course name is what mergeSections() merges on
 	const wiKey = (yid: string, p: string, name: string) => `${yid}\u0000${p}\u0000${name}`;
 	// grades only turn into fields while this is on, turning it off drops the edits
-	let wiOn = $state(false);
+	let wiOn = $state(app.hasOverall());
+	// the field shows 2 decimals, so typing back what it showed counts as the real grade, not an edit
+	const same = (a: number, b: number) => Math.abs(a - b) < 0.005;
+	// this year's semesters are typed straight in, over whatever skyward or the class what-ifs give
+	const curEdit = (c: Row) => (c.wi === 'added' || c.mine != null ? null : (v: number | null) => app.setOverall(c.id, c.sem, v == null || (c.real != null && same(v, c.real)) ? null : v));
+	const curEdited = (c: Row) => app.overall[c.id]?.[c.sem] != null;
 	let hwi = $state<Record<string, number>>({});
 	const hasHwi = $derived(Object.keys(hwi).length > 0);
 	function setHwi(key: string, v: number | null, base: number) {
-		if (v == null || v === base) delete hwi[key];
+		if (v == null || same(v, base)) delete hwi[key];
 		else hwi[key] = v;
 		undoHwi = null;
 	}
@@ -169,7 +174,7 @@
 		counted: boolean;
 		percent: number;
 		pts: number | null;
-		key: string | null; // set on rows whose grade can be edited
+		edit: ((v: number | null) => void) | null; // set on rows whose grade can be edited
 		base: number; // the real grade, what reset goes back to
 		edited: boolean;
 	}
@@ -189,7 +194,7 @@
 		gpa: number | null;
 		semesters: AccSem[];
 	}
-	type Entry = { name: string; percent: number; id?: string; mine?: string | null; school?: string; schoolYear?: string; key?: string; base?: number };
+	type Entry = { name: string; percent: number; id?: string; mine?: string | null; school?: string; schoolYear?: string; edit?: ((v: number | null) => void) | null; edited?: boolean; base?: number };
 	// the year and semester figures follow the GPA picked as the default in settings
 	const gpaKind = $derived(app.defaultGpa);
 	const gpaKindLabel = $derived(DEFAULT_GPAS.find((g) => g.id === gpaKind)?.label ?? 'Cumulative');
@@ -208,9 +213,9 @@
 		counted: countsInGpa(e, CFG),
 		percent: e.percent,
 		pts: inPool(e) ? kindPts(e.name, e.percent) : null,
-		key: e.key ?? null,
+		edit: e.edit ?? null,
 		base: e.base ?? e.percent,
-		edited: e.key != null && e.key in hwi
+		edited: e.edited ?? false
 	});
 
 	// decoy figures come from the seeds alone, so a what-if edit can't move them
@@ -230,7 +235,7 @@
 				current: rows.some((r) => r.finished === false),
 				gpa: semGpa(rows),
 				dgpa: decoySem('cur', `cur-${sem}`, rows),
-				courses: rows.map(toAccCourse)
+				courses: rows.map((c) => toAccCourse({ ...c, edit: curEdit(c), edited: curEdited(c), base: c.real ?? c.percent }))
 			});
 		}
 		return sems;
@@ -252,7 +257,8 @@
 			const of = (p: 'S1' | 'S2'): Entry[] =>
 				t.courses.filter((c) => c.grades[p] != null).map((c) => {
 					const key = wiKey(yearKey(t), p, c.name);
-					return { name: c.name, percent: hwi[key] ?? c.grades[p]!, school: t.school, schoolYear: t.schoolYear, key, base: c.grades[p]! };
+					const base = c.grades[p]!;
+					return { name: c.name, percent: hwi[key] ?? base, school: t.school, schoolYear: t.schoolYear, edit: (v: number | null) => setHwi(key, v, base), edited: key in hwi, base };
 				});
 			const s1 = of('S1');
 			const s2 = of('S2');
@@ -323,7 +329,7 @@
 	});
 	const countedRows = $derived(yearRows.filter((r) => r.counted));
 	const offRows = $derived(yearRows.filter((r) => !r.counted));
-	const editable = $derived(historyYear?.semesters.some((s) => s.courses.some((c) => c.key)) ?? false);
+	const editable = $derived(historyYear?.semesters.some((s) => s.courses.some((c) => c.edit)) ?? false);
 
 	// same popover pattern as AccountMenu
 	let infoOpen = $state(false);
@@ -341,18 +347,29 @@
 	});
 
 	const UNDO_MS = 8000;
-	let undoHwi = $state<Record<string, number> | null>(null);
+	let undoHwi = $state<{ hwi: Record<string, number>; ov: Record<string, Record<string, number>> } | null>(null);
 	let undoT: ReturnType<typeof setTimeout> | undefined;
+	const hasAnyWi = $derived(hasHwi || app.hasOverall());
 	function resetAll() {
-		undoHwi = hwi;
+		undoHwi = { hwi, ov: $state.snapshot(app.overall) };
 		hwi = {};
+		app.resetOverall();
 		clearTimeout(undoT);
 		undoT = setTimeout(() => (undoHwi = null), UNDO_MS);
 	}
 	function undoReset() {
-		if (undoHwi) hwi = undoHwi;
+		if (undoHwi) {
+			hwi = undoHwi.hwi;
+			for (const [id, ps] of Object.entries(undoHwi.ov)) for (const [p, v] of Object.entries(ps)) app.setOverall(id, p, v);
+		}
 		undoHwi = null;
 		clearTimeout(undoT);
+	}
+	function setWi(v: boolean) {
+		wiOn = v;
+		if (v) return;
+		hwi = {};
+		app.resetOverall();
 	}
 	onDestroy(() => clearTimeout(undoT));
 
@@ -549,7 +566,6 @@
 					</span>
 				{/if}
 			</span>
-			<OverallWhatIf />
 		</h1>
 	</div>
 	{#if hiddenN}
@@ -576,7 +592,14 @@
 <i class="fade top pgfade" class:on={cues.past} aria-hidden="true"></i>
 <div class="hscroll edges" class:fdt={cues.past} class:fdb={cues.more} bind:this={scroller}>
 <div class="card desktop-only">
-	<div class="cardhead"><h2>This year</h2>{@render addedBtn()}</div>
+	<div class="cardhead">
+		<h2>This year</h2>
+		<div class="chtools">
+			{#if hasAnyWi}<button class="btn rsbtn" type="button" transition:fly={{ x: 16, duration: ms(260), easing: cubicOut }} onclick={resetAll}>Reset all</button>{:else if undoHwi}<button class="btn rsbtn" type="button" transition:fly={{ x: 16, duration: ms(260), easing: cubicOut }} onclick={undoReset}>Undo reset</button>{/if}
+			{#if counted.length}<div class="chtog" title="Type a grade to see how it would change your GPA"><Toggle label="What-if" checked={wiOn} onchange={setWi} /></div>{/if}
+			{@render addedBtn()}
+		</div>
+	</div>
 	{#if counted.length === 0}
 		<p class="muted">No semester grades this year yet.</p>
 	{:else}
@@ -592,13 +615,23 @@
 				{#each counted as c, i (c.id + c.sem)}
 					<!-- a course's second semester sits under the first, so its name, level and rank aren't repeated -->
 					{@const first = counted[i - 1]?.id !== c.id}
+					{@const set = curEdit(c)}
 					<tr data-ig class:incog={app.incognito} class:cont={!first} animate:flip={{ duration: ms(320), easing: cubicOut }} in:fade={{ duration: ms(260), delay: ms(120) }} out:fade={{ duration: ms(140) }}>
 						<td>{#if first}{c.mine ?? prettyCourse(c.name)}{#if c.mine != null}<em class="tag">added by you</em>{/if}{/if}</td>
 						<td class="muted">{first ? levelLabel(c.name) : ''}</td>
 						<td class="muted"
 							>{c.sem === 'S1' ? 'Sem 1' : 'Sem 2'}{#if c.finished === false}<em class="tag">in progress</em>{/if}{#if c.wi}<em class="tag">{c.wi}</em>{/if}</td
 						>
-						<td class="r num gcell" style:color={gradeColor(c.percent)}><Incog seed="gpa|{c.name}|{c.sem}" has={c.percent != null}>{fmtPct(c.percent)}</Incog></td>
+						<td class="r num gcell" class:ed={wiOn && curEdited(c)} style:color={gradeColor(c.percent)}>
+							{#if set}
+								<span class="pcw" class:on={wiOn}>
+									<Incog seed="gpa|{c.name}|{c.sem}" has={c.percent != null} boxed={wiOn}><PctInput ghost={!wiOn} color={gradeColor(c.percent)} label="{prettyCourse(c.name)} {c.sem === 'S1' ? 'Sem 1' : 'Sem 2'}" value={c.percent ?? null} onchange={set} /></Incog>
+									<button class="rs" type="button" tabindex={wiOn && curEdited(c) ? 0 : -1} aria-hidden={!wiOn || !curEdited(c)} aria-label="Reset {prettyCourse(c.name)} {c.sem === 'S1' ? 'Sem 1' : 'Sem 2'}" title="Reset" onclick={() => set(null)}><Icon name="x" size={12} /></button>
+								</span>
+							{:else}
+								<Incog seed="gpa|{c.name}|{c.sem}" has={c.percent != null}>{fmtPct(c.percent)}</Incog>
+							{/if}
+						</td>
 						<td class="r num">{fmt(basePoints(c.percent!, CFG))}</td>
 						<td class="r num">{fmt(weightedPoints(c.name, c.percent!, CFG))}</td>
 						<td class="c">{first && CFG.countsForRank(c.name) ? '✓' : ''}</td>
@@ -610,15 +643,15 @@
 </div>
 
 {#snippet wibar()}
-	{#if hasHwi}
+	{#if hasAnyWi}
 		<div class="wibar" transition:slide={{ duration: ms(220) }}>
-			<span class="faint small">History what-if is on, GPA figures include your edits.</span>
-			<button class="btn" type="button" onclick={resetAll}>Reset all</button>
+			<span class="faint small">What-if is on, GPA figures include your edits.</span>
+			<button class="btn rsbtn" type="button" onclick={resetAll}>Reset all</button>
 		</div>
 	{:else if undoHwi}
 		<div class="wibar" transition:slide={{ duration: ms(220) }}>
-			<span class="faint small" role="status">History what-ifs cleared.</span>
-			<button class="btn" type="button" onclick={undoReset}>Undo</button>
+			<span class="faint small" role="status">What-ifs cleared.</span>
+			<button class="btn rsbtn" type="button" onclick={undoReset}>Undo</button>
 		</div>
 	{/if}
 {/snippet}
@@ -643,7 +676,6 @@
 <div class="desktop-only histbox">
 	{#if priorAccYears.length}
 		<h2 class="sect">Academic history</h2>
-		{@render wibar()}
 		<div class="acc" class:incog={app.incognito}>
 			{@render yearList(priorAccYears)}
 		</div>
@@ -688,6 +720,8 @@
 	</button>
 {/snippet}
 
+{#snippet wiHint()}Type a grade to see how it would change your GPA.{app.persistWhatIf ? '' : ' Nothing is saved.'}{/snippet}
+
 {#snippet fig(v: number | null, d: number | null, col?: string, dcol?: string)}
 	<span class="fig" class:has={decoyOn && d != null}>
 		<span class="rv" style:color={col}>{fmt(v)}</span>
@@ -700,12 +734,12 @@
 		{@const ds = dseed(y.id, s.id, c.name)}
 		{@const dpct = decoyPct(ds)}
 		<span class="cell" class:ed={c.edited}>
-			{#if c.key}
-				{@const k = c.key}
+			{#if c.edit}
+				{@const set = c.edit}
 				<span class="gcell gedit">
 					<span class="pcw" class:on={wiOn}>
-						<Incog seed={ds} has={c.percent != null} boxed={wiOn}><PctInput ghost={!wiOn} color={gradeColor(c.percent)} label="{prettyCourse(c.name)} {s.label}" value={c.percent} onchange={(v) => setHwi(k, v, c.base)} /></Incog>
-						<button class="rs" type="button" tabindex={wiOn && c.edited ? 0 : -1} aria-hidden={!wiOn || !c.edited} aria-label="Reset {prettyCourse(c.name)} {s.label}" title="Reset" onclick={() => setHwi(k, null, c.base)}><Icon name="x" size={12} /></button>
+						<Incog seed={ds} has={c.percent != null} boxed={wiOn}><PctInput ghost={!wiOn} color={gradeColor(c.percent)} label="{prettyCourse(c.name)} {s.label}" value={c.percent} onchange={set} /></Incog>
+						<button class="rs" type="button" tabindex={wiOn && c.edited ? 0 : -1} aria-hidden={!wiOn || !c.edited} aria-label="Reset {prettyCourse(c.name)} {s.label}" title="Reset" onclick={() => set(null)}><Icon name="x" size={12} /></button>
 					</span>
 				</span>
 			{:else}
@@ -759,23 +793,14 @@
 				<dd class="num">{countedRows.length}{#if offRows.length}<span class="faint"> of {yearRows.length}</span>{/if}</dd>
 			</div>
 		</dl>
-		{#if editable || hasHwi || undoHwi}
+		{#if editable || hasAnyWi || undoHwi}
 			<div class="tools">
 				{#if editable}
 					<div class="witog">
-						<Toggle
-							label="What-if"
-							checked={wiOn}
-							onchange={(v) => {
-								wiOn = v;
-								if (!v) hwi = {};
-							}}
-						>
-							Type a grade to see how it would change your GPA. Nothing is saved.
-						</Toggle>
+						<Toggle label="What-if" checked={wiOn} onchange={setWi}>{@render wiHint()}</Toggle>
 					</div>
 				{/if}
-				{#if hasHwi}<button class="btn" type="button" transition:fly={{ x: 16, duration: ms(260), easing: cubicOut }} onclick={resetAll}>Reset all</button>{:else if undoHwi}<button class="btn" type="button" transition:fly={{ x: 16, duration: ms(260), easing: cubicOut }} onclick={undoReset}>Undo reset</button>{/if}
+				{#if hasAnyWi}<button class="btn rsbtn" type="button" transition:fly={{ x: 16, duration: ms(260), easing: cubicOut }} onclick={resetAll}>Reset all</button>{:else if undoHwi}<button class="btn rsbtn" type="button" transition:fly={{ x: 16, duration: ms(260), easing: cubicOut }} onclick={undoReset}>Undo reset</button>{/if}
 			</div>
 		{/if}
 		<div class="list" style:--n={hy.semesters.length}>
@@ -1089,6 +1114,13 @@
 	}
 	.cnt { flex: none; color: var(--text-3); font-size: var(--fs-sm); font-weight: 700; }
 	.cardhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+	.chtools { display: flex; align-items: center; gap: 16px; }
+	.chtog { width: 128px; }
+	/* no taller than the switch beside it, so showing it never pushes the row */
+	.rsbtn { min-height: 0; height: 26px; padding: 0 10px; font-size: var(--fs-sm); line-height: 1; }
+	td.gcell .pcw { justify-content: flex-end; }
+	td.gcell.ed .pcw.on :global(input) { border-color: var(--text-3); }
+	td.gcell.ed .pcw.on .rs { opacity: 1; pointer-events: auto; }
 	.addbtn { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 12px; font-size: var(--fs-sm); }
 	.addbtn .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); }
 	.addrow { display: flex; margin-top: 12px; }
@@ -1164,7 +1196,7 @@
 	.st { flex: 1 1 0; min-width: 0; padding: 0 12px; }
 	.st:first-child { padding-left: 0; }
 	.st + .st { border-left: 1px solid var(--border); }
-	.st dt { font-size: var(--fs-sm); color: var(--text-3); white-space: nowrap; }
+	.st dt { font-size: var(--fs-sm); color: var(--text-3); }
 	.st dd { margin: 4px 0 0; font-size: var(--fs-md); font-weight: 700; }
 	.st dd .faint { font-size: var(--fs-sm); font-weight: 500; }
 	.st .g { transition: filter 0.2s ease; }
@@ -1266,8 +1298,13 @@
 	.gcell { min-width: 0; }
 	.gedit { display: flex; align-items: center; justify-content: flex-end; }
 	.cell.ed .pcw.on :global(input) { border-color: var(--text-3); }
+	/* hangs off the left of the field so the grades line up flush right whether or not it shows */
 	.rs {
-		position: relative;
+		position: absolute;
+		top: 50%;
+		right: 100%;
+		margin-right: 2px;
+		transform: translateY(-50%);
 		display: grid;
 		place-items: center;
 		width: 18px;
@@ -1282,22 +1319,25 @@
 		pointer-events: none;
 		transition: opacity 0.2s ease;
 	}
-	/* hit area grows up, down and right, not left over the grade field */
+	/* hit area grows up, down and left, not right over the grade field */
 	.rs::after {
 		content: '';
 		position: absolute;
-		inset: -13px -10px -13px -4px;
+		inset: -13px -4px -13px -10px;
 	}
 	.cell.ed .pcw.on .rs { opacity: 1; pointer-events: auto; }
+	/* off, the grade slides over the space the steppers keep, so it sits flush right like the other columns */
 	.pcw {
+		position: relative;
 		display: inline-flex;
 		align-items: center;
 		gap: 4px;
-		transform: translateX(22px);
+		transform: translateX(18px);
 		transition: transform 0.7s cubic-bezier(0.3, 2.4, 0.5, 1);
 	}
 	.pcw.on { transform: none; }
-	.pcw :global(input) { padding: 2px 8px; }
+	.pcw :global(input) { padding: 2px 6px; }
+	.pcw :global(.bx) { width: 56px; }
 	.rs:hover { color: var(--text); background: var(--surface); }
 	.rs:focus-visible { outline: 2px solid var(--text-3); outline-offset: 1px; }
 	.fig { display: inline-grid; justify-items: end; }
@@ -1417,16 +1457,12 @@
 		.cell { grid-template-columns: minmax(0, 1fr) 34px; column-gap: 6px; }
 		.gcell { font-size: var(--fs-md); }
 		.grp { padding: 0; }
-		.pcw {
-			gap: 3px;
-			transform: translateX(25px);
-		}
-		.pcw.on { transform: none; }
+		.pcw { gap: 3px; }
 		.pcw :global(.pi),
 		.pcw :global(.dc.boxed) { gap: 2px; }
-		.pcw :global(.bx) { width: 64px; padding: 0 6px; }
+		.pcw :global(.bx) { width: 54px; padding: 0 6px; }
 		.pcw :global(input) {
-			width: 64px;
+			width: 54px;
 			min-height: 40px;
 			padding: 2px 6px;
 			scroll-margin-block: 44px;
@@ -1436,7 +1472,11 @@
 			height: 40px;
 			border-radius: var(--radius-sm);
 		}
-		.rs::after { inset: -2px -8px -2px -3px; }
+		.rs::after { inset: -2px -3px -2px -8px; }
+	}
+	/* no steppers on touch, so nothing to slide over */
+	@media (hover: none), (pointer: coarse) {
+		.pcw { transform: none; }
 	}
 
 	.bodywrap {

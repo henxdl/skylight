@@ -1297,7 +1297,7 @@
 	.tip { margin: 4px 0 0; padding-top: 8px; border-top: 1px solid var(--border); color: var(--text-2); line-height: 1.45; }
 	.tip strong { color: var(--text); font-weight: 600; }
 	.exin { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; }
-	.summary .exin :global(input) { width: 64px; padding: 3px 6px; }
+	.summary .exin :global(input) { padding: 3px 6px; }
 	.xb.exrst { opacity: 1; pointer-events: auto; }
 	.xneed { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
 	.xh { margin: 0; font-size: var(--fs-sm); font-weight: 600; }

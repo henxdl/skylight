@@ -234,7 +234,7 @@
 
 	let expanded = $state<Record<string, boolean>>({});
 	function toggleRow(id: string, on: boolean) {
-		if (!on && matchMedia('(max-width: 760px)').matches) expanded = {};
+		if (!on && matchMedia('(max-width: 1160px)').matches) expanded = {};
 		expanded[id] = !on;
 	}
 	let scroller = $state<HTMLDivElement | null>(null);
@@ -588,7 +588,9 @@
 		clip-path: inset(50%);
 		white-space: nowrap;
 	}
-	.witbl { min-width: 940px; margin-bottom: 12px; }
+	.witbl { margin-bottom: 12px; }
+	.witbl :global(.pi input) { padding: 6px; }
+	.witbl :global(.bx) { width: 66px; padding: 0 4px; }
 	.witbl th:first-child { padding-left: 32px; }
 	.witbl td.cname { padding-left: 2px; }
 	.wiaddtop {
@@ -681,10 +683,13 @@
 			position: absolute;
 			inset: -7px 0;
 		}
-		.witbl {
+		.close {
 			display: none;
 		}
-		.close {
+	}
+	/* the table needs about 1070px, narrower than that it stacks instead of scrolling sideways */
+	@media (max-width: 1160px) {
+		.witbl {
 			display: none;
 		}
 		.wiscroll {
@@ -843,7 +848,7 @@
 		}
 		.wisem { font-size: var(--fs-md); }
 	}
-	@media (max-width: 760px) {
+	@media (max-width: 1160px) {
 		:global(:root[data-motion='reduce']) .wiscroll,
 		:global(:root[data-motion='reduce']) .wisum,
 		:global(:root[data-motion='reduce']) .wichev {

@@ -148,7 +148,10 @@ export function periodView(course: SnapshotCourse, period: string, wi: CourseWha
 	}
 	const exams = examInputs(course.grid, PLANO_PERIOD_RULES);
 	for (const k of Object.keys(exams)) if (ov[k] != null) exams[k] = ov[k]!;
-	const percent = rollUpPeriods({ ...inputs, ...exams }, PLANO_PERIOD_RULES)[period] ?? null;
+	// a semester typed in directly stands as is, and the final still rolls up from it
+	const typed = Object.fromEntries(PLANO_PERIOD_RULES.derived.filter((d) => ov[d.id] != null).map((d) => [d.id, ov[d.id]!]));
+	const rules = Object.keys(typed).length ? { ...PLANO_PERIOD_RULES, derived: PLANO_PERIOD_RULES.derived.filter((d) => !(d.id in typed)) } : PLANO_PERIOD_RULES;
+	const percent = rollUpPeriods({ ...inputs, ...exams, ...typed }, rules)[period] ?? null;
 	return { percent, term: null, items, history: [] };
 }
 function flatten(ids: readonly string[]): string[] {
