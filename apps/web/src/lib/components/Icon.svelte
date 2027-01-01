@@ -28,7 +28,11 @@
 		| 'user'
 		| 'lock'
 		| 'grip'
-		| 'phone';
+		| 'phone'
+		| 'dashboard'
+		| 'gradebook'
+		| 'gpa-trend'
+		| 'calendar-check';
 	let { name, size = 20 }: { name: Name; size?: number } = $props();
 	const filled = $derived(name === 'github');
 	const paths: Record<Name, string> = {
@@ -67,7 +71,14 @@
 		user: 'M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm-8 9c0-4 3.6-7 8-7s8 3 8 7',
 		lock: 'M6 11V8a6 6 0 1 1 12 0v3M5 11h14a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1Z',
 		grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
-		phone: 'M8 2.5h8a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2Zm3 15.5h2'
+		phone: 'M8 2.5h8a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2Zm3 15.5h2',
+		dashboard:
+			'M5 4h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Zm10 0h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Zm0 8h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1ZM5 16h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1Z',
+		gradebook:
+			'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Zm0 0v5h5M8.5 17l2-5.5 2 5.5m-3.3-1.8h2.6M15.5 13v3m-1.5-1.5h3',
+		'gpa-trend': 'M4 20v-5m5 5v-7m5 7v-9m5 9V8M4 11l5-4 4 2 7-5m-4 0h4v4',
+		'calendar-check':
+			'M5 6h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Zm-1 5h16M8 3v4m8-4v4M9 15.5l2 2 4-4'
 	};
 </script>
 

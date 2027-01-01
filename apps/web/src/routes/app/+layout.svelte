@@ -1,5 +1,6 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE. -->
 <script lang="ts">
+	import Logo from '$lib/marketing/Logo.svelte';
 	import { showToast, toast } from '$lib/toast.svelte';
 	import { dev } from '$app/environment';
 	import { afterNavigate, beforeNavigate, goto, pushState, replaceState } from '$app/navigation';
@@ -28,13 +29,12 @@
 	import NotifyPrompt from '$lib/components/NotifyPrompt.svelte';
 	import ReleaseAlert from '$lib/components/ReleaseAlert.svelte';
 	import StatusBanner from '$lib/components/StatusBanner.svelte';
-	import TabAnimPicker from '$lib/components/TabAnimPicker.svelte';
 	import { bellNow, shortLeft } from '$lib/bell';
 	import { detectPlatform, isInstalled } from '$lib/install';
 	import { haptic } from '$lib/haptics';
 	import { applyMotion, ms, reducedMotion } from '$lib/motion';
 	import { handoff } from '$lib/peek';
-	import { pickTabAnim, setTabAnim, SHEET_CLOSE, SHEET_OPEN, TAB_ANIMS, type TabAnim, type TabAnimId, type TabMove, type Track } from '$lib/tabAnim';
+	import { pickTabAnim, SHEET_CLOSE, SHEET_OPEN, TAB_ANIMS, type TabAnim, type TabAnimId, type TabMove, type Track } from '$lib/tabAnim';
 	import { app } from '$lib/state.svelte';
 	import { trackPageview } from '$lib/analytics';
 
@@ -61,18 +61,18 @@
 	const locKey = $derived(page.url.pathname + page.url.search + page.url.hash);
 
 	const main = [
-		{ href: '/app', label: 'Dashboard', icon: 'home' },
-		{ href: '/app/grades', label: 'Grades', icon: 'list' },
-		{ href: '/app/gpa', label: 'GPA', icon: 'gpa' },
-		{ href: '/app/attendance', label: 'Attendance', icon: 'check' },
+		{ href: '/app', label: 'Dashboard', icon: 'dashboard' },
+		{ href: '/app/grades', label: 'Grades', icon: 'gradebook' },
+		{ href: '/app/gpa', label: 'GPA', icon: 'gpa-trend' },
+		{ href: '/app/attendance', label: 'Attendance', icon: 'calendar-check' },
 		{ href: '/app/activity', label: 'Activity', icon: 'bell' }
 	] as const;
 
 	const mobile = [
 		{ href: '/app', label: 'Home', icon: 'home' },
-		{ href: '/app/grades', label: 'Grades', icon: 'list' },
+		{ href: '/app/grades', label: 'Grades', icon: 'gradebook' },
 		{ href: '/app/activity', label: 'Activity', icon: 'bell' },
-		{ href: '/app/gpa', label: 'GPA', icon: 'gpa' }
+		{ href: '/app/gpa', label: 'GPA', icon: 'gpa-trend' }
 	] as const;
 
 	// admin flag comes from /app/api/auth/me, the page is still gated on the server
@@ -110,7 +110,7 @@
 	let setEl = $state<HTMLElement>();
 	let setY = $state(0);
 	$effect(() => {
-		if (!onSettings || !linksEl || !setEl) return;
+		if (!toSet || !linksEl || !setEl) return;
 		setY = setEl.getBoundingClientRect().top - linksEl.getBoundingClientRect().top;
 	});
 	// a class, not html:has(.shell), which re-matched on every hover and restyled the whole page mid animation
@@ -164,6 +164,8 @@
 	const offTab = $derived(narrow && !onAuth && activeIdx < 0);
 	let tabTarget = $state<string | null>(null);
 	const litIdx = $derived(tabTarget ? nav.findIndex((n) => n.href === tabTarget) : activeIdx);
+	// the click sets tabTarget before the url changes, so heading there counts too or the fade starts before the ride down
+	const toSet = $derived(onSettings || (tabTarget?.startsWith('/app/settings') ?? false));
 	let indEl = $state<HTMLElement>();
 	let indAnim: Animation | null = null;
 	let lastLit = -1;
@@ -515,8 +517,9 @@
 		const wrap = document.createElement('div');
 		wrap.setAttribute('aria-hidden', 'true');
 		wrap.inert = true;
-		// spans the viewport so the copy can slide through the margins, below the nav (z-index 20) and the incoming page (2)
-		wrap.style.cssText = `position:fixed;z-index:1;inset:0;overflow:hidden;pointer-events:none`;
+		// spans the viewport so the copy can slide through the margins, below the nav (z-index 20); under the incoming page (2)
+		// except a closing sheet, which has to stay on top until it's all the way down
+		wrap.style.cssText = `position:fixed;z-index:${opaque ? 3 : 1};inset:0;overflow:hidden;pointer-events:none`;
 		const el = src.cloneNode(true) as HTMLElement;
 		for (const n of el.querySelectorAll('[id]')) n.removeAttribute('id');
 		// a cloned canvas comes out blank
@@ -669,7 +672,8 @@
 				wrap.remove();
 			});
 		try {
-			await Promise.all(mine.anims.map((a) => a.finished));
+			// the outgoing copy can run longer than the arrival (a closing sheet does), ending early would cancel its drop
+			await Promise.all([...mine.anims, ...outs].map((a) => a.finished));
 		} catch {
 			return;
 		}
@@ -990,37 +994,11 @@
 	<div class="shell" class:instant bind:this={shell} in:fade={{ duration: ms(350) }}>
 		<nav aria-label="Main">
 			<a class="me" href="/app" aria-label="Skylight home" title="Skylight">
-				<svg viewBox="0 0 32 32" width="40" height="40" aria-hidden="true"
-					><rect width="32" height="32" rx="9" fill="var(--accent)" /><path
-						d="M11 7.4L23.2 9.8L23.8 24.6L6.2 21.6Z"
-						fill="none"
-						stroke="var(--accent-text)"
-						stroke-width="2.8"
-						stroke-linejoin="round"
-					/><path
-						d="M16.9 8.6L14.6 23"
-						fill="none"
-						stroke="var(--accent-text)"
-						stroke-width="2.4"
-						stroke-linecap="round"
-					/><path
-						d="M8.9 13.6L23.5 16.3"
-						fill="none"
-						stroke="var(--accent-text)"
-						stroke-width="2.4"
-						stroke-linecap="round"
-					/><path
-						d="M17.4 9.3L22.6 10.3L22.7 15.5L16.7 14.4Z"
-						fill="var(--accent-text)"
-						stroke="var(--accent-text)"
-						stroke-width="1"
-						stroke-linejoin="round"
-					/></svg
-				>
+				<Logo size={40} />
 			</a>
 
 			<div class="links" bind:this={linksEl} style:--idx={Math.max(litIdx, 0)} style:--sy="{setY}px">
-				<i class="ind" class:hidden={litIdx < 0} class:toset={onSettings} class:stretch={tabAnim.stretch} bind:this={indEl} aria-hidden="true"></i>
+				<i class="ind" class:hidden={litIdx < 0} class:toset={toSet} class:stretch={tabAnim.stretch} bind:this={indEl} aria-hidden="true"></i>
 				{#each nav as n, i (n.href)}
 					<a
 						href={n.href}
@@ -1157,7 +1135,6 @@
 	<NotifyPrompt />
 	<InstallPrompt />
 	<NewFeaturesPopup />
-	{#if dev}<TabAnimPicker value={animId} onchange={(id) => (animId = setTabAnim(id))} />{/if}
 {:else if app.authFailed || app.outage}
 	<div class="cantreach"><AuthRetry /></div>
 {:else if !app.ready}
@@ -1184,6 +1161,8 @@
 	.cantreach { display: grid; place-items: center; min-height: 100dvh; padding: 16px; }
 	/* beats the global reduce rule, a frozen spinner reads as a hang */
 	:global(:root[data-motion='reduce']) .bootspin { animation: spin 2.4s linear infinite !important; }
+	:global(:root[data-motion='reduce']) .settings.active,
+	:global(:root[data-motion='reduce']) .ind.toset.hidden { transition-delay: 0s; }
 	:global(:root[data-motion='reduce']) .syncline::after { width: 100%; animation: none; opacity: 0.5; }
 	.shell {
 		--st: env(safe-area-inset-top, 0px);
@@ -1237,7 +1216,7 @@
 		z-index: 1;
 		width: 44px;
 		height: 44px;
-		border-radius: 12px;
+		border-radius: var(--radius-md);
 		display: grid;
 		place-items: center;
 		color: var(--text-3);
@@ -1257,10 +1236,15 @@
 	}
 	.links a.active,
 	.settings.active {
-		color: var(--text);
+		color: var(--accent);
 	}
+	/* the fill waits for the highlight to land, both on at once read as two boxes while it overshot */
 	.settings.active {
-		background: var(--surface-2);
+		background: color-mix(in srgb, var(--accent) 17%, var(--surface-2));
+		transition:
+			color 0.2s ease,
+			transform 0.2s ease,
+			background-color 0s linear 0.45s;
 	}
 	.onphone { padding: 0; background: none; border: 0; cursor: pointer; }
 	.ind {
@@ -1270,11 +1254,11 @@
 		top: 0;
 		width: 44px;
 		height: 44px;
-		border-radius: 12px;
-		background: var(--surface-2);
+		border-radius: var(--radius-md);
+		background: color-mix(in srgb, var(--accent) 17%, var(--surface-2));
 		transform: translateY(calc(var(--idx) * var(--step)));
 		transition:
-			transform 0.28s cubic-bezier(0.32, 0.72, 0, 1),
+			transform 0.45s cubic-bezier(0.3, 1.25, 0.5, 1),
 			opacity 0.2s ease;
 	}
 	/* a css transition outranks the waapi stretch, so it steps aside */
@@ -1282,14 +1266,14 @@
 	.ind.hidden {
 		opacity: 0;
 	}
-	/* lands on the settings icon first, then fades into that icon's own fill */
+	/* lands on the settings icon, then hands over to that icon's own fill in the same frame */
 	.ind.toset {
 		transform: translateY(var(--sy, 0px));
 	}
 	.ind.toset.hidden {
 		transition:
-			transform 0.28s cubic-bezier(0.32, 0.72, 0, 1),
-			opacity 0.2s ease 0.24s;
+			transform 0.45s cubic-bezier(0.3, 1.25, 0.5, 1),
+			opacity 0s linear 0.45s;
 	}
 	.foot {
 		display: flex;
@@ -1311,7 +1295,7 @@
 		border-radius: 999px;
 		background: var(--accent);
 		color: var(--accent-text);
-		font: 600 0.65rem/16px var(--font);
+		font: 600 var(--fs-sm)/16px var(--font);
 		font-style: normal;
 		text-align: center;
 		animation: pop 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
@@ -1423,7 +1407,7 @@
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 	}
 	.x {
 		display: grid;
@@ -1488,7 +1472,7 @@
 		}
 		.navlabel {
 			display: block;
-			font-size: 0.7rem;
+			font-size: var(--fs-sm);
 			font-weight: 600;
 		}
 		.ind {

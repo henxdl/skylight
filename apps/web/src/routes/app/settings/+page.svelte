@@ -205,10 +205,9 @@
 		const id = s !== null ? (OLD_MENU[s] ?? s) : SECTION_MENU[page.url.hash.slice(1)];
 		return allMenus.find((m) => m.id === id)?.id ?? null;
 	});
-	// the phone header names the open menu, desktop keeps the plain title
-	const htitle = $derived(
-		urlMenu !== null ? (menus.find((m) => m.id === urlMenu)?.label ?? 'Settings') : 'Settings'
-	);
+	const mlabel = $derived(urlMenu !== null ? (menus.find((m) => m.id === urlMenu)?.label ?? 'Settings') : 'Settings');
+	// the phone header names the open menu, desktop keeps the plain title and puts the way back in the column
+	const htitle = $derived(narrow ? mlabel : 'Settings');
 	const PUSH = bezier(0.32, 0.72, 0, 1); // fast off the mark, long soft settle
 	const SPRING = bezier(0.25, 1.15, 0.45, 1); // a hair of overshoot, same feel as the nav indicator
 	const CARD_IN = 320;
@@ -823,7 +822,7 @@
 	<header class="head" class:peek>
 		<div class="htitle">
 			<!-- in the frozen header, not the sliding card, so the way back never moves -->
-			{#if narrow || urlMenu !== null}
+			{#if narrow}
 				{#if urlMenu !== null}
 					<button type="button" class="back" aria-label="Back to settings" onclick={closeMenu} bind:this={backEl}>
 						<Icon name="back" size={18} />
@@ -840,7 +839,7 @@
 						out:fade={{ duration: handoffMs(120) }}
 					>
 						<!-- the arrow beside it is the focusable back control, this is just a bigger target for the pointer -->
-						{#if urlMenu !== null}<button type="button" class="htback" tabindex="-1" onclick={closeMenu}>{htitle}</button>{:else}{htitle}{/if}
+						{#if narrow && urlMenu !== null}<button type="button" class="htback" tabindex="-1" onclick={closeMenu}>{htitle}</button>{:else}{htitle}{/if}
 					</h1>
 				{/key}
 			</div>
@@ -1440,6 +1439,11 @@
 		{:else}
 			<div class="msub" in:card out:card={{ out: true }} onintroend={wipeEnd} onoutroend={wipeEnd}>
 				<div class="mcolumn">
+					{#if !narrow}
+						<button type="button" class="subback" onclick={closeMenu} bind:this={backEl} aria-label="Back to settings">
+							<Icon name="back" size={16} /><span>{mlabel}</span>
+						</button>
+					{/if}
 					{@render categoryContent(urlMenu)}
 				</div>
 			</div>
@@ -1644,15 +1648,15 @@
 	.ver {
 		margin: 10px 0 0;
 		text-align: center;
-		font-size: 0.8rem;
+		font-size: var(--fs-sm);
 	}
 	.head p {
 		margin: 0;
-		font-size: 0.9rem;
+		font-size: var(--fs-base);
 	}
 
 	.fine {
-		font-size: 0.82rem;
+		font-size: var(--fs-sm);
 		line-height: 1.5;
 	}
 
@@ -1685,9 +1689,9 @@
 	.trust-note {
 		border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--border));
 		background: color-mix(in srgb, var(--warn) 9%, transparent);
-		border-radius: 12px;
+		border-radius: var(--radius-md);
 		padding: 10px 14px;
-		font-size: 0.8rem;
+		font-size: var(--fs-sm);
 		line-height: 1.5;
 		color: var(--text-2);
 	}
@@ -1713,11 +1717,11 @@
 		width: 100%;
 		padding: 10px 14px;
 		border: 1px solid color-mix(in srgb, var(--bad) 40%, var(--border));
-		border-radius: 12px;
+		border-radius: var(--radius-md);
 		background: color-mix(in srgb, var(--bad) 8%, transparent);
 		color: var(--bad);
 		font: inherit;
-		font-size: 0.9rem;
+		font-size: var(--fs-base);
 		font-weight: 600;
 		text-align: left;
 		cursor: pointer;
@@ -1728,7 +1732,7 @@
 	.stopchev { display: flex; transform: rotate(270deg); transition: transform 0.25s cubic-bezier(0.25, 1, 0.5, 1); }
 	.stopchev.open { transform: rotate(90deg); }
 	:global(:root[data-motion='reduce']) .stopchev { transition: none; }
-	.chk { display: flex; align-items: flex-start; gap: 10px; font-size: 0.88rem; line-height: 1.45; color: var(--text-2); cursor: pointer; }
+	.chk { display: flex; align-items: flex-start; gap: 10px; font-size: var(--fs-base); line-height: 1.45; color: var(--text-2); cursor: pointer; }
 	.chk input { margin-top: 3px; accent-color: var(--bad); }
 	.bgtext { display: flex; flex-direction: column; gap: 8px; }
 	.btn.fire {
@@ -1740,7 +1744,7 @@
 	.scard {
 		overflow: hidden;
 		border: 1px solid var(--border);
-		border-radius: 12px;
+		border-radius: var(--radius-md);
 		background: var(--surface);
 	}
 	.scard.danger { border-color: color-mix(in srgb, var(--bad) 35%, var(--border)); }
@@ -1756,9 +1760,9 @@
 	.setting.row .btn { flex: none; }
 	.setting.danger .slabel { color: var(--bad); }
 	.stext { min-width: 0; display: flex; flex-direction: column; }
-	.slabel, .setting > :global(.tgl .lab) { font-size: 0.9375rem; font-weight: 600; }
-	.sdesc { margin-top: 3px; font-size: 0.82rem; line-height: 1.45; color: var(--text-3); }
-	.sdev { display: block; margin-top: 4px; font-size: 0.72rem; color: var(--text-3); }
+	.slabel, .setting > :global(.tgl .lab) { font-size: var(--fs-base); font-weight: 600; }
+	.sdesc { margin-top: 3px; font-size: var(--fs-sm); line-height: 1.45; color: var(--text-3); }
+	.sdev { display: block; margin-top: 4px; font-size: var(--fs-sm); color: var(--text-3); }
 	.fine .linkbtn { font-size: inherit; }
 	.sbody { display: flex; flex-direction: column; gap: 12px; }
 	.sbody p { margin: 0; }
@@ -1767,7 +1771,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: 6px;
-		font-size: 0.82rem;
+		font-size: var(--fs-sm);
 		color: var(--text-2);
 	}
 	.fb-field em {
@@ -1781,12 +1785,12 @@
 	.fb-field textarea {
 		width: 100%;
 		padding: 10px 12px;
-		border-radius: 10px;
+		border-radius: var(--radius-md);
 		border: 1px solid var(--border);
 		background: var(--surface);
 		color: inherit;
 		font: inherit;
-		font-size: 1rem;
+		font-size: var(--fs-md);
 		resize: vertical;
 	}
 	.fb-note {
@@ -1811,7 +1815,7 @@
 	}
 	.tier-modal h3 {
 		margin: 0 0 6px;
-		font-size: 1.05rem;
+		font-size: var(--fs-md);
 	}
 	.tier-modal .form {
 		margin-top: 12px;
@@ -1830,6 +1834,15 @@
 	}
 	.htback { padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; cursor: pointer; transition: color 0.2s ease; }
 	@media (hover: hover) { .htback:hover { color: var(--text-2); } }
+	.subback { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 10px -6px; padding: 4px 10px 4px 4px; border: 0; border-radius: var(--radius-md); background: none; color: var(--text); font: inherit; font-size: var(--fs-lg); font-weight: 650; letter-spacing: -0.01em; cursor: pointer; }
+	.subback :global(svg) { color: var(--text-2); transition: color 0.2s ease, transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1); }
+	/* underline grows in from the chevron's side, and the chevron leans back the way it goes */
+	.subback span { background: linear-gradient(currentColor, currentColor) 0 100% / 0 2px no-repeat; padding-bottom: 2px; transition: background-size 0.25s ease; }
+	@media (hover: hover) {
+		.subback:hover span { background-size: 100% 2px; }
+		.subback:hover :global(svg) { color: var(--text); transform: translateX(-3px); }
+	}
+	.subback:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 	button.back {
 		padding: 0;
 		background: none;
@@ -1845,7 +1858,12 @@
 		margin: -8px -8px -8px -14px;
 		color: var(--text-2);
 		flex: none;
+		border-radius: 999px;
+		transition: color 0.2s ease, background-color 0.2s ease;
 	}
+	@media (hover: hover) { .back:hover { color: var(--text); } }
+	.back:active { background: var(--surface-2); }
+	.back:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 	.mprofile {
 		display: flex;
 		align-items: center;
@@ -1863,7 +1881,7 @@
 		align-items: center;
 		gap: 6px;
 		padding: 6px 12px;
-		font-size: 0.82rem;
+		font-size: var(--fs-sm);
 		color: var(--bad);
 		/* plain text, the btn border and fill are dropped */
 		border: 0;
@@ -1911,11 +1929,11 @@
 		color: var(--bad);
 	}
 	.mpname {
-		font-size: 0.9375rem;
+		font-size: var(--fs-base);
 		font-weight: 600;
 	}
 	.mpline {
-		font-size: 0.75rem;
+		font-size: var(--fs-sm);
 		margin-top: 1px;
 	}
 	/* both pages share one grid cell so they can slide past each other, capped and centered past phone width */
@@ -1957,7 +1975,7 @@
 		margin: 0;
 		padding: 0 4px;
 		color: var(--text-3);
-		font-size: 0.75rem;
+		font-size: var(--fs-sm);
 		font-weight: 600;
 		text-transform: uppercase;
 		letter-spacing: 0.06em;
@@ -1965,13 +1983,13 @@
 	.mrows {
 		overflow: hidden;
 		border: 1px solid var(--border);
-		border-radius: 12px;
+		border-radius: var(--radius-md);
 		background: var(--surface);
 	}
 	.hlist { margin: 0; padding: 0; list-style: none; }
 	.hrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; }
 	.hrow + .hrow { border-top: 1px solid var(--border); }
-	.hcname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.9rem; }
+	.hcname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-base); }
 	.hall { align-self: flex-start; }
 	.mcatrow {
 		display: flex;
@@ -2007,7 +2025,7 @@
 	.mcaticon {
 		width: 34px;
 		height: 34px;
-		border-radius: 9px;
+		border-radius: var(--radius-sm);
 		flex: none;
 		display: grid;
 		place-items: center;
@@ -2022,23 +2040,23 @@
 		gap: 1px;
 	}
 	.mcatlabel {
-		font-size: 0.9375rem;
+		font-size: var(--fs-base);
 		font-weight: 600;
 	}
 	.mcatdesc {
-		font-size: 0.76rem;
+		font-size: var(--fs-sm);
 	}
 	.kinds { display: flex; flex-direction: column; gap: 14px; }
 	.avprev { display: flex; align-items: center; gap: 12px; }
 	.avbox { display: flex; flex: none; }
-	.avtxt { display: grid; font-size: 0.85rem; }
+	.avtxt { display: grid; font-size: var(--fs-sm); }
 	.avtxt > * { grid-area: 1 / 1; }
 	.mcolumn {
 		display: flex;
 		flex-direction: column;
 		gap: 18px;
 	}
-	.msubh { margin: 0; padding: 0 4px; color: var(--text-3); font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
+	.msubh { margin: 0; padding: 0 4px; color: var(--text-3); font-size: var(--fs-sm); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
 
 	@media (max-width: 760px) {
 		.head {
@@ -2047,7 +2065,7 @@
 			margin: -4px 0 0;
 		}
 		.htitle h1 {
-			font-size: 1.3rem;
+			font-size: var(--fs-lg);
 		}
 	}
 </style>
