@@ -1,7 +1,7 @@
 // Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
 import { describe, expect, it } from 'vitest';
 import type { AcademicHistory } from '../skyward/parse/academic-history.js';
-import { classYearOf, currentSchool, gradeLevel, priorGpaCourses, schoolYearOf, semesterFinished } from './gpa-inputs.js';
+import { classYearOf, currentSchool, gradeLevel, inMiddleSchool, priorGpaCourses, schoolYearOf, semesterFinished } from './gpa-inputs.js';
 import type { SnapshotCourse, SnapshotPeriod } from './types.js';
 
 const period = (id: string, termEnd: string | null): SnapshotPeriod => ({
@@ -32,6 +32,15 @@ describe('currentSchool', () => {
 		expect(currentSchool(h, '2026-2027')).toBe('Plano West Senior High - 020');
 		expect(currentSchool({ terms: [...h.terms, term('2026-2027', 'Plano Senior High')] }, '2026-2027')).toBe('Plano Senior High');
 	});
+	it('knows a middle schooler by grade level, or by this year\'s campus when there is none', () => {
+		const h = { terms: [term('2025-2026', 'Wilson Middle School')] };
+		expect(inMiddleSchool(h, '2026-2027', 8)).toBe(true);
+		expect(inMiddleSchool(h, '2026-2027', 9)).toBe(false);
+		expect(inMiddleSchool(h, '2025-2026')).toBe(true);
+		expect(inMiddleSchool(h, '2026-2027')).toBe(false);
+		expect(inMiddleSchool(null, '2026-2027')).toBe(false);
+	});
+
 	it('keeps a middle schooler on their campus, but not across a campus change', () => {
 		const m = { terms: [term('2025-2026', 'Wilson Middle School')] };
 		expect(currentSchool(m, '2026-2027', 8)).toBe('Wilson Middle School');

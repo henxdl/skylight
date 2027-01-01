@@ -8,6 +8,7 @@
 		codeMeaning,
 		countsAgainstExemption,
 		excusalOf,
+		inMiddleSchool,
 		schoolYearOf,
 		type AttendanceMark
 	} from '@skylight/core';
@@ -34,6 +35,10 @@
 	const reason = (code: string | null) => (code ? (codeMeaning(code, att?.legend ?? null, DEFAULT_DISTRICT) ?? code) : null);
 	const fmt = (n: number | null) => (n == null ? '–' : String(n));
 	const fmtShort = (iso: string): string => iso.slice(5).split('-').map(Number).join('/');
+	const middle = $derived(
+		inMiddleSchool(app.snapshot?.academicHistory, schoolYearOf(isoToday()), app.snapshot?.gradeLevel)
+	);
+	const byClass = $derived(middle ? 'Class-by-class' : 'Exam exemption');
 	const LIMIT = ATTENDANCE_EXEMPTION_CONFIG.absenceThreshold;
 	const EXCLUDED = [...ATTENDANCE_EXEMPTION_CONFIG.excludedTypes].join(', ');
 	function tagOf(m: AttendanceMark): { txt: string; bad: boolean } | null {
@@ -55,15 +60,47 @@
 		return [...out].sort(([a], [b]) => a.localeCompare(b));
 	});
 
-	// only ap/math/english count for exemption, so `covered` filters the rest out, not just unmarks them
+	// every class is listed, only ap/math/english get a status since only those have the exemption
 	// sorted by period so the table reads like a schedule
 	const classRows = $derived(
 		att
-			? classAttendanceSummaries(att, app.snapshot?.courses ?? [], ATTENDANCE_EXEMPTION_CONFIG, schoolYearOf(isoToday()))
-					.filter((r) => r.covered)
+			? classAttendanceSummaries(att, app.snapshot?.courses ?? [], { ...ATTENDANCE_EXEMPTION_CONFIG, covered: () => true }, schoolYearOf(isoToday()))
+					.map((r) => ({ ...r, covered: !middle && ATTENDANCE_EXEMPTION_CONFIG.covered(r.course) }))
 					.sort((a, b) => Number(a.periods[0] ?? 0) - Number(b.periods[0] ?? 0))
 			: []
 	);
+
+	const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+	const byDay = $derived.by(() => {
+		const n = [0, 0, 0, 0, 0];
+		for (const d of att?.days ?? []) {
+			const i = new Date(`${d.date}T00:00:00Z`).getUTCDay() - 1;
+			if (i >= 0 && i < 5) n[i]! += d.marks.length;
+		}
+		return n;
+	});
+	const dayMax = $derived(Math.max(1, ...byDay));
+
+	// one highlight glides between class rows, same as the dashboard's course list
+	let ctab = $state<HTMLDivElement | null>(null);
+	let hi = $state({ top: 0, height: 0, on: false, snap: false, end: false, n: 0 });
+	function placeHi(e: Event) {
+		if (e instanceof PointerEvent && e.pointerType === 'touch') return;
+		const row = e.target instanceof Element ? e.target.closest<HTMLElement>('tbody tr') : null;
+		if (!row || !ctab?.contains(row)) return;
+		const box = ctab.getBoundingClientRect();
+		const r = row.getBoundingClientRect();
+		hi.top = r.top - box.top + ctab.scrollTop;
+		hi.height = r.height;
+		hi.end = row === [...ctab.querySelectorAll('tbody tr')].at(-1);
+		if (hi.on) return;
+		hi.n++;
+		// coming in from hidden it lands with no glide
+		hi.snap = true;
+		hi.on = true;
+		void tick().then(() => (hi.snap = false));
+	}
+	const dropHi = () => (hi.on = false);
 
 	// only the first few rows show, the rest fades and "View all" opens a popup, counted in marks not days since a few full days is already long
 	const PREVIEW_ROWS = 8;
@@ -249,7 +286,7 @@
 								<span class="muted"
 									>{meaning(m.type) ?? ''}{#if tag}<span class="faint" class:badtxt={tag.bad}>
 											· {tag.txt}</span
-										>{/if}{#if !countsAgainstExemption(m, undefined, att?.legend)}<span class="faint"> · not counted</span>{/if}</span
+										>{/if}{#if !middle && !countsAgainstExemption(m, undefined, att?.legend)}<span class="faint"> · not counted</span>{/if}</span
 								>
 							</div>
 						</td>
@@ -269,7 +306,7 @@
 {#snippet mrow(d: NonNullable<typeof att>['days'][number], m: NonNullable<typeof att>['days'][number]['marks'][number], link: boolean, noClass = false)}
 	{@const tag = tagOf(m)}
 	{@const cn = classFor(d.date, m.period)}
-	{@const off = !countsAgainstExemption(m, undefined, att?.legend)}
+	{@const off = !middle && !countsAgainstExemption(m, undefined, att?.legend)}
 	{@const lab = meaning(m.type) ?? m.type}
 	{#snippet body()}
 		<time class="mdate" datetime={d.date} title={fmtDate(d.date)}>{fmtShort(d.date)}<span class="faint">{d.weekday}</span></time>
@@ -350,18 +387,20 @@
 		{#if classRows.length > 0}
 			<div class="card class-card">
 				<div class="chead">
-					<h2>Exam exemption</h2>
-					<InfoTip label="About the exam exemption">
-						<p>Up to {LIMIT} periods absent in a class this school year keeps you eligible. {EXCLUDED} marks don't count.</p>
+					<h2>{byClass}</h2>
+					{#if !middle}<InfoTip label="About the exam exemption">
+						<p>Only AP, math and English classes have an exam exemption. Up to {LIMIT} periods absent in one of them this school year keeps you eligible. {EXCLUDED} marks don't count.</p>
 						<p>Unofficial. Skylight isn't affiliated with Skyward or Plano ISD, and your school decides who is exempt.</p>
-					</InfoTip>
+					</InfoTip>{/if}
 				</div>
-				<div class="cscroll">
+				<!-- svelte-ignore a11y_no_static_element_interactions -->
+				<div class="cscroll" bind:this={ctab} onpointerover={placeHi} onpointerleave={dropHi} onfocusin={placeHi} onfocusout={dropHi}>
+				<div class="rowhi" class:on={hi.on} class:snap={hi.snap} class:end={hi.end} style:transform="translateY({hi.top}px)" style:height="{hi.height}px" aria-hidden="true">{#key hi.n}<i class="bar"></i>{/key}</div>
 				<table>
 					<thead
 						><tr
 							><th class="pcol" aria-label="Period"></th><th>Class</th><th class="num">Periods absent</th><th class="num">Tardies</th
-							><th class="c"></th></tr
+							>{#if !middle}<th class="c"></th>{/if}</tr
 						></thead
 					>
 					<tbody>
@@ -372,18 +411,32 @@
 								<td data-label="Class"
 									><button class="cname" type="button">{prettyCourse(r.course)}</button></td
 								>
-								<td class="num" data-label="Periods absent">{r.absences}<span class="faint of">/{LIMIT}</span></td>
+								<td class="num" data-label="Periods absent">{r.absences}{#if r.covered}<span class="faint of">/{LIMIT}</span>{/if}</td>
 								<td class="num muted" data-label="Tardies">{r.tardies}</td>
-								<td class="c" data-label="Status"
-									><span class="status" class:ok={r.exempt} class:bad={!r.exempt}
+								{#if !middle}<td class="c" data-label="Status"
+									>{#if r.covered}<span class="status" class:ok={r.exempt} class:bad={!r.exempt}
 										>{r.exempt ? 'Eligible' : 'Over the limit'}</span
-									></td
-								>
+									>{:else}<span class="status faint">No exemption</span>{/if}</td
+								>{/if}
 							</tr>
 						{/each}
 					</tbody>
 				</table>
 				</div>
+				{#if att.days.length > 0}
+					<div class="wk">
+						<h3>By weekday</h3>
+						<div class="wbars">
+							{#each WEEKDAYS as wd, i (wd)}
+								<div class="wbar" aria-label="{wd}: {byDay[i]} periods">
+									<span class="wn num">{byDay[i]}</span>
+									<i style:height="{((byDay[i] ?? 0) / dayMax) * 100}%"></i>
+									<span class="wd">{wd}</span>
+								</div>
+							{/each}
+						</div>
+					</div>
+				{/if}
 			</div>
 		{/if}
 		</div>
@@ -394,11 +447,11 @@
 		{#if classRows.length > 0}
 			<section class="msec">
 				<div class="chead m">
-					<h2 class="msect">Exam exemption</h2>
-					<InfoTip label="About the exam exemption">
-						<p>Up to {LIMIT} periods absent in a class this school year keeps you eligible. {EXCLUDED} marks don't count.</p>
+					<h2 class="msect">{byClass}</h2>
+					{#if !middle}<InfoTip label="About the exam exemption">
+						<p>Only AP, math and English classes have an exam exemption. Up to {LIMIT} periods absent in one of them this school year keeps you eligible. {EXCLUDED} marks don't count.</p>
 						<p>Unofficial. Skylight isn't affiliated with Skyward or Plano ISD, and your school decides who is exempt.</p>
-					</InfoTip>
+					</InfoTip>{/if}
 				</div>
 				<div class="card mcard mlist">
 					{#each classRows as r (r.course)}
@@ -406,11 +459,11 @@
 							<span class="mname">
 								<span class="mline mtitle">{prettyCourse(r.course)}</span>
 								<span class="mline muted msub"
-									>Period {r.periods.join('/')} · {r.absences}/{LIMIT} absent · {r.tardies}
+									>Period {r.periods.join('/')} · {r.absences}{r.covered ? `/${LIMIT}` : ''} absent · {r.tardies}
 									{r.tardies === 1 ? 'tardy' : 'tardies'}</span
 								>
 							</span>
-							<span class="mchip" class:ok={r.exempt} class:bad={!r.exempt}>{r.exempt ? 'Eligible' : 'Over the limit'}</span>
+							{#if r.covered}<span class="mchip" class:ok={r.exempt} class:bad={!r.exempt}>{r.exempt ? 'Eligible' : 'Over the limit'}</span>{/if}
 						</button>
 					{/each}
 				</div>
@@ -446,7 +499,7 @@
 						<div><dt class="code">{c}</dt><dd class="muted">{lab}</dd></div>
 					{/each}
 				</dl>
-				<p class="faint">Entries marked not counted don't count toward the exam exemption.</p>
+				{#if !middle}<p class="faint">Entries marked not counted don't count toward the exam exemption.</p>{/if}
 			</details>
 		{/if}
 	</div>
@@ -498,12 +551,12 @@
 		padding-block: 12px;
 	}
 	.tile strong {
-		font-size: 1.9rem;
+		font-size: var(--fs-xl);
 		font-weight: 600;
 	}
 	.tile span {
 		color: var(--text-2);
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 	}
 	/* fixed width, not min-width, so codes like "TU" vs "ADN" don't shift the reason text after them */
 	.entry {
@@ -514,12 +567,7 @@
 	.code {
 		flex: none;
 		width: 48px;
-		text-align: center;
-		padding: 1px 0;
-		border-radius: 999px;
-		background: var(--surface-2);
-		border: 1px solid var(--border);
-		font-size: 0.8rem;
+		font-size: var(--fs-sm);
 		font-weight: 600;
 	}
 	tr:not(.first) td {
@@ -542,21 +590,29 @@
 		display: flex;
 		flex-direction: column;
 	}
-	/* class rows share the card's height so a few classes stand tall instead of leaving it empty */
 	.cscroll {
-		flex: 1;
+		position: relative;
+		flex: 0 1 auto;
 		overflow-y: auto;
 		min-height: 0;
-		display: flex;
-		flex-direction: column;
 	}
-	.cscroll table {
-		flex: 1;
-		height: 100%;
-	}
-	.cscroll tbody tr {
-		height: 72px;
-	}
+	.cscroll table { position: relative; z-index: 1; }
+	.cscroll tbody tr { height: 52px; }
+	.rowhi { position: absolute; left: 0; right: 0; top: 0; z-index: 0; border-radius: var(--radius-md); background: var(--surface-2); box-shadow: 0 8px 20px rgb(0 0 0 / 0.14); opacity: 0; pointer-events: none; transition: transform 0.35s cubic-bezier(0.3, 1.25, 0.5, 1), height 0.35s cubic-bezier(0.3, 1.25, 0.5, 1), opacity 0.18s ease; }
+	.rowhi.on { opacity: 1; }
+	/* the spring overshoots, past the last row it briefly grows the list and flashes a scrollbar */
+	.rowhi.end { transition-timing-function: cubic-bezier(0.2, 0.8, 0.3, 1), cubic-bezier(0.2, 0.8, 0.3, 1), ease; }
+	.rowhi.snap { transition: opacity 0.18s ease; }
+	.rowhi .bar { position: absolute; left: 1px; top: 6px; bottom: 6px; width: 3px; border-radius: 3px; background: var(--accent); animation: baropen 0.25s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
+	@keyframes baropen { from { opacity: 0; transform: scaleY(0.35); } to { opacity: 1; transform: scaleY(1); } }
+	:global(:root[data-motion='reduce']) .rowhi { transition: opacity 0.12s ease; }
+	.wk { flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+	.wk h3 { margin: 0 0 10px; font-size: var(--fs-sm); font-weight: 600; color: var(--text-2); }
+	.wbars { flex: 1; display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; min-height: 0; }
+	.wbar { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; min-height: 0; }
+	.wbar i { display: block; width: 100%; max-width: 44px; min-height: 3px; border-radius: var(--radius-sm); background: var(--accent-fill); opacity: 0.85; }
+	.wn { font-size: var(--fs-sm); font-weight: 600; }
+	.wd { font-size: var(--fs-sm); color: var(--text-3); }
 	/* default cell spacing left gaps in the row hover */
 	/* the global cascade stops at row 9, the popup shows about 20 rows */
 	.entries tbody.cascade > :nth-child(1) { animation-delay: 60ms; }
@@ -590,18 +646,14 @@
 	}
 	.status {
 		display: inline-block;
-		padding: 3px 10px;
-		border-radius: 999px;
-		font-size: 0.78rem;
+		font-size: var(--fs-sm);
 		font-weight: 600;
 	}
 	.status.ok {
 		color: var(--good);
-		background: color-mix(in srgb, var(--good) 15%, transparent);
 	}
 	.status.bad {
 		color: var(--bad);
-		background: color-mix(in srgb, var(--bad) 15%, transparent);
 	}
 	.class-card tbody tr,
 	.entries tbody tr {
@@ -618,7 +670,6 @@
 	.entries tbody td:first-child {
 		position: relative;
 	}
-	.class-card tbody td:first-child::before,
 	.entries tbody td:first-child::before {
 		content: '';
 		position: absolute;
@@ -635,12 +686,10 @@
 			opacity 0.2s ease,
 			transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1);
 	}
-	.class-card tbody tr:hover,
 	.entries tbody tr:not(.pulsing):hover {
 		background: var(--surface-2);
 		box-shadow: var(--shadow);
 	}
-	.class-card tbody tr:hover td:first-child::before,
 	.entries tbody tr:not(.pulsing):hover td:first-child::before {
 		opacity: 1;
 		transform: scaleY(1);
@@ -696,8 +745,8 @@
 	.chead.m { margin-bottom: 4px; }
 	.pcol { width: 1%; }
 	/* same chip as the grades tab, grows for a double period like 2/3 */
-	.per { display: inline-grid; place-items: center; box-sizing: border-box; min-width: 28px; height: 28px; padding: 0 6px; border-radius: 8px; background: var(--surface-2); color: var(--text-2); font-size: 0.85rem; font-weight: 650; font-variant-numeric: tabular-nums; }
-	.of { font-size: 0.75rem; font-weight: 500; }
+	.per { display: inline-grid; place-items: center; box-sizing: border-box; min-width: 28px; height: 28px; padding: 0 6px; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text-2); font-size: var(--fs-sm); font-weight: 650; font-variant-numeric: tabular-nums; }
+	.of { font-size: var(--fs-sm); font-weight: 500; }
 	.badtxt { color: var(--bad); }
 	.failcard {
 		display: flex;
@@ -708,7 +757,7 @@
 	}
 	.failcard p { margin: 0; }
 	.msect {
-		font-size: 0.9375rem;
+		font-size: var(--fs-base);
 		font-weight: 600;
 		margin: 0;
 	}
@@ -733,24 +782,20 @@
 		flex-direction: column;
 		gap: 2px;
 	}
-	.mline { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.875rem; font-weight: 500; }
-	.mtitle { font-size: 0.9375rem; font-weight: 600; }
-	.msub { font-size: 0.75rem; font-weight: 450; }
+	.mline { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-base); font-weight: 500; }
+	.mtitle { font-size: var(--fs-base); font-weight: 600; }
+	.msub { font-size: var(--fs-sm); font-weight: 450; }
 	.mchip {
 		flex: none;
-		font-size: 11px;
+		font-size: var(--fs-sm);
 		font-weight: 700;
-		padding: 5px 10px;
-		border-radius: 999px;
 		white-space: nowrap;
 	}
 	.mchip.ok {
 		color: var(--good);
-		background: color-mix(in srgb, var(--good) 14%, transparent);
 	}
 	.mchip.bad {
 		color: var(--bad);
-		background: color-mix(in srgb, var(--bad) 15%, transparent);
 	}
 	/* real buttons so the rows are keyboard reachable, reset to read like the plain rows */
 	.mlist button.mrow {
@@ -784,7 +829,7 @@
 		border: 0;
 		color: inherit;
 		font: inherit;
-		font-size: 1.05rem;
+		font-size: var(--fs-md);
 		font-weight: 600;
 		text-align: left;
 		cursor: pointer;
@@ -802,7 +847,7 @@
 	}
 	.count {
 		margin-left: 8px;
-		font-size: 0.8rem;
+		font-size: var(--fs-sm);
 		font-weight: 500;
 	}
 	.mdate {
@@ -811,16 +856,14 @@
 		display: flex;
 		flex-direction: column;
 		gap: 2px;
-		font-size: 0.875rem;
+		font-size: var(--fs-base);
 		font-weight: 650;
 		font-variant-numeric: tabular-nums;
 	}
-	.mdate span { font-size: 0.7rem; font-weight: 500; }
-	.erow .code { width: 44px; padding: 3px 0; }
+	.mdate span { font-size: var(--fs-sm); font-weight: 500; }
+	.erow .code { width: auto; }
 	.code.bad {
 		color: var(--bad);
-		border-color: color-mix(in srgb, var(--bad) 40%, transparent);
-		background: color-mix(in srgb, var(--bad) 12%, transparent);
 	}
 	.mtag {
 		color: var(--text-2);
@@ -864,7 +907,7 @@
 		gap: 6px;
 		margin-top: 10px;
 		padding: 7px 12px;
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 		background: var(--surface-2);
 	}
 	.mcard {
@@ -880,7 +923,7 @@
 	}
 	.rowbtn {
 		padding: 5px 11px;
-		font-size: 0.82rem;
+		font-size: var(--fs-sm);
 		gap: 5px;
 	}
 
@@ -990,7 +1033,7 @@
 		.cscroll td,
 		.cscroll th {
 			padding: 5px 8px;
-			font-size: 0.8rem;
+			font-size: var(--fs-sm);
 			white-space: nowrap;
 			overflow: hidden;
 			text-overflow: ellipsis;
@@ -1002,14 +1045,11 @@
 			overflow: hidden;
 			text-overflow: ellipsis;
 		}
+		.prev .cname { max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
 		.prev .code {
 			width: 40px;
-			font-size: 0.72rem;
+			font-size: var(--fs-sm);
 		}
-		.cscroll {
-			flex: 1;
-		}
-		/* rows are 72px tall so the counts have room to read as the point of the table */
 		.cscroll td.num {
 			font-size: clamp(1rem, 1.6vw, 1.35rem);
 			font-weight: 600;
@@ -1031,8 +1071,8 @@
 		.htitle { margin-bottom: 16px; }
 		.tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 0; }
 		.tile { min-height: 0; padding: 14px 10px 12px; text-align: center; }
-		.tile strong { font-size: 1.75rem; font-weight: 800; line-height: 1; }
-		.tile span { font-size: 0.75rem; color: var(--text-3); white-space: nowrap; }
+		.tile strong { font-size: var(--fs-xl); font-weight: 800; line-height: 1; }
+		.tile span { font-size: var(--fs-sm); color: var(--text-3); white-space: nowrap; }
 		.mpage { flex-direction: column; gap: 16px; margin-top: 16px; }
 		.mobile-only.mpage { display: flex; }
 		.msec { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
@@ -1046,7 +1086,7 @@
 			gap: 12px;
 			min-height: 44px;
 			padding: 0 14px;
-			font-size: 0.875rem;
+			font-size: var(--fs-base);
 			font-weight: 600;
 			cursor: pointer;
 			list-style: none;
@@ -1056,17 +1096,18 @@
 		.codes[open] summary :global(svg) { transform: rotate(-90deg); }
 		.codes summary:focus-visible { outline: 2px solid var(--text-3); outline-offset: -2px; border-radius: var(--radius); }
 		.codes dl { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 4px 14px 0; }
+		.codes dl:last-child { padding-bottom: 14px; }
 		.codes dl div { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
 		.codes dt { width: 44px; }
-		.codes dd { flex: 1; min-width: 0; margin: 0; font-size: 0.8125rem; }
-		.codes p { margin: 0; padding: 12px 14px 14px; font-size: 0.75rem; }
+		.codes dd { flex: 1; min-width: 0; margin: 0; font-size: var(--fs-sm); }
+		.codes p { margin: 0; padding: 12px 14px 14px; font-size: var(--fs-sm); }
 		.phead h2 { display: flex; align-items: baseline; min-width: 0; }
 		.ptitle { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 		.count { flex: none; }
 		.scroll .mlist .mrow { padding-inline: 0; }
 		/* same sizing as the gpa tab */
 		h1 {
-			font-size: 1.75rem;
+			font-size: var(--fs-lg);
 			font-weight: 700;
 			letter-spacing: -0.02em;
 		}

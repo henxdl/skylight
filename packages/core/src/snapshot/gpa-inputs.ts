@@ -124,6 +124,12 @@ export function currentSchool(history: AcademicHistory | null | undefined, curre
 	return last.school;
 }
 
+// without a grade level only this year's campus counts, last year's can't tell a new 9th grader apart
+export function inMiddleSchool(history: AcademicHistory | null | undefined, currentYear: string, level?: number | null): boolean {
+	if (level != null) return level < 9;
+	return (history?.terms ?? []).some((t) => t.schoolYear === currentYear && NOT_HIGH.test(t.school));
+}
+
 // graduating class, 10th grade in 2026-27 is 2029
 // skyward's own grade level wins, counting history years is the fallback
 export function classYearOf(history: AcademicHistory | null | undefined, currentYear: string, known?: number | null): number | null {
