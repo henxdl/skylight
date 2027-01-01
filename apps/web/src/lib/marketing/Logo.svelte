@@ -1,10 +1,17 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE. -->
 <script lang="ts">
 	let { size = 30, animate = false }: { size?: number; animate?: boolean } = $props();
+	const id = $props.id();
 </script>
 
 <svg viewBox="0 0 32 32" width={size} height={size} aria-hidden="true" class:animate>
-	<rect width="32" height="32" rx="9" fill="var(--accent)" />
+	<defs>
+		<linearGradient id="{id}-fill" x1="0" y1="0" x2="1" y2="1">
+			<stop class="hi" offset="0" />
+			<stop class="lo" offset="1" />
+		</linearGradient>
+	</defs>
+	<rect width="32" height="32" rx="9" fill="url(#{id}-fill)" />
 	<path
 		d="M11 7.4L23.2 9.8L23.8 24.6L6.2 21.6Z"
 		fill="none"
@@ -43,6 +50,8 @@
 </svg>
 
 <style>
+	.hi { stop-color: var(--accent-hi, var(--accent)); }
+	.lo { stop-color: var(--accent-lo, var(--accent)); }
 	/* frame draws first, then the glazing bars, then the pane pops */
 	.animate .curve {
 		stroke-dasharray: 1;

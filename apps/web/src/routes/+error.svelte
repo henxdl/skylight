@@ -1,5 +1,6 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE. -->
 <script lang="ts">
+	import Logo from '$lib/marketing/Logo.svelte';
 	import { page } from '$app/state';
 	import { appHref } from '$lib/site';
 
@@ -15,37 +16,7 @@
 <div class="errpage">
 	<div class="inner">
 		<a class="brand" href="/" aria-label="Skylight home">
-			<svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
-				<rect width="32" height="32" rx="9" fill="var(--accent)" />
-				<path
-					d="M11 7.4L23.2 9.8L23.8 24.6L6.2 21.6Z"
-					fill="none"
-					stroke="var(--accent-text)"
-					stroke-width="2.8"
-					stroke-linejoin="round"
-				/>
-				<path
-					d="M16.9 8.6L14.6 23"
-					fill="none"
-					stroke="var(--accent-text)"
-					stroke-width="2.4"
-					stroke-linecap="round"
-				/>
-				<path
-					d="M8.9 13.6L23.5 16.3"
-					fill="none"
-					stroke="var(--accent-text)"
-					stroke-width="2.4"
-					stroke-linecap="round"
-				/>
-				<path
-					d="M17.4 9.3L22.6 10.3L22.7 15.5L16.7 14.4Z"
-					fill="var(--accent-text)"
-					stroke="var(--accent-text)"
-					stroke-width="1"
-					stroke-linejoin="round"
-				/>
-			</svg>
+			<Logo size={30} />
 			<span>Skylight</span>
 		</a>
 
@@ -99,13 +70,13 @@
 		align-items: center;
 		gap: 10px;
 		font-weight: 700;
-		font-size: 1.05rem;
+		font-size: var(--fs-md);
 		letter-spacing: -0.02em;
 		margin-bottom: 8px;
 	}
 	.code {
 		margin: 0;
-		font-size: 3.4rem;
+		font-size: var(--fs-2xl);
 		font-weight: 700;
 		letter-spacing: -0.04em;
 		line-height: 1;
@@ -113,7 +84,7 @@
 	}
 	h1 {
 		margin: 0;
-		font-size: 1.5rem;
+		font-size: var(--fs-lg);
 		letter-spacing: -0.02em;
 	}
 	.muted {
@@ -130,7 +101,7 @@
 	}
 	.links {
 		margin: 10px 0 0;
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 		color: var(--text-3);
 	}
 	.links a {
