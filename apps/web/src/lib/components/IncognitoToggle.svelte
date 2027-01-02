@@ -13,6 +13,9 @@
 	let waving = $state(0);
 	// callbacks can queue, so they apply this instead of toggling
 	let target: boolean | null = null;
+	// the button follows every click right away, the page only catches up when the waves settle
+	let shown = $state<boolean | null>(null);
+	const pressed = $derived(shown ?? app.incognito);
 	function apply() {
 		if (target != null) app.setIncognito(target);
 		target = null;
@@ -65,6 +68,7 @@
 	function finish() {
 		const root = document.documentElement;
 		cur = null;
+		shown = null;
 		waving = 0;
 		waves = [];
 		if (raf) cancelAnimationFrame(raf);
@@ -135,11 +139,16 @@
 	function wave() {
 		if (cur && waves.length) {
 			target = !target;
+			shown = target;
 			waves.push(performance.now());
 			return;
 		}
 		target = !(target ?? app.incognito);
-		if (!('startViewTransition' in document) || !btn) return apply();
+		shown = target;
+		if (!('startViewTransition' in document) || !btn) {
+			shown = null;
+			return apply();
+		}
 		const want = target;
 		const id = ++seq;
 		busy = true;
@@ -187,9 +196,13 @@
 		wave();
 		haptic('select');
 		if (reducedMotion()) return;
-		bump = true;
 		if (timer) clearTimeout(timer);
-		timer = setTimeout(() => (bump = false), 340);
+		// drop the class for a frame so a click mid-bump restarts it instead of being lost
+		bump = false;
+		requestAnimationFrame(() => {
+			bump = true;
+			timer = setTimeout(() => (bump = false), 340);
+		});
 	}
 
 	$effect(() => () => {
@@ -210,7 +223,7 @@
 	class="trigger"
 	data-keep-sheet
 	data-corner="incognito"
-	class:on={app.incognito}
+	class:on={pressed}
 	class:bump
 	type="button"
 	onclick={click}
@@ -218,11 +231,11 @@
 	onpointerenter={enter}
 	onpointerleave={leave}
 	class:hot
-	aria-pressed={app.incognito}
+	aria-pressed={pressed}
 >
 	<!-- keyed so the hat drops on when turning on and lifts back when turning off, instead of snapping -->
-	{#key app.incognito}
-		<i class="iconpop" class:drop={app.incognito}><Icon name="incognito" size={17} /></i>
+	{#key pressed}
+		<i class="iconpop" class:drop={pressed}><Icon name="incognito" size={17} /></i>
 	{/key}
 	<span>Incognito</span>
 </button>
@@ -338,6 +351,11 @@
 		mask-image: var(--incog-mask);
 		animation: incog-hold 20s linear both;
 	}
+	/* the button leaves the root snapshot so its bump and icon stay live wherever the waves are */
+	:global(html.incog-wave) .trigger { view-transition-name: incog-btn; }
+	:global(::view-transition-old(incog-btn)) { display: none; }
+	:global(::view-transition-group(incog-btn)),
+	:global(::view-transition-new(incog-btn)) { animation: none; }
 	:global(::view-transition-old(incog-ring)) { display: none; }
 	:global(::view-transition-group(incog-ring)),
 	:global(::view-transition-new(incog-ring)) { animation: none; }
