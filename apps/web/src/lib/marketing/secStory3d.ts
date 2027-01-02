@@ -1,5 +1,6 @@
 // the security story in three.js, scroll position t (one unit per step) poses every object
 import * as THREE from 'three';
+import { CALCULUS, ENGLISH, PHYSICS } from './sample';
 
 export interface StoryView {
 	set(t: number): void;
@@ -41,11 +42,7 @@ const FOCUS: ReadonlyArray<readonly [number, number]> = [
 ];
 const CARD = { w: 1.9, h: 1 };
 const TILE = { w: 1.9, h: 0.5 };
-const COURSES: ReadonlyArray<readonly [string, string]> = [
-	['AP Calculus BC', '94.2'],
-	['English III', '91.7'],
-	['Chemistry', '88.3']
-];
+const COURSES = [CALCULUS, PHYSICS, ENGLISH].map((c): readonly [string, string] => [c.name, c.nw2.toFixed(1)]);
 const TILE_Y = [0.1, -0.5, -1.1];
 const VAULT = { w: 2.4, h: 3.4, d: 0.7, y: 0.08 };
 const ENV = { w: 1.4, h: 0.7, d: 0.5 };

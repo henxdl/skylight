@@ -1,5 +1,7 @@
 // Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE.
 // small copy of core/crypto for the security scene, keeps core out of the marketing bundle
+import { CALCULUS, ENGLISH, GPA, PHYSICS } from './sample';
+
 const ITERATIONS = 600_000;
 const ROUND = 100_000;
 const VERSION = 'v1';
@@ -12,12 +14,8 @@ export const ROUNDS_PER_CALL = ROUND;
 export const UID = 'demo-student';
 export const CARD = {
 	login: 's.rivera4821',
-	courses: [
-		['AP Calculus BC', 94.2],
-		['English III', 91.7],
-		['Chemistry', 88.3]
-	],
-	gpa: 4.31
+	courses: [CALCULUS, PHYSICS, ENGLISH].map((c): [string, number] => [c.name, c.nw2]),
+	gpa: GPA.cumulative
 };
 
 export interface Vault {

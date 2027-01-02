@@ -1,28 +1,22 @@
 <!-- Copyright (c) 2026 henxdl. Licensed under the Skylight Source License 1.0.0; see LICENSE. -->
 <script lang="ts">
-	// which keys exist at each storage level and what they open, same facts as the tier table
+	// which keys exist at each storage level and what they open
 	const LEVELS = [
 		{
 			tier: 'Browser-only login',
-			login: 'Only in your browser',
-			grades: 'Encrypted',
-			note: 'The server keeps only a hash of your password.',
+			note: "The server has no copy of your Skyward login. Your key only locks your grades.",
 			main: true,
 			srv: false
 		},
 		{
 			tier: 'Your account',
-			login: 'Encrypted',
-			grades: 'Encrypted',
-			note: "Readable only while you're signed in.",
+			note: "The server can only open your data while you're signed in.",
 			main: true,
 			srv: false
 		},
 		{
 			tier: 'With push on',
-			login: 'Encrypted, plus a server-key copy',
-			grades: 'Encrypted, plus a server-key copy',
-			note: 'The server can open it without you to check for new grades.',
+			note: 'The server can open your data on its own to check for new grades.',
 			main: true,
 			srv: true
 		}
@@ -31,8 +25,8 @@
 	const MAIN = [
 		'Your Skylight password',
 		'A key made from your password',
-		'A data key made just for you',
-		'Your Skyward login and grades, AES-256-GCM encrypted'
+		'A random key for your account',
+		'Your encrypted data'
 	];
 	const SRV = ['A server secret', 'A second copy of your key'];
 
@@ -89,7 +83,6 @@
 		</ol>
 		<p class="sum" aria-live="polite">
 			<strong>{lv.note}</strong>
-			<span>Skyward login: {lv.login}. Grades: {lv.grades}.</span>
 		</p>
 	</div>
 </div>
@@ -104,7 +97,7 @@
 		background: var(--surface);
 		color: var(--text-2);
 		font: inherit;
-		font-size: 0.88rem;
+		font-size: var(--fs-base);
 		font-weight: 500;
 		cursor: pointer;
 		transition:
@@ -137,9 +130,9 @@
 		gap: 10px;
 		padding: 12px 14px;
 		border: 1px solid var(--text-3);
-		border-radius: 12px;
+		border-radius: var(--radius-md);
 		background: var(--surface-2);
-		font-size: 0.88rem;
+		font-size: var(--fs-base);
 		line-height: 1.4;
 	}
 	.node.warn { border-color: color-mix(in srgb, var(--warn) 55%, var(--border)); }
@@ -153,7 +146,7 @@
 		border-radius: 999px;
 		background: var(--border);
 		color: var(--text-2);
-		font-size: 0.75rem;
+		font-size: var(--fs-sm);
 		font-variant-numeric: tabular-nums;
 	}
 	.t { min-width: 0; }
@@ -167,7 +160,7 @@
 		color: var(--text-3);
 		line-height: 22px;
 	}
-	.sum { display: grid; gap: 4px; color: var(--text-2); font-size: 0.9rem; line-height: 1.5; }
+	.sum { display: grid; gap: 4px; color: var(--text-2); font-size: var(--fs-base); line-height: 1.5; }
 	.sum strong { color: var(--text); }
 	.sr {
 		position: absolute;

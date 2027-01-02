@@ -78,7 +78,7 @@
 		border: 1px solid var(--border);
 		background: var(--surface);
 		color: var(--text-2);
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 		white-space: nowrap;
 		transition:
 			background 0.2s ease,
@@ -108,7 +108,7 @@
 			border-radius: 0;
 			background: none;
 			white-space: normal;
-			font-size: 0.88rem;
+			font-size: var(--fs-base);
 		}
 		a.on { background: none; color: var(--text); border-left-color: var(--accent); }
 	}

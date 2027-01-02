@@ -16,11 +16,11 @@
 	const DETAILS = [
 		{
 			term: 'Military-grade encryption',
-			body: 'AES-256-GCM, the cipher approved for top secret US government data, with a data key made just for you and wrapped by a key from your Skylight password.'
+			body: 'AES-256-GCM, the cipher approved for top secret US government data. Every account has its own key.'
 		},
 		{ term: 'Password stretching', body: 'PBKDF2-SHA256, 600,000 iterations.' },
 		{ term: 'Sessions', body: 'Encrypted, HttpOnly, SameSite cookies.' },
-		{ term: 'Rate limits', body: 'On sign-in, sign-up, account changes and syncs.' },
+		{ term: 'Rate limits', body: 'Sign-in, sign-up, account changes and syncs.' },
 		{ term: 'Browser', body: 'A strict CSP with a fresh nonce on every page load, and HSTS.' },
 		{
 			term: 'Notifications',
@@ -37,7 +37,7 @@
 
 <PageHero
 	title="How your login is protected"
-	lede="Skylight needs your Skyward login to sign in for you. Here's what happens to it, from the moment you type it, under military-grade AES-256 encryption."
+	lede="Skylight needs your Skyward login to get your grades. It's stored with military-grade AES-256 encryption."
 />
 
 <SecStory />
@@ -46,7 +46,7 @@
 	<div class="wrap">
 		<div class="head" use:rise>
 			<h2>What gets stored</h2>
-			<p class="lede">There are three levels. Select one to see how it's locked.</p>
+			<p class="lede">It depends on which of these you use. Pick one to see the keys.</p>
 		</div>
 		<div use:rise={{ y: 22 }}><SecTiers bind:sel /></div>
 		<div class="keysbox" use:rise={{ y: 22 }}><SecKeys bind:sel /></div>
@@ -74,23 +74,19 @@
 		<div class="prose" use:rise={{ y: 18 }}>
 			<h2>Limits</h2>
 			<p>
-				Anyone who knows your Skyward login can already see your grades in Skyward, and can use it
-				to reset your Skylight password. Keep that login safe first.
+				Anyone with your Skyward login can already see your grades in Skyward. They can also use it
+				to reset your Skylight password.
 			</p>
 			<p>
-				If you don't want your login stored on the server, use browser-only login. Without push, an
-				account can keep the Skyward login in your browser instead of on the
-				server, if your Skylight and Skyward passwords are the same. The server then keeps only a
-				hash, with no copy of your login, even encrypted. In exchange, anything that can read your
-				browser's storage, like a malicious extension or someone using your device, can read your
-				Skyward password. The server still sees your password while you sign in and during each
-				refresh.
+				If your Skylight and Skyward passwords are the same and push is off, you can keep your
+				Skyward login in your browser instead. The server then has no copy, though it still sees
+				your password when you sign in and on each refresh. A malicious extension, or anyone using
+				your device, could read the login from your browser.
 			</p>
 			<p>
-				They can also keep their grades and activity only in the browser. This adds almost no
-				protection, because the stored copy is already encrypted with a key only your password
-				makes. A new device or a cleared browser starts empty, activity no longer follows you
-				between devices, and push notifications can't be used.
+				You can keep grades and activity only in the browser too. It adds almost no protection,
+				since the server's copy is already locked with your password. You lose push notifications,
+				and nothing carries over to a new device or a cleared browser.
 			</p>
 		</div>
 	</div>
@@ -101,18 +97,12 @@
 		<div class="prose" use:rise={{ y: 18 }}>
 			<h2>Signing in on your phone</h2>
 			<p>
-				When you're signed in on a computer, you can sign in on your phone by scanning a QR code.
-				The code holds a one-time key that exists only in the code. The server keeps an encrypted
-				copy of what your phone needs to sign in, and it can't open that copy without the key.
+				If you're signed in on a computer, you can scan a QR code to sign in on your phone. It works
+				once and expires after 2 minutes. Signing out on the computer cancels it.
 			</p>
 			<p>
-				The code works once, for 2 minutes. When your phone signs in, it gets its own session and
-				the server deletes the encrypted copy. Signing out on the computer before you scan cancels
-				it.
-			</p>
-			<p>
-				Anyone who can see your screen in those 2 minutes could scan the code too. It closes as
-				soon as your phone signs in.
+				The server holds your sign-in encrypted until you scan, and only the code has the key. Anyone
+				who can see your screen could scan it before you do.
 			</p>
 		</div>
 	</div>
@@ -123,7 +113,7 @@
 		<div class="prose" use:rise={{ y: 18 }}>
 			<h2>The code is public</h2>
 			<p>
-				The encryption, the Skyward sign-in and what the server logs are all in the repository.
+				You can check all of this yourself, including what the server logs.
 			</p>
 			<p><a class="btn" href={REPO_URL} target="_blank" rel="noopener noreferrer">Read the code <Icon name="arrow" size={15} /></a></p>
 		</div>

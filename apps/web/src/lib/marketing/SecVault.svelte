@@ -86,19 +86,19 @@
 
 	const status = $derived(
 		phase === 'card'
-			? 'This is a made-up student, readable.'
+			? 'A made-up student, before locking.'
 			: phase === 'type'
-				? 'A made-up password is typed in. Nothing you type leaves this page.'
+				? 'Typing a made-up password.'
 				: phase === 'stretch'
 					? `Stretching the password: ${fmtN(shown)} of ${fmtN(TOTAL_ROUNDS)} rounds of PBKDF2-SHA256${deriveMs ? `, ${fmtMs(deriveMs)} on this device` : ''}.`
 					: phase === 'lock'
-						? 'AES-256-GCM seals the data. What you see is the stored form.'
+						? 'Locked with AES-256-GCM. This is what gets stored.'
 						: phase === 'break'
-							? `${nFail} wrong ${nFail === 1 ? 'guess' : 'guesses'} so far, ${(spent / 1000).toFixed(2)} s spent, nothing returned.`
+							? `${nFail} wrong ${nFail === 1 ? 'guess' : 'guesses'} so far, ${(spent / 1000).toFixed(2)} s spent, nothing opened.`
 							: phase === 'open'
 								? 'The right password opens it.'
 								: phase === 'done'
-									? `The right password gave the data back in ${fmtMs(openMs)}. The wrong ones gave nothing.`
+									? `The right password opened it in ${fmtMs(openMs)}.`
 									: phase === 'still'
 										? 'Before and after. Press the button to watch it lock.'
 										: ''
@@ -321,8 +321,7 @@
 		<div class="head" use:rise>
 			<h2 id="vault-h">Watch your data get locked</h2>
 			<p class="lede">
-				A made-up student and the same encryption Skylight uses, running in your browser. Nothing
-				here is sent anywhere.
+				This runs the same encryption Skylight uses, in your browser, on a made-up student.
 			</p>
 		</div>
 
@@ -355,7 +354,7 @@
 				</button>
 			</div>
 			<p class="faint pnote" id="vault-pw-note">
-				Nothing you type here leaves this page. Make one up, don't use a real password.
+				Nothing you type here is sent anywhere, but don't use a real password.
 			</p>
 
 			<div class="grid">
@@ -432,8 +431,7 @@
 								{:else}
 									<div class="num gk">{g.key}</div>
 									<p class="muted">
-										{g.bits} of 256 key bits differ from the real key. Trying it: failed, {g.err},
-										no data returned. Cost {fmtMs(g.ms)}.
+										Wrong key, {g.bits} of 256 bits off. Failed with {g.err} after {fmtMs(g.ms)}.
 									</p>
 								{/if}
 							</li>
@@ -441,13 +439,13 @@
 					</ol>
 					{#if srv}
 						<p class="srvn">
-							The other way in: the server secret opened the second key copy in {fmtMs(srv.ms)}, no
-							password needed. That takes the database and the server secret together.
+							The server secret opened the second key copy in {fmtMs(srv.ms)}, with no password. That
+							takes both the database and the secret.
 						</p>
 					{/if}
 					{#if phase === 'done'}
 						<p class="ok">
-							The right password: opened in {fmtMs(openMs)}, and the data came back whole.
+							The right password opened it in {fmtMs(openMs)}.
 						</p>
 					{/if}
 				</div>
@@ -458,13 +456,7 @@
 
 		<div class="cap" use:rise={{ y: 12 }}>
 			<p>
-				A wrong password doesn't get you something close, it gets you nothing. The only way in is
-				guessing, and each guess costs the full 600,000 rounds. A long, unusual password makes that
-				hopeless. A short common one is still a risk.
-			</p>
-			<p>
-				With push on, I keep a second copy of your key locked with a server secret. Someone with
-				both the database and that secret wouldn't need your password.
+				A long, unusual password makes guessing hopeless. A short, common one is still a risk.
 			</p>
 		</div>
 	</div>
@@ -500,7 +492,7 @@
 		background: transparent;
 		color: var(--text-2);
 		font: inherit;
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 		font-weight: 500;
 		cursor: pointer;
 		transition:
@@ -521,7 +513,7 @@
 		gap: 4px;
 		flex: 1 1 200px;
 		min-width: 0;
-		font-size: 0.8rem;
+		font-size: var(--fs-sm);
 		color: var(--text-3);
 	}
 	.pwf input {
@@ -529,14 +521,14 @@
 		min-width: 0;
 		padding: 9px 12px;
 		border: 1px solid var(--border);
-		border-radius: 10px;
+		border-radius: var(--radius-md);
 		background: var(--surface-2);
 		color: var(--text);
 		font: inherit;
-		font-size: 0.9rem;
+		font-size: var(--fs-base);
 	}
 	.pnote {
-		font-size: 0.8rem;
+		font-size: var(--fs-sm);
 	}
 	.grid {
 		display: grid;
@@ -550,7 +542,7 @@
 		min-width: 0;
 	}
 	.lab {
-		font-size: 0.75rem;
+		font-size: var(--fs-sm);
 		color: var(--text-3);
 		letter-spacing: 0.02em;
 	}
@@ -587,12 +579,12 @@
 		min-width: 0;
 	}
 	.pwv {
-		font-size: 1rem;
+		font-size: var(--fs-md);
 		min-height: 1.4em;
 		overflow-wrap: anywhere;
 	}
 	.cnt {
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 		color: var(--text-2);
 	}
 	.caret {
@@ -609,10 +601,10 @@
 	.keyb {
 		padding: 10px 12px;
 		border: 1px solid var(--border);
-		border-radius: 10px;
+		border-radius: var(--radius-md);
 		background: var(--surface-2);
 		color: var(--text-3);
-		font-size: 0.78rem;
+		font-size: var(--fs-sm);
 		line-height: 1.5;
 		overflow-wrap: anywhere;
 		transition:
@@ -642,7 +634,7 @@
 		place-items: center;
 		width: 26px;
 		height: 26px;
-		border-radius: 8px;
+		border-radius: var(--radius-sm);
 		border: 1px solid var(--border);
 		color: var(--text-3);
 		transition:
@@ -664,10 +656,10 @@
 		min-height: 9.5rem;
 		padding: 12px;
 		border: 1px solid var(--border);
-		border-radius: 10px;
+		border-radius: var(--radius-md);
 		background: var(--surface-2);
 		font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-		font-size: 0.8rem;
+		font-size: var(--fs-sm);
 		line-height: 1.55;
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
@@ -690,9 +682,9 @@
 		gap: 6px;
 		padding: 12px;
 		border: 1px solid var(--border);
-		border-radius: 10px;
+		border-radius: var(--radius-md);
 		background: var(--surface-2);
-		font-size: 0.82rem;
+		font-size: var(--fs-sm);
 		line-height: 1.5;
 	}
 	.g.run {
@@ -709,35 +701,35 @@
 	}
 	.gp {
 		color: var(--bad);
-		font-size: 0.9rem;
+		font-size: var(--fs-base);
 	}
 	.gk {
-		font-size: 0.72rem;
+		font-size: var(--fs-sm);
 		color: var(--text-3);
 		overflow-wrap: anywhere;
 	}
 	.empty {
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 	}
 	.srvn {
 		padding: 12px;
 		border: 1px solid color-mix(in srgb, var(--warn) 55%, var(--border));
-		border-radius: 10px;
-		font-size: 0.85rem;
+		border-radius: var(--radius-md);
+		font-size: var(--fs-sm);
 		line-height: 1.5;
 		color: var(--text-2);
 	}
 	.ok {
 		padding: 12px;
 		border: 1px solid color-mix(in srgb, var(--good) 55%, var(--border));
-		border-radius: 10px;
-		font-size: 0.85rem;
+		border-radius: var(--radius-md);
+		font-size: var(--fs-sm);
 		line-height: 1.5;
 		color: var(--text);
 	}
 	.stat {
 		min-height: 1.5em;
-		font-size: 0.88rem;
+		font-size: var(--fs-base);
 		color: var(--text-2);
 	}
 	.cap {
